@@ -1,0 +1,198 @@
+<HTML>
+<HEAD>
+<TITLE>JWorld Domination</TITLE>
+<META name="description" content="Kill kill all the men.">
+<META name="keywords" content="octavian micro development incorporated, media, entertainment">
+</HEAD>
+<BODY>
+<P><CENTER><IMG SRC="/images/banner.gif" WIDTH="327" HEIGHT="76" ALIGN=bottom  ></CENTER>
+<P><HR>
+<H2>JWorld Domination</H2><BR>
+<CENTER>
+<IMG SRC=jworld.gif BORDER=0><BR><BR>
+</CENTER>
+<BR><BLOCKQUOTE>
+This page discusses JWorld Domination; my next Java game.  I've published it
+for a few select individuals to get their feedback whilest I write it over
+my Christmas break (yeah, right.)  (<a href=/jsnake/jsnake.html>JSnakes</a>
+was the first, and I'm reusing the communication engine and client/server
+architecture.)<BR><BR>
+<H3>The Plot</H3><BR>
+This is a re-make of the classic world conquest, world domination game.
+The idea of the game is to capture and control all the cities, and/or eliminate
+all other players.  The game has both land and sea components.  My brand will
+also have slight differentiation in terrain and units.<BR><BR>
+The game itself is eight player real-time.  I do not plan to add any
+computer agents until after the engine is complete.  Computer agents will
+be 'bots - subject to the same constraints as real players.<BR><BR>
+
+
+<H3>The Map (etc)</H3><BR>
+Maps (and logic tables) will be downloaded from server to clients after
+a start-game vote in the war room.  Maps are currently not randomized, but
+chosen in the war room.  They are composed of hexagon tiles.  There is
+no size limitation (currently - extents are an integer.)  Maps wrap at the edges.  (This means
+the map is continuous - you can sail around the world.)  Darkness is optional, and configured in
+the war room.<BR><BR>
+
+
+<H3>The Entities</H3><BR>
+<TABLE CELLPADDING=5 BORDER=1 WIDTH="50%">
+<TR><TH COLSPAN=2>Terrain
+<TR>
+<TD><IMG SRC=grass.gif>
+<TD>Grass - infantry, armoured, and airbourne units can traverse grass.
+</TR>
+<TR>
+<TD><IMG SRC=water.gif>
+<TD>Water - naval and airbourne units can traverse water.
+</TR>
+<TR>
+<TD><IMG SRC=trees.gif>
+<TD>Trees - slows down armoured units, obscures view of enemy airbourne units.
+</TR>
+<TR>
+<TD><IMG SRC=mountains.gif>
+<TD>Mountains - only airbourne units can fly over mountains.
+</TR>
+<TR>
+<TD><IMG SRC=city.gif>
+<TD>Cities - to produce any units, one infantry unit must occupy a city.  Seaside cities can produce naval units.
+</TR>
+<TR><TH COLSPAN=2>Land Units 
+<TR>
+<TD><IMG SRC=infantry.gif>
+<TD>Infantry - base attack unit.  Moves through grass and trees.
+</TR>
+<TR>
+<TD><IMG SRC=artillery.gif>
+<TD>Armoured - tanks.  Fast on grass, slow in trees.
+</TR>
+
+<TR><TH COLSPAN=2>Airbourne Units 
+<TR>
+<TD><IMG SRC=missile.gif>
+<TD>Cruise Missile - cowardly death from above.  Limited range.  Can be refueled, but only attacks once.  Kills large numbers of enemies on impact.
+</TR>
+<TR>
+<TD><IMG SRC=plane.gif>
+<TD>Aircraft - honorable death from above.  Limited range.  Can be refueled.  May spot submarine units.  Returns intelligence on enemy numbers.
+</TR>
+
+<TR><TH COLSPAN=2>Naval Units 
+<TR>
+<TD><IMG SRC=destroyer.gif>
+<TD>Destroyer - good for finding and killing submarines.
+<TR>
+<TD><IMG SRC=transport.gif>
+<TD>Troop Transport - can carry infantry and armoured units.
+<TR>
+<TD><IMG SRC=sub.gif>
+<TD>Submarine - hidden death from below.  Stealth weapon.
+<TR>
+<TD><IMG SRC=carrier.gif>
+<TD>Aircraft Carrier - for extending range of planes and missiles.
+<TR>
+<TD><IMG SRC=warship.gif>
+<TD>Warship - for pounding sea and land positions.
+
+</TABLE>
+</BLOCKQUOTE>
+
+<H3>The Views</H3><BR>
+<TABLE BORDER=0>
+<TR>
+<TD><B>War Room</B>
+<TD>A chat room - allows picking of maps and configuring the server by vote.  War Room stays
+active for the whole game, and allows messages, surrender, (and possibly alliance.)
+
+<TR>
+<TD><B>Map Views</B>
+<TD>Multiple, scrollable windows displaying the map.  Map views support zoom (right now to x2).
+
+<TR>
+<TD><B>Tile Menu</B>
+<TD>Clicking on a game tile from the map view will show you information (quantity and type) about the
+units in that tile.
+
+<TR>
+<TD><B>Production Schedule</B>
+<TD>Double clicking on a city will bring up its production window.
+
+<TR>
+<TD><B>Global Overview</B>
+<TD>Global overview showing held territory (click in content to get a map view.)
+<I>(As I am a Bucky fan, I'm thinking a rotating Bucky ball...)</I>
+
+</TABLE>
+
+<H3>Movement</H3><BR>
+There are six directions:  N, NW, SW, S, SE, and NE.  Click and drag from
+a unit to a destination (or set it via a command in the war room - the whole
+game can be driven by explicit client-to-server commands in the war room.)
+This will show you the distance.
+The path taken will include all tiles the line covers (as it is a queue of
+movement commands.)<BR><BR>
+Alternative, if a unit is selected, just click on a destination.  The unit
+will take the shortest route there.<BR><BR>
+If a unit will be destroyed by the movement you suggest (i.e. run out of fuel),
+you will be warned by a single beep.  If you try again, the command will be
+obeyed.<BR><BR>
+You can add a queue of commands by holding down the shift key and clicking.
+If you return to an anchor point, the unit will patrol that route (loop).
+<BR><BR>
+There are other orders you can issue re movement.  Random patrol will go from
+the current root to some extents and back.  This is useful for aircraft defending
+cities.  A search command will attempt to cover all tiles exhaustively.
+<BR><BR>
+
+
+<H3>Attack/Defense</H3><BR>
+In general, you can attack an adjacent enemy unit by clicking on it.  Otherwise,
+you can set a units attack behaviour.  These include, <CITE>on-enemy-adjacent
+1) defend current position 2) attack enemy position 3) fall back</CITE>.<BR><BR>
+The scoring (click to see tables) is numerical superiority, coupled with
+offensive/defensive bonus from terrain, posture, and support.  <I>These will be
+explained later - note to self - find the fuzzy Theogny battle simulation.</I>
+<BR><BR>
+
+<H3>Range</H3><BR>
+All units can be configured to have range before returning to a refueling
+entity.  Planes must return to aircraft carriers or cities.  Naval units
+must return to cities.  When you run out of fuel, you die.<BR><BR>
+
+<H3>Repair</H3><BR>
+Injured units can be repaired by entering a city and issuing a repair command.<BR><BR>
+
+<H3>Alliances</H3><BR>
+Alliances allow several players to occupy the same space at the same time.
+<I>Note, surrender and collaboration are also easy to do.  In surrender, all
+your units and cities transfer ownership.  In collaboration, there are two
+players issuing commands for one agent.</I><BR><BR>
+
+<H3>News</H3><BR>
+Certain advisories will be delivered to all players.  Any alliances,
+stunning defeats, or taking of cities.<BR><BR>
+
+
+<H3>Configurables</H3><BR>
+Like JSnakes, all tile-sets and sounds are configurable on the client side.<BR><BR>
+
+<I>Comming soon - the technical page with algorithms and tables.</I><BR><BR>
+
+
+<FONT SIZE=+2 FACE=HELVETICA><I><A href=mailto:bernie@octavian.com>
+Napalm Smurf Village Today!</a></I></FONT> [I guess click the former to send me a comment -
+I have not yet decided whether or not to open-source this project.  I think I will have it as
+the ever useless shareware - with the following blurb - send me what you can - and if you
+can't send me cash - send me a present distinctive of your region of the world.]
+<BR><BR>
+<HR><BR>
+<P><CENTER>[<A HREF="/home.html">Home</A>] 
+[<A HREF="/continfo.html">Contact Info.</A>] 
+[<A HREF="/corpinfo.html">Corporate Info.</A>]<BR>
+<BR>
+&copy; 1999 Octavian Micro Development Inc.</CENTER>
+<P>* All trademarks are the property of their respective owners. 
+</BODY>
+</HTML>

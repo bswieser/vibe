@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quest for Tires - Enhanced</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column; /* Align game and controls vertically */
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: 'Press Start 2P', cursive;
+            background-color: #333; /* Dark background for contrast */
+            padding: 10px; /* Add some padding for smaller screens */
+            box-sizing: border-box;
+        }
+
+        #gameContainer {
+            width: 800px;
+            max-width: 100%; /* Ensure it doesn't overflow small screens */
+            height: 450px; 
+            border: 2px solid #000;
+            position: relative;
+            overflow: hidden;
+            background-color: #70c5ce; /* Sky blue */
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            border-radius: 10px;
+        }
+
+        #sky {
+            width: 100%;
+            height: 100%; 
+            position: absolute;
+            top: 0;
+            left: 0;
+            overflow: hidden; 
+        }
+
+        .cloud {
+            position: absolute;
+            opacity: 0.9;
+        }
+
+        #mountainsContainer {
+            width: 1600px; 
+            height: 150px; 
+            position: absolute;
+            bottom: 60px; 
+            left: 0;
+            display: flex; 
+        }
+        
+        .mountainSvgWrapper {
+            width: 800px; 
+            height: 100%;
+        }
+
+        .mountainSvgWrapper svg {
+            display: block; 
+            width: 100%; 
+            height: 100%;
+        }
+
+
+        #ground {
+            width: 100%;
+            height: 60px; 
+            background-color: #8B4513; 
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            border-top: 5px solid #5c2d0b; 
+        }
+
+        #playerContainer {
+            width: 60px; 
+            height: 75px; 
+            position: absolute;
+            left: 70px;
+        }
+
+        #playerContainer svg, #fallenThorBody svg, #bouncingWheel svg {
+            width: 100%;
+            height: 100%;
+        }
+
+        #fallenThorBody, #bouncingWheel {
+            position: absolute;
+            display: none; 
+            z-index: 5; 
+        }
+        #fallenThorBody {
+             width: 50px; 
+             height: 45px; 
+        }
+        #bouncingWheel {
+            width: 24px; 
+            height: 24px; 
+        }
+
+
+        .obstacle {
+            position: absolute;
+        }
+        
+        .obstacle.pit {
+            height: 60px; 
+            bottom: 0px;  
+        }
+         .obstacle.pit svg {
+            display: block; 
+            width: 100%;
+            height: 100%;
+        }
+
+
+        #uiContainer {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            right: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: #fff;
+            text-shadow: 1px 1px 2px #000;
+            z-index: 10;
+        }
+
+        #score {
+            font-size: 20px;
+        }
+         #speedDisplay {
+            font-size: 16px;
+        }
+
+        #gameOverMessage {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #FF4136; 
+            text-align: center;
+            display: none; 
+            background-color: rgba(0,0,0,0.75); 
+            padding: 25px;
+            border-radius: 10px;
+            border: 3px solid #FF4136;
+            z-index: 100; 
+        }
+
+        #gameOverMessage h2 {
+            margin: 0 0 10px 0;
+            font-size: 28px;
+        }
+        #gameOverMessage p {
+            margin: 0 0 15px 0;
+            font-size: 16px;
+        }
+
+        #restartButton {
+            font-family: 'Press Start 2P', cursive;
+            font-size: 16px;
+            padding: 10px 20px;
+            background-color: #2ECC40; 
+            color: white;
+            border: 2px solid #111;
+            border-radius: 5px;
+            cursor: pointer;
+            box-shadow: 0 4px #0074D9; 
+            transition: all 0.1s ease;
+        }
+        #restartButton:hover {
+            background-color: #3D9970; 
+        }
+        #restartButton:active {
+            box-shadow: 0 2px #0074D9;
+            transform: translateY(2px);
+        }
+
+        /* On-screen Controls Styling */
+        #controlsContainer {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-top: 15px; /* Space between game and controls */
+            gap: 15px; /* Space between buttons */
+        }
+
+        .control-button {
+            font-family: 'Press Start 2P', cursive;
+            font-size: 20px; /* Larger for touch */
+            padding: 12px 18px;
+            background-color: #4A4A4A; /* Dark grey */
+            color: white;
+            border: 2px solid #222;
+            border-radius: 8px;
+            cursor: pointer;
+            box-shadow: 0 4px #000;
+            transition: all 0.1s ease;
+            min-width: 60px; /* Ensure decent tap target */
+            text-align: center;
+        }
+        .control-button:hover {
+            background-color: #666;
+        }
+        .control-button:active {
+            box-shadow: 0 2px #000;
+            transform: translateY(2px);
+        }
+
+    </style>
+</head>
+<body>
+
+<div id="gameContainer">
+    <div id="sky"></div>
+    <div id="mountainsContainer">
+        <div class="mountainSvgWrapper" id="mountain1"></div>
+        <div class="mountainSvgWrapper" id="mountain2"></div>
+    </div>
+    <div id="ground"></div>
+    <div id="playerContainer"></div>
+    <div id="fallenThorBody"></div>
+    <div id="bouncingWheel"></div>
+    <div id="obstaclesContainer"></div>
+    <div id="uiContainer">
+        <div id="score">Score: 0</div>
+        <div id="speedDisplay">Speed: 3.5</div>
+    </div>
+    <div id="gameOverMessage">
+        <h2>GAME OVER!</h2>
+        <p id="finalScore">Your Score: 0</p>
+        <button id="restartButton">Restart</button>
+    </div>
+</div>
+
+<div id="controlsContainer">
+    <button id="slowDownButton" class="control-button">&larr;</button>
+    <button id="jumpButton" class="control-button">&uarr;</button>
+    <button id="speedUpButton" class="control-button">&rarr;</button>
+</div>
+
+<script>
+    // DOM Elements
+    const gameContainer = document.getElementById('gameContainer');
+    const sky = document.getElementById('sky');
+    const mountainsContainer = document.getElementById('mountainsContainer');
+    const mountain1Wrapper = document.getElementById('mountain1');
+    const mountain2Wrapper = document.getElementById('mountain2');
+    const groundDiv = document.getElementById('ground'); 
+    const playerContainer = document.getElementById('playerContainer');
+    const fallenThorBodyContainer = document.getElementById('fallenThorBody');
+    const bouncingWheelContainer = document.getElementById('bouncingWheel');
+    const obstaclesContainer = document.getElementById('obstaclesContainer');
+    const scoreDisplay = document.getElementById('score');
+    const speedDisplay = document.getElementById('speedDisplay');
+    const gameOverMessage = document.getElementById('gameOverMessage');
+    const finalScoreDisplay = document.getElementById('finalScore');
+    const restartButton = document.getElementById('restartButton');
+
+    // On-screen control buttons
+    const jumpButton = document.getElementById('jumpButton');
+    const slowDownButton = document.getElementById('slowDownButton');
+    const speedUpButton = document.getElementById('speedUpButton');
+
+
+    // --- Player Animation Frames (Side Profile Stick Man) ---
+    const playerSVGFrames = [
+        // Frame 1: Right leg forward (down stroke), left leg up
+        `<svg viewBox="0 0 60 75" preserveAspectRatio="xMidYMid meet">
+            <circle cx="30" cy="60" r="12" fill="#808080" stroke="#505050" stroke-width="2.5"/>
+            <circle cx="30" cy="60" r="4" fill="#505050"/> <line x1="30" y1="20" x2="30" y2="50" stroke="#A0522D" stroke-width="5"/> <circle cx="30" cy="15" r="10" fill="#FFDAB9" stroke="#A0522D" stroke-width="2"/>
+            <polygon points="25,5 35,5 38,12 22,12" fill="#3B240B"/> <circle cx="35" cy="13" r="1.5" fill="black"/> <line x1="30" y1="50" x2="38" y2="63" stroke="#A0522D" stroke-width="4"/> <line x1="30" y1="50" x2="25" y2="53" stroke="#A0522D" stroke-width="4"/> </svg>`,
+        // Frame 2: Legs more horizontal (transition)
+        `<svg viewBox="0 0 60 75" preserveAspectRatio="xMidYMid meet">
+            <circle cx="30" cy="60" r="12" fill="#808080" stroke="#505050" stroke-width="2.5"/>
+            <circle cx="30" cy="60" r="4" fill="#505050"/>
+            <line x1="30" y1="20" x2="30" y2="50" stroke="#A0522D" stroke-width="5"/>
+            <circle cx="30" cy="15" r="10" fill="#FFDAB9" stroke="#A0522D" stroke-width="2"/>
+            <polygon points="25,5 35,5 38,12 22,12" fill="#3B240B"/>
+            <circle cx="35" cy="13" r="1.5" fill="black"/>
+            <line x1="30" y1="50" x2="22" y2="58" stroke="#A0522D" stroke-width="4"/> <line x1="30" y1="50" x2="38" y2="58" stroke="#A0522D" stroke-width="4"/> </svg>`,
+        // Frame 3: Left leg forward (down stroke), right leg up
+        `<svg viewBox="0 0 60 75" preserveAspectRatio="xMidYMid meet">
+            <circle cx="30" cy="60" r="12" fill="#808080" stroke="#505050" stroke-width="2.5"/>
+            <circle cx="30" cy="60" r="4" fill="#505050"/>
+            <line x1="30" y1="20" x2="30" y2="50" stroke="#A0522D" stroke-width="5"/>
+            <circle cx="30" cy="15" r="10" fill="#FFDAB9" stroke="#A0522D" stroke-width="2"/>
+            <polygon points="25,5 35,5 38,12 22,12" fill="#3B240B"/>
+            <circle cx="35" cy="13" r="1.5" fill="black"/>
+            <line x1="30" y1="50" x2="38" y2="63" stroke="#A0522D" stroke-width="4"/> <line x1="30" y1="50" x2="25" y2="53" stroke="#A0522D" stroke-width="4"/> </svg>`,
+        // Frame 4: Legs more horizontal (transition, opposite of Frame 2)
+        `<svg viewBox="0 0 60 75" preserveAspectRatio="xMidYMid meet">
+            <circle cx="30" cy="60" r="12" fill="#808080" stroke="#505050" stroke-width="2.5"/>
+            <circle cx="30" cy="60" r="4" fill="#505050"/>
+            <line x1="30" y1="20" x2="30" y2="50" stroke="#A0522D" stroke-width="5"/>
+            <circle cx="30" cy="15" r="10" fill="#FFDAB9" stroke="#A0522D" stroke-width="2"/>
+            <polygon points="25,5 35,5 38,12 22,12" fill="#3B240B"/>
+            <circle cx="35" cy="13" r="1.5" fill="black"/>
+            <line x1="30" y1="50" x2="22" y2="58" stroke="#A0522D" stroke-width="4"/> <line x1="30" y1="50" x2="38" y2="58" stroke="#A0522D" stroke-width="4"/> </svg>`
+    ];
+    // SVGs for death animation
+    const fallenThorBodySVG = `<svg viewBox="0 0 50 45" preserveAspectRatio="xMidYMid meet">
+        <line x1="25" y1="5" x2="25" y2="35" stroke="#A0522D" stroke-width="5"/> <circle cx="25" cy="10" r="10" fill="#FFDAB9" stroke="#A0522D" stroke-width="2"/> <polygon points="20,0 30,0 33,7 17,7" fill="#3B240B"/> <circle cx="29" cy="8" r="1.5" fill="black"/> <line x1="25" y1="20" x2="15" y2="15" stroke="#A0522D" stroke-width="4"/> <line x1="25" y1="20" x2="35" y2="15" stroke="#A0522D" stroke-width="4"/> <line x1="25" y1="35" x2="18" y2="43" stroke="#A0522D" stroke-width="4"/> <line x1="25" y1="35" x2="32" y2="43" stroke="#A0522D" stroke-width="4"/> </svg>`;
+    const bouncingWheelSVG = `<svg viewBox="0 0 24 24" preserveAspectRatio="xMidYMid meet">
+        <circle cx="12" cy="12" r="12" fill="#808080" stroke="#505050" stroke-width="2.5"/>
+        <circle cx="12" cy="12" r="3" fill="#505050"/> </svg>`;
+
+    let currentPlayerFrame = 0;
+    let playerAnimationTimer = 0;
+    const playerAnimationInterval = 100; 
+    const playerBounceAmount = 2; 
+
+    // Obstacle SVGs
+    const rockSVG = `
+        <svg viewBox="0 0 50 50" width="50" height="50" preserveAspectRatio="xMidYMid meet">
+            <polygon points="5,45 15,10 25,5 35,10 45,45 30,50 20,50" fill="#696969" stroke="#404040" stroke-width="2"/> </svg>
+    `;
+    const cactusSVG = `
+        <svg viewBox="0 0 40 60" width="40" height="60" preserveAspectRatio="xMidYMid meet">
+            <rect x="15" y="15" width="10" height="45" fill="#228B22" stroke="#006400" stroke-width="1"/> <rect x="5" y="25" width="10" height="15" fill="#228B22" stroke="#006400" stroke-width="1" transform="rotate(-30 10 32.5)"/>
+            <rect x="25" y="20" width="10" height="15" fill="#228B22" stroke="#006400" stroke-width="1" transform="rotate(30 30 27.5)"/>
+        </svg>
+    `;
+    const pitSVG = (width) => `
+        <svg viewBox="0 0 ${width || 80} 60" width="${width || 80}" height="60" preserveAspectRatio="none">
+            <path d="M0,0 
+                     L0,50 
+                     C${(width || 80) * 0.25},60 ${(width || 80) * 0.75},60 ${(width || 80)},50 
+                     L${(width || 80)},0 
+                     Z" 
+                  fill="#8B4513" stroke="#5c2d0b" stroke-width="1.5"/>
+            <path d="M3,3 
+                     L3,48 
+                     C${(width || 80) * 0.3},55 ${(width || 80) * 0.7},55 ${(width || 80) - 3},48 
+                     L${(width || 80) - 3},3 
+                     Z" 
+                  fill="#4A250A" opacity="0.6"/>
+        </svg>
+    `;
+    
+    // Cloud SVGs
+    const cloudSVGs = [
+        `<svg viewBox="0 0 100 60" width="120" height="72"><circle cx="25" cy="35" r="15" fill="white" opacity="0.85"/><circle cx="50" cy="30" r="20" fill="white" opacity="0.85"/><circle cx="75" cy="40" r="18" fill="white" opacity="0.85"/></svg>`,
+        `<svg viewBox="0 0 120 70" width="150" height="90"><circle cx="30" cy="40" r="20" fill="white" opacity="0.85"/><circle cx="60" cy="30" r="25" fill="white" opacity="0.85"/><circle cx="90" cy="45" r="22" fill="white" opacity="0.85"/><circle cx="45" cy="50" r="15" fill="white" opacity="0.85"/></svg>`
+    ];
+
+    // Corrected Tileable Mountains SVG (800px wide) - Stroke removed for seamlessness
+    const tileableMountainSVG = `
+        <svg width="800" height="150" viewBox="0 0 800 150" preserveAspectRatio="none">
+            <path d="M0,100 C100,50 150,30 250,80 S350,130 400,100 S500,20 550,60 S650,120 700,90 L800,100 L800,150 L0,150 Z" 
+                  fill="#a9a9a9" opacity="0.7"/>
+            <path d="M0,120 C80,80 130,70 220,100 S320,140 380,120 S480,50 530,80 S630,130 680,110 L800,120 L800,150 L0,150 Z" 
+                  fill="#808080" opacity="0.5" transform="translate(0, 5)"/>
+        </svg>
+    `;
+
+    // Game State
+    let playerBottom = 60; 
+    const playerVisualHeight = 75; 
+    const playerWidth = 60; 
+    const groundY = 60; 
+
+    let isJumping = false;
+    let jumpVelocity = 0;
+    const initialJumpVelocity = 18; 
+    const gravity = 0.7; 
+
+    let score = 0;
+    let baseGameSpeed = 3.5; 
+    let gameSpeed = baseGameSpeed; 
+    const minGameSpeed = 1.5;
+    const maxGameSpeed = 7.0;
+
+    let obstacles = [];
+    let clouds = [];
+    let gameLoopId;
+    let lastSpawnTime = 0;
+    let spawnInterval = 2500; 
+    let gameRunning = false;
+    let mountainsX = 0;
+    let lastFrameTime = 0; 
+
+    // Death animation state
+    let fallenThorProps = { x: 0, y: 0, angle: 0, ySpeed: 0, rotationSpeed: 0, active: false };
+    let bouncingWheelProps = { x: 0, y: 0, xSpeed: 0, ySpeed: 0, rotation: 0, active: false, bounces: 0 };
+    const deathGravity = 0.5; 
+    const wheelBounceFactor = -0.5; 
+    const maxWheelBounces = 3; 
+
+
+    // --- Initialization ---
+    function init() {
+        playerContainer.innerHTML = playerSVGFrames[0]; 
+        mountain1Wrapper.innerHTML = tileableMountainSVG;
+        mountain2Wrapper.innerHTML = tileableMountainSVG;
+        fallenThorBodyContainer.innerHTML = fallenThorBodySVG;
+        bouncingWheelContainer.innerHTML = bouncingWheelSVG;
+
+        spawnInitialClouds();
+        // Keyboard controls
+        document.addEventListener('keydown', handleKeyDown);
+        // On-screen button controls
+        jumpButton.addEventListener('click', handleJumpButton);
+        slowDownButton.addEventListener('click', handleSlowDownButton);
+        speedUpButton.addEventListener('click', handleSpeedUpButton);
+        // Restart button
+        restartButton.addEventListener('click', startGame);
+        
+        startGame();
+    }
+
+    function startGame() {
+        playerBottom = groundY;
+        playerContainer.style.transform = 'translateY(0px)'; 
+        playerContainer.style.display = 'block'; 
+        fallenThorBodyContainer.style.display = 'none';
+        bouncingWheelContainer.style.display = 'none';
+        fallenThorProps.active = false;
+        bouncingWheelProps.active = false;
+
+        isJumping = false;
+        jumpVelocity = 0;
+        currentPlayerFrame = 0;
+        playerAnimationTimer = 0;
+        playerContainer.innerHTML = playerSVGFrames[currentPlayerFrame];
+        playerContainer.style.bottom = playerBottom + 'px'; 
+
+
+        score = 0;
+        baseGameSpeed = 3.5; 
+        gameSpeed = baseGameSpeed;
+        updateSpeedDisplay();
+
+        spawnInterval = 2500;
+        lastSpawnTime = performance.now(); 
+        mountainsX = 0;
+        mountainsContainer.style.transform = `translateX(0px)`;
+
+        obstacles.forEach(obs => obs.element.remove());
+        obstacles = [];
+        
+        const currentClouds = sky.querySelectorAll('.cloud');
+        currentClouds.forEach(c => c.remove());
+        clouds = [];
+        spawnInitialClouds(); 
+
+        scoreDisplay.textContent = 'Score: ' + score;
+        gameOverMessage.style.display = 'none';
+        
+        gameRunning = true;
+        if (gameLoopId) cancelAnimationFrame(gameLoopId); 
+        lastFrameTime = performance.now(); 
+        gameLoopId = requestAnimationFrame(gameTick);
+    }
+
+    // --- Player Controls & Speed ---
+    function handleKeyDown(e) {
+        if (!gameRunning && e.key !== 'Enter' && e.key.toLowerCase() !== 'r') return; 
+
+        if ((e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w') && !isJumping && gameRunning) { 
+            jump();
+        } else if (e.key === 'ArrowLeft' && gameRunning) {
+            changeBaseSpeed(-0.25);
+        } else if (e.key === 'ArrowRight' && gameRunning) {
+            changeBaseSpeed(0.25);
+        } else if ((e.key === 'Enter' || e.key.toLowerCase() === 'r') && !gameRunning && gameOverMessage.style.display === 'flex') {
+            startGame(); 
+        }
+    }
+
+    // Button handlers
+    function handleJumpButton() {
+        if (!isJumping && gameRunning) {
+            jump();
+        }
+    }
+    function handleSlowDownButton() {
+        if (gameRunning) {
+            changeBaseSpeed(-0.25);
+        }
+    }
+    function handleSpeedUpButton() {
+        if (gameRunning) {
+            changeBaseSpeed(0.25);
+        }
+    }
+
+
+    function changeBaseSpeed(delta) {
+        baseGameSpeed += delta;
+        baseGameSpeed = Math.max(minGameSpeed, Math.min(maxGameSpeed, baseGameSpeed));
+        gameSpeed = baseGameSpeed; 
+        updateSpeedDisplay();
+    }
+
+    function updateSpeedDisplay() {
+        speedDisplay.textContent = `Speed: ${gameSpeed.toFixed(2)}`;
+    }
+    
+    function jump() {
+        if (!gameRunning || isJumping) return; 
+        isJumping = true;
+        jumpVelocity = initialJumpVelocity;
+    }
+
+    function updatePlayerPosition() {
+        let currentVisualBottom = playerBottom;
+
+        if (isJumping) {
+            currentVisualBottom += jumpVelocity;
+            jumpVelocity -= gravity;
+
+            if (currentVisualBottom <= groundY) {
+                currentVisualBottom = groundY;
+                isJumping = false;
+                jumpVelocity = 0;
+            }
+        }
+        playerBottom = currentVisualBottom; 
+
+        let bounceOffset = 0;
+        if (!isJumping && gameRunning) { 
+            if (currentPlayerFrame === 0 || currentPlayerFrame === 2) { 
+                 bounceOffset = playerBounceAmount / 2; 
+            } else { 
+                bounceOffset = -playerBounceAmount; 
+            }
+        }
+        playerContainer.style.bottom = (playerBottom + bounceOffset) + 'px';
+    }
+
+    function animatePlayer(deltaTime) { 
+        if (!gameRunning) return; 
+        playerAnimationTimer += deltaTime; 
+
+        if (playerAnimationTimer >= playerAnimationInterval) {
+            playerAnimationTimer -= playerAnimationInterval; 
+            currentPlayerFrame = (currentPlayerFrame + 1) % playerSVGFrames.length;
+            playerContainer.innerHTML = playerSVGFrames[currentPlayerFrame];
+        }
+    }
+
+
+    // --- Background Elements ---
+    function spawnInitialClouds() {
+        for (let i = 0; i < 5; i++) { 
+            createCloud(Math.random() * gameContainer.offsetWidth);
+        }
+    }
+
+    function createCloud(startX) {
+        const cloudElement = document.createElement('div');
+        cloudElement.classList.add('cloud');
+        cloudElement.innerHTML = cloudSVGs[Math.floor(Math.random() * cloudSVGs.length)];
+        cloudElement.style.left = (startX !== undefined ? startX : gameContainer.offsetWidth) + 'px';
+        cloudElement.style.top = (20 + Math.random() * 80) + 'px'; 
+        const cloudSpeed = 0.5 + Math.random() * 0.5; 
+        sky.appendChild(cloudElement);
+        clouds.push({ element: cloudElement, speed: cloudSpeed });
+    }
+
+    function moveClouds() {
+        clouds.forEach((cloud) => {
+            let currentLeft = parseFloat(cloud.element.style.left);
+            cloud.element.style.left = (currentLeft - cloud.speed) + 'px';
+            if (currentLeft < -cloud.element.offsetWidth) {
+                cloud.element.style.left = gameContainer.offsetWidth + (Math.random() * 200) + 'px'; 
+                cloud.element.style.top = (20 + Math.random() * 80) + 'px';
+            }
+        });
+    }
+    
+    function scrollMountains() {
+        mountainsX -= gameSpeed * 0.2; 
+        if (mountainsX <= -800) { 
+             mountainsX += 800; 
+        }
+        mountainsContainer.style.transform = `translateX(${mountainsX}px)`;
+    }
+
+
+    // --- Obstacle Management ---
+    function createObstacle() {
+        const obstacleElement = document.createElement('div');
+        obstacleElement.classList.add('obstacle');
+        
+        const typeChance = Math.random();
+        let obstacleType;
+        let obsWidth;
+
+
+        if (typeChance < 0.4) { 
+            obstacleElement.innerHTML = rockSVG;
+            obstacleElement.style.width = '50px';
+            obstacleElement.style.height = '50px';
+            obstacleElement.style.bottom = groundY + 'px'; 
+            obstacleType = 'rock';
+        } else if (typeChance < 0.75) { 
+            obstacleElement.innerHTML = cactusSVG;
+            obstacleElement.style.width = '40px';
+            obstacleElement.style.height = '60px';
+            obstacleElement.style.bottom = groundY + 'px'; 
+            obstacleType = 'cactus';
+        } else { 
+            obsWidth = 60 + Math.random() * 40;
+            obstacleElement.innerHTML = pitSVG(obsWidth); 
+            obstacleElement.classList.add('pit');
+            obstacleElement.style.width = obsWidth + 'px'; 
+            obstacleType = 'pit';
+        }
+
+        obstacleElement.style.left = gameContainer.offsetWidth + 'px';
+        obstaclesContainer.appendChild(obstacleElement);
+        obstacles.push({ element: obstacleElement, type: obstacleType, scored: false });
+    }
+
+    function moveObstacles() {
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+            let obsData = obstacles[i];
+            let obs = obsData.element;
+            let currentLeft = parseFloat(obs.style.left);
+            obs.style.left = (currentLeft - gameSpeed) + 'px';
+
+            const playerFixedX = playerContainer.offsetLeft + playerWidth / 2;
+            if (!obsData.scored && (currentLeft + obs.offsetWidth) < playerFixedX) {
+                score++;
+                obsData.scored = true; 
+                scoreDisplay.textContent = 'Score: ' + score;
+
+                if (score > 0 && score % 7 === 0) { 
+                    gameSpeed = Math.min(maxGameSpeed, gameSpeed + 0.1); 
+                    updateSpeedDisplay();
+                }
+            }
+
+            if (currentLeft < -obs.offsetWidth - 20) { 
+                obs.remove();
+                obstacles.splice(i, 1);
+            }
+        }
+    }
+
+    // --- Collision Detection & Game Over ---
+    
+function triggerGameOver(reason, playerRectAtCollision) {
+        if (!gameRunning) return;
+        gameRunning = false;
+        isJumping = false;
+        playerContainer.style.display = 'none';
+
+        // Get the bounding rectangle of the gameContainer to find its position relative to the viewport
+        const gameContainerRect = gameContainer.getBoundingClientRect();
+
+        // Calculate the player's left position relative to the gameContainer
+        const playerLeftRelativeToGameContainer = playerRectAtCollision.left - gameContainerRect.left;
+
+        // Initialize fallen Thor
+        fallenThorProps.active = true;
+        fallenThorProps.x = playerLeftRelativeToGameContainer; // Use the adjusted X
+        fallenThorProps.y = playerBottom; // playerBottom is already relative to gameContainer's bottom
+        fallenThorProps.angle = (Math.random() - 0.5) * 45;
+        fallenThorProps.ySpeed = -7; // Initial upward motion for a slight "pop"
+        fallenThorProps.rotationSpeed = (Math.random() - 0.5) * 20;
+        fallenThorBodyContainer.style.left = fallenThorProps.x + 'px';
+        fallenThorBodyContainer.style.bottom = fallenThorProps.y + 'px';
+        fallenThorBodyContainer.style.transform = `rotate(${fallenThorProps.angle}deg)`;
+        fallenThorBodyContainer.style.display = 'block';
+
+        // Initialize bouncing wheel
+        bouncingWheelProps.active = true;
+        const wheelActualWidth = parseFloat(bouncingWheelContainer.style.width || 24); // Get wheel's defined width
+        // Center the wheel based on the player's adjusted X position and width
+        bouncingWheelProps.x = playerLeftRelativeToGameContainer + (playerWidth / 2) - (wheelActualWidth / 2);
+        bouncingWheelProps.y = playerBottom; // playerBottom is already relative
+        bouncingWheelProps.ySpeed = -10; // Initial upward motion
+        bouncingWheelProps.xSpeed = 3 + Math.random() * 2; // Move right
+        bouncingWheelProps.rotation = 0;
+        bouncingWheelProps.bounces = 0;
+        bouncingWheelContainer.style.left = bouncingWheelProps.x + 'px';
+        bouncingWheelContainer.style.bottom = bouncingWheelProps.y + 'px';
+        bouncingWheelContainer.style.transform = `rotate(${bouncingWheelProps.rotation}deg)`;
+        bouncingWheelContainer.style.display = 'block';
+
+        setTimeout(() => {
+            if (gameOverMessage.style.display !== 'flex') {
+                finalScoreDisplay.textContent = 'Your Score: ' + score;
+                gameOverMessage.style.display = 'flex';
+            }
+        }, 1800);
+    }
+
+    function updateDeathAnimation() {
+        const wheelRotationSpeed = 20; 
+
+        if (fallenThorProps.active) {
+            fallenThorProps.ySpeed += deathGravity; 
+            fallenThorProps.y -= fallenThorProps.ySpeed; 
+            fallenThorProps.angle += fallenThorProps.rotationSpeed;
+
+            fallenThorBodyContainer.style.bottom = fallenThorProps.y + 'px';
+            fallenThorBodyContainer.style.transform = `rotate(${fallenThorProps.angle}deg)`;
+
+            if (fallenThorProps.y < -fallenThorBodyContainer.offsetHeight && fallenThorProps.ySpeed > 0) { 
+                fallenThorProps.active = false;
+            }
+        }
+
+        if (bouncingWheelProps.active) {
+            bouncingWheelProps.ySpeed += deathGravity; 
+            bouncingWheelProps.y -= bouncingWheelProps.ySpeed; 
+            bouncingWheelProps.x += bouncingWheelProps.xSpeed; 
+            bouncingWheelProps.rotation += wheelRotationSpeed;
+
+
+            if (bouncingWheelProps.y <= 0 && bouncingWheelProps.ySpeed > 0) { 
+                bouncingWheelProps.y = 0;
+                bouncingWheelProps.ySpeed *= wheelBounceFactor; 
+                bouncingWheelProps.bounces++;
+                if (bouncingWheelProps.bounces >= maxWheelBounces || Math.abs(bouncingWheelProps.ySpeed) < 1.5) { 
+                    bouncingWheelProps.ySpeed = 0;
+                    if (bouncingWheelProps.bounces >= maxWheelBounces) {
+                        bouncingWheelProps.xSpeed *= 0.95; 
+                        if (Math.abs(bouncingWheelProps.xSpeed) < 0.1) bouncingWheelProps.xSpeed = 0;
+                    }
+                }
+            }
+            
+            bouncingWheelContainer.style.bottom = bouncingWheelProps.y + 'px';
+            bouncingWheelContainer.style.left = bouncingWheelProps.x + 'px';
+            bouncingWheelContainer.style.transform = `rotate(${bouncingWheelProps.rotation}deg)`;
+
+            if (bouncingWheelProps.x > gameContainer.offsetWidth + 50 || bouncingWheelProps.x < -50 || 
+                (bouncingWheelProps.y <=0 && bouncingWheelProps.ySpeed === 0 && bouncingWheelProps.xSpeed === 0) ) { 
+                bouncingWheelProps.active = false;
+            }
+        }
+    }
+
+
+    function checkCollision() {
+        if (!gameRunning) return; 
+
+        const playerRect = playerContainer.getBoundingClientRect();
+        const collisionPadding = 5; 
+        const effectivePlayerRect = { 
+            left: playerRect.left + collisionPadding,
+            right: playerRect.right - collisionPadding,
+            top: playerRect.top + collisionPadding,
+            bottom: playerRect.bottom 
+        };
+
+
+        for (let obsData of obstacles) {
+            let obs = obsData.element;
+            if (!obs) continue; 
+            const obsRect = obs.getBoundingClientRect();
+
+            if (obsData.type === 'rock' || obsData.type === 'cactus') {
+                if (
+                    effectivePlayerRect.left < obsRect.right &&
+                    effectivePlayerRect.right > obsRect.left &&
+                    effectivePlayerRect.top < obsRect.bottom && 
+                    playerRect.bottom > obsRect.top 
+                ) {
+                    triggerGameOver(`Hit a ${obsData.type}!`, playerRect); 
+                    return; 
+                }
+            } 
+            else if (obsData.type === 'pit') {
+                const playerIsHorizontallyOverPit = playerRect.right > obsRect.left + 10 && playerRect.left < obsRect.right - 10; 
+                
+                if (playerIsHorizontallyOverPit && playerBottom <= groundY && !isJumping) { 
+                    const playerCenterX = playerRect.left + playerRect.width / 2;
+                    if (playerCenterX > obsRect.left && playerCenterX < obsRect.right) {
+                        triggerGameOver("Fell into a pit!", playerRect); 
+                        return; 
+                    }
+                }
+            }
+        }
+    }
+    
+    // --- Game Loop & State ---
+    function gameTick(timestamp) {
+        if (!gameLoopId && (gameRunning || fallenThorProps.active || bouncingWheelProps.active)) {
+             gameLoopId = requestAnimationFrame(gameTick); 
+             return;
+        }
+        if (!lastFrameTime) lastFrameTime = timestamp; 
+        const deltaTime = timestamp - lastFrameTime; 
+        lastFrameTime = timestamp; 
+
+        if (gameRunning) {
+            updatePlayerPosition(); 
+            animatePlayer(deltaTime); 
+
+            if (timestamp - lastSpawnTime > spawnInterval) {
+                createObstacle();
+                lastSpawnTime = timestamp;
+            }
+            
+            if (Math.random() < 0.008 && clouds.length < 7) { 
+                createCloud();
+            }
+
+            moveClouds();
+            scrollMountains();
+            moveObstacles();
+            checkCollision(); 
+        } else {
+            if (fallenThorProps.active || bouncingWheelProps.active) {
+                updateDeathAnimation();
+            }
+        }
+        
+        if (gameRunning || fallenThorProps.active || bouncingWheelProps.active) {
+             gameLoopId = requestAnimationFrame(gameTick);
+        } else {
+            gameLoopId = null; 
+        }
+    }
+
+    // --- Start Everything ---
+    init();
+
+</script>
+
+</body>
+</html>

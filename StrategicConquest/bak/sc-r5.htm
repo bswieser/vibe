@@ -1,0 +1,1170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Strategic Conquest Homage (Refactored)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        /* Base styles */
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            background-color: #1a202c; /* bg-gray-900 */
+            color: #e2e8f0; /* text-slate-200 */
+            overflow: hidden;
+        }
+        .no-select { -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none; }
+
+        /* Main Game Layout */
+        #gameContainer { display: flex; flex-direction: column; height: 100vh; width: 100vw; }
+        #topBar, #bottomBar { flex-shrink: 0; z-index: 20; position: relative; background-color: #2d3748; padding: 0.5rem; color: #e2e8f0; border-color: #4a5568; }
+        #topBar { border-bottom-width: 1px; }
+        #bottomBar { border-top-width: 1px; }
+        .map-area-wrapper { flex-grow: 1; display: flex; overflow: hidden; position: relative; background-color: #1f2937; padding: 0.5rem; }
+        #mapAndControlsContainer { flex-grow: 1; display: grid; grid-template-areas: "map vscroll" "hscroll corner"; grid-template-columns: 1fr auto; grid-template-rows: 1fr auto; gap: 0.5rem; min-width: 0; min-height: 0; }
+        #viewportContainer { grid-area: map; position: relative; background-color: #000; border: 2px solid #3b82f6; overflow: hidden; border-radius: 0.25rem; }
+        #mapCanvas { cursor: grab; display: block; image-rendering: pixelated; }
+        #mapCanvas.panning { cursor: grabbing; }
+
+        /* Scrollbars */
+        #hScrollbarContainer { grid-area: hscroll; height: 1.25rem; }
+        #vScrollbarContainer { grid-area: vscroll; width: 1.25rem; }
+        #dummyWidget { grid-area: corner; background-color: #374151; border-radius: 0.25rem; }
+        #hScrollbarContainer, #vScrollbarContainer { background-color: #374151; border-radius: 0.25rem; display: flex; align-items: center; padding: 0.25rem; }
+        #vScrollbarContainer { flex-direction: column; }
+        #hTrack, #vTrack { flex-grow: 1; background-color: #4b5563; position: relative; border-radius: 0.125rem; cursor: pointer; }
+        #hTrack { height: 100%; margin: 0 0.25rem; }
+        #vTrack { width: 100%; margin: 0.25rem 0; }
+        #hThumb, #vThumb { background-color: #60a5fa; position: absolute; border-radius: 0.125rem; cursor: pointer; }
+        #hThumb { height: 100%; }
+        #vThumb { width: 100%; }
+        #hThumb:hover, #vThumb:hover, .thumb-active { background-color: #93c5fd; }
+        .scroll-arrow { padding: 0 0.5rem; background-color: #4b5563; border-radius: 0.125rem; color: white; flex-shrink: 0; }
+        .scroll-arrow:hover { background-color: #64748b; }
+        .scroll-arrow:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        /* Minimap */
+        #minimapCanvas { position: absolute; top: 10px; right: 10px; z-index: 10; border: 2px solid #f59e0b; background-color: rgba(55, 65, 81, 0.75); backdrop-filter: blur(2px); cursor: pointer; border-radius: 0.125rem; }
+        #minimapCanvas.panning { cursor: grabbing; }
+
+        /* UI Components & Modals */
+        .btn { padding: 0.5rem 0.75rem; background-color: #3b82f6; color: white; border: none; border-radius: 0.25rem; cursor: pointer; transition: background-color 0.2s; font-size: 0.875rem; }
+        .btn:hover { background-color: #2563eb; }
+        .btn-secondary { background-color: #64748b; }
+        .btn-secondary:hover { background-color: #475569; }
+        .btn-danger { background-color: #ef4444; }
+        .btn-danger:hover { background-color: #dc2626; }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.7); display: flex; justify-content: center; align-items: center; z-index: 1000; }
+        .modal-content { background-color: #4a5568; padding: 1.25rem; border-radius: 0.5rem; min-width: 300px; max-width: 90%; color: #e2e8f0; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
+        .selected-unit-info, .selected-city-info { border: 1px solid #3b82f6; padding: 0.5rem; margin-top: 0.5rem; border-radius: 0.25rem; background-color: #374151; }
+        #messageLog { height: 70px; overflow-y: auto; background-color: #1f2937; padding: 0.5rem; border-radius: 0.25rem; margin-top: 0.25rem; font-size: 0.75rem; }
+        #messageLog p { margin: 0.125rem 0; }
+        
+        /* Event-driven flash animation */
+        .battle-flash-player, .battle-flash-ai, .battle-flash-neutral { position: absolute; pointer-events: none; z-index: 50; }
+        .battle-flash-player { animation: flash-player 0.5s ease-out; }
+        .battle-flash-ai { animation: flash-ai 0.5s ease-out; }
+        .battle-flash-neutral { animation: flash-neutral 0.5s ease-out; }
+        @keyframes flash-player { 0%, 100% { box-shadow: 0 0 0px 0px rgba(56, 161, 105, 0.7); } 50% { box-shadow: 0 0 10px 5px rgba(56, 161, 105, 0.7); } }
+        @keyframes flash-ai { 0%, 100% { box-shadow: 0 0 0px 0px rgba(229, 62, 62, 0.7); } 50% { box-shadow: 0 0 10px 5px rgba(229, 62, 62, 0.7); } }
+        @keyframes flash-neutral { 0%, 100% { box-shadow: 0 0 0px 0px rgba(113, 128, 150, 0.7); } 50% { box-shadow: 0 0 10px 5px rgba(113, 128, 150, 0.7); } }
+    </style>
+</head>
+<body class="no-select">
+    <div id="gameContainer">
+        <!-- TOP BAR -->
+        <div id="topBar" class="text-sm flex justify-between items-center">
+            <div class="flex items-center space-x-2">
+                <span>Day: <span id="dayCounter">1</span></span>
+                <span>| Turn: <span id="turnPlayer">Player</span></span>
+                <span>| Player Cities: <span id="playerCityCount">1</span></span>
+                <span>| AI Cities: <span id="aiCityCount">1</span></span>
+                <button id="nextUnitButton" class="btn btn-secondary text-xs">Next Unit</button>
+                <button id="cityListButton" class="btn btn-secondary text-xs">City List</button>
+            </div>
+            <div class="flex items-center space-x-2">
+                 <div id="zoomControlContainer" class="flex items-center gap-2 p-1 bg-gray-600 rounded-md">
+                    <label for="zoomSlider" class="text-sm whitespace-nowrap text-white">Zoom:</label>
+                    <input type="range" id="zoomSlider" min="50" max="300" value="100" step="1" class="w-24">
+                    <span id="zoomValueLabel" class="text-sm w-12 text-right text-white">1.00x</span>
+                </div>
+                <button id="endTurnButton" class="btn">End Turn</button>
+                <button id="saveGameButton" class="btn btn-secondary">Save</button>
+                <button id="loadGameButton" class="btn btn-secondary">Load</button>
+            </div>
+        </div>
+
+        <!-- MAP AND SCROLLBARS -->
+        <div class="map-area-wrapper">
+            <div id="mapAndControlsContainer">
+                <div id="viewportContainer">
+                    <canvas id="mapCanvas"></canvas>
+                    <canvas id="minimapCanvas"></canvas>
+                </div>
+                <div id="hScrollbarContainer" class="flex items-center">
+                    <button id="hLeftArrow" class="scroll-arrow">-</button>
+                    <div id="hTrack"><div id="hThumb"></div></div>
+                    <button id="hRightArrow" class="scroll-arrow">+</button>
+                </div>
+                <div id="vScrollbarContainer" class="flex flex-col items-center">
+                    <button id="vUpArrow" class="scroll-arrow">-</button>
+                    <div id="vTrack"><div id="vThumb"></div></div>
+                    <button id="vDownArrow" class="scroll-arrow">+</button>
+                </div>
+                <div id="dummyWidget"></div>
+            </div>
+        </div>
+
+        <!-- BOTTOM BAR -->
+        <div id="bottomBar" class="grid grid-cols-3 gap-4 text-sm">
+            <div id="selectionInfoPanel" class="min-h-[110px]">
+                <h3 class="font-bold">Selection:</h3>
+                <div id="selectedUnitInfo" class="hidden selected-unit-info"></div>
+                <div id="selectedCityInfo" class="hidden selected-city-info"></div>
+                <div id="tileInfo" class="mt-1 text-xs"></div>
+            </div>
+            <div id="actionsPanel" class="min-h-[110px]">
+                <h3 class="font-bold">Actions:</h3>
+                <div id="unitActions" class="hidden space-x-1 mt-1">
+                    <button id="sleepButton" class="btn btn-secondary text-xs">Sleep</button>
+                    <button id="wakeButton" class="btn btn-secondary text-xs hidden">Wake</button>
+                    <button id="loadTransportButton" class="btn btn-secondary text-xs hidden">Load</button>
+                    <button id="unloadTransportButton" class="btn btn-secondary text-xs hidden">Unload</button>
+                    <button id="cancelDestinationButton" class="btn btn-danger text-xs hidden">Cancel Dest.</button>
+                </div>
+                 <div id="cityActions" class="hidden mt-1">
+                    <button id="openProductionModalButton" class="btn text-xs">Set Production</button>
+                </div>
+            </div>
+            <div id="messageLogPanel" class="min-h-[110px]">
+                <h3 class="font-bold">Log:</h3>
+                <div id="messageLog"><p>Welcome to Strategic Conquest Homage!</p></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODALS -->
+    <div id="productionModal" class="modal hidden">
+        <div class="modal-content">
+            <h2 class="text-xl font-bold mb-4">Set Production: <span id="productionCityName"></span></h2>
+            <div id="productionList" class="max-h-60 overflow-y-auto"></div>
+            <div id="currentProductionInfo" class="mt-2 text-sm"></div>
+            <button id="haltProductionButton" class="btn btn-danger mt-4">Halt Production</button>
+            <button id="closeProductionModalButton" class="btn btn-secondary mt-4 float-right">Close</button>
+        </div>
+    </div>
+    <div id="confirmProductionChangeModal" class="modal hidden">
+        <div class="modal-content">
+            <h2 class="text-xl font-bold mb-4">Confirm Production Change</h2>
+            <p id="confirmProductionChangeText" class="mb-4">Changing production will discard all existing progress. Are you sure?</p>
+            <div class="flex justify-end space-x-2">
+                <button id="cancelProductionChangeButton" class="btn btn-secondary">Cancel</button>
+                <button id="confirmProductionChangeButton" class="btn btn-danger">Confirm</button>
+            </div>
+        </div>
+    </div>
+    <div id="gameOverModal" class="modal hidden">
+        <div class="modal-content text-center">
+            <h2 id="gameOverMessage" class="text-2xl font-bold mb-4">Game Over!</h2>
+            <button id="restartGameButton" class="btn">Play Again</button>
+        </div>
+    </div>
+    <div id="startupModal" class="modal">
+        <div class="modal-content">
+            <h2 class="text-xl font-bold mb-4">Strategic Conquest Homage</h2>
+            <p class="mb-2">Prepare for world domination!</p>
+            <label for="difficultyRange" class="block mb-1">Difficulty (1-5, affects AI):</label>
+            <input type="range" id="difficultyRange" min="1" max="5" value="3" class="w-full mb-4">
+            <button id="startGameButton" class="btn w-full">Start New Game</button>
+        </div>
+    </div>
+    <div id="cityListModal" class="modal hidden">
+        <div class="modal-content w-full max-w-2xl">
+            <h2 class="text-xl font-bold mb-4">City Production Summary</h2>
+            <div class="max-h-96 overflow-y-auto">
+                <table class="w-full text-left text-sm">
+                    <thead>
+                        <tr class="border-b border-gray-500">
+                            <th class="p-2">City Name</th>
+                            <th class="p-2">Coords</th>
+                            <th class="p-2">Producing</th>
+                            <th class="p-2">Progress</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cityListTableBody"></tbody>
+                </table>
+            </div>
+            <button id="closeCityListModalButton" class="btn btn-secondary mt-4 float-right">Close</button>
+        </div>
+    </div>
+     <div id="pieceInfoModal" class="modal hidden">
+        <div class="modal-content min-w-[350px]">
+            <h2 class="text-xl font-bold mb-4">Unit Information</h2>
+            <div id="pieceInfoContent" class="mb-4"></div>
+            <div class="flex justify-between">
+                <button id="prevPieceButton" class="btn btn-secondary">&lt; Prev</button>
+                <button id="closePieceInfoModalButton" class="btn btn-secondary">Close</button>
+                <button id="nextPieceButton" class="btn btn-secondary">Next &gt;</button>
+            </div>
+        </div>
+    </div>
+    
+    <script type="module">
+        // Firebase Imports
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Firebase Configuration & Initialization
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : { apiKey: "YOUR_API_KEY", authDomain: "YOUR_AUTH_DOMAIN", projectId: "YOUR_PROJECT_ID" };
+        const fbApp = initializeApp(firebaseConfig);
+        const db = getFirestore(fbApp);
+        const auth = getAuth(fbApp);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'strategic-conquest-refactored-dev';
+        let userId = null;
+        let isAuthReady = false;
+
+        // --- CORE GAME CONSTANTS ---
+        const TILE_SIZE = 16;
+        const WORLD_WIDTH_TILES = 100;
+        const WORLD_HEIGHT_TILES = 60;
+        const WORLD_WIDTH_PX = WORLD_WIDTH_TILES * TILE_SIZE;
+        const WORLD_HEIGHT_PX = WORLD_HEIGHT_TILES * TILE_SIZE;
+        const MINIMAP_DISPLAY_WIDTH_PX = 150;
+        const MINIMAP_ASPECT_RATIO = WORLD_HEIGHT_TILES / WORLD_WIDTH_TILES;
+        const MINIMAP_DISPLAY_HEIGHT_PX = MINIMAP_DISPLAY_WIDTH_PX * MINIMAP_ASPECT_RATIO;
+        const MINIMAP_TILE_WIDTH = MINIMAP_DISPLAY_WIDTH_PX / WORLD_WIDTH_TILES;
+        const MINIMAP_TILE_HEIGHT = MINIMAP_DISPLAY_HEIGHT_PX / WORLD_HEIGHT_TILES;
+        const MIN_ZOOM_FACTOR = 0.5, MAX_ZOOM_FACTOR = 3.0, DEFAULT_ZOOM_FACTOR = 1.0;
+        const WHEEL_ZOOM_SENSITIVITY = 0.001;
+        const EDGE_SCROLL_MARGIN = 40;
+        const EDGE_SCROLL_SPEED = 10;
+        const DRAG_THRESHOLD = 5;
+        const MIN_WATER_BODY_FOR_PORT = 5;
+        const BATTLE_FLASH_DURATION = 500;
+        const TERRAIN_TYPES = { WATER: 0, LAND: 1 };
+        const UNIT_TYPES_CONFIG = {
+            ARMY:      { name: "Army",      icon: "💂", strength: 1, maxMoves: 6,  cost: 4,  isLand: true, isAir: false, isSea: false, canCapture: true,  fuel: 0,  cargoCapacity: 0, productionGroup: 'ground' },
+            FIGHTER:   { name: "Fighter",   icon: "✈️", strength: 1,  maxMoves: 20, cost: 10, isLand: false, isAir: true,  isSea: false, canCapture: false, fuel: 20, cargoCapacity: 0, attackBonusVsAir: 2, productionGroup: 'air' },
+            TRANSPORT: { name: "Transport", icon: "🚢", strength: 3,  maxMoves: 8,  cost: 15, isLand: false, isAir: false, isSea: true,  canCapture: false, fuel: 0,  cargoCapacity: 8, canCarry: ['ARMY'], productionGroup: 'naval' },
+            CARRIER:   { name: "Carrier",   icon: "🛥️", strength: 8, maxMoves: 3, cost: 25, isLand: false, isAir: false, isSea: true, canCapture: false, fuel: 0, cargoCapacity: 10, canCarry: ['FIGHTER'], productionGroup: 'naval' },
+            SUBMARINE: { name: "Submarine", icon: "🌊", strength: 3,  maxMoves: 2,  cost: 15, isLand: false, isAir: false, isSea: true,  canCapture: false, fuel: 0,  cargoCapacity: 0, isStealth: true, attackBonusVsSea: 2, productionGroup: 'naval' },
+            DESTROYER: { name: "Destroyer", icon: "🛡️", strength: 3,  maxMoves: 4,  cost: 15, isLand: false, isAir: false, isSea: true,  canCapture: false, fuel: 0,  cargoCapacity: 0, detectsSubmarines: true, attackBonusVsSub: 2, productionGroup: 'naval' },
+            BATTLESHIP:{ name: "Battleship",icon: "⚔️", strength: 15, maxMoves: 3,  cost: 25, isLand: false, isAir: false, isSea: true,  canCapture: false, fuel: 0,  cargoCapacity: 0, productionGroup: 'naval' },
+            BOMBER:    { name: "Bomber",    icon: "💣", strength: 2,  maxMoves: 10, cost: 20, isLand: false, isAir: true,  isSea: false, canCapture: false, fuel: 30, cargoCapacity: 0, isSingleUseAttacker: true, productionGroup: 'air' }
+        };
+        const PLAYER_ID = 'player';
+        const AI_ID = 'ai';
+
+        // --- DOM ELEMENT REFERENCES ---
+        let mapCanvas, mapCtx, minimapCanvas, minimapCtx, viewportContainer;
+        let hLeftArrow, hRightArrow, hTrack, hThumb, vUpArrow, vDownArrow, vTrack, vThumb;
+        let zoomSliderEl, zoomValueLabelEl;
+        let dayCounterEl, turnPlayerEl, playerCityCountEl, aiCityCountEl, nextUnitButtonEl, endTurnButtonEl, saveGameButtonEl, loadGameButtonEl, cityListButtonEl;
+        let selectedUnitInfoEl, selectedCityInfoEl, tileInfoEl;
+        let unitActionsEl, cityActionsEl, sleepButtonEl, wakeButtonEl, loadTransportButtonEl, unloadTransportButtonEl, cancelDestinationButtonEl, openProductionModalButtonEl;
+        let messageLogEl, productionModalEl, productionCityNameEl, productionListEl, currentProductionInfoEl, closeProductionModalButtonEl, haltProductionButtonEl;
+        let confirmProdChangeModalEl, confirmProdChangeTextEl, cancelProdChangeBtnEl, confirmProdChangeBtnEl;
+        let gameOverModalEl, gameOverMessageEl, restartGameButtonEl, startupModalEl, difficultyRangeEl, startGameButtonEl;
+        let cityListModalEl, cityListTableBodyEl, closeCityListModalButtonEl;
+        let pieceInfoModalEl, pieceInfoContentEl, prevPieceButtonEl, nextPieceButtonEl, closePieceInfoModalButtonEl;
+        
+        // --- GAME STATE VARIABLES ---
+        let gameMap = [], cities = {}, units = {};
+        let currentPlayer = PLAYER_ID, currentDay = 1, difficulty = 3;
+        let selectedUnitId = null, selectedCityId = null;
+        let gameRunning = false, unitCounter = 0, cityCounter = 0;
+        let pendingProductionChange = { cityId: null, unitType: null };
+        let lastClickedTile = { x: null, y: null };
+        let lastSelectedIdleUnitIndex = -1;
+        let pieceInfoModalUnits = [], pieceInfoModalIndex = 0;
+
+        // --- VIEWPORT & INTERACTION STATE ---
+        let viewportWorldX = 0, viewportWorldY = 0, currentZoomFactor = DEFAULT_ZOOM_FACTOR;
+        let isDraggingHScroll = false, isDraggingVScroll = false;
+        let scrollThumbDragStartX, scrollThumbDragStartY, initialViewportWorldX_scroll, initialViewportWorldY_scroll;
+        let isMouseDownOnMap = false, isMapPanning = false, isMinimapPanning = false, isActuallyDraggingUnit = false, isDraggingStack = false;
+        let panStartX, panStartY, initialPanViewportX, initialPanViewportY;
+        let draggedUnitId = null, unitDragCurrentMouseMapCoords = null;
+        let offscreenMinimapCanvas, offscreenMinimapCtx;
+
+        window.onload = function() {
+            queryAllDOMElements();
+            setupInitialCanvasAndUI();
+            addEventListeners();
+            authSetup();
+            handleResize();
+            console.log("Refactored Initialization complete.");
+        };
+        
+        // --- INITIALIZATION ---
+        function queryAllDOMElements() {
+            mapCanvas = document.getElementById('mapCanvas'); mapCtx = mapCanvas.getContext('2d');
+            minimapCanvas = document.getElementById('minimapCanvas'); minimapCtx = minimapCanvas.getContext('2d');
+            viewportContainer = document.getElementById('viewportContainer');
+            hLeftArrow = document.getElementById('hLeftArrow'); hRightArrow = document.getElementById('hRightArrow');
+            hTrack = document.getElementById('hTrack'); hThumb = document.getElementById('hThumb');
+            vUpArrow = document.getElementById('vUpArrow'); vDownArrow = document.getElementById('vDownArrow');
+            vTrack = document.getElementById('vTrack'); vThumb = document.getElementById('vThumb');
+            zoomSliderEl = document.getElementById('zoomSlider'); zoomValueLabelEl = document.getElementById('zoomValueLabel');
+            dayCounterEl = document.getElementById('dayCounter'); turnPlayerEl = document.getElementById('turnPlayer');
+            playerCityCountEl = document.getElementById('playerCityCount'); aiCityCountEl = document.getElementById('aiCityCount');
+            nextUnitButtonEl = document.getElementById('nextUnitButton'); endTurnButtonEl = document.getElementById('endTurnButton');
+            saveGameButtonEl = document.getElementById('saveGameButton'); loadGameButtonEl = document.getElementById('loadGameButton');
+            cityListButtonEl = document.getElementById('cityListButton');
+            selectedUnitInfoEl = document.getElementById('selectedUnitInfo'); selectedCityInfoEl = document.getElementById('selectedCityInfo');
+            tileInfoEl = document.getElementById('tileInfo');
+            unitActionsEl = document.getElementById('unitActions'); cityActionsEl = document.getElementById('cityActions');
+            sleepButtonEl = document.getElementById('sleepButton'); wakeButtonEl = document.getElementById('wakeButton');
+            loadTransportButtonEl = document.getElementById('loadTransportButton'); unloadTransportButtonEl = document.getElementById('unloadTransportButton');
+            cancelDestinationButtonEl = document.getElementById('cancelDestinationButton');
+            openProductionModalButtonEl = document.getElementById('openProductionModalButton');
+            messageLogEl = document.getElementById('messageLog');
+            productionModalEl = document.getElementById('productionModal'); productionCityNameEl = document.getElementById('productionCityName');
+            productionListEl = document.getElementById('productionList'); currentProductionInfoEl = document.getElementById('currentProductionInfo');
+            closeProductionModalButtonEl = document.getElementById('closeProductionModalButton');
+            haltProductionButtonEl = document.getElementById('haltProductionButton');
+            confirmProdChangeModalEl = document.getElementById('confirmProductionChangeModal');
+            confirmProdChangeTextEl = document.getElementById('confirmProductionChangeText');
+            cancelProdChangeBtnEl = document.getElementById('cancelProductionChangeButton');
+            confirmProdChangeBtnEl = document.getElementById('confirmProductionChangeButton');
+            gameOverModalEl = document.getElementById('gameOverModal'); gameOverMessageEl = document.getElementById('gameOverMessage');
+            restartGameButtonEl = document.getElementById('restartGameButton');
+            startupModalEl = document.getElementById('startupModal');
+            difficultyRangeEl = document.getElementById('difficultyRange');
+            startGameButtonEl = document.getElementById('startGameButton');
+            cityListModalEl = document.getElementById('cityListModal');
+            cityListTableBodyEl = document.getElementById('cityListTableBody');
+            closeCityListModalButtonEl = document.getElementById('closeCityListModalButton');
+            pieceInfoModalEl = document.getElementById('pieceInfoModal');
+            pieceInfoContentEl = document.getElementById('pieceInfoContent');
+            prevPieceButtonEl = document.getElementById('prevPieceButton');
+            nextPieceButtonEl = document.getElementById('nextPieceButton');
+            closePieceInfoModalButtonEl = document.getElementById('closePieceInfoModalButton');
+        }
+
+        function setupInitialCanvasAndUI() {
+            minimapCanvas.width = MINIMAP_DISPLAY_WIDTH_PX;
+            minimapCanvas.height = MINIMAP_DISPLAY_HEIGHT_PX;
+            zoomSliderEl.min = MIN_ZOOM_FACTOR * 100;
+            zoomSliderEl.max = MAX_ZOOM_FACTOR * 100;
+            zoomSliderEl.value = DEFAULT_ZOOM_FACTOR * 100;
+            zoomValueLabelEl.textContent = DEFAULT_ZOOM_FACTOR.toFixed(2) + "x";
+            saveGameButtonEl.disabled = true;
+            loadGameButtonEl.disabled = true;
+        }
+
+        function addEventListeners() {
+            hLeftArrow.addEventListener('click', () => scrollMap(-1, 0));
+            hRightArrow.addEventListener('click', () => scrollMap(1, 0));
+            vUpArrow.addEventListener('click', () => scrollMap(0, -1));
+            vDownArrow.addEventListener('click', () => scrollMap(0, 1));
+            hTrack.addEventListener('mousedown', handleTrackClick);
+            vTrack.addEventListener('mousedown', handleTrackClick);
+            hThumb.addEventListener('mousedown', handleThumbMouseDown);
+            vThumb.addEventListener('mousedown', handleThumbMouseDown);
+            zoomSliderEl.addEventListener('input', (e) => applyZoom(parseFloat(e.target.value) / 100));
+            mapCanvas.addEventListener('wheel', handleMouseWheelZoom, { passive: false });
+            mapCanvas.addEventListener('mousedown', handleMapMouseDown);
+            mapCanvas.addEventListener('dblclick', handleTileDoubleClick);
+            mapCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
+            minimapCanvas.addEventListener('mousedown', handleMinimapMouseDown);
+            document.addEventListener('mousemove', handleGlobalMouseMove);
+            document.addEventListener('mouseup', handleGlobalMouseUp);
+            document.addEventListener('keydown', handleKeyDown);
+            window.addEventListener('resize', handleResize);
+            startGameButtonEl.onclick = () => { startupModalEl.classList.add('hidden'); initializeGame(); };
+            endTurnButtonEl.addEventListener('click', endTurn);
+            saveGameButtonEl.onclick = saveGame;
+            loadGameButtonEl.onclick = loadGame;
+            openProductionModalButtonEl.addEventListener('click', openProductionMenu);
+            closeProductionModalButtonEl.addEventListener('click', () => productionModalEl.classList.add('hidden'));
+            restartGameButtonEl.onclick = () => { gameOverModalEl.classList.add('hidden'); startupModalEl.classList.remove('hidden'); initializeGame(); };
+            sleepButtonEl.onclick = sleepUnit;
+            wakeButtonEl.onclick = wakeUnit;
+            loadTransportButtonEl.onclick = loadTransport;
+            unloadTransportButtonEl.onclick = unloadTransport;
+            cancelDestinationButtonEl.onclick = cancelUnitDestination;
+            nextUnitButtonEl.onclick = selectNextIdlePlayerUnit;
+            haltProductionButtonEl.addEventListener('click', haltProduction);
+            cancelProdChangeBtnEl.addEventListener('click', () => confirmProdChangeModalEl.classList.add('hidden'));
+            confirmProdChangeBtnEl.addEventListener('click', confirmProductionChange);
+            cityListButtonEl.addEventListener('click', openCityListModal);
+            closeCityListModalButtonEl.addEventListener('click', () => cityListModalEl.classList.add('hidden'));
+            closePieceInfoModalButtonEl.addEventListener('click', () => pieceInfoModalEl.classList.add('hidden'));
+            prevPieceButtonEl.addEventListener('click', () => displayPieceInfo(pieceInfoModalIndex - 1));
+            nextPieceButtonEl.addEventListener('click', () => displayPieceInfo(pieceInfoModalIndex + 1));
+        }
+
+        // --- CORE GAME LOOP & TURN MANAGEMENT ---
+        function initializeGame() {
+            logMessage("---------------------------------", "system");
+            logMessage("Starting new game...");
+            gameRunning = true;
+            currentPlayer = PLAYER_ID;
+            currentDay = 1;
+            unitCounter = 0;
+            cityCounter = 0;
+            cities = {};
+            units = {};
+            selectedUnitId = null;
+            selectedCityId = null;
+            lastSelectedIdleUnitIndex = -1;
+            difficulty = parseInt(difficultyRangeEl.value);
+            
+            generateMap();
+            Object.values(cities).forEach(city => city.isPort = checkIsPort(city.x, city.y));
+            Object.values(units).forEach(unit => updateFogOfWar(unit.owner, unit.x, unit.y, 2));
+            Object.values(cities).forEach(city => updateFogOfWar(city.owner, city.x, city.y, 3));
+            preRenderMinimapBackground();
+
+            const playerStartCity = Object.values(cities).find(c => c.owner === PLAYER_ID);
+            if (playerStartCity) centerViewOn(playerStartCity.x, playerStartCity.y);
+            else centerViewOn(Math.floor(WORLD_WIDTH_TILES / 2), Math.floor(WORLD_HEIGHT_TILES / 2));
+            
+            updateUI();
+            logMessage(`Game started. Difficulty: ${difficulty}. Player turn.`);
+            redrawAll();
+        }
+
+        async function endTurn() {
+            if (!gameRunning) return;
+            logMessage(`Player ${currentPlayer} ends turn.`);
+            
+            if (currentPlayer === PLAYER_ID) {
+                selectedUnitId = null; 
+                selectedCityId = null;
+                currentPlayer = AI_ID;
+                updateUI();
+                redrawAll();
+                setTimeout(aiTurn, 250);
+            } else { // AI's turn is ending
+                currentPlayer = PLAYER_ID;
+                currentDay++;
+                logMessage(`Day ${currentDay} begins.`, 'system');
+                
+                Object.values(units).filter(u => u.owner === PLAYER_ID).forEach(unit => {
+                    const unitConfig = UNIT_TYPES_CONFIG[unit.type];
+                    if (!unit.madeOpportunityAttack) {
+                        unit.movesRemaining = unit.crippled ? Math.floor(unitConfig.maxMoves / 2) : unitConfig.maxMoves;
+                    }
+                    unit.madeOpportunityAttack = false;
+                    unit.hasAttackedThisTurn = false;
+
+                    const tile = gameMap[unit.y]?.[unit.x];
+                    const cityOnTile = tile?.cityId ? cities[tile.cityId] : null;
+
+                    if (unit.crippled && cityOnTile && cityOnTile.owner === PLAYER_ID) {
+                        unit.currentStrength++;
+                        if(unit.currentStrength >= unit.strength) {
+                            unit.currentStrength = unit.strength;
+                            unit.crippled = false;
+                            logMessage(`${unit.type} ${unit.id} fully repaired.`, 'success');
+                        }
+                    }
+
+                    if (unitConfig.isAir) {
+                        const isLanded = (cityOnTile && cityOnTile.owner === PLAYER_ID) || (unit.transportedBy && units[unit.transportedBy]?.type === 'CARRIER');
+                        if (isLanded) {
+                            unit.fuelRemaining = unit.maxFuel;
+                        } else if (!unit.hasMovedThisTurn) {
+                            unit.fuelRemaining--;
+                             logMessage(`${unit.type} ${unit.id} used 1 fuel to hover.`, 'info');
+                            if (unit.fuelRemaining <= 0) {
+                                logMessage(`${unit.type} ${unit.id} crashed out of fuel!`, 'error');
+                                destroyUnit(unit.id);
+                            }
+                        }
+                    }
+                    unit.hasMovedThisTurn = false;
+                    if (unit.status === 'sleeping') unit.movesRemaining = 0;
+                });
+                
+                handleCityProduction(PLAYER_ID);
+                await processAllAutomatedMoves(PLAYER_ID); 
+                logMessage("Player's turn.");
+                selectNextIdlePlayerUnit();
+            }
+            updateUI();
+            redrawAll();
+        }
+
+        async function aiTurn() {
+            logMessage("AI is thinking...", 'ai');
+            
+            Object.values(cities).filter(c => c.owner === AI_ID).forEach(city => {
+                if (!city.productionQueue) {
+                    const choices = ['ARMY', 'FIGHTER'];
+                    if (city.isPort) choices.push('TRANSPORT', 'DESTROYER');
+                    const choice = choices[Math.floor(Math.random() * choices.length)];
+                    setCityProduction(city.id, choice);
+                }
+            });
+            handleCityProduction(AI_ID);
+            
+            const aiUnits = Object.values(units).filter(u => u.owner === AI_ID && u.status !== 'sleeping');
+            for (const unit of aiUnits) {
+                if (!units[unit.id]) continue; 
+                
+                const playerTargets = [...Object.values(cities).filter(c => c.owner === PLAYER_ID), ...Object.values(units).filter(u => u.owner === PLAYER_ID)];
+                if (playerTargets.length > 0) {
+                    playerTargets.sort((a,b) => getDistance(unit.x, unit.y, a.x, a.y) - getDistance(unit.x, unit.y, b.x, b.y));
+                    const target = playerTargets[0];
+                    if (target) {
+                        const path = getPath(unit.x, unit.y, target.x, target.y);
+                        if(path.length > 0) {
+                            const stepsToTake = Math.min(path.length, unit.movesRemaining);
+                            await executeMove(unit.id, path.slice(0, stepsToTake));
+                        }
+                    }
+                }
+            }
+            
+            logMessage("AI turn finished.", 'ai');
+            await endTurn();
+        }
+
+        // --- INTERACTION & EVENT HANDLERS ---
+        
+        function handleMapMouseDown(event) {
+            isDraggingStack = (event.button === 2 || event.ctrlKey);
+            if (isDraggingStack) {
+                event.preventDefault();
+            }
+            isMouseDownOnMap = true;
+            panStartX = event.clientX;
+            panStartY = event.clientY;
+            initialPanViewportX = viewportWorldX;
+            initialPanViewportY = viewportWorldY;
+            draggedUnitId = null;
+
+            const { tileX, tileY } = screenToTileCoords(event.clientX, event.clientY);
+            if (tileX >= 0 && tileX < WORLD_WIDTH_TILES && tileY >= 0 && tileY < WORLD_HEIGHT_TILES) {
+                if (selectedUnitId && units[selectedUnitId] && units[selectedUnitId].x === tileX && units[selectedUnitId].y === tileY) {
+                     draggedUnitId = selectedUnitId;
+                } else {
+                    const tile = gameMap[tileY][tileX];
+                    const playerUnitOnTile = tile.units
+                        .map(id => units[id])
+                        .find(u => u && u.owner === PLAYER_ID && u.status !== 'transported');
+
+                    if (playerUnitOnTile && currentPlayer === PLAYER_ID) {
+                        draggedUnitId = playerUnitOnTile.id;
+                        if (selectedUnitId !== draggedUnitId) {
+                            selectedUnitId = draggedUnitId;
+                            selectedCityId = null;
+                            updateUI();
+                            redrawAll();
+                        }
+                    }
+                }
+            }
+        }
+
+        function handleGlobalMouseMove(event) {
+            if (isMinimapPanning || isDraggingHScroll || isDraggingVScroll) {
+                if (isMinimapPanning) { 
+                    const rect = minimapCanvas.getBoundingClientRect();
+                    const minimapMouseX = event.clientX - rect.left; const minimapMouseY = event.clientY - rect.top;
+                    panToMinimapLocation(Math.max(0, Math.min(minimapMouseX, MINIMAP_DISPLAY_WIDTH_PX)), Math.max(0, Math.min(minimapMouseY, MINIMAP_DISPLAY_HEIGHT_PX)));
+                } else { handleScrollbarThumbMouseMove(event); }
+                return;
+            }
+
+            if (!isMouseDownOnMap) return;
+
+            const dx = event.clientX - panStartX;
+            const dy = event.clientY - panStartY;
+            
+            if (!isMapPanning && !isActuallyDraggingUnit && (Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD)) {
+                if (draggedUnitId) {
+                    isActuallyDraggingUnit = true; 
+                } else {
+                    isMapPanning = true; 
+                    mapCanvas.classList.add('panning');
+                }
+            }
+            
+            if (isMapPanning) {
+                viewportWorldX = initialPanViewportX - (dx / currentZoomFactor);
+                viewportWorldY = initialPanViewportY - (dy / currentZoomFactor);
+                clampViewportWorldCoords();
+                redrawAll();
+            } else if (isActuallyDraggingUnit) {
+                const rect = viewportContainer.getBoundingClientRect();
+                if (event.clientX < rect.left + EDGE_SCROLL_MARGIN) viewportWorldX -= EDGE_SCROLL_SPEED / currentZoomFactor;
+                else if (event.clientX > rect.right - EDGE_SCROLL_MARGIN) viewportWorldX += EDGE_SCROLL_SPEED / currentZoomFactor;
+                if (event.clientY < rect.top + EDGE_SCROLL_MARGIN) viewportWorldY -= EDGE_SCROLL_SPEED / currentZoomFactor;
+                else if (event.clientY > rect.bottom - EDGE_SCROLL_MARGIN) viewportWorldY += EDGE_SCROLL_SPEED / currentZoomFactor;
+                clampViewportWorldCoords();
+
+                const { tileX, tileY } = screenToTileCoords(event.clientX, event.clientY);
+                unitDragCurrentMouseMapCoords = (tileX >= 0 && tileX < WORLD_WIDTH_TILES && tileY >= 0 && tileY < WORLD_HEIGHT_TILES) ? { x: tileX, y: tileY } : null;
+                redrawAll();
+            }
+        }
+
+        async function handleGlobalMouseUp(event) {
+            const wasPanning = isMapPanning;
+            const wasDragging = isActuallyDraggingUnit;
+            const wasSimpleClick = isMouseDownOnMap && !wasPanning && !wasDragging;
+
+            isMouseDownOnMap = false;
+            isMapPanning = false;
+            isActuallyDraggingUnit = false;
+            mapCanvas.classList.remove('panning');
+
+            if (wasDragging && draggedUnitId && unitDragCurrentMouseMapCoords) {
+                const initialUnit = units[draggedUnitId];
+                if (!initialUnit) return;
+
+                const unitsToMove = [];
+                if (isDraggingStack) {
+                    const tile = gameMap[initialUnit.y][initialUnit.x];
+                    tile.units.forEach(uid => {
+                        const unit = units[uid];
+                        if (unit && unit.owner === PLAYER_ID) {
+                            unitsToMove.push(unit);
+                        }
+                    });
+                     logMessage(`Stack move order issued for ${unitsToMove.length} units.`, 'info');
+                } else {
+                    unitsToMove.push(initialUnit);
+                }
+
+                for (const unit of unitsToMove) {
+                    unit.destination = { x: unitDragCurrentMouseMapCoords.x, y: unitDragCurrentMouseMapCoords.y };
+                    unit.status = 'movingToDestination';
+                    const path = getPath(unit.x, unit.y, unit.destination.x, unit.destination.y);
+                    if (path.length > 0) {
+                        await executeMove(unit.id, path);
+                        if (units[unit.id] && unit.destination && units[unit.id].x === unit.destination.x && units[unit.id].y === unit.destination.y) {
+                            unit.destination = null;
+                            unit.status = 'idle';
+                            logMessage(`${unit.type} ${unit.id} reached destination this turn.`, 'info');
+                        }
+                    }
+                }
+            } else if (wasSimpleClick) {
+                const { tileX, tileY } = screenToTileCoords(event.clientX, event.clientY);
+                lastClickedTile = { x: tileX, y: tileY };
+                if (tileX >= 0 && tileX < WORLD_WIDTH_TILES && tileY >= 0 && tileY < WORLD_HEIGHT_TILES) {
+                    handleSelectionAndCycling(tileX, tileY);
+                }
+            }
+
+            draggedUnitId = null;
+            unitDragCurrentMouseMapCoords = null;
+            isDraggingStack = false;
+            if (wasDragging || wasSimpleClick) {
+                updateUI();
+                redrawAll();
+            }
+            if (isMinimapPanning) { isMinimapPanning = false; minimapCanvas.classList.remove('panning'); }
+            if (isDraggingHScroll || isDraggingVScroll) { handleScrollbarThumbMouseUp(); }
+        }
+
+        // --- MOVEMENT & COMBAT LOGIC ---
+        
+        function checkForInterrupts(unit) {
+            if (!unit) return false;
+            const adjacentTiles = getAdjacentTiles(unit.x, unit.y);
+            let interrupt = false;
+            for (const tilePos of adjacentTiles) {
+                const tile = gameMap[tilePos.y][tilePos.x];
+                const hasEnemyUnit = tile.units.some(uid => {
+                    const otherUnit = units[uid];
+                    if (!otherUnit || otherUnit.owner === unit.owner) return false;
+                    // Submarines are not detected unless the current unit is a destroyer
+                    if (otherUnit.type === 'SUBMARINE' && unit.type !== 'DESTROYER') return false;
+                    return true;
+                });
+                const nonPlayerCity = tile.cityId && cities[tile.cityId] && cities[tile.cityId].owner !== unit.owner;
+
+                if (hasEnemyUnit || nonPlayerCity) {
+                    interrupt = true;
+                    break; 
+                }
+            }
+
+            if (interrupt && unit.destination) {
+                logMessage(`${unit.type} ${unit.id} halted: encountered new situation.`, 'important');
+                unit.destination = null;
+                unit.status = 'idle';
+                return true; 
+            }
+            return false;
+        }
+
+        async function executeMove(unitId, path) {
+            let unit = units[unitId];
+            if (!unit) return;
+
+            const stepsToTake = Math.min(path.length, unit.movesRemaining);
+            if (stepsToTake === 0) return;
+
+            let stepsTaken = 0;
+            for(let i = 0; i < stepsToTake; i++) {
+                unit = units[unitId];
+                if (!unit) break;
+
+                const step = path[i];
+                const enemyOnTile = gameMap[step.y]?.[step.x]?.units.map(id => units[id]).find(u => u && u.owner !== unit.owner);
+
+                if (enemyOnTile) {
+                    // Don't initiate combat if the enemy is a hidden sub
+                    if(enemyOnTile.type === 'SUBMARINE' && unit.type !== 'DESTROYER') {
+                         // Path is blocked, but we don't know why
+                         logMessage(`${unit.type} ${unit.id} move blocked.`, 'info');
+                         unit.destination = null;
+                         unit.status = 'idle';
+                         break;
+                    }
+                    initiateCombat(unitId, enemyOnTile.id);
+                    break; 
+                }
+
+                if (isMoveValid(unit, step.x, step.y)) {
+                    stepsTaken++;
+                    const moveResult = moveUnitOnDataLayer(unitId, step.x, step.y);
+                    if (!moveResult) { // Unit was destroyed (e.g., fuel crash)
+                        break;
+                    }
+                    if (checkForInterrupts(units[unitId])) {
+                        break; 
+                    }
+                } else {
+                    break; 
+                }
+            }
+            
+            unit = units[unitId]; 
+            if (unit && stepsTaken > 0) {
+                unit.movesRemaining -= stepsTaken;
+                unit.hasMovedThisTurn = true;
+                
+                const finalTile = gameMap[unit.y][unit.x];
+                if (finalTile.cityId && cities[finalTile.cityId]?.owner !== unit.owner) {
+                    if (!finalTile.units.some(uid => units[uid] && units[uid].owner !== unit.owner && uid !== unitId)) {
+                        captureCity(unitId, finalTile.cityId);
+                    }
+                }
+            }
+            updateUI();
+            redrawAll();
+        }
+
+        function moveUnitOnDataLayer(unitId, targetX, targetY) {
+            const unit = units[unitId];
+            if (!unit) return false;
+            
+            const oldTileUnits = gameMap[unit.y][unit.x].units;
+            const unitIndex = oldTileUnits.indexOf(unitId);
+            if (unitIndex > -1) oldTileUnits.splice(unitIndex, 1);
+            
+            unit.x = targetX;
+            unit.y = targetY;
+            gameMap[targetY][targetX].units.push(unitId);
+
+            const unitConfig = UNIT_TYPES_CONFIG[unit.type];
+            if (unit.cargo && unit.cargo.length > 0) {
+                unit.cargo.forEach(cargoId => {
+                    if(units[cargoId]) {
+                        units[cargoId].x = targetX;
+                        units[cargoId].y = targetY;
+                    }
+                });
+            }
+
+            if (unitConfig.isAir) {
+                const tile = gameMap[targetY]?.[targetX];
+                const cityOnTile = tile?.cityId ? cities[tile.cityId] : null;
+                const carrierOnTile = tile?.units.map(id => units[id]).find(u => u && u.owner === unit.owner && u.type === 'CARRIER');
+                const isLanded = (cityOnTile && cityOnTile.owner === unit.owner) || carrierOnTile;
+
+                if (isLanded) {
+                    if (unit.fuelRemaining < unit.maxFuel) {
+                        unit.fuelRemaining = unit.maxFuel;
+                        logMessage(`${unit.type} refueled.`, 'success');
+                    }
+                } else {
+                    unit.fuelRemaining--;
+                    if (unit.fuelRemaining <= 0) {
+                        logMessage(`${unit.type} ${unit.id} crashed out of fuel!`, 'error');
+                        destroyUnit(unitId);
+                        return false; 
+                    }
+                }
+            }
+            
+            updateFogOfWar(unit.owner, unit.x, unit.y);
+            return true;
+        }
+
+        function isMoveValid(unit, targetX, targetY) {
+            const unitConfig = UNIT_TYPES_CONFIG[unit.type];
+            const targetTile = gameMap[targetY][targetX];
+
+            if (unitConfig.isLand && targetTile.terrain === TERRAIN_TYPES.WATER) return false;
+            if (unitConfig.isSea && targetTile.terrain === TERRAIN_TYPES.LAND && !(targetTile.cityId && cities[targetTile.cityId]?.isPort)) return false;
+            
+            if (targetTile.units.some(uid => {
+                const otherUnit = units[uid];
+                if (!otherUnit || otherUnit.owner === unit.owner) return false;
+                // Cannot move onto a hidden submarine
+                if (otherUnit.type === 'SUBMARINE' && unit.type !== 'DESTROYER') return true;
+                if (otherUnit.owner !== unit.owner) return true;
+                return false;
+            })) {
+                return false;
+            }
+
+            return true;
+        }
+
+        async function processAllAutomatedMoves(ownerId) {
+            const unitsToProcess = Object.values(units).filter(u => u.owner === ownerId && u.destination && u.status === 'movingToDestination');
+            for (const unit of unitsToProcess) {
+                if (!units[unit.id] || !unit.destination) continue; 
+
+                const path = getPath(unit.x, unit.y, unit.destination.x, unit.destination.y);
+                if (path.length > 0) {
+                    await executeMove(unit.id, path);
+                    if (units[unit.id] && unit.destination && unit.x === unit.destination.x && unit.y === unit.destination.y) {
+                        unit.destination = null;
+                        unit.status = 'idle';
+                         logMessage(`${unit.type} ${unit.id} reached its destination.`, 'info');
+                    }
+                } else {
+                    unit.destination = null;
+                    unit.status = 'idle';
+                    logMessage(`No path found for ${unit.type} ${unit.id}, destination cancelled.`, 'info');
+                }
+            }
+        }
+
+        function initiateCombat(attackerId, defenderId) {
+            const attacker = units[attackerId];
+            const defender = units[defenderId];
+            if (!attacker || !defender) return;
+            
+            if(attacker.crippled && attacker.hasAttackedThisTurn) {
+                logMessage(`${attacker.type} is crippled and cannot attack again this turn.`);
+                return;
+            }
+
+            // Bomber logic
+            if (attacker.type === 'BOMBER' && (UNIT_TYPES_CONFIG[defender.type].isLand || UNIT_TYPES_CONFIG[defender.type].isSea)) {
+                logMessage(`Bomber ${attacker.id} attacks tile (${defender.x}, ${defender.y})!`, 'combat');
+                const blastRadius = Math.floor(currentDay / 100);
+                const tilesToBomb = getTilesInRadius(defender.x, defender.y, blastRadius);
+                
+                // Destroy the bomber first
+                destroyUnit(attackerId);
+
+                tilesToBomb.forEach(tilePos => {
+                    flashTile(tilePos.x, tilePos.y, 'neutral');
+                    const tile = gameMap[tilePos.y][tilePos.x];
+                    // Important: copy array of unit IDs before iterating, as destroyUnit modifies it.
+                    [...tile.units].forEach(uid => {
+                         logMessage(`${units[uid].type} destroyed in bombing!`, 'error');
+                         destroyUnit(uid);
+                    });
+                    if (tile.cityId && cities[tile.cityId]) {
+                        logMessage(`City ${cities[tile.cityId].name} neutralized by bombing!`, 'error');
+                        cities[tile.cityId].owner = 'neutral';
+                        cities[tile.cityId].productionQueue = null;
+                        cities[tile.cityId].productionProgress = 0;
+                    }
+                });
+                updateUI();
+                redrawAll();
+                return;
+            }
+
+            logMessage(`${attacker.owner}'s ${attacker.type} attacks ${defender.owner}'s ${defender.type}!`, 'combat');
+            flashTile(defender.x, defender.y, defender.owner);
+
+            attacker.movesRemaining = 0; 
+            attacker.hasAttackedThisTurn = true;
+            
+            let attackerStrength = attacker.currentStrength;
+            let defenderStrength = defender.currentStrength;
+
+            // Apply combat bonuses
+            if(attacker.type === 'FIGHTER' && (defender.type === 'FIGHTER' || defender.type === 'BOMBER')) attackerStrength *= 2;
+            if(attacker.type === 'DESTROYER' && defender.type === 'SUBMARINE') attackerStrength *= 2;
+            if(attacker.type === 'SUBMARINE' && UNIT_TYPES_CONFIG[defender.type].isSea) attackerStrength *= 2;
+            
+            const defenderCity = cities[gameMap[defender.y][defender.x].cityId];
+            if(UNIT_TYPES_CONFIG[defender.type].isSea && defenderCity && defenderCity.isPort){
+                defenderStrength /= 8;
+                logMessage('Defender caught in port! Strength reduced.', 'info');
+            }
+
+
+            const attackerRoll = Math.random() * attackerStrength;
+            const defenderRoll = Math.random() * defenderStrength;
+
+            if (attackerRoll > defenderRoll) {
+                logMessage(`Attacker wins! (${attackerRoll.toFixed(1)} vs ${defenderRoll.toFixed(1)})`, 'success');
+                const defenderTile = {x: defender.x, y: defender.y}; 
+                destroyUnit(defenderId);
+                
+                const otherUnitsOnDefenderTile = gameMap[defenderTile.y][defenderTile.x].units.length > 0;
+                 if(!otherUnitsOnDefenderTile) {
+                   moveUnitOnDataLayer(attackerId, defenderTile.x, defenderTile.y);
+                 }
+
+            } else {
+                logMessage(`Defender holds! (${defenderRoll.toFixed(1)} vs ${attackerRoll.toFixed(1)})`, 'error');
+                attacker.currentStrength = Math.max(1, Math.floor(attacker.currentStrength / 2));
+                attacker.crippled = true;
+                if (attacker.currentStrength < 1) {
+                    logMessage(`${attacker.type} was destroyed in the counter-attack.`, 'error');
+                    destroyUnit(attackerId);
+                } else {
+                    logMessage(`${attacker.type} was damaged and is now crippled. Strength: ${attacker.currentStrength}.`, 'combat');
+                }
+            }
+            updateUI();
+            redrawAll();
+        }
+
+        function captureCity(unitId, cityId) {
+            const unit = units[unitId];
+            const city = cities[cityId];
+            if (!unit || !city || !UNIT_TYPES_CONFIG[unit.type].canCapture || city.owner === unit.owner) return;
+            
+            if (city.owner === 'neutral') {
+                logMessage(`${unit.owner}'s ${unit.type} captures Neutral city ${city.name}!`, 'important');
+                city.owner = unit.owner;
+                destroyUnit(unitId);
+            } else {
+                if (Math.random() < 0.5) {
+                    logMessage(`${unit.owner}'s ${unit.type} successfully captures ${city.name}!`, 'important');
+                    city.owner = unit.owner;
+                    city.productionQueue = null;
+                    city.productionProgress = 0;
+                    destroyUnit(unitId);
+                } else {
+                    logMessage(`${unit.owner}'s ${unit.type} failed to capture ${city.name} and was destroyed!`, 'error');
+                    destroyUnit(unitId);
+                }
+            }
+            flashTile(city.x, city.y, city.owner);
+            updateUI(); 
+            checkWinCondition();
+        }
+
+        // --- UTILITIES & UNCHANGED LOGIC ---
+        function logMessage(message, type = 'info') {
+            if (!messageLogEl) return;
+            const p = document.createElement('p');
+            p.textContent = `Day ${currentDay}: ${message}`;
+            const colors = { error: '#f87171', success: '#4ade80', ai: '#facc15', combat: '#fb923c', debug: '#9ca3af', important: '#60a5fa', system: '#a78bfa' };
+            if (colors[type]) p.style.color = colors[type];
+            if (type === 'important') p.style.fontWeight = 'bold';
+            messageLogEl.prepend(p);
+        }
+
+        function getDistance(x1, y1, x2, y2) { return Math.abs(x1 - x2) + Math.abs(y1 - y2); }
+        function getPath(startX, startY, endX, endY) { const path = []; let currentX = startX; let currentY = startY; let maxPathLength = Math.max(WORLD_WIDTH_TILES, WORLD_HEIGHT_TILES) * 2; for(let i=0; i < maxPathLength; i++) { if (currentX === endX && currentY === endY) break; const dx = Math.sign(endX - currentX); const dy = Math.sign(endY - currentY); let moved = false; if (dx !== 0 && dy !== 0) { if (Math.random() < 0.5) { currentX += dx; moved = true; } else { currentY += dy; moved = true; } } else if (dx !== 0) { currentX += dx; moved = true; } else if (dy !== 0) { currentY += dy; moved = true; } if (!moved) break; path.push({ x: currentX, y: currentY }); } return path; }
+        
+        function getTilesInRadius(x, y, radius) {
+            const tiles = [];
+            for (let dy = -radius; dy <= radius; dy++) {
+                for (let dx = -radius; dx <= radius; dx++) {
+                    const checkX = x + dx;
+                    const checkY = y + dy;
+                    if (checkX >= 0 && checkX < WORLD_WIDTH_TILES && checkY >= 0 && checkY < WORLD_HEIGHT_TILES) {
+                        tiles.push({x: checkX, y: checkY});
+                    }
+                }
+            }
+            return tiles;
+        }
+
+        function getBomberStats_sc6() { const gameDayHundred = Math.floor(Math.max(0, currentDay -1) / 100); const cost = UNIT_TYPES_CONFIG.BOMBER.cost + (gameDayHundred * 5); const blastRadius = gameDayHundred; return { cost, blastRadius }; }
+        function generateMap() { gameMap = []; for (let y = 0; y < WORLD_HEIGHT_TILES; y++) { gameMap[y] = []; for (let x = 0; x < WORLD_WIDTH_TILES; x++) { let terrain = TERRAIN_TYPES.WATER; if ((x > 5 && x < 25 && y > 5 && y < 20) || (x > 40 && x < 65 && y > 25 && y < 45) || (x > 70 && x < 90 && y > 10 && y < 25)) { terrain = TERRAIN_TYPES.LAND; } if (Math.random() < 0.15 && terrain === TERRAIN_TYPES.WATER && isNearLand(x, y, 1, true)) terrain = TERRAIN_TYPES.LAND; if (Math.random() < 0.05 && terrain === TERRAIN_TYPES.LAND) terrain = TERRAIN_TYPES.WATER; gameMap[y][x] = { terrain, exploredByPlayer: false, cityId: null, units: [] }; } } placeStartingCities(); placeNeutralCities(5 + difficulty * 2); }
+        function isNearLand(x, y, radius, useInitialIslands) { for (let dy = -radius; dy <= radius; dy++) { for (let dx = -radius; dx <= radius; dx++) { if (dx === 0 && dy === 0) continue; const nx = x + dx; const ny = y + dy; if (nx >= 0 && nx < WORLD_WIDTH_TILES && ny >= 0 && ny < WORLD_HEIGHT_TILES) { if (useInitialIslands) { if ((nx > 5 && nx < 25 && ny > 5 && ny < 20) || (nx > 40 && nx < 65 && ny > 25 && ny < 45) || (nx > 70 && nx < 90 && ny > 10 && y < 25)) return true; } else if (gameMap[ny] && gameMap[ny][nx] && gameMap[ny][nx].terrain === TERRAIN_TYPES.LAND) { return true; } } } } return false; }
+        function placeStartingCities() { let playerCityPos, aiCityPos; function findValidLandSpot(preferredIslandIdx) { let attempts = 0; const islandChecks = [ (x,y) => (x > 5 && x < 25 && y > 5 && y < 20), (x,y) => (x > 40 && x < 65 && y > 25 && y < 45), (x,y) => (x > 70 && x < 90 && y > 10 && y < 25) ]; while (attempts < 500) { const x = Math.floor(Math.random() * WORLD_WIDTH_TILES); const y = Math.floor(Math.random() * WORLD_HEIGHT_TILES); if (gameMap[y][x].terrain === TERRAIN_TYPES.LAND && !gameMap[y][x].cityId) { if (preferredIslandIdx !== undefined && preferredIslandIdx < islandChecks.length) { if (islandChecks[preferredIslandIdx](x,y)) return {x,y}; } else { return {x,y}; } } attempts++; } return null; } playerCityPos = findValidLandSpot(0); if (playerCityPos) createCity(playerCityPos.x, playerCityPos.y, PLAYER_ID, "Player Capital"); aiCityPos = findValidLandSpot(1); let placementAttempts = 0; while(aiCityPos && playerCityPos && getDistance(playerCityPos.x, playerCityPos.y, aiCityPos.x, aiCityPos.y) < 20 && placementAttempts < 100) { aiCityPos = findValidLandSpot(placementAttempts % 2 === 0 ? 2 : undefined); placementAttempts++; } if (!aiCityPos) aiCityPos = findValidLandSpot(2); if (!aiCityPos) aiCityPos = findValidLandSpot(); if (aiCityPos) createCity(aiCityPos.x, aiCityPos.y, AI_ID, "AI Capital"); else logMessage("Could not place AI starting city.", "error"); if (playerCityPos) createUnit('ARMY', PLAYER_ID, playerCityPos.x, playerCityPos.y); if (aiCityPos) createUnit('ARMY', AI_ID, aiCityPos.x, aiCityPos.y); }
+        function placeNeutralCities(count) { for (let i = 0; i < count; i++) { let attempts = 0; while (attempts < 100) { const x = Math.floor(Math.random() * WORLD_WIDTH_TILES); const y = Math.floor(Math.random() * WORLD_HEIGHT_TILES); if (gameMap[y][x].terrain === TERRAIN_TYPES.LAND && !gameMap[y][x].cityId) { let tooClose = Object.values(cities).some(c => getDistance(x,y,c.x,c.y) < 8); if (!tooClose) { createCity(x, y, 'neutral', `Neutral City ${i+1}`); break; } } attempts++; } } }
+        function checkIsPort(cityX, cityY) { const neighbors = [[0,1], [0,-1], [1,0], [-1,0]]; for (const [dx, dy] of neighbors) { const waterX = cityX + dx; const waterY = cityY + dy; if (waterX >= 0 && waterX < WORLD_WIDTH_TILES && waterY >= 0 && waterY < WORLD_HEIGHT_TILES && gameMap[waterY]?.[waterX]?.terrain === TERRAIN_TYPES.WATER) { if (getWaterBodySize(waterX, waterY) >= MIN_WATER_BODY_FOR_PORT) { return true; } } } return false; }
+        function getWaterBodySize(startX, startY) { if (gameMap[startY]?.[startX]?.terrain !== TERRAIN_TYPES.WATER) return 0; const q = [{x: startX, y: startY}]; const visited = new Set([`${startX},${startY}`]); let count = 0; const maxWaterTilesToExplore = MIN_WATER_BODY_FOR_PORT + 10; while (q.length > 0) { const curr = q.shift(); count++; if (count >= maxWaterTilesToExplore) return count; const neighbors = [[0,1], [0,-1], [1,0], [-1,0]]; for (const [dx, dy] of neighbors) { const nx = curr.x + dx; const ny = curr.y + dy; const key = `${nx},${ny}`; if (nx >= 0 && nx < WORLD_WIDTH_TILES && ny >= 0 && ny < WORLD_HEIGHT_TILES && gameMap[ny]?.[nx]?.terrain === TERRAIN_TYPES.WATER && !visited.has(key)) { visited.add(key); q.push({x: nx, y: ny}); } } } return count; }
+        function createCity(x, y, owner, name) { const id = `city_${cityCounter++}`; cities[id] = { id, x, y, owner, name: name || `City ${id}`, isPort: false, productionQueue: null, productionProgress: 0 }; gameMap[y][x].cityId = id; return cities[id]; }
+        function createUnit(type, owner, x, y) { const id = `unit_${unitCounter++}`; const config = { ...UNIT_TYPES_CONFIG[type] }; if (type === 'BOMBER') config.cost = getBomberStats_sc6().cost; units[id] = { id, type, owner, x, y, strength: config.strength, currentStrength: config.strength, maxMoves: config.maxMoves, movesRemaining: config.maxMoves, fuelRemaining: config.fuel, maxFuel: config.fuel, cargo: [], status: 'idle', productionCost: config.cost, destination: null, transportedBy: null, hasMovedThisTurn: false, hasAttackedThisTurn: false, crippled: false }; gameMap[y][x].units.push(id); return units[id]; }
+        function destroyUnit(unitId) { const unit = units[unitId]; if (!unit) return; if (gameMap[unit.y]?.[unit.x]?.units.includes(unitId)) { gameMap[unit.y][unit.x].units.splice(gameMap[unit.y][unit.x].units.indexOf(unitId), 1); } Object.values(units).forEach(u => { if ((u.type === 'TRANSPORT' || u.type === 'CARRIER') && u.cargo.includes(unitId)) { u.cargo.splice(u.cargo.indexOf(unitId), 1); } }); delete units[unitId]; if (selectedUnitId === unitId) selectedUnitId = null; }
+        function checkWinCondition() { const playerCitiesCount = Object.values(cities).filter(c => c.owner === PLAYER_ID).length; const aiCitiesCount = Object.values(cities).filter(c => c.owner === AI_ID).length; const neutralCitiesCount = Object.values(cities).filter(c => c.owner === 'neutral').length; const totalCities = playerCitiesCount + aiCitiesCount + neutralCitiesCount; if (gameRunning && totalCities > 0) { if (playerCitiesCount > 0 && (aiCitiesCount + neutralCitiesCount === 0)) { gameOver("VICTORY! You have conquered all cities!"); } else if (aiCitiesCount > 0 && (playerCitiesCount + neutralCitiesCount === 0)) { gameOver("DEFEAT! The AI has conquered all cities!"); } else if (playerCitiesCount === 0) { gameOver("DEFEAT! You have lost all your cities!"); } } }
+        function gameOver(message) { gameRunning = false; logMessage(message, 'system'); gameOverMessageEl.textContent = message; gameOverModalEl.classList.remove('hidden'); }
+        function handleResize() { requestAnimationFrame(() => { if (!viewportContainer) return; mapCanvas.width = viewportContainer.clientWidth; mapCanvas.height = viewportContainer.clientHeight; clampViewportWorldCoords(); redrawAll(); }); }
+        function handleKeyDown(event) { if (event.key === "Escape") { if (isActuallyDraggingUnit) { isActuallyDraggingUnit = false; isMouseDownOnMap = false; draggedUnitId = null; unitDragCurrentMouseMapCoords = null; logMessage("Drag cancelled."); redrawAll(); } else if (selectedUnitId || selectedCityId) { selectedUnitId = null; selectedCityId = null; logMessage("Selection cleared."); updateUI(); redrawAll(); } } }
+        function screenToTileCoords(screenX, screenY) { const rect = mapCanvas.getBoundingClientRect(); const canvasX = screenX - rect.left; const canvasY = screenY - rect.top; const worldX = viewportWorldX + (canvasX / currentZoomFactor); const worldY = viewportWorldY + (canvasY / currentZoomFactor); const tileX = Math.floor(worldX / TILE_SIZE); const tileY = Math.floor(worldY / TILE_SIZE); return { tileX, tileY }; }
+        function getAdjacentTiles(x,y) { const tiles = []; const neighbors = [[0,1], [0,-1], [1,0], [-1,0]]; for (const [dx, dy] of neighbors) { const nx = x + dx; const ny = y + dy; if (nx >= 0 && nx < WORLD_WIDTH_TILES && ny >= 0 && ny < WORLD_HEIGHT_TILES) { tiles.push({x: nx, y: ny}); } } return tiles; }
+        function flashTile(x, y, ownerType) { const onScreenTileSize = TILE_SIZE * currentZoomFactor; const flashLeft = ((x * TILE_SIZE - viewportWorldX) * currentZoomFactor); const flashTop = ((y * TILE_SIZE - viewportWorldY) * currentZoomFactor); const flashDiv = document.createElement('div'); flashDiv.style.position = 'absolute'; flashDiv.style.left = `${flashLeft}px`; flashDiv.style.top = `${flashTop}px`; flashDiv.style.width = `${onScreenTileSize}px`; flashDiv.style.height = `${onScreenTileSize}px`; if (ownerType === PLAYER_ID) flashDiv.className = 'battle-flash-player'; else if (ownerType === AI_ID) flashDiv.className = 'battle-flash-ai'; else flashDiv.className = 'battle-flash-neutral'; viewportContainer.appendChild(flashDiv); setTimeout(() => { if(viewportContainer.contains(flashDiv)) { viewportContainer.removeChild(flashDiv); } }, BATTLE_FLASH_DURATION); }
+        function redrawAll() { if (!gameRunning) return; requestAnimationFrame(() => { drawMap(); if (offscreenMinimapCanvas) drawMinimap(); updateScrollbarThumbs(); }); }
+        
+        function isFriendlyDestroyerAdjacent(x, y) {
+            const adjacentTiles = getAdjacentTiles(x,y);
+            for(const tilePos of adjacentTiles) {
+                const tile = gameMap[tilePos.y][tilePos.x];
+                if(tile.units.some(uid => units[uid] && units[uid].owner === PLAYER_ID && units[uid].type === 'DESTROYER')) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function drawMap() {
+            if (!mapCtx || !gameMap || gameMap.length === 0) return;
+            mapCtx.clearRect(0, 0, mapCanvas.width, mapCanvas.height);
+            mapCtx.fillStyle = '#4299e1'; mapCtx.fillRect(0, 0, mapCanvas.width, mapCanvas.height);
+            const onScreenTileSize = TILE_SIZE * currentZoomFactor; const startTileX = Math.floor(viewportWorldX / TILE_SIZE); const endTileX = Math.ceil((viewportWorldX + mapCanvas.width / currentZoomFactor) / TILE_SIZE); const startTileY = Math.floor(viewportWorldY / TILE_SIZE); const endTileY = Math.ceil((viewportWorldY + mapCanvas.height / currentZoomFactor) / TILE_SIZE);
+            for (let ty = startTileY; ty < endTileY; ty++) {
+                for (let tx = startTileX; tx < endTileX; tx++) {
+                    if (tx < 0 || tx >= WORLD_WIDTH_TILES || ty < 0 || ty >= WORLD_HEIGHT_TILES) continue;
+                    const gameTile = gameMap[ty][tx]; const tileScreenX = (tx * TILE_SIZE - viewportWorldX) * currentZoomFactor; const tileScreenY = (ty * TILE_SIZE - viewportWorldY) * currentZoomFactor;
+                    if (!gameTile.exploredByPlayer) { mapCtx.fillStyle = '#1a202c'; mapCtx.fillRect(Math.floor(tileScreenX), Math.floor(tileScreenY), Math.ceil(onScreenTileSize), Math.ceil(onScreenTileSize)); mapCtx.strokeStyle = '#2d3748'; mapCtx.strokeRect(Math.floor(tileScreenX) + 0.5, Math.floor(tileScreenY) + 0.5, Math.ceil(onScreenTileSize) - 1, Math.ceil(onScreenTileSize) - 1); continue; }
+                    mapCtx.fillStyle = gameTile.terrain === TERRAIN_TYPES.LAND ? '#8c6d4e' : '#4299e1'; mapCtx.fillRect(Math.floor(tileScreenX), Math.floor(tileScreenY), Math.ceil(onScreenTileSize), Math.ceil(onScreenTileSize));
+                    if (currentZoomFactor > 0.8) { mapCtx.strokeStyle = 'rgba(0,0,0,0.2)'; mapCtx.lineWidth = 1; mapCtx.strokeRect(Math.floor(tileScreenX) + 0.5, Math.floor(tileScreenY) + 0.5, Math.ceil(onScreenTileSize) - 1, Math.ceil(onScreenTileSize) - 1); }
+                    if (gameTile.cityId && cities[gameTile.cityId]) { const city = cities[gameTile.cityId]; let cityBaseColor = '#a0aec0'; if (city.owner === PLAYER_ID) cityBaseColor = '#68d391'; else if (city.owner === AI_ID) cityBaseColor = '#f56565'; mapCtx.fillStyle = cityBaseColor; mapCtx.fillRect(Math.floor(tileScreenX + onScreenTileSize * 0.1), Math.floor(tileScreenY + onScreenTileSize * 0.1), Math.ceil(onScreenTileSize * 0.8), Math.ceil(onScreenTileSize * 0.8)); mapCtx.fillStyle = 'black'; mapCtx.font = `${Math.ceil(onScreenTileSize * 0.65)}px Arial`; mapCtx.textAlign = 'center'; mapCtx.textBaseline = 'middle'; mapCtx.fillText('🏛️', tileScreenX + onScreenTileSize / 2, tileScreenY + onScreenTileSize / 2 + onScreenTileSize * 0.05); }
+                    const unitsToDisplay = gameTile.units.map(uid => units[uid]).filter(u => u && u.status !== 'transported');
+                    if (unitsToDisplay.length > 0) { 
+                        unitsToDisplay.sort((a,b) => (a.id === selectedUnitId) ? 1 : (b.id === selectedUnitId) ? -1 : 0); 
+                        const unitToDisplay = unitsToDisplay[0];
+                        if (unitToDisplay.type === 'SUBMARINE' && unitToDisplay.owner !== PLAYER_ID && !isFriendlyDestroyerAdjacent(tx, ty)) {
+                           // Don't draw enemy submarines unless a friendly destroyer is nearby
+                        } else {
+                            const unitConfig = UNIT_TYPES_CONFIG[unitToDisplay.type]; mapCtx.font = `${Math.ceil(onScreenTileSize * 0.6)}px Arial`; mapCtx.textAlign = 'center'; mapCtx.textBaseline = 'middle'; mapCtx.fillStyle = unitToDisplay.owner === PLAYER_ID ? '#bee3f8' : '#feb2b2'; mapCtx.fillText(unitConfig.icon, tileScreenX + onScreenTileSize / 2, tileScreenY + onScreenTileSize / 2 + onScreenTileSize * 0.05); if (unitToDisplay.owner !== PLAYER_ID) { mapCtx.strokeStyle = 'red'; mapCtx.lineWidth = 1; mapCtx.strokeRect(Math.floor(tileScreenX)+1, Math.floor(tileScreenY)+1, Math.ceil(onScreenTileSize)-2, Math.ceil(onScreenTileSize)-2); } if (unitsToDisplay.length > 1) { mapCtx.fillStyle = "rgba(0,0,0,0.7)"; mapCtx.fillRect(Math.floor(tileScreenX + onScreenTileSize * 0.6), Math.floor(tileScreenY + onScreenTileSize * 0.05), Math.ceil(onScreenTileSize *0.35), Math.ceil(onScreenTileSize *0.3)); mapCtx.fillStyle = "white"; mapCtx.font = `${Math.ceil(onScreenTileSize * 0.3)}px Arial`; mapCtx.textAlign = 'right'; mapCtx.textBaseline = 'top'; mapCtx.fillText(`+${unitsToDisplay.length - 1}`, tileScreenX + onScreenTileSize * 0.95, tileScreenY + onScreenTileSize * 0.1); } if (unitToDisplay.cargo.length > 0) { mapCtx.fillStyle = "rgba(67, 56, 202, 0.8)"; mapCtx.fillRect(Math.floor(tileScreenX + onScreenTileSize * 0.05), Math.floor(tileScreenY + onScreenTileSize * 0.05), Math.ceil(onScreenTileSize *0.35), Math.ceil(onScreenTileSize *0.3)); mapCtx.fillStyle = "white"; mapCtx.font = `${Math.ceil(onScreenTileSize * 0.3)}px Arial`; mapCtx.textAlign = 'left'; mapCtx.textBaseline = 'top'; mapCtx.fillText(`${unitToDisplay.cargo.length}`, tileScreenX + onScreenTileSize * 0.1, tileScreenY + onScreenTileSize * 0.1); }
+                        }
+                    }
+                    if ((selectedUnitId && units[selectedUnitId]?.x === tx && units[selectedUnitId]?.y === ty) || (selectedCityId && cities[selectedCityId]?.x === tx && cities[selectedCityId]?.y === ty)) { mapCtx.strokeStyle = 'yellow'; mapCtx.lineWidth = currentZoomFactor > 1 ? 2 : 1; mapCtx.strokeRect(Math.floor(tileScreenX) + 1, Math.floor(tileScreenY) + 1, Math.ceil(onScreenTileSize) - 2, Math.ceil(onScreenTileSize) - 2); }
+                }
+            }
+            if (selectedUnitId && units[selectedUnitId] && units[selectedUnitId].destination) {
+                const unit = units[selectedUnitId];
+                const startPixelX = ((unit.x * TILE_SIZE + TILE_SIZE / 2) - viewportWorldX) * currentZoomFactor;
+                const startPixelY = ((unit.y * TILE_SIZE + TILE_SIZE / 2) - viewportWorldY) * currentZoomFactor;
+                const endPixelX = ((unit.destination.x * TILE_SIZE + TILE_SIZE / 2) - viewportWorldX) * currentZoomFactor;
+                const endPixelY = ((unit.destination.y * TILE_SIZE + TILE_SIZE / 2) - viewportWorldY) * currentZoomFactor;
+                
+                mapCtx.beginPath();
+                mapCtx.moveTo(startPixelX, startPixelY);
+                mapCtx.lineTo(endPixelX, endPixelY);
+                mapCtx.strokeStyle = 'rgba(59, 130, 246, 0.8)';
+                mapCtx.lineWidth = 2;
+                mapCtx.setLineDash([4, 8]);
+                mapCtx.stroke();
+                mapCtx.setLineDash([]);
+            }
+            if (isActuallyDraggingUnit && draggedUnitId && units[draggedUnitId] && unitDragCurrentMouseMapCoords) {
+                const unit = units[draggedUnitId]; const startPixelX = ((unit.x * TILE_SIZE + TILE_SIZE / 2) - viewportWorldX) * currentZoomFactor; const startPixelY = ((unit.y * TILE_SIZE + TILE_SIZE / 2) - viewportWorldY) * currentZoomFactor; const endPixelX = ((unitDragCurrentMouseMapCoords.x * TILE_SIZE + TILE_SIZE / 2) - viewportWorldX) * currentZoomFactor; const endPixelY = ((unitDragCurrentMouseMapCoords.y * TILE_SIZE + TILE_SIZE / 2) - viewportWorldY) * currentZoomFactor;
+                mapCtx.beginPath(); mapCtx.moveTo(startPixelX, startPixelY); mapCtx.lineTo(endPixelX, endPixelY); mapCtx.strokeStyle = 'rgba(255, 255, 0, 0.7)'; mapCtx.lineWidth = 2; mapCtx.setLineDash([5, 5]); mapCtx.stroke(); mapCtx.setLineDash([]);
+                const dist = getDistance(unit.x, unit.y, unitDragCurrentMouseMapCoords.x, unitDragCurrentMouseMapCoords.y); if (dist > 0) { const midX = (startPixelX + endPixelX) / 2; const midY = (startPixelY + endPixelY) / 2; mapCtx.fillStyle = 'black'; mapCtx.font = `bold ${Math.max(10, Math.ceil(onScreenTileSize * 0.45))}px Arial`; mapCtx.textAlign = 'center'; mapCtx.textBaseline = 'bottom'; mapCtx.fillText(dist.toString(), midX + 1, midY - 4); mapCtx.fillStyle = 'yellow'; mapCtx.fillText(dist.toString(), midX, midY - 5); } mapCtx.lineWidth = 1;
+            }
+        }
+        function preRenderMinimapBackground() { if (!gameMap || gameMap.length === 0) return; offscreenMinimapCanvas = document.createElement('canvas'); offscreenMinimapCanvas.width = MINIMAP_DISPLAY_WIDTH_PX; offscreenMinimapCanvas.height = MINIMAP_DISPLAY_HEIGHT_PX; offscreenMinimapCtx = offscreenMinimapCanvas.getContext('2d'); for (let y = 0; y < WORLD_HEIGHT_TILES; y++) { for (let x = 0; x < WORLD_WIDTH_TILES; x++) { const tile = gameMap[y][x]; let tileColor = tile.exploredByPlayer ? (tile.terrain === TERRAIN_TYPES.LAND ? '#8c6d4e' : '#4299e1') : '#1a202c'; offscreenMinimapCtx.fillStyle = tileColor; offscreenMinimapCtx.fillRect(x * MINIMAP_TILE_WIDTH, y * MINIMAP_TILE_HEIGHT, MINIMAP_TILE_WIDTH, MINIMAP_TILE_HEIGHT); if (tile.cityId && cities[tile.cityId] && tile.exploredByPlayer) { const city = cities[tile.cityId]; if (city.owner === PLAYER_ID) offscreenMinimapCtx.fillStyle = 'lime'; else if (city.owner === AI_ID) offscreenMinimapCtx.fillStyle = 'magenta'; else offscreenMinimapCtx.fillStyle = 'darkgray'; offscreenMinimapCtx.fillRect(x * MINIMAP_TILE_WIDTH, y * MINIMAP_TILE_HEIGHT, MINIMAP_TILE_WIDTH, MINIMAP_TILE_HEIGHT); } } } }
+        function drawMinimap() { if (!minimapCtx || !offscreenMinimapCanvas) return; minimapCtx.clearRect(0, 0, MINIMAP_DISPLAY_WIDTH_PX, MINIMAP_DISPLAY_HEIGHT_PX); minimapCtx.drawImage(offscreenMinimapCanvas, 0, 0); const effectiveViewportWidthWorldPx = mapCanvas.width / currentZoomFactor; const effectiveViewportHeightWorldPx = mapCanvas.height / currentZoomFactor; const minimapViewRectX = (viewportWorldX / WORLD_WIDTH_PX) * MINIMAP_DISPLAY_WIDTH_PX; const minimapViewRectY = (viewportWorldY / WORLD_HEIGHT_PX) * MINIMAP_DISPLAY_HEIGHT_PX; const minimapViewRectWidth = (effectiveViewportWidthWorldPx / WORLD_WIDTH_PX) * MINIMAP_DISPLAY_WIDTH_PX; const minimapViewRectHeight = (effectiveViewportHeightWorldPx / WORLD_HEIGHT_PX) * MINIMAP_DISPLAY_HEIGHT_PX; minimapCtx.strokeStyle = 'rgba(239, 68, 68, 0.9)'; minimapCtx.lineWidth = 1.5; minimapCtx.strokeRect(minimapViewRectX, minimapViewRectY, minimapViewRectWidth, minimapViewRectHeight); }
+        function clampViewportWorldCoords() { if (!mapCanvas || mapCanvas.width === 0) return; const effectiveViewportWidthWorldPx = mapCanvas.width / currentZoomFactor; const effectiveViewportHeightWorldPx = mapCanvas.height / currentZoomFactor; const maxScrollX = WORLD_WIDTH_PX - effectiveViewportWidthWorldPx; const maxScrollY = WORLD_HEIGHT_PX - effectiveViewportHeightWorldPx; viewportWorldX = Math.max(0, Math.min(viewportWorldX, maxScrollX < 0 ? 0 : maxScrollX)); viewportWorldY = Math.max(0, Math.min(viewportWorldY, maxScrollY < 0 ? 0 : maxScrollY)); }
+        function centerViewOn(mapTileX, mapTileY) { const effectiveViewportWidthWorldPx = mapCanvas.width / currentZoomFactor; const effectiveViewportHeightWorldPx = mapCanvas.height / currentZoomFactor; viewportWorldX = (mapTileX * TILE_SIZE + TILE_SIZE / 2) - (effectiveViewportWidthWorldPx / 2); viewportWorldY = (mapTileY * TILE_SIZE + TILE_SIZE / 2) - (effectiveViewportHeightWorldPx / 2); clampViewportWorldCoords(); redrawAll(); }
+        function ensureSelectionIsVisible() { if (!gameRunning) return; let focusX, focusY; if (selectedUnitId && units[selectedUnitId] && units[selectedUnitId].status !== 'transported') { const unit = units[selectedUnitId]; focusX = unit.x; focusY = unit.y; } else if (selectedCityId && cities[selectedCityId]) { const city = cities[selectedCityId]; focusX = city.x; focusY = city.y; } else return; const tileScreenX = (focusX * TILE_SIZE - viewportWorldX) * currentZoomFactor; const tileScreenY = (focusY * TILE_SIZE - viewportWorldY) * currentZoomFactor; const onScreenTileSize = TILE_SIZE * currentZoomFactor; const isFullyVisible = tileScreenX >= 0 && tileScreenX + onScreenTileSize <= mapCanvas.width && tileScreenY >= 0 && tileScreenY + onScreenTileSize <= mapCanvas.height; if (!isFullyVisible) { centerViewOn(focusX, focusY); } }
+        function updateFogOfWar(playerId, x, y, radius = 2) { if (playerId !== PLAYER_ID) return; let fogChanged = false; for (let dy = -radius; dy <= radius; dy++) { for (let dx = -radius; dx <= radius; dx++) { const checkX = x + dx; const checkY = y + dy; if (checkX >= 0 && checkX < WORLD_WIDTH_TILES && checkY >= 0 && checkY < WORLD_HEIGHT_TILES && gameMap[checkY]?.[checkX]) { if (!gameMap[checkY][checkX].exploredByPlayer) { gameMap[checkY][checkX].exploredByPlayer = true; fogChanged = true; } } } } if (fogChanged && gameRunning) preRenderMinimapBackground(); }
+        function updateUI() { if (!gameRunning) return; dayCounterEl.textContent = currentDay; turnPlayerEl.textContent = currentPlayer === PLAYER_ID ? "Player" : "AI"; playerCityCountEl.textContent = Object.values(cities).filter(c => c.owner === PLAYER_ID).length; aiCityCountEl.textContent = Object.values(cities).filter(c => c.owner === AI_ID).length; selectedUnitInfoEl.classList.add('hidden'); selectedCityInfoEl.classList.add('hidden'); unitActionsEl.classList.add('hidden'); cityActionsEl.classList.add('hidden'); if (selectedUnitId && units[selectedUnitId]) { const unit = units[selectedUnitId]; const config = UNIT_TYPES_CONFIG[unit.type]; let info = `<b>${config.name} (${unit.owner})</b><br>Str: ${unit.currentStrength}/${unit.strength} | Moves: ${unit.movesRemaining}/${unit.maxMoves}<br>`; if (config.isAir) info += `Fuel: ${unit.fuelRemaining}/${unit.maxFuel}<br>`; if (unit.destination) info += `Dest: (${unit.destination.x},${unit.destination.y})<br>`; if (unit.cargo?.length > 0) info += `Cargo: ${unit.cargo.length}/${config.cargoCapacity}<br>`; info += `Status: ${unit.status}`; if (unit.crippled) info += ' (Crippled)'; if (unit.status === 'transported') info += ` on ${unit.transportedBy}`; selectedUnitInfoEl.innerHTML = info; selectedUnitInfoEl.classList.remove('hidden'); if (unit.owner === PLAYER_ID && currentPlayer === PLAYER_ID) { unitActionsEl.classList.remove('hidden'); sleepButtonEl.classList.toggle('hidden', unit.status === 'sleeping' || unit.movesRemaining === 0); wakeButtonEl.classList.toggle('hidden', unit.status !== 'sleeping'); cancelDestinationButtonEl.classList.toggle('hidden', !unit.destination); const isTransport = config.cargoCapacity > 0; const canLoad = isTransport && unit.cargo.length < config.cargoCapacity && getAdjacentTiles(unit.x, unit.y).some(t => gameMap[t.y][t.x].units.some(uid => units[uid] && config.canCarry.includes(units[uid].type))); const canUnload = isTransport && unit.cargo.length > 0; loadTransportButtonEl.classList.toggle('hidden', !canLoad); unloadTransportButtonEl.classList.toggle('hidden', !canUnload); } } else if (selectedCityId && cities[selectedCityId]) { const city = cities[selectedCityId]; let productionText = "Idle"; if (city.productionQueue) { const unitConfig = UNIT_TYPES_CONFIG[city.productionQueue.type]; let cost = unitConfig.cost; if (city.productionQueue.type === 'BOMBER') cost = getBomberStats_sc6().cost; productionText = `Producing: ${unitConfig.name} (${city.productionProgress}/${cost} days)`; } selectedCityInfoEl.innerHTML = `<b>${city.name} (${city.owner})</b><br>Port: ${city.isPort ? 'Yes' : 'No'}<br>${productionText}`; selectedCityInfoEl.classList.remove('hidden'); if (city.owner === PLAYER_ID && currentPlayer === PLAYER_ID) { cityActionsEl.classList.remove('hidden'); } } }
+        function updateScrollbarThumbs() { const effectiveViewportWidth = mapCanvas.width / currentZoomFactor; const canScrollHorizontally = WORLD_WIDTH_PX > effectiveViewportWidth; if (canScrollHorizontally) { hThumb.style.display = 'block'; hLeftArrow.disabled = false; hRightArrow.disabled = false; const maxScrollX = WORLD_WIDTH_PX - effectiveViewportWidth; const thumbWidthRatio = effectiveViewportWidth / WORLD_WIDTH_PX; const thumbWidth = Math.max(20, thumbWidthRatio * hTrack.clientWidth); const trackSpace = hTrack.clientWidth - thumbWidth; const thumbLeft = (viewportWorldX / maxScrollX) * trackSpace; hThumb.style.width = `${thumbWidth}px`; hThumb.style.left = `${thumbLeft}px`; hLeftArrow.disabled = viewportWorldX <= 0.1; hRightArrow.disabled = viewportWorldX >= maxScrollX - 0.1; } else { hThumb.style.display = 'none'; hLeftArrow.disabled = true; hRightArrow.disabled = true; } const effectiveViewportHeight = mapCanvas.height / currentZoomFactor; const canScrollVertically = WORLD_HEIGHT_PX > effectiveViewportHeight; if (canScrollVertically) { vThumb.style.display = 'block'; vUpArrow.disabled = false; vDownArrow.disabled = false; const maxScrollY = WORLD_HEIGHT_PX - effectiveViewportHeight; const thumbHeightRatio = effectiveViewportHeight / WORLD_HEIGHT_PX; const thumbHeight = Math.max(20, thumbHeightRatio * vTrack.clientHeight); const trackSpace = vTrack.clientHeight - thumbHeight; const thumbTop = (viewportWorldY / maxScrollY) * trackSpace; vThumb.style.height = `${thumbHeight}px`; vThumb.style.top = `${thumbTop}px`; vUpArrow.disabled = viewportWorldY <= 0.1; vDownArrow.disabled = viewportWorldY >= maxScrollY - 0.1; } else { vThumb.style.display = 'none'; vUpArrow.disabled = true; vDownArrow.disabled = true; } }
+        async function authSetup() { try { if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) { await signInWithCustomToken(auth, __initial_auth_token); } else { await signInAnonymously(auth); } } catch (error) { console.error("Firebase auth error:", error); logMessage("Firebase auth failed: " + error.message, "error"); } onAuthStateChanged(auth, (user) => { isAuthReady = !!user; userId = user ? user.uid : null; saveGameButtonEl.disabled = !isAuthReady; loadGameButtonEl.disabled = !isAuthReady; }); }
+        async function saveGame() { if (!isAuthReady || !userId || !gameRunning) { logMessage("Cannot save: Not authenticated or game not running.", "error"); return; } const gameId = prompt("Enter save game name (e.g., my_conquest):", `game_${Date.now()}`); if (!gameId) return; const gameState = { gameMap, cities, units, currentPlayer, currentDay, unitCounter, cityCounter, difficulty, selectedUnitId, selectedCityId, viewportWorldX, viewportWorldY, currentZoomFactor, timestamp: serverTimestamp() }; try { await setDoc(doc(db, `artifacts/${appId}/users/${userId}/strategic_conquest_games/${gameId}`), gameState); logMessage(`Game "${gameId}" saved successfully!`, "success"); } catch (error) { console.error("Error saving game:", error); logMessage(`Error saving game: ${error.message}`, "error"); } }
+        async function loadGame() { if (!isAuthReady || !userId) { logMessage("Cannot load: Not authenticated.", "error"); return; } const gameId = prompt("Enter game name to load:"); if (!gameId) return; try { const docSnap = await getDoc(doc(db, `artifacts/${appId}/users/${userId}/strategic_conquest_games/${gameId}`)); if (docSnap.exists()) { const loadedState = docSnap.data(); gameMap = loadedState.gameMap; cities = loadedState.cities; units = loadedState.units; currentPlayer = loadedState.currentPlayer; currentDay = loadedState.currentDay; unitCounter = loadedState.unitCounter; cityCounter = loadedState.cityCounter; difficulty = loadedState.difficulty || 3; selectedUnitId = loadedState.selectedUnitId || null; selectedCityId = loadedState.selectedCityId || null; viewportWorldX = loadedState.viewportWorldX || 0; viewportWorldY = loadedState.viewportWorldY || 0; currentZoomFactor = loadedState.currentZoomFactor || DEFAULT_ZOOM_FACTOR; gameRunning = true; startupModalEl.classList.add('hidden'); gameOverModalEl.classList.add('hidden'); Object.values(cities).forEach(city => city.isPort = checkIsPort(city.x, city.y)); preRenderMinimapBackground(); updateUI(); redrawAll(); logMessage(`Game "${gameId}" loaded successfully!`, "success"); } else { logMessage(`No saved game found with name \"${gameId}\".`, "error"); } } catch (error) { console.error("Error loading game:", error); logMessage(`Error loading game: ${error.message}`, "error"); } }
+        function scrollMap(tileDeltaX, tileDeltaY) { const scrollAmountPx = TILE_SIZE * 5; viewportWorldX += tileDeltaX * scrollAmountPx; viewportWorldY += tileDeltaY * scrollAmountPx; clampViewportWorldCoords(); redrawAll(); }
+        function handleTrackClick(event) { if (event.target === hThumb || event.target === vThumb) return; event.preventDefault(); const pageX = mapCanvas.width / currentZoomFactor; const pageY = mapCanvas.height / currentZoomFactor; if (event.currentTarget.id === 'hTrack') { if (event.offsetX < hThumb.offsetLeft) { viewportWorldX -= pageX; } else { viewportWorldX += pageX; } } else if (event.currentTarget.id === 'vTrack') { if (event.offsetY < vThumb.offsetTop) { viewportWorldY -= pageY; } else { viewportWorldY += pageY; } } clampViewportWorldCoords(); redrawAll(); }
+        function handleThumbMouseDown(event) { event.preventDefault(); event.stopPropagation(); if (event.target === hThumb) { isDraggingHScroll = true; scrollThumbDragStartX = event.clientX; initialViewportWorldX_scroll = viewportWorldX; hThumb.classList.add('thumb-active'); } else if (event.target === vThumb) { isDraggingVScroll = true; scrollThumbDragStartY = event.clientY; initialViewportWorldY_scroll = viewportWorldY; vThumb.classList.add('thumb-active'); } }
+        function handleScrollbarThumbMouseMove(event) { const effectiveViewportWidthWorldPx = mapCanvas.width / currentZoomFactor; const effectiveViewportHeightWorldPx = mapCanvas.height / currentZoomFactor; if (isDraggingHScroll) { const deltaX = event.clientX - scrollThumbDragStartX; const thumbWidth = hThumb.offsetWidth; const trackPlayArea = hTrack.clientWidth - thumbWidth; if (trackPlayArea <= 0) return; const maxScrollX = WORLD_WIDTH_PX - effectiveViewportWidthWorldPx; if (maxScrollX <= 0) return; const viewportPixelsPerThumbPixel = maxScrollX / trackPlayArea; let newViewportX = initialViewportWorldX_scroll + deltaX * viewportPixelsPerThumbPixel; viewportWorldX = Math.max(0, Math.min(newViewportX, maxScrollX)); redrawAll(); } else if (isDraggingVScroll) { const deltaY = event.clientY - scrollThumbDragStartY; const thumbHeight = vThumb.offsetHeight; const trackPlayArea = vTrack.clientHeight - thumbHeight; if (trackPlayArea <= 0) return; const maxScrollY = WORLD_HEIGHT_PX - effectiveViewportHeightWorldPx; if (maxScrollY <= 0) return; const viewportPixelsPerThumbPixel = maxScrollY / trackPlayArea; let newViewportY = initialViewportWorldY_scroll + deltaY * viewportPixelsPerThumbPixel; viewportWorldY = Math.max(0, Math.min(newViewportY, maxScrollY)); redrawAll(); } }
+        function handleScrollbarThumbMouseUp() { if (isDraggingHScroll) { isDraggingHScroll = false; hThumb.classList.remove('thumb-active'); } if (isDraggingVScroll) { isDraggingVScroll = false; vThumb.classList.remove('thumb-active'); } }
+        function handleMinimapMouseDown(event) { if (event.button === 0) { isMinimapPanning = true; minimapCanvas.classList.add('panning'); const rect = minimapCanvas.getBoundingClientRect(); const minimapMouseX = event.clientX - rect.left; const minimapMouseY = event.clientY - rect.top; panToMinimapLocation(minimapMouseX, minimapMouseY); event.preventDefault(); } }
+        function panToMinimapLocation(minimapX, minimapY) { const targetWorldX = (minimapX / MINIMAP_DISPLAY_WIDTH_PX) * WORLD_WIDTH_PX; const targetWorldY = (minimapY / MINIMAP_DISPLAY_HEIGHT_PX) * WORLD_HEIGHT_PX; const effectiveViewportWidthWorldPx = mapCanvas.width / currentZoomFactor; const effectiveViewportHeightWorldPx = mapCanvas.height / currentZoomFactor; viewportWorldX = targetWorldX - (effectiveViewportWidthWorldPx / 2); viewportWorldY = targetWorldY - (effectiveViewportHeightWorldPx / 2); clampViewportWorldCoords(); redrawAll(); }
+        function applyZoom(newZoomFactor, mouseCanvasX, mouseCanvasY) { const oldZoomFactor = currentZoomFactor; currentZoomFactor = Math.max(MIN_ZOOM_FACTOR, Math.min(MAX_ZOOM_FACTOR, newZoomFactor)); zoomValueLabelEl.textContent = `${currentZoomFactor.toFixed(2)}x`; if (Math.abs(zoomSliderEl.value - currentZoomFactor * 100) > 1) { zoomSliderEl.value = currentZoomFactor * 100; } if (mouseCanvasX !== undefined && mouseCanvasY !== undefined) { const worldPointX = viewportWorldX + mouseCanvasX / oldZoomFactor; const worldPointY = viewportWorldY + mouseCanvasY / oldZoomFactor; viewportWorldX = worldPointX - mouseCanvasX / currentZoomFactor; viewportWorldY = worldPointY - mouseCanvasY / currentZoomFactor; } else { const currentViewportCenterX_world = viewportWorldX + (mapCanvas.width / oldZoomFactor) / 2; const currentViewportCenterY_world = viewportWorldY + (mapCanvas.height / oldZoomFactor) / 2; viewportWorldX = currentViewportCenterX_world - (mapCanvas.width / currentZoomFactor) / 2; viewportWorldY = currentViewportCenterY_world - (mapCanvas.height / currentZoomFactor) / 2; } clampViewportWorldCoords(); redrawAll(); }
+        function handleMouseWheelZoom(event) { event.preventDefault(); const delta = event.deltaY * WHEEL_ZOOM_SENSITIVITY; let newZoom = currentZoomFactor - delta; const rect = mapCanvas.getBoundingClientRect(); const mouseCanvasX = event.clientX - rect.left; const mouseCanvasY = event.clientY - rect.top; applyZoom(newZoom, mouseCanvasX, mouseCanvasY); }
+        function sleepUnit() { if (!selectedUnitId || !units[selectedUnitId] || units[selectedUnitId].owner !== PLAYER_ID) return; const unit = units[selectedUnitId]; unit.status = 'sleeping'; unit.movesRemaining = 0; logMessage(`${unit.type} ${unit.id} is now sleeping.`, 'info'); selectedUnitId = null; updateUI(); redrawAll(); }
+        function wakeUnit() { if (!selectedUnitId || !units[selectedUnitId] || units[selectedUnitId].owner !== PLAYER_ID) return; const unit = units[selectedUnitId]; unit.status = 'idle'; unit.movesRemaining = UNIT_TYPES_CONFIG[unit.type].maxMoves; logMessage(`${unit.type} ${unit.id} has woken up.`, 'info'); updateUI(); redrawAll(); }
+        function haltProduction() { if (!selectedCityId || !cities[selectedCityId]) return; const city = cities[selectedCityId]; city.productionQueue = null; city.productionProgress = 0; logMessage(`Production halted in ${city.name}.`, 'info'); productionModalEl.classList.add('hidden'); updateUI(); redrawAll(); }
+        function loadTransport() { if (!selectedUnitId || !units[selectedUnitId] || units[selectedUnitId].owner !== PLAYER_ID) return; const transport = units[selectedUnitId]; const transportConfig = UNIT_TYPES_CONFIG[transport.type]; if (!transportConfig.cargoCapacity > 0) return; const adjacentTiles = getAdjacentTiles(transport.x, transport.y); let cargoUnit = null; for (const tilePos of adjacentTiles) { const tile = gameMap[tilePos.y][tilePos.x]; const loadableUnit = tile.units.map(uid => units[uid]).find(u => u && u.owner === PLAYER_ID && transportConfig.canCarry.includes(u.type) && u.status !== 'transported'); if (loadableUnit) { cargoUnit = loadableUnit; break; } } if (cargoUnit && transport.cargo.length < transportConfig.cargoCapacity) { logMessage(`Loading ${cargoUnit.type} onto ${transport.type}...`, 'success'); const tile = gameMap[cargoUnit.y][cargoUnit.x]; tile.units.splice(tile.units.indexOf(cargoUnit.id), 1); cargoUnit.status = 'transported'; cargoUnit.transportedBy = transport.id; cargoUnit.x = transport.x; cargoUnit.y = transport.y; transport.cargo.push(cargoUnit.id); transport.movesRemaining--; updateUI(); redrawAll(); } else { logMessage('No valid unit to load nearby or transport is full.', 'error'); } }
+        function unloadTransport() { if (!selectedUnitId || !units[selectedUnitId] || units[selectedUnitId].owner !== PLAYER_ID) return; const transport = units[selectedUnitId]; if (transport.cargo.length === 0) { logMessage('Transport is empty.', 'info'); return; } const cargoUnitId = transport.cargo[0]; const cargoUnit = units[cargoUnitId]; const cargoUnitConfig = UNIT_TYPES_CONFIG[cargoUnit.type]; const adjacentTiles = getAdjacentTiles(transport.x, transport.y); let dropTile = null; for (const tilePos of adjacentTiles) { const tile = gameMap[tilePos.y][tilePos.x]; const canDropHere = (cargoUnitConfig.isLand && tile.terrain === TERRAIN_TYPES.LAND) || (cargoUnitConfig.isSea && tile.terrain === TERRAIN_TYPES.WATER) || (cargoUnitConfig.isAir); if(canDropHere) { dropTile = tilePos; break; } } if (dropTile) { logMessage(`Unloading ${cargoUnit.type} from ${transport.type}.`, 'success'); transport.cargo.splice(transport.cargo.indexOf(cargoUnitId), 1); cargoUnit.status = 'idle'; cargoUnit.transportedBy = null; cargoUnit.x = dropTile.x; cargoUnit.y = dropTile.y; cargoUnit.movesRemaining = 0; gameMap[dropTile.y][dropTile.x].units.push(cargoUnitId); transport.movesRemaining--; updateUI(); redrawAll(); } else { logMessage('No valid adjacent tile to unload unit.', 'error'); } }
+        function cancelUnitDestination() { if (!selectedUnitId || !units[selectedUnitId] || units[selectedUnitId].owner !== PLAYER_ID) return; const unit = units[selectedUnitId]; if(unit.destination){ unit.status = 'idle'; unit.destination = null; logMessage(`Destination cancelled for ${unit.type} ${unit.id}.`, 'info'); updateUI(); redrawAll(); } }
+        function handleCityProduction(ownerId) { Object.values(cities).filter(c => c.owner === ownerId).forEach(city => { if (city.productionQueue) { city.productionProgress++; const unitConfig = UNIT_TYPES_CONFIG[city.productionQueue.type]; let cost = unitConfig.cost; if (city.productionQueue.type === 'BOMBER') cost = getBomberStats_sc6().cost; if (city.productionProgress >= cost) { createUnit(city.productionQueue.type, ownerId, city.x, city.y); logMessage(`${unitConfig.name} produced in ${city.name}.`, ownerId === PLAYER_ID ? 'success' : 'ai'); city.productionProgress = 0; } } }); }
+        function setCityProduction(cityId, unitType) { const city = cities[cityId]; if (!city || (city.owner !== PLAYER_ID && city.owner !== AI_ID)) return; if (city.productionQueue && city.productionProgress > 0 && city.productionQueue.type !== unitType) { pendingProductionChange = { cityId, unitType }; const oldUnitName = UNIT_TYPES_CONFIG[city.productionQueue.type].name; const newUnitName = UNIT_TYPES_CONFIG[unitType].name; confirmProdChangeTextEl.textContent = `City ${city.name} is building a ${oldUnitName} (${city.productionProgress} progress). Switch to ${newUnitName} and lose all progress?`; productionModalEl.classList.add('hidden'); confirmProdChangeModalEl.classList.remove('hidden'); return; } _applyProductionChange(cityId, unitType); }
+        function _applyProductionChange(cityId, unitType) { const city = cities[cityId]; if (!city) return; const unitConfig = UNIT_TYPES_CONFIG[unitType]; if (unitConfig.productionGroup === 'naval' && !city.isPort) { logMessage(`Cannot build ${unitType} in non-port city ${city.name}.`, 'error'); return; } city.productionQueue = { type: unitType }; city.productionProgress = 0; logMessage(`${city.name} production set to ${unitType}.`, city.owner === PLAYER_ID ? 'info' : 'ai'); if (city.owner === PLAYER_ID) updateUI(); }
+        function confirmProductionChange() { if(pendingProductionChange.cityId && pendingProductionChange.unitType) { _applyProductionChange(pendingProductionChange.cityId, pendingProductionChange.unitType); } pendingProductionChange = { cityId: null, unitType: null }; confirmProdChangeModalEl.classList.add('hidden'); redrawAll(); }
+        function openProductionMenu() { if (!selectedCityId || !cities[selectedCityId] || cities[selectedCityId].owner !== PLAYER_ID) return; const city = cities[selectedCityId]; productionCityNameEl.textContent = city.name; productionListEl.innerHTML = ''; Object.entries(UNIT_TYPES_CONFIG).forEach(([type, config]) => { if (config.productionGroup === 'naval' && !city.isPort) return; let currentCost = config.cost; if (type === 'BOMBER') currentCost = getBomberStats_sc6().cost; const item = document.createElement('div'); item.className = 'p-2 border border-slate-400 rounded mb-1 cursor-pointer hover:bg-slate-500'; item.textContent = `${config.name} (Cost: ${currentCost} days)`; item.onclick = () => { setCityProduction(city.id, type); if(confirmProdChangeModalEl.classList.contains('hidden')) { productionModalEl.classList.add('hidden'); } updateUI(); redrawAll(); }; productionListEl.appendChild(item); }); if (city.productionQueue) { const currentProdConfig = UNIT_TYPES_CONFIG[city.productionQueue.type]; let currentProdCost = currentProdConfig.cost; if (city.productionQueue.type === 'BOMBER') currentProdCost = getBomberStats_sc6().cost; currentProductionInfoEl.textContent = `Currently: ${currentProdConfig.name} (${city.productionProgress}/${currentProdCost} days)`; haltProductionButtonEl.classList.remove('hidden'); } else { currentProductionInfoEl.textContent = "Currently idle."; haltProductionButtonEl.classList.add('hidden'); } productionModalEl.classList.remove('hidden'); }
+        function selectNextIdlePlayerUnit() { const idlePlayerUnits = Object.values(units).filter(u => u.owner === PLAYER_ID && u.status === 'idle' && u.movesRemaining > 0 && u.status !== 'transported'); if (idlePlayerUnits.length === 0) return; let currentSelectionIndex = -1; if (selectedUnitId) { currentSelectionIndex = idlePlayerUnits.findIndex(u => u.id === selectedUnitId); } lastSelectedIdleUnitIndex = (currentSelectionIndex !== -1 ? currentSelectionIndex : lastSelectedIdleUnitIndex); let nextIndex = (lastSelectedIdleUnitIndex + 1) % idlePlayerUnits.length; const nextUnitToSelect = idlePlayerUnits[nextIndex]; if (nextUnitToSelect) { selectedUnitId = nextUnitToSelect.id; selectedCityId = null; lastSelectedIdleUnitIndex = nextIndex; logMessage(`Auto-selected next unit: ${UNIT_TYPES_CONFIG[nextUnitToSelect.type].name} ${nextUnitToSelect.id}`, 'info'); updateUI(); ensureSelectionIsVisible(); } }
+        function handleSelectionAndCycling(tileX, tileY) { if (!gameRunning || currentPlayer !== PLAYER_ID) return; const clickedTile = gameMap[tileY][tileX]; const cityOnTile = clickedTile.cityId ? cities[clickedTile.cityId] : null; const allUnitsOnClickedTile = clickedTile.units.map(id => units[id]).filter(u => u && u.status !== 'transported'); tileInfoEl.textContent = `Tile: (${tileX}, ${tileY}) Terrain: ${gameMap[tileY][tileX].terrain === TERRAIN_TYPES.LAND ? 'Land' : 'Water'}`; const playerUnitsOnTile = allUnitsOnClickedTile.filter(u => u.owner === PLAYER_ID); const playerCityOnTile = cityOnTile && cityOnTile.owner === PLAYER_ID ? cityOnTile : null; const selectableEntitiesOnTile = [...playerUnitsOnTile, ...(playerCityOnTile ? [playerCityOnTile] : [])]; if (selectableEntitiesOnTile.length === 0) { if (selectedUnitId || selectedCityId) { logMessage("Selection cleared.", 'info'); } selectedUnitId = null; selectedCityId = null; } else { const currentSelectedId = selectedUnitId || selectedCityId; const isCurrentSelectionOnTile = selectableEntitiesOnTile.some(e => e.id === currentSelectedId); if (isCurrentSelectionOnTile && selectableEntitiesOnTile.length > 1) { const currentIndex = selectableEntitiesOnTile.findIndex(e => e.id === currentSelectedId); const nextEntity = selectableEntitiesOnTile[(currentIndex + 1) % selectableEntitiesOnTile.length]; if (nextEntity.productionQueue !== undefined) { selectedCityId = nextEntity.id; selectedUnitId = null; logMessage(`Cycled to City ${cities[selectedCityId].name}.`, 'info'); } else { selectedUnitId = nextEntity.id; selectedCityId = null; logMessage(`Cycled to ${UNIT_TYPES_CONFIG[units[selectedUnitId].type].name} ${selectedUnitId}.`, 'info'); } } else { const firstEntity = selectableEntitiesOnTile[0]; if (firstEntity.productionQueue !== undefined) { selectedCityId = firstEntity.id; selectedUnitId = null; logMessage(`Selected City ${cities[selectedCityId].name}.`, 'info'); } else { selectedUnitId = firstEntity.id; selectedCityId = null; logMessage(`Selected unit ${UNIT_TYPES_CONFIG[units[selectedUnitId].type].name} ${selectedUnitId}.`, 'info'); } } } updateUI(); redrawAll(); }
+        
+        function handleTileDoubleClick(event) {
+            const { tileX, tileY } = screenToTileCoords(event.clientX, event.clientY);
+            if(tileX < 0 || tileY < 0) return;
+            const tile = gameMap[tileY][tileX];
+            if (tile.units.length > 0) {
+                openPieceInfoModal(tile.units);
+            }
+        }
+
+        function openPieceInfoModal(unitIds) {
+            pieceInfoModalUnits = unitIds.map(id => units[id]).filter(u => u); // Get full unit objects
+            if (pieceInfoModalUnits.length === 0) return;
+            pieceInfoModalIndex = 0;
+            displayPieceInfo(pieceInfoModalIndex);
+            pieceInfoModalEl.classList.remove('hidden');
+        }
+
+        function displayPieceInfo(index) {
+            pieceInfoModalIndex = index;
+            const unit = pieceInfoModalUnits[pieceInfoModalIndex];
+            if (!unit) return;
+
+            const config = UNIT_TYPES_CONFIG[unit.type];
+            let info = `<p><b>${config.name} (${unit.owner})</b> - ${pieceInfoModalIndex + 1} of ${pieceInfoModalUnits.length}</p>`;
+            info += `<p>Strength: ${unit.currentStrength}/${unit.strength}</p>`;
+            if (unit.crippled) info += `<p class="text-red-400">Status: Crippled</p>`;
+            info += `<p>Position: (${unit.x}, ${unit.y})</p>`;
+            if(config.isAir) info += `<p>Fuel: ${unit.fuelRemaining}/${unit.maxFuel}</p>`;
+
+            pieceInfoContentEl.innerHTML = info;
+
+            prevPieceButtonEl.disabled = pieceInfoModalIndex === 0;
+            nextPieceButtonEl.disabled = pieceInfoModalIndex >= pieceInfoModalUnits.length - 1;
+        }
+
+        function openCityListModal() {
+            cityListTableBodyEl.innerHTML = '';
+            const playerCities = Object.values(cities).filter(c => c.owner === PLAYER_ID);
+            playerCities.sort((a,b) => a.name.localeCompare(b.name));
+
+            playerCities.forEach(city => {
+                let productionText = "Idle";
+                let progressText = "-";
+                if(city.productionQueue) {
+                    const config = UNIT_TYPES_CONFIG[city.productionQueue.type];
+                    productionText = config.name;
+                    progressText = `${city.productionProgress} / ${config.cost}`;
+                }
+
+                const row = `
+                    <tr class="border-b border-gray-600">
+                        <td class="p-2">${city.name}</td>
+                        <td class="p-2">(${city.x}, ${city.y})</td>
+                        <td class="p-2">${productionText}</td>
+                        <td class="p-2">${progressText}</td>
+                    </tr>
+                `;
+                cityListTableBodyEl.innerHTML += row;
+            });
+            cityListModalEl.classList.remove('hidden');
+        }
+
+    </script>
+</body>
+</html>

@@ -1,0 +1,105 @@
+To integrate the updated `getAnchorPoint` function, `isLineIntersecting` function, and `drawLine` function into your existing codebase, follow these steps:
+
+1. **Update `getAnchorPoint` Function**: The provided `getAnchorPoint` function is already a modified version of what was requested. You can replace the existing `getAnchorPoint` in your script with this updated version.
+
+2. **Add `isLineIntersecting` and `drawLine` Functions**: Add these new functions to your script so that they can be used wherever needed, such as when drawing lines on the canvas.
+
+Here’s how you can integrate these changes:
+
+### Step 1: Replace the Existing `getAnchorPoint` Function
+
+Replace the existing `getAnchorPoint` function in your JavaScript code with the updated version:
+
+```javascript
+function getAnchorPoint(n, dir) {
+    let anchorX = n.edX + 45;
+    let anchorY = n.edY + 30;
+
+    if (dir === 'n') {
+        anchorY -= 20; // Move above the top of the room
+    } else if (dir === 's') {
+        anchorY += 60; // Move below the bottom of the room
+    } else if (dir === 'e') {
+        anchorX += 90; // Move right of the right edge
+    } else if (dir === 'w') {
+        anchorX -= 45; // Move left of the left edge
+    }
+
+    return { x: anchorX, y: anchorY };
+}
+```
+
+### Step 2: Add `isLineIntersecting` and `drawLine` Functions
+
+Add these new functions to your script:
+
+```javascript
+function isLineIntersecting(line, wall) {
+    let x1 = line[0], y1 = line[1];
+    let x2 = line[2], y2 = line[3];
+
+    if (wall.type === 'horizontal') {
+        return Math.max(wall.x1, wall.x2) >= Math.min(x1, x2) &&
+               Math.min(wall.x1, wall.x2) <= Math.max(x1, x2) &&
+               y1 > Math.min(wall.y1, wall.y2) &&
+               y1 < Math.max(wall.y1, wall.y2);
+    } else if (wall.type === 'vertical') {
+        return Math.max(wall.y1, wall.y2) >= Math.min(y1, y2) &&
+               Math.min(wall.y1, wall.y2) <= Math.max(y1, y2) &&
+               x1 > Math.min(wall.x1, wall.x2) &&
+               x1 < Math.max(wall.x1, wall.x2);
+    }
+
+    return false;
+}
+
+function drawLine(ctx, line, walls, color = 'black') {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(line[0], line[1]);
+    ctx.lineTo(line[2], line[3]);
+
+    // Check for intersections with walls
+    for (let wall of walls) {
+        if (isLineIntersecting(line, wall)) {
+            let angle = Math.atan2(wall.y2 - wall.y1, wall.x2 - wall.x1);
+            let offset = 5; // Distance to move the line to avoid intersection
+
+            if (wall.type === 'horizontal') {
+                ctx.moveTo(wall.x1 + offset * Math.cos(angle), wall.y1 + offset * Math.sin(angle));
+                ctx.lineTo(wall.x2 + offset * Math.cos(angle), wall.y2 + offset * Math.sin(angle));
+            } else if (wall.type === 'vertical') {
+                ctx.moveTo(wall.x1 - offset * Math.sin(angle), wall.y1 + offset * Math.cos(angle));
+                ctx.lineTo(wall.x2 - offset * Math.sin(angle), wall.y2 + offset * Math.cos(angle));
+            }
+        }
+    }
+
+    ctx.stroke();
+}
+```
+
+### Step 3: Update Usage of `drawLine` Function
+
+Ensure that wherever you use the `drawLine` function, it now includes an array of walls to check for intersections:
+
+```javascript
+function drawTopoCanvas() {
+    const cvs = document.getElementById('topoCanvas'); const ctx = cvs.getContext('2d');
+    // ... (rest of the code)
+
+    drawnLinks.forEach(link => {
+        const isHovered = topoHoverLine && topoHoverLine.n1.id === link.n1.id && topoHoverLine.d1 === link.d1;
+        const walls = []; // Initialize an array of walls if needed
+        drawLine(ctx, [link.segments[0][0], link.segments[0][1], link.segments[0][2], link.segments[0][3]], walls);
+        // ... (rest of the code)
+    });
+}
+```
+
+### Step 4: Test Your Application
+
+After making these changes, test your application to ensure that the new functions work as expected. Pay special attention to how lines are drawn and if they avoid intersections with walls.
+
+By following these steps, you should be able to successfully integrate the updated anchor point function and line drawing functions into your project.

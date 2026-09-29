@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Game Demo - Background Toggle & Sprite Updates</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f0f0f0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        h1, h2 {
+            margin-top: 10px;
+            color: #333;
+            text-align: center;
+        }
+        table {
+            border-collapse: collapse;
+            margin-top: 10px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+        }
+        td {
+            padding: 5px;
+            vertical-align: middle;
+            text-align: center;
+        }
+        canvas {
+            border: 1px solid #ccc;
+            background-color: #fff; /* Fallback canvas background */
+            display: block; 
+        }
+        img.control-button { 
+            cursor: pointer;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 2px;
+            background-color: #f9f9f9;
+            width: 64px; 
+            height: 32px;
+            object-fit: cover; 
+        }
+        img.control-button-wide {
+            width: 128px; 
+        }
+        img.control-button:hover {
+            border-color: #aaa;
+        }
+        #out {
+            margin-top: 10px;
+            padding: 8px;
+            background-color: #e9e9e9;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-size: 0.9em;
+            min-width: 600px; 
+            max-width: 90%;
+            box-sizing: border-box;
+            text-align: center;
+        }
+        .controls-column img.control-button {
+            display: block;
+            margin-bottom: 5px;
+        }
+        .bottom-controls td {
+            padding-top: 10px;
+        }
+        .debug-controls {
+            margin-top: 10px;
+            padding: 8px;
+            background-color: #f8f8f8;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            align-items: center;
+        }
+    </style>
+</head>
+<body>
+<h1>Game Demo</h1>
+<h2>Controls &amp; View</h2>
+(C) 2020 Bernie Wieser, All Rights Reserved!
+<br>
+<div class="debug-controls">
+    <div>
+        <label for="debugToggle">Use Rectangle Debugging:</label>
+        <input type="checkbox" id="debugToggle" checked>
+    </div>
+    <div>
+        <label for="backgroundGridToggle">Show Background/Grid:</label>
+        <input type="checkbox" id="backgroundGridToggle" checked>
+    </div>
+</div>
+<table>
+    <tr>
+        <td class="controls-column">
+            <img class="control-button" src="https://placehold.co/64x32/aabbcc/ffffff?text=L.Upper" alt="Left Upper Arm" title="Left Upper Arm (Q/W)" onmousemove="turnLeftUpperArmOn(event);" onmouseleave="turnLeftUpperArmOff(event);" />
+            <img class="control-button" src="https://placehold.co/64x32/aabbcc/ffffff?text=L.Lower" alt="Left Lower Arm (A/S)" title="Left Lower Arm (A/S)" onmousemove="turnLeftLowerArmOn(event);" onmouseleave="turnLeftLowerArmOff(event);" />
+            <img class="control-button" src="https://placehold.co/64x32/aabbcc/ffffff?text=Shield" alt="Shield Control (Z/X)" title="Shield Control (Left Hand) (Z/X)" onmousemove="turnLeftHandOn(event);" onmouseleave="turnLeftHandOff(event);" />
+        </td>
+        <td><canvas id="DemoCanvas" width="600" height="600"></canvas></td>
+        <td class="controls-column">
+            <img class="control-button" src="https://placehold.co/64x32/ccaabb/ffffff?text=R.Upper" alt="Right Upper Arm ([/])" title="Right Upper Arm ([/])" onmousemove="turnRightUpperArmOn(event);" onmouseleave="turnRightUpperArmOff(event);"/>
+            <img class="control-button" src="https://placehold.co/64x32/ccaabb/ffffff?text=R.Lower" alt="Right Lower Arm (;/')" title="Right Lower Arm (;/')" onmousemove="turnRightLowerArmOn(event);" onmouseleave="turnRightLowerArmOff(event);"/>
+            <img class="control-button" src="https://placehold.co/64x32/ccaabb/ffffff?text=Axe" alt="Axe Control (./?)" title="Axe Control (Right Hand) (./?)" onmousemove="turnRightHandOn(event);" onmouseleave="turnRightHandOff(event);"/>
+        </td>
+    </tr>
+    <tr class="bottom-controls">
+    <td style="vertical-align:middle; text-align:center;">
+        <img class="control-button" src="https://placehold.co/64x32/abcabc/ffffff?text=Move" alt="Move Control (Arrows)" title="Move Player (Arrows)" onmousemove="turnMoveOn(event);" onmouseleave="turnMoveOff(event);"/>
+    </td>
+        <td style="vertical-align:middle; text-align:center;">
+            <img class="control-button control-button-wide" src="https://placehold.co/128x32/abcabc/ffffff?text=Presets" alt="Presets Control (1-8)" title="Select Preset (1-8)" onmouseenter="turnPresetOn(event);" onmouseleave="turnPresetOff(event);"/>
+        </td>
+        <td style="vertical-align:middle; text-align:center;">
+            <img class="control-button" src="https://placehold.co/64x32/abcabc/ffffff?text=Body" alt="Body Control (Arrows L/R)" title="Rotate Body (Arrows L/R)" onmousemove="turnBodyOn(event);" onmouseleave="turnBodyOff(event);"/>
+        </td>
+    </tr>
+</table>
+<div id="out">
+    Player Status: X: 0 Y: 0 | Body Angle: 0 | Arms: LUA:0 LLA:0 LH:0 | RUA:0 RLA:0 RH:0
+</div>
+<script>
+    // --- Global Settings ---
+    var useRectanglesDebugging = true; 
+    var showBackgroundAndGrid = true;
+
+    // --- Event Listeners ---
+    window.addEventListener("keydown", function(e){ onkeyDown(e); });
+    window.addEventListener("keyup", function(e){ onkeyUp(e); });
+    document.getElementById('debugToggle').addEventListener('change', function() {
+        useRectanglesDebugging = this.checked;
+    });
+    document.getElementById('backgroundGridToggle').addEventListener('change', function() {
+        showBackgroundAndGrid = this.checked;
+    });
+
+    var buttons = { /* ... same as before ... */ 
+        body: 0, move: 0, rightUpperArm: 0, rightLowerArm: 0, rightHand: 0,
+        leftUpperArm: 0, leftLowerArm: 0, leftHand: 0, button: 0
+    };
+
+    // Keyboard handlers (omitted for brevity, same as before)
+    function onkeyDown( evt ) {
+        switch( evt.key )   {
+            case 'ArrowUp': buttons.move = 1; break;
+            case 'ArrowDown': buttons.move = -1; break;
+            case 'ArrowLeft': buttons.body = -1; break;
+            case 'ArrowRight': buttons.body = 1; break;
+            case '1': buttons.button = 1; break; case '2': buttons.button = 2; break;
+            case '3': buttons.button = 3; break; case '4': buttons.button = 4; break;
+            case '5': buttons.button = 5; break; case '6': buttons.button = 6; break;
+            case '7': buttons.button = 7; break; case '8': buttons.button = 8; break;
+            case 'q': buttons.leftUpperArm = -1; break; case 'w': buttons.leftUpperArm = 1; break;
+            case 'a': buttons.leftLowerArm = -1; break; case 's': buttons.leftLowerArm = 1; break;
+            case 'z': buttons.leftHand = -1; break; case 'x': buttons.leftHand = 1; break;
+            case '[': buttons.rightUpperArm = -1; break; case ']': buttons.rightUpperArm = 1; break;
+            case ';': buttons.rightLowerArm = -1; break; case '\'': buttons.rightLowerArm = 1; break;
+            case '.': buttons.rightHand = -1; break; case '/': buttons.rightHand = 1; break;
+        }
+    }
+    function onkeyUp( evt ) {
+        switch( evt.key )   {
+            case 'ArrowUp': if(buttons.move === 1) buttons.move = 0; break;
+            case 'ArrowDown': if(buttons.move === -1) buttons.move = 0; break;
+            case 'ArrowLeft': if(buttons.body === -1) buttons.body = 0; break;
+            case 'ArrowRight': if(buttons.body === 1) buttons.body = 0; break;
+            case '1': case '2': case '3': case '4': case '5': case '6': case '7': case '8':
+                if(buttons.button === parseInt(evt.key)) buttons.button = 0;
+                break;
+            case 'q': if(buttons.leftUpperArm === -1) buttons.leftUpperArm = 0; break;
+            case 'w': if(buttons.leftUpperArm === 1) buttons.leftUpperArm = 0; break;
+            case 'a': if(buttons.leftLowerArm === -1) buttons.leftLowerArm = 0; break;
+            case 's': if(buttons.leftLowerArm === 1) buttons.leftLowerArm = 0; break;
+            case 'z': if(buttons.leftHand === -1) buttons.leftHand = 0; break;
+            case 'x': if(buttons.leftHand === 1) buttons.leftHand = 0; break;
+            case '[': if(buttons.rightUpperArm === -1) buttons.rightUpperArm = 0; break;
+            case ']': if(buttons.rightUpperArm === 1 ) buttons.rightUpperArm = 0; break;
+            case ';': if( buttons.rightLowerArm === -1) buttons.rightLowerArm = 0; break;
+            case '\'': if(buttons.rightLowerArm === 1) buttons.rightLowerArm = 0; break;
+            case '.': if(buttons.rightHand === -1) buttons.rightHand = 0; break;
+            case '/': if(buttons.rightHand === 1) buttons.rightHand = 0; break;
+        }
+    }
+    // Mouse control handlers (omitted for brevity, same as before)
+    function turnBodyOn( evt ) { buttons.body =  (evt.offsetX / (evt.target.width / 2)) <= 1 ? -1 : 1 ; }
+    function turnBodyOff( evt ) { buttons.body = 0; }
+    function turnMoveOn( evt ) { buttons.move = (evt.offsetY / (evt.target.height / 2)) <= 1 ? 1 : -1 ; }
+    function turnMoveOff( evt ) { buttons.move = 0; }
+    function turnRightUpperArmOn( evt ){ buttons.rightUpperArm =  (evt.offsetX / (evt.target.width / 2)) <= 1 ? -1 : 1 ; }
+    function turnRightUpperArmOff( evt ) { buttons.rightUpperArm = 0; }
+    function turnRightLowerArmOn( evt ) { buttons.rightLowerArm =  (evt.offsetX / (evt.target.width / 2)) <= 1 ? -1 : 1 ; }
+    function turnRightLowerArmOff( evt ) { buttons.rightLowerArm =  0; }
+    function turnRightHandOn( evt ) { buttons.rightHand =  (evt.offsetX / (evt.target.width / 2)) <= 1 ? -1 : 1 ; }
+    function turnRightHandOff( evt ) { buttons.rightHand =  0; }
+    function turnLeftUpperArmOn( evt ){ buttons.leftUpperArm =  (evt.offsetX / (evt.target.width / 2)) <= 1 ? -1 : 1 ; }
+    function turnLeftUpperArmOff( evt ) { buttons.leftUpperArm = 0; }
+    function turnLeftLowerArmOn( evt ) { buttons.leftLowerArm =  (evt.offsetX / (evt.target.width / 2)) <= 1 ? -1 : 1 ; }
+    function turnLeftLowerArmOff( evt ) { buttons.leftLowerArm =  0; }
+    function turnLeftHandOn( evt ) { buttons.leftHand =  (evt.offsetX / (evt.target.width / 2)) <= 1 ? -1 : 1 ; }
+    function turnLeftHandOff( evt ) { buttons.leftHand =  0; }
+    function turnPresetOn( evt ) {
+        let presetButtonWidth = evt.target.width / 8;
+        let theButtonNumber = 1 + Math.floor( evt.offsetX / presetButtonWidth );
+        buttons.button = Math.min(Math.max(theButtonNumber, 1), 8);
+    }
+    function turnPresetOff( evt )  { buttons.button = 0; }
+
+    var canvas = document.getElementById('DemoCanvas');
+    var context = null;
+    if (canvas.getContext) {
+        context = canvas.getContext('2d');
+    } else {
+        // Fallback message if canvas is not supported
+        var msgBox = document.createElement("div");
+        msgBox.textContent = "Canvas not supported! Please use a modern browser.";
+        Object.assign(msgBox.style, { position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', padding: '20px', backgroundColor: 'lightcoral', border: '2px solid red', borderRadius: '8px', zIndex: '1000', textAlign: 'center', fontSize: '1.2em' });
+        document.body.appendChild(msgBox);
+    }
+
+    // --- Image Loading ---
+    var images = {};
+    // Corrected sprite names and paths as per bilestoad.htm
+    var imageSources = {
+        background:    'images/repeatback.jpg',
+        axeHead:       'images/axeHead.png',
+        rightHand:     'images/rightHand.png',
+        rightUpperArm: 'images/rightUpperArm.png',
+        rightLowerArm: 'images/rightLowerArm.png',
+        leftHand:      'images/leftHand.png',
+        leftUpperArm:  'images/leftUpperArm.png',
+        leftLowerArm:  'images/leftLowerArm.png',
+        body:          'images/body.png',
+        axeShaft:      'images/axeShaft.png',
+        shield:        'images/shield.png',
+        leftFoot:      'images/leftFoot.png',
+        rightFoot:     'images/rightFoot.png',
+        leg:           'images/leg.png',
+        head:          'images/head.png'
+    };
+    var imagesLoadedCount = 0;
+    var totalImages = Object.keys(imageSources).length;
+    var allImagesLoaded = false;
+
+    for (var key in imageSources) {
+        if (imageSources.hasOwnProperty(key)) {
+            images[key] = new Image();
+            images[key].onload = function() {
+                imagesLoadedCount++;
+                if (imagesLoadedCount === totalImages) {
+                    allImagesLoaded = true;
+                    if(context && !gameLoopInterval) startGameLoop(); 
+                }
+            };
+            images[key].onerror = function(e) {
+                console.error("Error loading image: " + e.target.src + ". Will use rectangle fallback if debug mode is on, or it will be invisible.");
+                // Mark this specific image as failed by setting its 'failedToLoad' property
+                e.target.failedToLoad = true;
+                imagesLoadedCount++; 
+                if (imagesLoadedCount === totalImages) {
+                    allImagesLoaded = true; 
+                     if(context && !gameLoopInterval) startGameLoop();
+                }
+            };
+            images[key].src = imageSources[key];
+        }
+    }
+
+    // --- Visual definitions for RECTANGLE parts (label and color) ---
+    const partVisuals = { /* ... same as before ... */ 
+        background:    { label: 'BG',   color: '#222222'}, // For fallback if image fails
+        axeHead:       { label: 'AxeH', color: '#D3A158' }, rightHand:    { label: 'RH',   color: '#FFC0CB' },
+        rightUpperArm: { label: 'RUA',  color: '#ADD8E6' }, rightLowerArm:{ label: 'RLA',  color: '#90EE90' },
+        leftHand:      { label: 'LH',   color: '#FFC0CB' }, leftUpperArm: { label: 'LUA',  color: '#ADD8E6' },
+        leftLowerArm:  { label: 'LLA',  color: '#90EE90' }, body:         { label: 'Body', color: '#A9A9A9' },
+        axeShaft:      { label: 'AxeS', color: '#8B4513' }, shield:       { label: 'Shld', color: '#C0C0C0' },
+        leftFoot:      { label: 'LFt',  color: '#D2B48C' }, rightFoot:    { label: 'RFt',  color: '#D2B48C' },
+        leg:           { label: 'Leg',  color: '#F5DEB3' }, head:         { label: 'Head', color: '#FFE4C4' }
+    };
+    const defaultTextColor = '#000000';
+    const defaultTextFont = 'bold 12px Arial';
+
+
+    function dtor(angle) { return angle * Math.PI / 180.0; }
+    function rotatePoint(point, anchor, angle) { /* ... same as before ... */ 
+        let rads = dtor(angle);
+        let cosAngle = Math.cos(rads);
+        let sinAngle = Math.sin(rads);
+        let dx = (point.x - anchor.x);
+        let dy = (point.y - anchor.y);
+        var pt = {};
+        pt.x = anchor.x + (dx * cosAngle - dy * sinAngle);
+        pt.y = anchor.y - (dx * sinAngle + dy * cosAngle); 
+        return pt;
+    }
+    function rotateRect(rect, anchor, angle) { /* ... same as before ... */ 
+        for(let i=0; i < rect.length; i++) {
+            rect[i] = rotatePoint(rect[i], anchor, angle);
+        }
+    }
+
+    const scale = 3; 
+    // Base dimensions as per bilestoad.htm (body.length was 16 in bilestoad's extents)
+    var extents = { 
+        axDamage: 5,
+        body:         { width: 18, height: 8,  length: 16, hitPoints: 100 }, 
+        rightUpperArm:{ width: 12, height: 6,  length: 10, limitA: -15,  limitB: 100, hitPoints: 50 },
+        rightLowerArm:{ width: 12, height: 4,  length: 10, limitA: 0,    limitB: 160, hitPoints: 30 },
+        rightHand:    { width: 5,  height: 5,  length: 9,  limitA: 0,    limitB: 90,  hitPoints: 20 }, 
+        axeShaft:     { width: 20, height: 2 },
+        axeHead:      { width: 12, height: 12 },
+        leftUpperArm: { width: 12, height: 6,  length: 10, limitA: 80,   limitB: 195, hitPoints: 50 },
+        leftLowerArm: { width: 12, height: 4,  length: 10, limitA: 20,   limitB: 180, hitPoints: 30 },
+        leftHand:     { width: 5,  height: 5,  length: 9,  limitA: 90,   limitB: 180, hitPoints: 20 }, 
+        shield:       { width: 2,  height: 20 }, 
+        leg:          { width: 14, height: 28 },
+        foot:         { width: 12, height: 22 },
+        head:         { width: 18, height: 26 } 
+    };
+    // Apply scale to all extents at initialization
+    for (const partKey in extents) {
+        if (extents.hasOwnProperty(partKey)) {
+            const part = extents[partKey];
+            for (const dimKey in part) {
+                if (part.hasOwnProperty(dimKey) && typeof part[dimKey] === 'number' && !['hitPoints', 'limitA', 'limitB', 'axDamage'].includes(dimKey)) {
+                    part[dimKey] *= scale;
+                }
+            }
+        }
+    }
+
+    var player = { /* ... same as before ... */ 
+        body: { x: 300, y: 300, angle: 0 },
+        rightUpperArm: { attached: true, angle: -45 }, rightLowerArm: { attached: true, angle: -30 },
+        rightHand:     { attached: true, angle: -10 }, leftUpperArm:  { attached: true, angle: 230 },
+        leftLowerArm:  { attached: true, angle: 20 },  leftHand:      { attached: true, angle: 10 },
+        shield: {}, axeShaft: {}, axeHead: {}, head: { direction : 5, angle: 0 }
+    };
+
+    let walkAnimation = [ /* ... same as before ... */ 
+        [0,0,0,0], [0,4,-20,-30], [0,6,-30,-35], [0,4,-20,-30],
+        [0,0,0,0], [-20,-30,0,4], [-30,-35,0,6], [-20,-30,0,4],
+    ];
+    let frame = 0;
+
+    var presets = [ /* ... same as before ... */ 
+        [ 0,   0,   180, 0, 0,    0,   0 ],  [ 0,   0,   180, 0, -90,  0,   0 ],
+        [ 0,   90,  180, 0, -90,  0,   0 ],  [-25,  30,  265, 0, -55, -70,  35 ],
+        [ 10,  20,  230, 0, -45, -30, -10 ], [-75,  75,  270, 0, 0,    0,   0 ],
+        [ 0,   0,   180, 0, 0,    0,   0 ],  [ 0,   0,   180, 0, 0,    0,   0 ]
+    ];
+    var wonderboy = null;
+    function getPreset( b ) { /* ... same as before ... */ 
+        let i = b - 1; if (i < 0 || i >= presets.length) return null;
+        return [presets[i][0], presets[i][1], presets[i][2], null, presets[i][4], presets[i][5], presets[i][6]];
+    }
+
+    function getRect(width, height, x, y, angle) { /* ... same as before ... */ 
+        var rect = []; let hw = width / 2; let hh = height / 2;
+        rect[0] = {x: x - hw, y: y - hh}; rect[1] = {x: x + hw, y: y - hh};
+        rect[2] = {x: x + hw, y: y + hh}; rect[3] = {x: x - hw, y: y + hh};
+        rotateRect(rect, {x: x, y: y}, angle); return rect;
+    }
+
+    function calculatePlayerPosition(p) { /* Shield attachment logic updated */
+        let mid = extents.body.length / 2; let bodyRads = dtor(p.body.angle);
+        let cosBody = Math.cos(bodyRads); let sinBody = Math.sin(bodyRads);
+        p.body.x1 = p.body.x - mid * cosBody; p.body.y1 = p.body.y - mid * sinBody; 
+        p.body.x2 = p.body.x + mid * cosBody; p.body.y2 = p.body.y + mid * sinBody; 
+        p.body.rads = bodyRads;
+        p.body.bounds = getRect(extents.body.width, extents.body.height, p.body.x, p.body.y, p.body.angle);
+
+        // Right Arm
+        if (p.rightUpperArm.attached) {
+            let ruaAngle = p.body.angle + p.rightUpperArm.angle; let ruaRads = dtor(ruaAngle);
+            let cosRUA = Math.cos(ruaRads); let sinRUA = Math.sin(ruaRads);
+            p.rightUpperArm.x1 = p.body.x2; p.rightUpperArm.y1 = p.body.y2; 
+            p.rightUpperArm.x2 = p.body.x2 + extents.rightUpperArm.length * cosRUA; 
+            p.rightUpperArm.y2 = p.body.y2 + extents.rightUpperArm.length * sinRUA;
+            p.rightUpperArm.x = (p.rightUpperArm.x1 + p.rightUpperArm.x2) / 2;
+            p.rightUpperArm.y = (p.rightUpperArm.y1 + p.rightUpperArm.y2) / 2;
+            p.rightUpperArm.rads = ruaRads;
+            // ... (rest of right arm calculation same as before)
+             p.rightUpperArm.bounds = getRect(extents.rightUpperArm.width, extents.rightUpperArm.height, p.rightUpperArm.x, p.rightUpperArm.y, ruaAngle);
+
+            if (p.rightLowerArm.attached) {
+                let rlaAngle = ruaAngle + p.rightLowerArm.angle; let rlaRads = dtor(rlaAngle);
+                let cosRLA = Math.cos(rlaRads); let sinRLA = Math.sin(rlaRads);
+                p.rightLowerArm.x1 = p.rightUpperArm.x2; p.rightLowerArm.y1 = p.rightUpperArm.y2; 
+                p.rightLowerArm.x2 = p.rightUpperArm.x2 + extents.rightLowerArm.length * cosRLA; 
+                p.rightLowerArm.y2 = p.rightUpperArm.y2 + extents.rightLowerArm.length * sinRLA;
+                p.rightLowerArm.x = (p.rightLowerArm.x1 + p.rightLowerArm.x2) / 2;
+                p.rightLowerArm.y = (p.rightLowerArm.y1 + p.rightLowerArm.y2) / 2;
+                p.rightLowerArm.rads = rlaRads;
+                p.rightLowerArm.bounds = getRect(extents.rightLowerArm.width, extents.rightLowerArm.height, p.rightLowerArm.x, p.rightLowerArm.y, rlaAngle);
+
+                if (p.rightHand.attached) {
+                    let rhAngle = rlaAngle + p.rightHand.angle; let rhRads = dtor(rhAngle);
+                    let cosRH = Math.cos(rhRads); let sinRH = Math.sin(rhRads);
+                    p.rightHand.x1 = p.rightLowerArm.x2; p.rightHand.y1 = p.rightLowerArm.y2; 
+                    p.rightHand.x2 = p.rightLowerArm.x2 + extents.rightHand.length * cosRH; 
+                    p.rightHand.y2 = p.rightLowerArm.y2 + extents.rightHand.length * sinRH;
+                    p.rightHand.x = (p.rightHand.x1 + p.rightHand.x2) / 2;
+                    p.rightHand.y = (p.rightHand.y1 + p.rightHand.y2) / 2;
+                    p.rightHand.rads = rhRads;
+                    p.rightHand.bounds = getRect(extents.rightHand.width, extents.rightHand.height, p.rightHand.x, p.rightHand.y, rhAngle);
+
+                    let shaftMidLength = extents.axeShaft.width / 2;
+                    p.axeShaft.x = p.rightHand.x2 + shaftMidLength * cosRH;
+                    p.axeShaft.y = p.rightHand.y2 + shaftMidLength * sinRH;
+                    p.axeShaft.bounds = getRect(extents.axeShaft.width, extents.axeShaft.height, p.axeShaft.x, p.axeShaft.y, rhAngle);
+
+                    let shaftEndX = p.rightHand.x2 + extents.axeShaft.width * cosRH;
+                    let shaftEndY = p.rightHand.y2 + extents.axeShaft.width * sinRH;
+                    let headMidLength = extents.axeHead.width / 2;
+                    p.axeHead.x = shaftEndX + headMidLength * cosRH;
+                    p.axeHead.y = shaftEndY + headMidLength * sinRH;
+                    p.axeHead.bounds = getRect(extents.axeHead.width, extents.axeHead.height, p.axeHead.x, p.axeHead.y, rhAngle);
+                }
+            }
+        }
+        // Left Arm
+        if (p.leftUpperArm.attached) {
+            let luaAngle = p.body.angle + p.leftUpperArm.angle; let luaRads = dtor(luaAngle);
+            let cosLUA = Math.cos(luaRads); let sinLUA = Math.sin(luaRads);
+            p.leftUpperArm.x1 = p.body.x1; p.leftUpperArm.y1 = p.body.y1; 
+            p.leftUpperArm.x2 = p.body.x1 + extents.leftUpperArm.length * cosLUA; 
+            p.leftUpperArm.y2 = p.body.y1 + extents.leftUpperArm.length * sinLUA;
+            p.leftUpperArm.x = (p.leftUpperArm.x1 + p.leftUpperArm.x2) / 2;
+            p.leftUpperArm.y = (p.leftUpperArm.y1 + p.leftUpperArm.y2) / 2;
+            p.leftUpperArm.rads = luaRads;
+            // ... (rest of left arm calculation same as before up to hand) ...
+            p.leftUpperArm.bounds = getRect(extents.leftUpperArm.width, extents.leftUpperArm.height, p.leftUpperArm.x, p.leftUpperArm.y, luaAngle);
+
+            if (p.leftLowerArm.attached) {
+                let llaAngle = luaAngle + p.leftLowerArm.angle; let llaRads = dtor(llaAngle);
+                let cosLLA = Math.cos(llaRads); let sinLLA = Math.sin(llaRads);
+                p.leftLowerArm.x1 = p.leftUpperArm.x2; p.leftLowerArm.y1 = p.leftUpperArm.y2; 
+                p.leftLowerArm.x2 = p.leftUpperArm.x2 + extents.leftLowerArm.length * cosLLA; 
+                p.leftLowerArm.y2 = p.leftUpperArm.y2 + extents.leftLowerArm.length * sinLLA;
+                p.leftLowerArm.x = (p.leftLowerArm.x1 + p.leftLowerArm.x2) / 2;
+                p.leftLowerArm.y = (p.leftLowerArm.y1 + p.leftLowerArm.y2) / 2;
+                p.leftLowerArm.rads = llaRads;
+                p.leftLowerArm.bounds = getRect(extents.leftLowerArm.width, extents.leftLowerArm.height, p.leftLowerArm.x, p.leftLowerArm.y, llaAngle);
+
+                if (p.leftHand.attached) {
+                    let lhAngle = llaAngle + p.leftHand.angle; let lhRads = dtor(lhAngle);
+                    let cosLH = Math.cos(lhRads); let sinLH = Math.sin(lhRads);
+                    p.leftHand.x1 = p.leftLowerArm.x2; p.leftHand.y1 = p.leftLowerArm.y2; 
+                    p.leftHand.x2 = p.leftLowerArm.x2 + extents.leftHand.length * cosLH; 
+                    p.leftHand.y2 = p.leftLowerArm.y2 + extents.leftHand.length * sinLH;
+                    p.leftHand.x = (p.leftHand.x1 + p.leftHand.x2) / 2;
+                    p.leftHand.y = (p.leftHand.y1 + p.leftHand.y2) / 2;
+                    p.leftHand.rads = lhRads;
+                    p.leftHand.bounds = getRect(extents.leftHand.width, extents.leftHand.height, p.leftHand.x, p.leftHand.y, lhAngle);
+                    
+                    // Shield positioning: offset from hand's end by shield's half-thickness (width)
+                    let shieldAttachOffset = extents.shield.width / 2; 
+                    p.shield.x = p.leftHand.x2 + shieldAttachOffset * cosLH;
+                    p.shield.y = p.leftHand.y2 + shieldAttachOffset * sinLH;
+                    p.shield.bounds = getRect(extents.shield.width, extents.shield.height, p.shield.x, p.shield.y, lhAngle);
+                }
+            }
+        }
+    }
+
+    var gameLoopInterval = null;
+    function startGameLoop() { /* ... same as before ... */ 
+        if (!gameLoopInterval && context) {
+            calculatePlayerPosition(player);
+            gameLoopInterval = setInterval(updateGame, 100);
+        }
+    }
+
+    function updateGame() {
+        if (!context) return;
+        // Input and State Update (Preset logic & manual control - same as before)
+        if (buttons.button > 0) { wonderboy = getPreset(buttons.button); buttons.button = 0; }
+        if (wonderboy != null) {
+            let speed = 5;
+            function adjustAngle(current, target, speed) {
+                let delta = target - current;
+                while (delta > 180) delta -= 360; while (delta < -180) delta += 360;
+                if (Math.abs(delta) < speed) return target;
+                return current + Math.sign(delta) * speed;
+            }
+            player.leftHand.angle = adjustAngle(player.leftHand.angle, wonderboy[0], speed);
+            player.leftLowerArm.angle = adjustAngle(player.leftLowerArm.angle, wonderboy[1], speed);
+            player.leftUpperArm.angle = adjustAngle(player.leftUpperArm.angle, wonderboy[2], speed);
+            player.rightUpperArm.angle = adjustAngle(player.rightUpperArm.angle, wonderboy[4], speed);
+            player.rightLowerArm.angle = adjustAngle(player.rightLowerArm.angle, wonderboy[5], speed);
+            player.rightHand.angle = adjustAngle(player.rightHand.angle, wonderboy[6], speed);
+            if (player.leftHand.angle === wonderboy[0] && player.leftLowerArm.angle === wonderboy[1] &&
+                player.leftUpperArm.angle === wonderboy[2] && player.rightUpperArm.angle === wonderboy[4] &&
+                player.rightLowerArm.angle === wonderboy[5] && player.rightHand.angle === wonderboy[6]) {
+                wonderboy = null;
+            }
+        } else { 
+            let angleChangeSpeed = 5;
+            player.rightUpperArm.angle += angleChangeSpeed * buttons.rightUpperArm;
+            player.rightLowerArm.angle += angleChangeSpeed * buttons.rightLowerArm;
+            player.rightHand.angle += angleChangeSpeed * buttons.rightHand;
+            player.leftUpperArm.angle += angleChangeSpeed * buttons.leftUpperArm;
+            player.leftLowerArm.angle += angleChangeSpeed * buttons.leftLowerArm;
+            player.leftHand.angle += angleChangeSpeed * buttons.leftHand;
+        }
+        player.body.angle += 5 * buttons.body;
+        player.body.angle = (player.body.angle % 360 + 360) % 360;
+
+        // Movement (same as before)
+        let moved = false;
+        if (buttons.move !== 0) {
+            let dist = buttons.move * 10; 
+            let moveRads = dtor(player.body.angle);
+            let bx = dist * Math.sin(moveRads);
+            let by = dist * Math.cos(moveRads);
+            let newx = player.body.x + bx;
+            let newy = player.body.y - by; 
+
+            const worldMinX = 20, worldMaxX = 2980, worldMinY = 20, worldMaxY = 2980; // Example world bounds
+            if (newx > worldMinX && newx < worldMaxX) { player.body.x = newx; moved = true; }
+            if (newy > worldMinY && newy < worldMaxY) { player.body.y = newy; moved = true; }
+        }
+
+        if (moved || !(frame === 0 || frame === (walkAnimation.length / 2))) {
+            frame = (frame + 1) % walkAnimation.length;
+        }
+
+        calculatePlayerPosition(player); 
+
+        // Update Debug Info (same as before)
+        document.getElementById("out").innerHTML =
+             `X: ${Math.trunc(player.body.x)} Y: ${Math.trunc(player.body.y)} ` +
+             `LH: ${Math.trunc(player.leftHand.angle)} LLA: ${Math.trunc(player.leftLowerArm.angle)} LUA: ${Math.trunc(player.leftUpperArm.angle)} ` +
+             `Body: ${Math.trunc(player.body.angle)} ` +
+             `RUA: ${Math.trunc(player.rightUpperArm.angle)} RLA: ${Math.trunc(player.rightLowerArm.angle)} RH: ${Math.trunc(player.rightHand.angle)}`;
+        
+        // --- Drawing ---
+        let viewX = player.body.x - (canvas.width / 2);
+        let viewY = player.body.y - (canvas.height / 2);
+        context.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Draw Tiled Background or Grid
+        if (showBackgroundAndGrid) {
+            const backgroundImage = images['background'];
+            if (!useRectanglesDebugging && backgroundImage && backgroundImage.complete && !backgroundImage.failedToLoad && backgroundImage.naturalWidth > 0) {
+                // Draw Tiled Background
+                let Rcol = Math.ceil(canvas.width / backgroundImage.width) + 1;
+                let Rrow = Math.ceil(canvas.height / backgroundImage.height) + 1;
+                for (let i = -1; i < Rcol; i++) {
+                    for (let j = -1; j < Rrow; j++) {
+                        // Calculate tile position based on camera (viewX, viewY)
+                        // The modulo operator helps in creating a seamless repeating pattern
+                        let tileX = (Math.floor(viewX / backgroundImage.width) + i) * backgroundImage.width;
+                        let tileY = (Math.floor(viewY / backgroundImage.height) + j) * backgroundImage.height;
+                        context.drawImage(backgroundImage, tileX - viewX, tileY - viewY);
+                    }
+                }
+            } else {
+                // Fallback: Draw Grid if background not shown or in debug mode
+                context.strokeStyle = '#dedede'; context.lineWidth = 1; context.beginPath();
+                let gridSize = 32;
+                for (let y = -(viewY % gridSize); y < canvas.height; y += gridSize) { context.moveTo(0, y); context.lineTo(canvas.width, y); }
+                for (let x = -(viewX % gridSize); x < canvas.width; x += gridSize) { context.moveTo(x, 0); context.lineTo(x, canvas.height); }
+                context.stroke();
+            }
+        }
+
+        // Draw world boundaries (same as before, drawn over background/grid)
+        context.save(); context.translate(-viewX, -viewY);
+        context.strokeStyle = '#cc0000'; context.lineWidth = 2; context.beginPath(); context.rect(20, 20, 2960, 2960); context.stroke();
+        context.restore();
+
+        // Helper function to draw a part (sprite or rectangle)
+        function drawPart(partNameKey, partData, rotationRads = partData.rads) {
+            const visual = partVisuals[partNameKey]; 
+            const extent = extents[partNameKey];
+            const image = images[partNameKey];
+
+            if (!extent) { console.warn(`Extent undefined for ${partNameKey}`); return; }
+
+            context.save();
+            context.translate(partData.x - viewX, partData.y - viewY);
+            context.rotate(rotationRads);
+
+            if (!useRectanglesDebugging && image && image.complete && !image.failedToLoad && image.naturalWidth > 0) {
+                context.drawImage(image, -extent.width / 2, -extent.height / 2, extent.width, extent.height);
+            } else {
+                if (!visual) { console.warn(`Visual undefined for ${partNameKey}`); context.restore(); return; }
+                context.fillStyle = visual.color;
+                context.fillRect(-extent.width / 2, -extent.height / 2, extent.width, extent.height);
+                context.fillStyle = defaultTextColor;
+                context.font = defaultTextFont;
+                context.textAlign = 'center';
+                context.textBaseline = 'middle';
+                context.fillText(visual.label, 0, 0);
+            }
+            context.restore();
+        }
+
+        // Draw Legs and Feet (same as before)
+        let legData = walkAnimation[frame];
+        let bodyHalfWidth = extents.body.width / 2;
+        let legAnchorXOffsetL = -bodyHalfWidth * 0.5; 
+        let legAnchorXOffsetR =  bodyHalfWidth * 0.5; 
+        let legAnchorYOffset = extents.body.height / 2; 
+
+        context.save();
+        context.translate(player.body.x - viewX, player.body.y - viewY); 
+        context.rotate(player.body.rads); 
+        // Left Leg
+        drawPart('leg', {x: legAnchorXOffsetL, y: legAnchorYOffset + legData[0], rads: 0}, 0); 
+        // Left Foot
+        drawPart('leftFoot', {x: legAnchorXOffsetL, y: legAnchorYOffset + legData[1] + extents.leg.height/2, rads: 0}, 0);
+        // Right Leg
+        drawPart('leg', {x: legAnchorXOffsetR, y: legAnchorYOffset + legData[2], rads: 0}, 0);
+        // Right Foot
+        drawPart('rightFoot', {x: legAnchorXOffsetR, y: legAnchorYOffset + legData[3] + extents.leg.height/2, rads: 0}, 0);
+        context.restore(); 
+
+        // Draw Player Body and Limbs (same as before)
+        drawPart('body', player.body);
+        drawPart('leftUpperArm', player.leftUpperArm);
+        drawPart('leftLowerArm', player.leftLowerArm);
+        drawPart('leftHand', player.leftHand);
+        drawPart('shield', player.shield, player.leftHand.rads);
+        drawPart('rightUpperArm', player.rightUpperArm);
+        drawPart('rightLowerArm', player.rightLowerArm);
+        drawPart('rightHand', player.rightHand);
+        drawPart('axeShaft', player.axeShaft, player.rightHand.rads);
+        drawPart('axeHead', player.axeHead, player.rightHand.rads);
+
+        // Draw Head (same as before)
+        let headAngle = player.head.angle + player.head.direction;
+        player.head.angle = headAngle;
+        if (headAngle < -45 || headAngle > 45) player.head.direction *= -1;
+        let totalHeadRads = dtor(player.body.angle + player.head.angle);
+        let headDrawData = { x: player.body.x, y: player.body.y, rads: totalHeadRads };
+        drawPart('head', headDrawData, totalHeadRads);
+
+    } // End of updateGame
+
+    // --- Start the game ---
+    if (context) {
+        if (allImagesLoaded) { 
+            startGameLoop();
+        }
+        // Image loader's onload will also attempt to start the game loop if context is ready by then.
+    }
+
+</script>
+</body>
+</html>

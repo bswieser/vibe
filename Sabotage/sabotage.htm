@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vector Sabotage</title>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            background-color: #000010; /* Dark blue-black background */
+            color: #00ff00; /* Neon green text */
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            margin: 0;
+            padding-top: 20px;
+            overflow: hidden; /* Prevent scrollbars from canvas */
+        }
+        #gameCanvas {
+            border: 2px solid #00ff00;
+            background-color: #000000; /* Black game area */
+            border-radius: 8px;
+            box-shadow: 0 0 15px #00ff00;
+        }
+        .game-info {
+            display: flex;
+            justify-content: space-between;
+            width: 800px; /* Match canvas width */
+            margin-bottom: 10px;
+            font-size: 1.5em;
+        }
+        #score, #waveDisplay, #landedDisplay {
+            padding: 5px 10px;
+            background-color: rgba(0, 50, 0, 0.5);
+            border-radius: 5px;
+        }
+        #messageOverlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(0, 20, 0, 0.85);
+            color: #00ff00;
+            padding: 30px;
+            border-radius: 10px;
+            border: 2px solid #00ff00;
+            text-align: center;
+            font-size: 2em;
+            z-index: 100;
+            display: none; /* Hidden by default */
+            box-shadow: 0 0 20px #00ff00;
+        }
+        #messageOverlay button {
+            background-color: #003300;
+            color: #00ff00;
+            border: 1px solid #00ff00;
+            padding: 10px 20px;
+            font-size: 0.8em;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: background-color 0.3s, color 0.3s;
+        }
+        #messageOverlay button:hover {
+            background-color: #00ff00;
+            color: #000010;
+        }
+        .controls-info {
+            margin-top: 15px;
+            font-size: 0.9em;
+            color: #aaa;
+            text-align: center;
+            width: 800px;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-info">
+        <div id="score">Score: 0</div>
+        <div id="waveDisplay">Wave: 1</div>
+        <div id="landedDisplay">Landed (L/P/R): 0/0/0</div>
+    </div>
+    <canvas id="gameCanvas" width="800" height="600"></canvas>
+    <div class="controls-info">
+        Controls: Left/Right Arrows = Rotate Turret | Space/Up Arrow = Fire
+    </div>
+    <div id="messageOverlay">
+        <p id="messageText">Game Over!</p>
+        <button id="restartButton">Restart Game</button>
+    </div>
+
+    <script>
+        // Game Canvas and Context
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // DOM Elements
+        const scoreDisplay = document.getElementById('score');
+        const waveDisplay = document.getElementById('waveDisplay');
+        const landedDisplay = document.getElementById('landedDisplay');
+        const messageOverlay = document.getElementById('messageOverlay');
+        const messageText = document.getElementById('messageText');
+        const restartButton = document.getElementById('restartButton');
+
+        // Game State
+        let score = 0;
+        let wave = 1;
+        let gameOver = false;
+        let gameRunning = true;
+
+        // Game Parameters
+        const TURRET_ROTATION_SPEED = 0.05; // Radians per frame
+        const BULLET_SPEED = 7;
+        const PARATROOPER_FALL_SPEED = 1;
+        const PARATROOPER_DRIFT_SPEED = 0.2;
+        const BOMB_FALL_SPEED = 4;
+        const HELICOPTER_SPEED = 2;
+        const PLANE_SPEED = 3;
+
+        const FIRE_COST = 1;
+        const PARATROOPER_SCORE = 2;
+        const HELICOPTER_SCORE = 5;
+        const BOMB_SCORE = 25;
+
+        const MAX_LANDED_SIDE = 4;
+        const MAX_LANDED_PLATFORM = 1;
+
+        // Colors
+        const PLAYER_COLOR = '#00ffff'; // Cyan
+        const BULLET_COLOR = '#ffffff'; // White
+        const HELICOPTER_COLOR = '#ff00ff'; // Magenta
+        const PARATROOPER_COLOR = '#ffff00'; // Yellow
+        const PARACHUTE_COLOR = '#cccccc'; // Light gray
+        const PLANE_COLOR = '#ff8800'; // Orange
+        const BOMB_COLOR = '#ff4444';   // Red
+        const GROUND_COLOR = '#008800'; // Dark Green
+
+        // Input Handling
+        let keys = {
+            ArrowLeft: false,
+            ArrowRight: false,
+            Space: false,
+            ArrowUp: false
+        };
+
+        // Game Objects
+        let turret;
+        let bullets = [];
+        let helicopters = [];
+        let paratroopers = [];
+        let planes = [];
+        let bombs = [];
+
+        let landedCounts = { left: 0, platform: 0, right: 0 };
+
+        // --- Vector Drawing Functions ---
+
+        function drawStickMan(x, y, color) {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2;
+            // Head
+            ctx.beginPath();
+            ctx.arc(x, y - 15, 5, 0, Math.PI * 2);
+            ctx.stroke();
+            // Body
+            ctx.beginPath();
+            ctx.moveTo(x, y - 10);
+            ctx.lineTo(x, y + 5);
+            ctx.stroke();
+            // Arms
+            ctx.beginPath();
+            ctx.moveTo(x - 8, y - 5);
+            ctx.lineTo(x, y - 0);
+            ctx.lineTo(x + 8, y - 5);
+            ctx.stroke();
+            // Legs
+            ctx.beginPath();
+            ctx.moveTo(x - 8, y + 15);
+            ctx.lineTo(x, y + 5);
+            ctx.lineTo(x + 8, y + 15);
+            ctx.stroke();
+        }
+
+        function drawParachute(x, y, color) {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(x, y - 25, 20, Math.PI, 0); // Semi-circle for canopy
+            ctx.stroke();
+            // Lines to paratrooper (approximate)
+            ctx.beginPath();
+            ctx.moveTo(x - 20, y - 25);
+            ctx.lineTo(x - 5, y - 15); // Connect to where head/shoulders might be
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(x + 20, y - 25);
+            ctx.lineTo(x + 5, y - 15);
+            ctx.stroke();
+             ctx.beginPath();
+            ctx.moveTo(x, y - 45); // Top of canopy
+            ctx.lineTo(x, y - 15);
+            ctx.stroke();
+        }
+
+        // --- Game Object Classes ---
+
+        class Turret {
+            constructor() {
+                this.width = 60;
+                this.height = 20;
+                this.x = canvas.width / 2;
+                this.y = canvas.height - this.height / 2 - 5; // 5px from bottom for platform
+                this.barrelLength = 40;
+                this.barrelWidth = 8;
+                this.angle = -Math.PI / 2; // Pointing straight up
+                this.platformWidth = 80;
+                this.platformHeight = 10;
+            }
+
+            draw() {
+                // Draw platform
+                ctx.fillStyle = GROUND_COLOR;
+                ctx.fillRect(this.x - this.platformWidth / 2, this.y + this.height / 2 - this.platformHeight / 2, this.platformWidth, this.platformHeight);
+                
+                // Draw base
+                ctx.fillStyle = PLAYER_COLOR;
+                ctx.beginPath();
+                ctx.moveTo(this.x - this.width / 2, this.y + this.height / 2);
+                ctx.lineTo(this.x + this.width / 2, this.y + this.height / 2);
+                ctx.lineTo(this.x + this.width / 3, this.y - this.height / 2);
+                ctx.lineTo(this.x - this.width / 3, this.y - this.height / 2);
+                ctx.closePath();
+                ctx.fill();
+
+                // Draw barrel
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.angle);
+                ctx.fillStyle = PLAYER_COLOR;
+                ctx.fillRect(0, -this.barrelWidth / 2, this.barrelLength, this.barrelWidth);
+                ctx.restore();
+            }
+
+            update() {
+                if (keys.ArrowLeft) {
+                    this.angle -= TURRET_ROTATION_SPEED;
+                }
+                if (keys.ArrowRight) {
+                    this.angle += TURRET_ROTATION_SPEED;
+                }
+                // Clamp angle to prevent full circle if needed, though not strictly necessary for this game
+                // this.angle = Math.max(-Math.PI * 0.9, Math.min(-Math.PI * 0.1, this.angle)); // Example range
+            }
+
+            shoot() {
+                if (score >= FIRE_COST) {
+                    const bulletX = this.x + Math.cos(this.angle) * this.barrelLength;
+                    const bulletY = this.y + Math.sin(this.angle) * this.barrelLength;
+                    bullets.push(new Bullet(bulletX, bulletY, this.angle));
+                    score -= FIRE_COST;
+                }
+            }
+        }
+
+        class Bullet {
+            constructor(x, y, angle) {
+                this.x = x;
+                this.y = y;
+                this.angle = angle;
+                this.radius = 4;
+                this.speed = BULLET_SPEED;
+                this.active = true;
+            }
+
+            draw() {
+                ctx.fillStyle = BULLET_COLOR;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            update() {
+                this.x += Math.cos(this.angle) * this.speed;
+                this.y += Math.sin(this.angle) * this.speed;
+
+                if (this.x < 0 || this.x > canvas.width || this.y < 0 || this.y > canvas.height) {
+                    this.active = false;
+                }
+            }
+        }
+
+        class Helicopter {
+            constructor() {
+                this.width = 80;
+                this.height = 30;
+                this.speed = HELICOPTER_SPEED + Math.random() * 0.5 - 0.25; // Slight speed variation
+                this.direction = Math.random() < 0.5 ? 1 : -1; // 1 for right, -1 for left
+                this.x = this.direction === 1 ? -this.width : canvas.width + this.width;
+                this.y = 50 + Math.random() * 100; // Random altitude
+                this.active = true;
+                this.dropCooldown = 60 + Math.random() * 60; // Frames before dropping
+                this.timeToDrop = this.dropCooldown;
+                this.rotorAngle = 0;
+            }
+
+            draw() {
+                ctx.fillStyle = HELICOPTER_COLOR;
+                ctx.strokeStyle = HELICOPTER_COLOR;
+                ctx.lineWidth = 2;
+
+                // Body
+                ctx.beginPath();
+                ctx.ellipse(this.x, this.y, this.width / 2, this.height / 2, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Tail boom
+                ctx.beginPath();
+                ctx.moveTo(this.x - (this.width / 2 * this.direction), this.y);
+                ctx.lineTo(this.x - (this.width * 0.8 * this.direction), this.y - this.height * 0.2);
+                ctx.lineTo(this.x - (this.width * 0.8 * this.direction), this.y + this.height * 0.2);
+                ctx.closePath();
+                ctx.fill();
+                
+                // Tail rotor (simple)
+                ctx.beginPath();
+                ctx.arc(this.x - (this.width * 0.8 * this.direction), this.y, this.height * 0.3, 0, Math.PI * 2);
+                ctx.stroke();
+
+
+                // Main rotor
+                this.rotorAngle += 0.5; // Spin rotor
+                ctx.save();
+                ctx.translate(this.x, this.y - this.height / 2);
+                ctx.rotate(this.rotorAngle);
+                ctx.beginPath();
+                ctx.moveTo(-this.width * 0.6, 0);
+                ctx.lineTo(this.width * 0.6, 0);
+                ctx.moveTo(0, -this.width * 0.6);
+                ctx.lineTo(0, this.width * 0.6);
+                ctx.stroke();
+                ctx.restore();
+                
+                // Cockpit (simple)
+                ctx.fillStyle = '#ADD8E6'; // Light blue
+                ctx.beginPath();
+                ctx.ellipse(this.x + (this.width / 3 * this.direction), this.y, this.width / 6, this.height / 3, 0, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            update() {
+                this.x += this.speed * this.direction;
+                if ((this.direction === 1 && this.x > canvas.width + this.width) || 
+                    (this.direction === -1 && this.x < -this.width)) {
+                    this.active = false;
+                }
+
+                this.timeToDrop--;
+                if (this.timeToDrop <= 0 && this.y < canvas.height / 2) { // Only drop if reasonably high
+                    this.dropParatrooper();
+                    this.timeToDrop = this.dropCooldown + Math.random() * 30; // Reset cooldown
+                }
+            }
+
+            dropParatrooper() {
+                paratroopers.push(new Paratrooper(this.x, this.y + this.height / 2));
+            }
+        }
+        
+        class Paratrooper {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.width = 20; // For collision
+                this.height = 30; // For collision
+                this.hasParachute = true;
+                this.active = true;
+                this.fallSpeed = PARATROOPER_FALL_SPEED;
+                this.drift = (Math.random() - 0.5) * PARATROOPER_DRIFT_SPEED * 2; // Random horizontal drift
+                this.landed = false;
+            }
+
+            draw() {
+                if (this.hasParachute) {
+                    drawParachute(this.x, this.y - this.height / 2, PARACHUTE_COLOR);
+                }
+                drawStickMan(this.x, this.y, PARATROOPER_COLOR);
+            }
+
+            update() {
+                if (this.landed) return;
+
+                this.y += this.fallSpeed;
+                if (this.hasParachute) {
+                     this.x += this.drift;
+                } else {
+                    this.y += this.fallSpeed * 2; // Fall faster without parachute
+                }
+                
+                // Prevent drifting off screen too much while falling
+                if (this.x < this.width / 2) this.x = this.width / 2;
+                if (this.x > canvas.width - this.width / 2) this.x = canvas.width - this.width / 2;
+
+
+                // Landing logic
+                if (this.y >= canvas.height - this.height / 2 - 5) { // 5px for ground thickness
+                    this.y = canvas.height - this.height / 2 - 5;
+                    this.landed = true;
+                    this.active = false; // Will be removed from active list but counted
+
+                    // Check landing zone
+                    const platformLeft = turret.x - turret.platformWidth / 2;
+                    const platformRight = turret.x + turret.platformWidth / 2;
+
+                    if (this.x >= platformLeft && this.x <= platformRight) {
+                        landedCounts.platform++;
+                    } else if (this.x < platformLeft) {
+                        landedCounts.left++;
+                    } else {
+                        landedCounts.right++;
+                    }
+                    checkGameOverConditions();
+                }
+            }
+            
+            hit() { // Called when shot
+                if (this.hasParachute) {
+                    this.hasParachute = false; // Parachute shot, falls faster
+                    // Optionally, could still be "active" but now a falling man target
+                    // For simplicity now, we'll say hitting parachute still counts as a kill for points
+                    // but the man still falls. If we want to score only when man hits ground or is shot again:
+                    // this.active = true; // remains active, falls faster
+                    // return false; // Not "killed" yet for score purposes
+                    // For this version, hitting parachute = kill
+                    score += PARATROOPER_SCORE;
+                    this.active = false;
+
+                } else {
+                    // Man shot directly
+                    score += PARATROOPER_SCORE;
+                    this.active = false;
+                }
+            }
+        }
+
+        class Plane { // Bomber
+            constructor() {
+                this.width = 100;
+                this.height = 30;
+                this.speed = PLANE_SPEED + Math.random() * 0.5 - 0.25;
+                this.direction = Math.random() < 0.5 ? 1 : -1;
+                this.x = this.direction === 1 ? -this.width : canvas.width + this.width;
+                this.y = 30 + Math.random() * 50; // Higher altitude than helicopters
+                this.active = true;
+                this.dropCooldown = 90 + Math.random() * 60; // Longer cooldown for bombs
+                this.timeToDrop = this.dropCooldown;
+            }
+
+            draw() {
+                ctx.fillStyle = PLANE_COLOR;
+                ctx.strokeStyle = PLANE_COLOR;
+                ctx.lineWidth = 2;
+
+                // Fuselage
+                ctx.beginPath();
+                ctx.ellipse(this.x, this.y, this.width / 2, this.height / 3, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Wings
+                const wingWidth = this.width * 0.8;
+                const wingDepth = this.height * 0.7;
+                ctx.beginPath();
+                ctx.moveTo(this.x - wingDepth / 2 * this.direction, this.y - wingWidth / 2);
+                ctx.lineTo(this.x + wingDepth / 2 * this.direction, this.y - wingWidth / 2);
+                ctx.lineTo(this.x + wingDepth * 0.8 * this.direction, this.y);
+                ctx.lineTo(this.x + wingDepth / 2 * this.direction, this.y + wingWidth / 2);
+                ctx.lineTo(this.x - wingDepth / 2 * this.direction, this.y + wingWidth / 2);
+                ctx.lineTo(this.x - wingDepth * 0.8 * this.direction, this.y);
+                ctx.closePath();
+                //This is a very simplified wing, drawing proper perspective wings is more complex
+                // For a side view:
+                ctx.fillRect(this.x - this.width * 0.1, this.y - this.height / 2, this.width * 0.2, this.height); // Main wing body
+                ctx.beginPath(); // Swept wings
+                ctx.moveTo(this.x, this.y - this.height / 2);
+                ctx.lineTo(this.x + (this.width / 2.5 * this.direction), this.y - this.height / 2.5);
+                ctx.lineTo(this.x + (this.width / 2 * this.direction), this.y);
+                ctx.lineTo(this.x + (this.width / 2.5 * this.direction), this.y + this.height / 2.5);
+                ctx.lineTo(this.x, this.y + this.height / 2);
+                ctx.closePath();
+                ctx.fill();
+
+
+                // Tail Fin
+                ctx.beginPath();
+                ctx.moveTo(this.x - (this.width / 2 * this.direction), this.y);
+                ctx.lineTo(this.x - (this.width * 0.6 * this.direction), this.y - this.height / 2);
+                ctx.lineTo(this.x - (this.width * 0.7 * this.direction), this.y); // Simplified
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            update() {
+                this.x += this.speed * this.direction;
+                if ((this.direction === 1 && this.x > canvas.width + this.width) || 
+                    (this.direction === -1 && this.x < -this.width)) {
+                    this.active = false;
+                }
+
+                this.timeToDrop--;
+                if (this.timeToDrop <= 0) {
+                    this.dropBomb();
+                    this.timeToDrop = this.dropCooldown + Math.random() * 30;
+                }
+            }
+
+            dropBomb() {
+                bombs.push(new Bomb(this.x, this.y + this.height / 2));
+            }
+        }
+
+        class Bomb {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.radius = 8;
+                this.active = true;
+                this.fallSpeed = BOMB_FALL_SPEED;
+            }
+
+            draw() {
+                ctx.fillStyle = BOMB_COLOR;
+                ctx.beginPath();
+                // Simple bomb shape: oval with small fins
+                ctx.ellipse(this.x, this.y, this.radius * 0.7, this.radius, 0, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Fins (very basic)
+                ctx.strokeStyle = BOMB_COLOR;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(this.x, this.y - this.radius);
+                ctx.lineTo(this.x - this.radius * 0.5, this.y - this.radius * 1.3);
+                ctx.moveTo(this.x, this.y - this.radius);
+                ctx.lineTo(this.x + this.radius * 0.5, this.y - this.radius * 1.3);
+                ctx.stroke();
+            }
+
+            update() {
+                this.y += this.fallSpeed;
+                if (this.y >= canvas.height - this.radius) { // Hits ground
+                    this.y = canvas.height - this.radius;
+                    this.active = false;
+                    // Game Over if bomb hits ground
+                    messageText.textContent = "Bomb Hit! Game Over!";
+                    endGame();
+                }
+            }
+        }
+
+        // --- Game Logic Functions ---
+        function initGame() {
+            score = 0;
+            wave = 1;
+            gameOver = false;
+            gameRunning = true;
+            
+            turret = new Turret();
+            bullets = [];
+            helicopters = [];
+            paratroopers = [];
+            planes = [];
+            bombs = [];
+            landedCounts = { left: 0, platform: 0, right: 0 };
+
+            messageOverlay.style.display = 'none';
+            spawnEnemiesForWave();
+            updateUI();
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+            gameLoop();
+        }
+        
+        let lastFireTime = 0;
+        const fireRate = 150; // Milliseconds between shots
+
+        function handleInput() {
+            if ((keys.Space || keys.ArrowUp) && Date.now() - lastFireTime > fireRate) {
+                turret.shoot();
+                lastFireTime = Date.now();
+            }
+        }
+
+        function updateObjects() {
+            turret.update();
+            bullets.forEach(b => b.update());
+            helicopters.forEach(h => h.update());
+            paratroopers.forEach(p => p.update());
+            planes.forEach(pl => pl.update());
+            bombs.forEach(b => b.update());
+
+            // Filter out inactive objects
+            bullets = bullets.filter(b => b.active);
+            helicopters = helicopters.filter(h => h.active);
+            paratroopers = paratroopers.filter(p => p.active); // Active ones are still falling
+            planes = planes.filter(pl => pl.active);
+            bombs = bombs.filter(b => b.active);
+        }
+
+        function checkCollisions() {
+            // Bullets vs Helicopters
+            bullets.forEach(bullet => {
+                helicopters.forEach(heli => {
+                    if (bullet.active && heli.active) {
+                        const dist = Math.hypot(bullet.x - heli.x, bullet.y - heli.y);
+                        if (dist < heli.width / 2 + bullet.radius) { // Simple circle collision
+                            bullet.active = false;
+                            heli.active = false;
+                            score += HELICOPTER_SCORE;
+                        }
+                    }
+                });
+            });
+
+            // Bullets vs Paratroopers
+            bullets.forEach(bullet => {
+                paratroopers.forEach(pt => {
+                    if (bullet.active && pt.active) {
+                        // Check collision with man or parachute
+                        const manDist = Math.hypot(bullet.x - pt.x, bullet.y - pt.y);
+                        const parachuteY = pt.y - pt.height / 2 - 25; // Approx parachute center Y
+                        const parachuteDist = Math.hypot(bullet.x - pt.x, bullet.y - parachuteY);
+
+                        if (manDist < pt.width / 2 + bullet.radius || (pt.hasParachute && parachuteDist < 20 + bullet.radius)) {
+                            bullet.active = false;
+                            pt.hit(); // Paratrooper handles its own state change and scoring
+                        }
+                    }
+                });
+            });
+            
+            // Bullets vs Planes
+            bullets.forEach(bullet => {
+                planes.forEach(plane => {
+                    if (bullet.active && plane.active) {
+                        const dist = Math.hypot(bullet.x - plane.x, bullet.y - plane.y);
+                        if (dist < plane.width / 2 + bullet.radius) { 
+                            bullet.active = false;
+                            plane.active = false;
+                            score += HELICOPTER_SCORE; // Plane score same as helicopter for now
+                        }
+                    }
+                });
+            });
+
+            // Bullets vs Bombs
+            bullets.forEach(bullet => {
+                bombs.forEach(bomb => {
+                    if (bullet.active && bomb.active) {
+                        const dist = Math.hypot(bullet.x - bomb.x, bullet.y - bomb.y);
+                        if (dist < bomb.radius + bullet.radius) {
+                            bullet.active = false;
+                            bomb.active = false;
+                            score += BOMB_SCORE;
+                        }
+                    }
+                });
+            });
+        }
+
+        function drawObjects() {
+            // Draw ground line
+            ctx.strokeStyle = GROUND_COLOR;
+            ctx.lineWidth = 10; // Make ground visually thick
+            ctx.beginPath();
+            ctx.moveTo(0, canvas.height - 5);
+            ctx.lineTo(canvas.width, canvas.height - 5);
+            ctx.stroke();
+
+            turret.draw();
+            bullets.forEach(b => b.draw());
+            helicopters.forEach(h => h.draw());
+            paratroopers.forEach(p => p.draw());
+            planes.forEach(pl => pl.draw());
+            bombs.forEach(b => b.draw());
+        }
+        
+        function updateUI() {
+            scoreDisplay.textContent = `Score: ${score}`;
+            waveDisplay.textContent = `Wave: ${wave}`;
+            landedDisplay.textContent = `Landed (L/P/R): ${landedCounts.left}/${landedCounts.platform}/${landedCounts.right}`;
+        }
+
+        function spawnEnemiesForWave() {
+            // Clear any remaining enemies from previous wave if any (should be minimal)
+            // helicopters = []; planes = []; // Not strictly needed if they become inactive
+
+            const numHelicopters = 2 + wave; // Increase helicopters per wave
+            for (let i = 0; i < numHelicopters; i++) {
+                setTimeout(() => { // Stagger spawns
+                   if(gameRunning) helicopters.push(new Helicopter());
+                }, i * (1500 - wave * 50) ); // Decrease spawn interval
+            }
+
+            if (wave >= 3) { // Introduce planes from wave 3
+                const numPlanes = Math.floor(wave / 2);
+                for (let i = 0; i < numPlanes; i++) {
+                     setTimeout(() => {
+                        if(gameRunning) planes.push(new Plane());
+                    }, i * (3000 - wave * 70) + 1000); // Stagger plane spawns
+                }
+            }
+        }
+        
+        function checkWaveCompletion() {
+            if (helicopters.length === 0 && planes.length === 0 && paratroopers.length === 0 && bombs.length === 0) {
+                 // Check if any paratroopers are mid-drop from a recently destroyed heli/plane
+                let activeProjectiles = false;
+                paratroopers.forEach(p => { if (p.active && !p.landed) activeProjectiles = true; });
+                bombs.forEach(b => { if (b.active) activeProjectiles = true; });
+
+                if (!activeProjectiles) {
+                    wave++;
+                    spawnEnemiesForWave();
+                    // Give a small bonus for clearing a wave
+                    score += wave * 10; 
+                    // Brief message (optional)
+                    // messageText.textContent = `Wave ${wave} Cleared!`;
+                    // messageOverlay.style.display = 'block';
+                    // setTimeout(() => { if(gameRunning) messageOverlay.style.display = 'none'; }, 1500);
+                }
+            }
+        }
+
+
+        function checkGameOverConditions() {
+            if (gameOver) return;
+
+            if (landedCounts.left >= MAX_LANDED_SIDE || 
+                landedCounts.right >= MAX_LANDED_SIDE ||
+                landedCounts.platform >= MAX_LANDED_PLATFORM) {
+                messageText.textContent = "Paratroopers overran your position! Game Over!";
+                endGame();
+            }
+            // Bomb hitting ground is handled in Bomb.update()
+        }
+        
+        function endGame() {
+            if (gameOver) return; // Prevent multiple calls
+            gameOver = true;
+            gameRunning = false;
+            messageOverlay.style.display = 'block';
+            // Final score is already in messageText if set by specific condition
+            // or use a generic one:
+            if (!messageText.textContent.includes("Game Over")) {
+                 messageText.innerHTML = `Game Over!<br>Final Score: ${score}<br>Wave Reached: ${wave}`;
+            } else {
+                 messageText.innerHTML += `<br>Final Score: ${score}<br>Wave Reached: ${wave}`;
+            }
+        }
+        
+        let animationFrameId;
+        function gameLoop() {
+            if (!gameRunning) {
+                if (animationFrameId) cancelAnimationFrame(animationFrameId);
+                return;
+            }
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            handleInput();
+            updateObjects();
+            checkCollisions();
+            drawObjects();
+            updateUI();
+            checkGameOverConditions(); // Check after updates
+            if (!gameOver) {
+                checkWaveCompletion(); // Check if it's time for the next wave
+            }
+            
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        // Event Listeners
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'ArrowLeft' || e.code === 'ArrowRight' || e.code === 'Space' || e.code === 'ArrowUp') {
+                e.preventDefault(); // Prevent page scrolling
+            }
+            if (keys.hasOwnProperty(e.code)) {
+                keys[e.code] = true;
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (keys.hasOwnProperty(e.code)) {
+                keys[e.code] = false;
+            }
+        });
+        
+        restartButton.addEventListener('click', () => {
+            initGame();
+        });
+
+        // Start Game
+        initGame();
+    </script>
+</body>
+</html>

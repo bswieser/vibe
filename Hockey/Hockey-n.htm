@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hockey: The Card Game</title>
+    <script src="https://cdn.socket.io/4.6.1/socket.io.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --card-width: 80px;
+            --card-height: 110px;
+            --border-radius: 8px;
+            --team-a-color: #60a5fa; /* blue-400 */
+            --team-b-color: #f87171; /* red-400 */
+        }
+        body {
+            font-family: 'Roboto', sans-serif;
+            background-color: #1f2937; /* gray-800 */
+            color: #f3f4f6; /* gray-100 */
+            overflow: hidden;
+        }
+        .font-orbitron {
+            font-family: 'Orbitron', sans-serif;
+        }
+        #game-wrapper {
+            width: 100%;
+            height: 100vh;
+            height: 100dvh; /* Dynamic viewport height for mobile */
+            display: flex;
+            position: relative;
+        }
+        .game-board {
+            display: grid;
+            grid-template-areas:
+                ". player2 ."
+                "player1 pot player3"
+                ". player0 .";
+            grid-template-columns: 280px 1fr 280px;
+            grid-template-rows: 1fr auto 1fr;
+            height: 100%;
+            width: 100%;
+            padding: 1rem;
+            box-sizing: border-box;
+            position: relative;
+        }
+        .player-area {
+            border-radius: var(--border-radius);
+            padding: 0.75rem;
+            min-height: 160px;
+            z-index: 10;
+            transition: box-shadow 0.3s, background-color 0.3s;
+            background-color: rgba(17, 24, 39, 0.5);
+            border: 1px solid transparent;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .player-area.active {
+            box-shadow: 0 0 15px 5px rgba(250, 204, 21, 0.6);
+            background-color: rgba(55, 65, 81, 0.5);
+            border-color: rgba(250, 204, 21, 0.4);
+        }
+        .hand {
+            display: flex;
+            gap: 0.5rem;
+            justify-content: center;
+            align-items: flex-start;
+            position: relative;
+            width: 100%;
+        }
+        .card-canvas {
+            width: var(--card-width);
+            height: var(--card-height);
+            border-radius: var(--border-radius);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            cursor: pointer;
+            transition: transform 0.3s ease-in-out, box-shadow 0.2s;
+            flex-shrink: 0;
+        }
+        .card-canvas.playable:hover {
+            transform: translateY(-10px) scale(1.05);
+            box-shadow: 0 8px 16px rgba(0,0,0,0.3);
+            z-index: 20;
+        }
+        #pot-area { 
+            grid-area: pot;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 150px;
+        }
+        #pot {
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 150px;
+            border: 2px dashed #4b5563;
+            border-radius: var(--border-radius);
+            padding: 1rem;
+            background-color: rgba(0,0,0,0.2);
+            width: 100%;
+            height: 100%;
+        }
+         #pot .card-canvas {
+            position: absolute;
+         }
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.7);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+        .dealer-chip {
+            display: inline-block;
+            background-color: #f59e0b;
+            color: #1f2937;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            font-size: 14px;
+            font-weight: bold;
+            text-align: center;
+            line-height: 24px;
+            margin-left: 8px;
+            vertical-align: middle;
+        }
+        #side-panels {
+            position: absolute;
+            top: 1rem;
+            left: 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            z-index: 20;
+        }
+        .ui-panel {
+            background-color: rgba(17, 24, 39, 0.8);
+            backdrop-filter: blur(5px);
+            border-radius: var(--border-radius);
+            border: 1px solid #4b5563;
+            padding: 0.75rem;
+            font-family: 'Orbitron', sans-serif;
+            width: 250px;
+        }
+        .score-table {
+            display: grid;
+            grid-template-columns: 20px 1fr 1fr 1fr;
+            gap: 0.25rem 0.5rem;
+            text-align: center;
+            align-items: center;
+        }
+        .score-table .header { font-weight: bold; border-bottom: 2px solid #4b5563; padding-bottom: 0.25rem; }
+        .score-table .indicator { color: #f59e0b; font-size: 1.25rem; }
+        .score-table .tally { font-family: 'Roboto', sans-serif; font-size: 1.25rem; letter-spacing: 0.1em; min-height: 28px; }
+        .score-table .total { border-top: 2px solid #4b5563; padding-top: 0.25rem; font-size: 1.5rem; font-weight: bold; }
+        .series-wins { font-size: 1.25rem; color: #16a34a; font-weight: bold; }
+        
+        #deck-indicator {
+            position: absolute;
+            bottom: 1rem;
+            right: 1rem;
+            width: calc(var(--card-width) + 10px);
+            height: calc(var(--card-height) + 10px);
+            z-index: 20;
+        }
+        .deck-layer {
+            position: absolute;
+            width: var(--card-width);
+            height: var(--card-height);
+            border-radius: var(--border-radius);
+            background-color: #d1d5db;
+            border: 1px solid #4b5563;
+        }
+        #marquee {
+            position: fixed;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%) scale(0.5);
+            font-family: 'Orbitron', sans-serif;
+            font-size: clamp(2rem, 10vw, 5rem);
+            font-weight: 900;
+            color: #fcd34d;
+            text-shadow: 0 0 10px rgba(252, 211, 77, 0.5), 0 0 20px rgba(0,0,0,0.7);
+            z-index: 110;
+            pointer-events: none;
+            opacity: 0;
+            transition: transform 0.4s cubic-bezier(0.18, 0.89, 0.32, 1.28), opacity 0.4s ease-out;
+            white-space: nowrap;
+        }
+        #marquee.show { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+
+        @media (max-width: 1023px) {
+            /* Mobile styles remain the same */
+        }
+    </style>
+</head>
+<body class="bg-gray-800 text-gray-100">
+
+    <img id="card-sprite-sheet" class="hidden" src="cards.png" alt="Card Sprite Sheet">
+    
+    <!-- Splash Screen -->
+    <div id="splash-screen" class="fixed inset-0 bg-gray-800 z-50 flex justify-center items-center transition-opacity duration-500">
+        <img src="hockey.png" alt="Hockey The Card Game" class="max-w-[90%] max-h-[90%] object-contain">
+    </div>
+
+    <!-- Main Menu -->
+    <div id="main-menu" class="modal hidden">
+        <div class="bg-gray-700 p-8 rounded-lg shadow-2xl w-full max-w-md text-center">
+             <h1 class="text-4xl font-orbitron mb-8 text-amber-400">Hockey: The Card Game</h1>
+             <!-- Re-enabled for UI testing -->
+             <button id="play-local-btn" class="w-full mb-4 bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 rounded-lg text-lg">Play Local</button>
+             <button id="play-network-btn" class="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-3 rounded-lg text-lg">Play Network</button>
+        </div>
+    </div>
+    
+    <!-- Login Modal -->
+    <div id="login-modal" class="modal hidden">
+         <div class="bg-gray-700 p-8 rounded-lg shadow-2xl w-full max-w-md">
+            <h2 class="text-2xl font-orbitron mb-4 text-center">Login or Register</h2>
+             <div class="space-y-4">
+                 <input type="text" id="username" placeholder="Username" class="w-full p-2 rounded bg-gray-800 border border-gray-600">
+                 <input type="password" id="password" placeholder="Password" class="w-full p-2 rounded bg-gray-800 border border-gray-600">
+             </div>
+             <p id="auth-error" class="text-red-400 text-center mt-2 h-4"></p>
+             <div class="flex space-x-4 mt-2">
+                 <button id="login-btn" class="w-full bg-blue-500 hover:bg-blue-600 font-bold py-2 rounded-lg">Login</button>
+                 <button id="register-btn" class="w-full bg-green-500 hover:bg-green-600 font-bold py-2 rounded-lg">Register</button>
+             </div>
+             <button id="back-to-main-menu-btn" class="w-full mt-4 bg-gray-500 hover:bg-gray-600 font-bold py-2 rounded-lg">Back</button>
+         </div>
+    </div>
+    
+    <!-- Lobby Modal -->
+    <div id="lobby-modal" class="modal hidden">
+        <div class="bg-gray-700 p-8 rounded-lg shadow-2xl w-full max-w-lg">
+            <h2 class="text-3xl font-orbitron mb-4 text-center">Game Lobby</h2>
+            <div id="room-list" class="space-y-2 h-64 overflow-y-auto mb-4 p-2 bg-gray-800 rounded"></div>
+            <div class="flex items-center space-x-4">
+                 <input type="text" id="room-name" placeholder="New Room Name" class="flex-grow p-2 rounded bg-gray-800 border border-gray-600">
+                 <select id="game-type-select" class="p-2 rounded bg-gray-800 border border-gray-600">
+                     <option value="hockey_2_player">2 Players</option>
+                     <option value="hockey_4_player" selected>4 Players</option>
+                 </select>
+                 <button id="create-room-btn" class="bg-green-500 hover:bg-green-600 font-bold py-2 px-4 rounded-lg">Create</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Waiting Room Modal -->
+    <div id="waiting-room-modal" class="modal hidden">
+        <div class="bg-gray-700 p-8 rounded-lg shadow-2xl w-full max-w-lg">
+            <h2 id="waiting-room-name" class="text-3xl font-orbitron mb-4 text-center"></h2>
+            <h3 class="text-xl mb-4">Players (<span id="player-count">1</span>/<span id="max-players">4</span>)</h3>
+            <div id="waiting-player-list" class="space-y-2 mb-6"></div>
+            <div id="host-controls" class="hidden">
+                 <div class="flex items-center justify-center my-4">
+                    <input type="checkbox" id="fill-with-ai" class="h-4 w-4 rounded border-gray-300 text-amber-600 focus:ring-amber-500">
+                    <label for="fill-with-ai" class="ml-2 block text-sm text-gray-300">Fill remaining spots with AI</label>
+                </div>
+                <button id="start-network-game-btn" class="w-full bg-amber-500 hover:bg-amber-600 text-gray-900 font-bold py-3 rounded-lg text-xl">Start Game</button>
+            </div>
+             <button id="leave-room-btn" class="w-full mt-4 bg-red-500 hover:bg-red-600 font-bold py-2 rounded-lg">Leave Room</button>
+        </div>
+    </div>
+
+    <!-- Game Over Modal -->
+    <div id="game-over-modal" class="modal hidden">
+        <div class="bg-gray-700 p-8 rounded-lg shadow-2xl text-center w-full max-w-lg">
+            <h2 id="game-over-message" class="text-3xl font-orbitron mb-4 text-amber-400">Game Over!</h2>
+            <p id="game-over-submessage" class="text-lg mb-6"></p>
+            <div class="flex justify-center space-x-4">
+                 <!-- All buttons are visible for UI consistency -->
+                 <button id="next-game-btn" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-6 rounded-lg text-lg">Next Game</button>
+                 <button id="play-again-btn" class="bg-amber-500 hover:bg-amber-600 text-gray-900 font-bold py-2 px-6 rounded-lg text-lg">New Series</button>
+                 <button id="home-btn" class="bg-gray-500 hover:bg-gray-600 text-white font-bold py-2 px-6 rounded-lg text-lg">Main Menu</button>
+            </div>
+        </div>
+    </div>
+
+
+    <div id="game-wrapper" class="hidden">
+        <div id="side-panels">
+            <div id="scoreboard-container" class="ui-panel">
+                <div id="period-scoreboard" class="score-table"></div>
+            </div>
+            <!-- Re-enabled for UI testing -->
+            <div id="series-tracker" class="ui-panel">
+                 <div id="series-scoreboard" class="score-table"></div>
+            </div>
+        </div>
+        
+        <div id="game-container" class="relative w-full h-full">
+            <div id="message-area" class="absolute top-4 right-4 text-right bg-black bg-opacity-30 p-2 rounded-lg max-w-xs z-20">
+                <p id="game-message" class="font-semibold text-lg text-amber-400">Welcome to Hockey!</p>
+                <p id="sub-message" class="text-sm text-gray-300">Connecting to server...</p>
+            </div>
+            <div id="deck-indicator"></div>
+            <div class="game-board"></div>
+            <div id="marquee"></div>
+        </div>
+    </div>
+
+<script>
+const delay = ms => new Promise(res => setTimeout(res, ms));
+
+class NetworkManager {
+    constructor(serverUrl) {
+        this.socket = io(serverUrl);
+        this.token = null;
+        this.user = null;
+        this.currentRoom = null;
+        this.setupListeners();
+    }
+
+    setupListeners() {
+        this.socket.on('connect', () => console.log('Connected to server with ID:', this.socket.id));
+        this.socket.on('lobby:roomList', (rooms) => Game.ui.updateRoomList(rooms));
+        this.socket.on('room:joined', (room) => Game.ui.handleRoomJoined(room));
+        this.socket.on('room:updated', (room) => Game.ui.updateWaitingRoom(room));
+        this.socket.on('game:state', (newState) => Game.ui.handleGameStateUpdate(newState));
+        this.socket.on('game:over', ({ winnerTeam }) => Game.ui.handleGameOver(winnerTeam));
+        this.socket.on('error', (error) => Game.ui.showAuthError(error.message));
+    }
+
+    async authenticate(endpoint, username, password) {
+        try {
+            const response = await fetch(`http://localhost:3001/api/auth/${endpoint}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password }),
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.msg || 'An error occurred.');
+            
+            this.token = data.token;
+            const decodedToken = JSON.parse(atob(data.token.split('.')[1]));
+            this.user = { username, id: decodedToken.user.id };
+            this.socket.emit('lobby:join', { username, id: this.user.id, socketId: this.socket.id });
+            Game.ui.showLobby();
+        } catch (err) {
+            Game.ui.showAuthError(err.message);
+        }
+    }
+    
+    login(username, password) { this.authenticate('login', username, password); }
+    register(username, password) { this.authenticate('register', username, password); }
+    createRoom(roomName, gameType) { this.socket.emit('room:create', { roomName, gameType }); }
+    joinRoom(roomId) { this.socket.emit('room:join', roomId); }
+    leaveRoom() {
+        if (this.currentRoom) {
+            this.socket.emit('room:leave', this.currentRoom.id);
+            this.currentRoom = null;
+        }
+    }
+    
+    startGame(fillWithAI) {
+        if (this.currentRoom) {
+            this.socket.emit('game:start', { roomId: this.currentRoom.id, fillWithAI });
+        }
+    }
+    sendPlayCard(cardId) {
+        if (this.currentRoom) {
+            this.socket.emit('game:playCard', { roomId: this.currentRoom.id, cardId });
+        }
+    }
+}
+
+
+const Game = {
+    state: {}, 
+    config: {
+        suits: ['♥', '♦', '♣', '♠'],
+        ranks: ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'],
+        spriteRanks: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'j', 'q', 'k'],
+        spriteSuits: ['c', 'd', 'h', 's'], 
+        spriteCardWidth: 80,
+        spriteCardHeight: 110,
+    },
+    elements: {},
+    network: null,
+
+    init() {
+        this.elements = {
+            splashScreen: document.getElementById('splash-screen'),
+            mainMenu: document.getElementById('main-menu'),
+            playLocalBtn: document.getElementById('play-local-btn'),
+            playNetworkBtn: document.getElementById('play-network-btn'),
+            loginModal: document.getElementById('login-modal'),
+            usernameInput: document.getElementById('username'),
+            passwordInput: document.getElementById('password'),
+            loginBtn: document.getElementById('login-btn'),
+            registerBtn: document.getElementById('register-btn'),
+            authError: document.getElementById('auth-error'),
+            backToMainMenuBtn: document.getElementById('back-to-main-menu-btn'),
+            lobbyModal: document.getElementById('lobby-modal'),
+            roomList: document.getElementById('room-list'),
+            roomNameInput: document.getElementById('room-name'),
+            createRoomBtn: document.getElementById('create-room-btn'),
+            gameTypeSelect: document.getElementById('game-type-select'),
+            waitingRoomModal: document.getElementById('waiting-room-modal'),
+            waitingRoomName: document.getElementById('waiting-room-name'),
+            playerCount: document.getElementById('player-count'),
+            maxPlayers: document.getElementById('max-players'),
+            waitingPlayerList: document.getElementById('waiting-player-list'),
+            startNetworkGameBtn: document.getElementById('start-network-game-btn'),
+            hostControls: document.getElementById('host-controls'),
+            fillWithAICheckbox: document.getElementById('fill-with-ai'),
+            leaveRoomBtn: document.getElementById('leave-room-btn'),
+            gameOverModal: document.getElementById('game-over-modal'),
+            gameWrapper: document.getElementById('game-wrapper'),
+            gameContainer: document.getElementById('game-container'),
+            nextGameBtn: document.getElementById('next-game-btn'),
+            playAgainBtn: document.getElementById('play-again-btn'),
+            homeBtn: document.getElementById('home-btn'),
+            periodScoreboard: document.getElementById('period-scoreboard'),
+            seriesScoreboard: document.getElementById('series-scoreboard'),
+            deckIndicator: document.getElementById('deck-indicator'),
+            mainMessage: document.getElementById('game-message'),
+            subMessage: document.getElementById('sub-message'),
+            gameOverMessage: document.getElementById('game-over-message'),
+            gameOverSubMessage: document.getElementById('game-over-submessage'),
+            gameBoard: document.querySelector('.game-board'),
+            spriteSheetImg: document.getElementById('card-sprite-sheet'),
+            marquee: document.getElementById('marquee'),
+        };
+
+        // --- Event Listeners ---
+        this.elements.playLocalBtn.addEventListener('click', () => {
+            alert('Local Play is not supported in this version. Please choose "Play Network".');
+        });
+        
+        this.elements.playNetworkBtn.addEventListener('click', () => {
+             this.elements.mainMenu.classList.add('hidden');
+             this.elements.loginModal.classList.remove('hidden');
+             if (!this.network) {
+                 this.network = new NetworkManager('http://localhost:3001');
+             }
+        });
+        
+        this.elements.loginBtn.addEventListener('click', () => this.network.login(this.elements.usernameInput.value, this.elements.passwordInput.value));
+        this.elements.registerBtn.addEventListener('click', () => this.network.register(this.elements.usernameInput.value, this.elements.passwordInput.value));
+        this.elements.createRoomBtn.addEventListener('click', () => this.network.createRoom(this.elements.roomNameInput.value, this.elements.gameTypeSelect.value));
+        this.elements.startNetworkGameBtn.addEventListener('click', () => this.network.startGame(this.elements.fillWithAICheckbox.checked));
+        this.elements.leaveRoomBtn.addEventListener('click', () => {
+            this.network.leaveRoom();
+            this.ui.showLobby();
+        });
+        
+        const returnToLobby = () => {
+            this.elements.gameOverModal.classList.add('hidden');
+            this.elements.gameWrapper.classList.add('hidden');
+            this.ui.showLobby();
+        };
+
+        this.elements.nextGameBtn.addEventListener('click', returnToLobby);
+        this.elements.playAgainBtn.addEventListener('click', returnToLobby);
+        this.elements.homeBtn.addEventListener('click', () => location.reload()); 
+        
+        // Asset loading logic
+        this.state.spriteSheetLoaded = false;
+        this.state.minTimePassed = false;
+        setTimeout(() => {
+            this.state.minTimePassed = true;
+            this.ui.tryShowMainMenu();
+        }, 1500);
+
+        const cardsImage = this.elements.spriteSheetImg;
+        const loadImage = (imgElement) => new Promise((resolve, reject) => {
+            if (imgElement.complete && imgElement.naturalHeight !== 0) return resolve();
+            imgElement.onload = () => resolve();
+            imgElement.onerror = () => reject(new Error(`Failed to load image: ${imgElement.src}`));
+        });
+        
+        loadImage(cardsImage).then(() => {
+            this.state.spriteSheetLoaded = true;
+            this.ui.tryShowMainMenu();
+        }).catch(console.error);
+    },
+    
+    ui: {
+        tryShowMainMenu() {
+            if (Game.state.spriteSheetLoaded && Game.state.minTimePassed) {
+                Game.elements.splashScreen.style.opacity = '0';
+                setTimeout(() => {
+                    Game.elements.splashScreen.classList.add('hidden');
+                    Game.elements.mainMenu.classList.remove('hidden');
+                }, 500);
+            }
+        },
+
+        renderBoard() {
+            const board = Game.elements.gameBoard;
+            board.innerHTML = ''; 
+            
+            const playerPositions = { 0: 'player0', 1: 'player1', 2: 'player2', 3: 'player3' };
+            const clientPlayer = Game.state.players.find(p => p.id === Game.network.socket.id);
+            const clientIndex = Game.state.players.indexOf(clientPlayer);
+
+            Game.state.players.forEach((player, index) => {
+                 const displayIndex = (index - clientIndex + Game.state.players.length) % Game.state.players.length;
+                 const gridArea = playerPositions[displayIndex];
+                 if (!gridArea) return;
+
+                 const playerArea = document.createElement('div');
+                 playerArea.id = `player-${player.id}-area`; 
+                 playerArea.className = 'player-area';
+                 playerArea.style.gridArea = gridArea;
+                 
+                 const teamColor = player.team === 'A' ? 'var(--team-a-color)' : 'var(--team-b-color)';
+                 playerArea.innerHTML = `
+                    <div class="flex items-center mb-2">
+                        <span class="font-bold" style="color: ${teamColor};">${player.name}</span>
+                        <span id="dealer-chip-${player.id}" class="dealer-chip hidden">D</span>
+                    </div>
+                    <div id="player-${player.id}-hand" class="hand"></div>
+                `;
+                 board.appendChild(playerArea);
+            });
+            
+            const potArea = document.createElement('div');
+            potArea.id = 'pot-area';
+            potArea.innerHTML = '<div id="pot"></div>';
+            board.appendChild(potArea);
+            Game.elements.potArea = document.getElementById('pot');
+        },
+
+        renderCard(card, faceUp = true) {
+            const canvas = document.createElement('canvas');
+            canvas.width = Game.config.spriteCardWidth;
+            canvas.height = Game.config.spriteCardHeight;
+            canvas.className = 'card-canvas';
+            const ctx = canvas.getContext('2d');
+            
+            if (Game.state.spriteSheetLoaded) {
+                let sX, sY;
+                if (faceUp) {
+                    const suitMap = { '♥': 'h', '♦': 'd', '♣': 'c', '♠': 's' };
+                    const rankMap = { 'A': '1', 'J': 'j', 'Q': 'q', 'K': 'k' };
+                    const spriteSuit = suitMap[card.suit];
+                    const spriteRank = rankMap[card.rank] || card.rank.toLowerCase();
+                    const suitIndex = Game.config.spriteSuits.indexOf(spriteSuit);
+                    const rankIndex = Game.config.spriteRanks.indexOf(spriteRank);
+                    sX = rankIndex * Game.config.spriteCardWidth;
+                    sY = suitIndex * Game.config.spriteCardHeight;
+                } else {
+                    sX = 0; sY = 4 * Game.config.spriteCardHeight;
+                }
+                ctx.drawImage(Game.elements.spriteSheetImg, sX, sY, Game.config.spriteCardWidth, Game.config.spriteCardHeight, 0, 0, Game.config.spriteCardWidth, Game.config.spriteCardHeight);
+            }
+            return canvas;
+        },
+        
+        handleGameStateUpdate(newState) {
+            this.hideAllModals();
+            Game.elements.gameWrapper.classList.remove('hidden');
+
+            Game.state = newState;
+            const thisClientPlayer = Game.state.players.find(p => p.id === Game.network.socket.id);
+            if (!document.getElementById('pot-area')) {
+                this.renderBoard(); 
+            }
+
+            Game.state.players.forEach(player => {
+                const handEl = document.getElementById(`player-${player.id}-hand`);
+                if (!handEl) return;
+                handEl.innerHTML = '';
+                const isThisClient = player.id === thisClientPlayer.id;
+
+                if (Array.isArray(player.hand)) {
+                    player.hand.forEach(card => {
+                        const cardEl = this.renderCard(card, true);
+                        if (isThisClient && Game.state.players[Game.state.currentPlayerIndex].id === thisClientPlayer.id) {
+                            cardEl.classList.add('playable');
+                            cardEl.onclick = () => Game.network.sendPlayCard(card.id);
+                        }
+                        handEl.appendChild(cardEl);
+                    });
+                } else if (typeof player.hand === 'number') {
+                    for (let i = 0; i < player.hand; i++) {
+                        const cardEl = this.renderCard({}, false);
+                        handEl.appendChild(cardEl);
+                    }
+                }
+            });
+
+            this.updatePot();
+            this.updateScorecard();
+            this.updateSeriesTracker(); // Restored call
+            this.updateActivePlayer();
+            this.updateDeckIndicator();
+
+            const currentPlayer = Game.state.players[Game.state.currentPlayerIndex];
+            if (currentPlayer) {
+                const message = (currentPlayer.id === thisClientPlayer.id) ? "Your Turn" : `${currentPlayer.name}'s Turn`;
+                this.updateMessage(message, "Select a card to play.");
+            }
+        },
+
+        handleGameOver(winnerTeam) {
+            this.showMarquee(`Team ${winnerTeam} Wins!`);
+            Game.elements.gameOverMessage.textContent = `Team ${winnerTeam} wins the game!`;
+            Game.elements.gameOverSubMessage.textContent = `Final Score: Team A ${Game.state.scores.A} - Team B ${Game.state.scores.B}`;
+            Game.elements.gameOverModal.classList.remove('hidden');
+        },
+        
+        hideAllModals() {
+            document.querySelectorAll('.modal').forEach(m => m.classList.add('hidden'));
+        },
+        
+        updatePot() {
+            Game.elements.potArea.innerHTML = '';
+            (Game.state.pot || []).forEach((card, index) => {
+                const cardEl = this.renderCard(card, true);
+                cardEl.style.transform = `translateX(${(index - (Game.state.pot.length -1) / 2) * 20}px) rotate(${(Math.random() - 0.5) * 10}deg)`;
+                Game.elements.potArea.appendChild(cardEl);
+            });
+        },
+        updateScorecard() {
+            const { periodScoreboard } = Game.elements;
+            const { periodScores, scores, period } = Game.state;
+            if (!scores || !periodScores) return;
+            periodScoreboard.innerHTML = `<div></div> <div class="header">Prd</div><div class="header" style="color: var(--team-a-color);">A</div><div class="header" style="color: var(--team-b-color);">B</div>`;
+            for(let i=0; i < periodScores.length; i++) {
+                const indicator = (i + 1 === period) ? '►' : '';
+                const periodLabel = i < 3 ? i + 1 : `OT${i - 2}`;
+                const scoreA = periodScores[i] ? '|'.repeat(periodScores[i].A) : '';
+                const scoreB = periodScores[i] ? '|'.repeat(periodScores[i].B) : '';
+                periodScoreboard.innerHTML += `<div class="indicator">${indicator}</div><div>${periodLabel}</div><div class="tally">${scoreA}</div><div class="tally">${scoreB}</div>`;
+            }
+            periodScoreboard.innerHTML += `<div></div> <div class="total">Total</div><div class="total" style="color: var(--team-a-color);">${scores.A}</div><div class="total" style="color: var(--team-b-color);">${scores.B}</div>`;
+        },
+        updateSeriesTracker() {
+            const { seriesScoreboard } = Game.elements;
+            // Series data isn't sent from server yet, so we'll show a default state
+            const seriesWins = Game.state.seriesWins || { A: 0, B: 0 };
+            const gameInSeries = Game.state.gameInSeries || 1;
+            seriesScoreboard.innerHTML = `<div></div> <div class="header">Game</div><div class="header" style="color: var(--team-a-color);">A</div><div class="header" style="color: var(--team-b-color);">B</div>`;
+            for(let i=0; i<7; i++) {
+                 const winA = (i < seriesWins.A) ? '✔' : '';
+                 const winB = (i < seriesWins.B) ? '✔' : '';
+                 seriesScoreboard.innerHTML += `<div class="indicator">${(i + 1 === gameInSeries && !winA && !winB) ? '►' : ''}</div><div>${i+1}</div><div class="series-wins">${winA}</div><div class="series-wins">${winB}</div>`;
+            }
+        },
+        updateActivePlayer() {
+            document.querySelectorAll('.player-area').forEach(el => el.classList.remove('active'));
+            if (!Game.state.players) return;
+            const currentPlayer = Game.state.players[Game.state.currentPlayerIndex];
+            if (currentPlayer) {
+                document.getElementById(`player-${currentPlayer.id}-area`)?.classList.add('active');
+            }
+            const dealer = Game.state.players[Game.state.dealerIndex];
+            if (dealer) {
+                document.getElementById(`dealer-chip-${dealer.id}`)?.classList.remove('hidden');
+            }
+        },
+        updateDeckIndicator() {
+            const deckEl = Game.elements.deckIndicator;
+            deckEl.innerHTML = '';
+            const remaining = Game.state.deckSize || 0;
+            if (remaining === 0) return;
+            const numLayers = Math.min(8, Math.ceil(remaining / 5));
+            for (let i = 0; i < numLayers; i++) {
+                const layer = document.createElement('div');
+                layer.className = 'deck-layer';
+                layer.style.transform = `translate(${i}px, ${i}px)`;
+                deckEl.appendChild(layer);
+            }
+        },
+        updateMessage(main, sub = '') {
+            Game.elements.mainMessage.textContent = main;
+            Game.elements.subMessage.textContent = sub;
+        },
+        showMarquee(message) {
+            Game.elements.marquee.textContent = message;
+            Game.elements.marquee.classList.add('show');
+            setTimeout(() => Game.elements.marquee.classList.remove('show'), 1250);
+        },
+        showAuthError(message) {
+            Game.elements.authError.textContent = message;
+            setTimeout(() => Game.elements.authError.textContent = '', 3000);
+        },
+        showLobby() {
+            this.hideAllModals();
+            Game.elements.lobbyModal.classList.remove('hidden');
+        },
+        updateRoomList(rooms) {
+            const roomListEl = Game.elements.roomList;
+            roomListEl.innerHTML = '';
+            if (rooms.length === 0) {
+                roomListEl.innerHTML = '<p class="text-gray-400 text-center">No active rooms. Create one!</p>';
+                return;
+            }
+            rooms.forEach(room => {
+                const roomEl = document.createElement('div');
+                roomEl.className = 'p-2 bg-gray-900 rounded flex justify-between items-center';
+                roomEl.innerHTML = `<span>${room.name} (${room.players.length}/${room.maxPlayers})</span><button class="bg-blue-500 hover:bg-blue-600 px-3 py-1 rounded">Join</button>`;
+                roomEl.querySelector('button').onclick = () => Game.network.joinRoom(room.id);
+                roomListEl.appendChild(roomEl);
+            });
+        },
+        handleRoomJoined(room) {
+            Game.network.currentRoom = room;
+            this.hideAllModals();
+            Game.elements.waitingRoomModal.classList.remove('hidden');
+            this.updateWaitingRoom(room);
+        },
+        updateWaitingRoom(room) {
+            Game.network.currentRoom = room;
+            Game.elements.waitingRoomName.textContent = room.name;
+            Game.elements.playerCount.textContent = room.players.length;
+            Game.elements.maxPlayers.textContent = room.maxPlayers;
+            
+            const playerListEl = Game.elements.waitingPlayerList;
+            playerListEl.innerHTML = '';
+            room.players.forEach(player => {
+                const playerEl = document.createElement('p');
+                playerEl.textContent = player.username;
+                if (player.socketId === room.hostId) {
+                    playerEl.textContent += ' (Host)';
+                    playerEl.classList.add('text-amber-400');
+                }
+                playerListEl.appendChild(playerEl);
+            });
+
+            if (Game.network.socket && room.hostId === Game.network.socket.id) {
+                Game.elements.hostControls.classList.remove('hidden');
+            } else {
+                Game.elements.hostControls.classList.add('hidden');
+            }
+        },
+    }
+};
+
+document.addEventListener('DOMContentLoaded', () => Game.init());
+</script>
+</body>
+</html>

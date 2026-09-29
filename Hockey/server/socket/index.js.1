@@ -1,0 +1,17 @@
+const lobbyHandler = require('./lobbyHandler');
+const gameHandler = require('./gameHandler'); // We will create this file later
+
+module.exports = (io) => {
+  io.on('connection', (socket) => {
+    console.log(`A user connected with socket ID: ${socket.id}`);
+
+    // Register all the event handlers for this socket
+    lobbyHandler(io, socket);
+    // gameHandler(io, socket); // Placeholder for in-game logic
+
+    socket.on('disconnect', () => {
+      console.log(`User with socket ID: ${socket.id} disconnected.`);
+      // Handle user disconnection (e.g., remove from room, update player list)
+    });
+  });
+};

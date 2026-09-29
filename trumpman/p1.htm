@@ -1,0 +1,1015 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Trumpman Game</title>
+<style>
+  body { margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; background-color: #1a1a1a; color: white; font-family: 'Arial', sans-serif; text-align: center; }
+  canvas { border: 2px solid #444; background-color: #000; box-shadow: 0 0 20px rgba(0,180,255,0.3); }
+  #gameInfo { margin-top: 15px; display: flex; justify-content: space-around; width: 100%; max-width: 600px; }
+  .infoBox { background-color: #2c2c2c; padding: 8px 15px; border-radius: 8px; box-shadow: inset 0 0 5px rgba(0,0,0,0.5), 0 1px 2px rgba(255,255,255,0.1); }
+  #scoreBoard { font-size: 20px; color: #FFD700; }
+  #livesBoard { font-size: 20px; color: #FF6347; }
+  #levelBoard { font-size: 20px; color: #87CEEB; }
+  #messageBoard { margin-top: 15px; font-size: 22px; color: #FFFF00; height: 30px; font-weight: bold; text-shadow: 0 0 5px #FFFF00; }
+  button {
+    background-color: #007bff; color: white; padding: 12px 24px; margin-top: 20px;
+    border: none; border-radius: 6px; font-size: 18px; cursor: pointer;
+    box-shadow: 0 3px 6px rgba(0,0,0,0.4); transition: background-color 0.2s ease-out, transform 0.1s ease;
+  }
+  button:hover { background-color: #0056b3; transform: translateY(-1px); }
+  button:active { transform: translateY(1px); }
+  .hidden { display: none; }
+  #mapExportContainer { margin-top: 10px; width: 90%; max-width: 600px;}
+  #mapExportTextArea { width: 100%; height: 100px; background-color: #2c2c2c; color: #eee; border: 1px solid #444; font-family: monospace; font-size: 12px; }
+</style>
+</head>
+<body>
+
+<h1>Trumpman</h1>
+<canvas id="gameCanvas"></canvas>
+<div id="gameInfo">
+  <div id="scoreBoard" class="infoBox">Score: 0</div>
+  <div id="levelBoard" class="infoBox">Level: 1</div>
+  <div id="livesBoard" class="infoBox">Lives: 3</div>
+</div>
+<div id="messageBoard"></div>
+<div id="mapExportContainer" class="hidden">
+  <p>Current Map Data (JSON):</p>
+  <textarea id="mapExportTextArea" readonly></textarea>
+</div>
+<button id="restartButton" class="hidden">Restart Game</button>
+
+<script>
+  // --- Game Configuration ---
+  const TILE_SIZE = 28;
+  const TRUMPMAN_COLOR = 'yellow';
+  const TRUMPMAN_INVULNERABLE_COLOR = 'white';
+  const WALL_COLOR = '#204090';
+  const EMPTY_PATH_COLOR = '#111';
+  const EDITOR_CURSOR_COLOR = 'red';
+  const MIN_MAP_WIDTH = 5;
+  const MIN_MAP_HEIGHT = 5;
+
+  const TRUMPMAN_PHEROMONE_COLOR = 'rgba(0, 255, 0, P_ALPHA)'; // Green with placeholder alpha
+  const COP_PHEROMONE_COLOR = 'rgba(255, 0, 0, P_ALPHA)';      // Red with placeholder alpha
+  const TC_PHEROMONE_COLOR = 'rgba(200, 0, 0, P_ALPHA)';       // Darker Red for TC, or same as cops
+
+
+  const JAIL_FLOOR_COLOR = '#4a4a4a';
+  const JAIL_BARS_COLOR = '#999999';
+  const COP_COLORS = ['#FF4136', '#0074D9', '#FF851B', '#B10DC9'];
+
+  const TAX_COLLECTOR_COLOR = '#4B0082';
+  const TAX_COLLECTOR_SYMBOL_COLOR = '#FFFF00';
+  const TAX_COLLECTOR_SPAWN_TIME = 20000;
+  let TAX_COLLECTOR_SPEED = 1.3;
+  const TAX_COLLECTOR_DIRECT_SIGHT_RANGE = 7;
+  const TAX_COLLECTOR_SNIFF_RADIUS = 5;
+  const TAX_COLLECTOR_PAUSE_DURATION = 1000;
+
+  const POWER_UP_DURATION = 8000;
+  const INVULNERABLE_DURATION = 3000;
+  const CAUGHT_ANIMATION_DURATION = 1000;
+
+  // Pheromone Config
+  const MAX_PHEROMONE_TRAIL_LENGTH_TRUMPMAN = 20;
+  const MAX_PHEROMONE_STRENGTH_TRUMPMAN = 100;
+  const PHEROMONE_DECAY_TRUMPMAN = 5;
+
+  const COP_PHEROMONE_DEPOSIT_STRENGTH = 50;
+  const MAX_COP_PHEROMONE_STRENGTH = 200;
+  const PHEROMONE_DECAY_PER_SECOND = 10;
+  const TC_PHEROMONE_DEPOSIT_STRENGTH = 40;
+  const MAX_TC_PHEROMONE_STRENGTH = 180;
+
+  // Cop AI Config
+  let COP_BASE_SPEED = 1.6;
+  let COP_SPEED = COP_BASE_SPEED;
+  let COP_FRIGHTENED_SPEED = COP_BASE_SPEED * 0.5;
+  let COP_EYES_SPEED = COP_BASE_SPEED * 2.5;
+  const COP_RELEASE_TIMERS = [0, 2500, 5000, 7500];
+  const COP_PROXIMITY_THRESHOLD = TILE_SIZE * 1.5;
+  const PROXIMITY_EVASION_DURATION = 2000;
+  const COP_EATEN_RESPAWN_PENALTY = 3000;
+
+
+  // Tile Definitions
+  const TILE_CASH_BAG = 0;
+  const TILE_WALL = 1;
+  const TILE_POWER_UP = 2;
+  const TILE_TRUMPMAN_START = 3;
+  const TILE_JAIL_FLOOR = 4;
+  const TILE_COP_SPAWN = 5;
+  const TILE_JAIL_DOOR = 6;
+  const TILE_EMPTY_PATH = 7;
+
+  // Game States
+  const GAME_STATE_PLAYING = 'PLAYING';
+  const GAME_STATE_LIFE_LOST_ANIM = 'LIFE_LOST_ANIM';
+  const GAME_STATE_GAME_OVER = 'GAME_OVER';
+  const GAME_STATE_LEVEL_CLEAR = 'LEVEL_CLEAR';
+  const GAME_STATE_INIT = 'INIT';
+  const GAME_STATE_EDITOR = 'EDITOR';
+
+  // --- Game State Variables ---
+  let canvas, ctx;
+  let score = 0;
+  let lives = 3;
+  let currentLevel = 1;
+  let gameState = GAME_STATE_INIT;
+  let gameMapInitial;
+  let gameMap;
+  let copPheromoneMap;
+  let taxCollectorPheromoneMap;
+  let totalCashBags = 0;
+  let powerUpTimer = 0;
+  let invulnerableTimer = 0;
+  let caughtAnimationTimer = 0;
+  let caughtAnimationRotation = 0;
+  let taxCollectorSpawnTimer = TAX_COLLECTOR_SPAWN_TIME;
+
+  let trumpman = {
+    id: 'trumpman',
+    x: 0, y: 0, pixelX: 0, pixelY: 0,
+    size: TILE_SIZE * 0.7, speed: 2.2,
+    dx: 0, dy: 0, nextDx: 0, nextDy: 0, persistentDx: 0, persistentDy: 0,
+    mouthOpen: true, mouthAngle: 0.25 * Math.PI, animationTimer: 0,
+    isPoweredUp: false, isInvulnerable: false,
+    pheromoneTrail: []
+  };
+
+  let cops = [];
+  let taxCollector = null;
+  let editorCursor = { x: 0, y: 0, visible: true, blinkTimer: 0 };
+
+  // --- DOM Elements ---
+  const scoreBoard = document.getElementById('scoreBoard');
+  const livesBoard = document.getElementById('livesBoard');
+  const levelBoard = document.getElementById('levelBoard');
+  const messageBoard = document.getElementById('messageBoard');
+  const mapExportContainer = document.getElementById('mapExportContainer');
+  const mapExportTextArea = document.getElementById('mapExportTextArea');
+  const restartButton = document.getElementById('restartButton');
+
+  // --- Level Definitions ---
+  
+        const mazeLevel1 = [ 
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,3,0,0,0,0,2,0,0,0,1,0,0,0,0,2,0,0,0,0,1], 
+            [1,0,1,1,1,0,1,1,1,0,0,0,1,1,1,0,1,1,1,0,1],
+            [1,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,1],
+            [0,0,1,0,1,1,0,1,1,6,6,6,1,1,0,1,1,0,1,0,0],
+            [1,0,0,0,0,1,0,1,4,5,5,5,4,1,0,1,0,0,0,0,1],
+            [1,0,1,0,1,1,0,1,4,4,4,4,4,1,0,1,1,0,1,0,1],
+            [1,0,1,0,1,1,0,1,1,1,1,1,1,1,0,1,1,0,1,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,1,0,1],
+            [1,2,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,2,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+        ];
+        const mazeLevel2 = [ 
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,3,0,0,2,0,0,0,1,0,0,0,1,0,0,0,2,0,0,0,1],
+            [1,0,1,1,0,1,1,0,1,0,1,0,1,0,1,1,0,1,1,0,1],
+            [1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,0,1,0,1,1,6,6,6,1,0,1,0,1,1,0,1,1],
+            [1,2,0,0,0,1,0,1,4,5,5,5,4,0,1,0,0,0,0,2,1],
+            [1,0,1,1,0,1,0,1,4,4,4,4,4,0,1,0,1,1,0,1,1],
+            [1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,0,1,1,0,1,0,1,0,1,0,1,1,0,1,1,0,1],
+            [1,0,0,0,2,0,0,0,1,0,0,0,1,0,0,0,2,0,0,0,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+        ];
+        const mazeLevel3 = [ 
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,3,0,1,0,0,0,0,0,0,6,0,0,0,0,0,0,1,0,0,1],
+            [1,0,0,1,0,1,1,1,1,1,6,1,1,1,1,1,0,1,0,0,1],
+            [1,0,1,1,0,0,0,2,0,0,6,0,0,2,0,0,0,1,1,0,1],
+            [1,0,1,4,4,4,1,0,1,1,4,1,1,0,1,4,4,4,1,0,1],
+            [1,0,1,4,5,4,1,0,0,0,5,0,0,0,1,4,5,4,1,0,1],
+            [1,0,1,4,4,4,1,0,1,1,4,1,1,0,1,4,4,4,1,0,1],
+            [1,0,1,1,0,0,0,2,0,0,0,0,0,2,0,0,0,1,1,0,1],
+            [1,0,0,1,0,1,1,1,1,1,0,1,1,1,1,1,0,1,0,0,1],
+            [1,2,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,2,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+        ];
+        const mazeLevel4 = [ 
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,3,0,0,0,1,2,1,0,0,0,0,0,1,2,1,0,0,0,0,1],
+            [1,0,1,1,0,1,0,1,0,1,6,1,0,1,0,1,0,1,1,0,1],
+            [1,0,0,0,0,0,0,0,0,1,6,1,0,0,0,0,0,0,0,0,1],
+            [1,1,1,0,1,1,0,1,1,1,6,1,1,1,0,1,1,0,1,1,1],
+            [1,0,0,0,0,0,0,1,4,5,5,5,4,1,0,0,0,0,0,0,1],
+            [1,2,1,1,1,1,0,1,4,4,4,4,4,1,0,1,1,1,1,2,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,0,1,0,1,1,1,0,1,1,1,0,1,0,1,1,0,1],
+            [1,0,0,0,0,1,2,1,0,0,0,0,0,1,2,1,0,0,0,0,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+        ];
+
+        const mazeLevels = [mazeLevel1, mazeLevel2, mazeLevel3, mazeLevel4];
+
+  // --- Initialization ---
+  window.onload = function() {
+    canvas = document.getElementById('gameCanvas');
+    ctx = canvas.getContext('2d');
+    restartButton.addEventListener('click', fullRestartGame);
+    loadLevel(currentLevel -1);
+    showStartMessage();
+    window.addEventListener('keydown', handleKeyDown);
+  };
+
+  function showStartMessage() {
+    messageBoard.textContent = "Press any arrow key to start!";
+    gameState = GAME_STATE_INIT;
+    mapExportContainer.classList.add('hidden');
+    draw();
+  }
+
+  function fullRestartGame() {
+    score = 0; lives = 3; currentLevel = 1; COP_BASE_SPEED = 1.6;
+    loadLevel(currentLevel -1);
+    restartButton.classList.add('hidden');
+    mapExportContainer.classList.add('hidden');
+    showStartMessage();
+  }
+
+  function loadLevel(levelIndex, useEditedMap = false) {
+    if (!useEditedMap && levelIndex >= levels.length) {
+      gameState = GAME_STATE_GAME_OVER;
+      messageBoard.textContent = "YOU WON THE GAME! Press R to Restart.";
+      restartButton.classList.remove('hidden');
+      draw(); return;
+    }
+    if (!useEditedMap) {
+        gameMapInitial = JSON.parse(JSON.stringify(levels[levelIndex]));
+    } else {
+        gameMapInitial = JSON.parse(JSON.stringify(gameMap));
+    }
+
+    if (levelIndex > 0 && !useEditedMap) {
+        COP_BASE_SPEED = Math.min(2.5, COP_BASE_SPEED + 0.1);
+    }
+    COP_SPEED = COP_BASE_SPEED;
+    COP_FRIGHTENED_SPEED = COP_BASE_SPEED * 0.5;
+    COP_EYES_SPEED = COP_BASE_SPEED * 2.5;
+
+    resetLevel();
+    resizeCanvas();
+    updateScoreDisplay(); updateLivesDisplay(); updateLevelDisplay();
+    taxCollectorSpawnTimer = TAX_COLLECTOR_SPAWN_TIME;
+    taxCollector = null;
+    editorCursor = { x: 0, y: 0, visible: true, blinkTimer: 0 };
+  }
+
+  function resetLevel() {
+    gameMap = JSON.parse(JSON.stringify(gameMapInitial));
+    initializePheromoneMaps();
+    totalCashBags = 0;
+    trumpman.isPoweredUp = false; trumpman.isInvulnerable = false;
+    trumpman.pheromoneTrail = [];
+    powerUpTimer = 0; invulnerableTimer = 0;
+    cops = [];
+    let copSpawnPoints = [];
+
+    for (let r = 0; r < gameMap.length; r++) {
+      for (let c = 0; c < gameMap[0].length; c++) {
+        if (gameMap[r][c] === TILE_TRUMPMAN_START) {
+          trumpman.x = c; trumpman.y = r;
+          const centered = getCenteredPixelCoords(c,r);
+          trumpman.pixelX = centered.pixelX; trumpman.pixelY = centered.pixelY;
+          trumpman.dx = 0; trumpman.dy = 0; trumpman.nextDx = 0; trumpman.nextDy = 0;
+          trumpman.persistentDx = 0; trumpman.persistentDy = 0;
+        }
+        if (gameMap[r][c] === TILE_CASH_BAG) totalCashBags++;
+        if (gameMap[r][c] === TILE_COP_SPAWN) {
+            copSpawnPoints.push({x: c, y: r, pixelX: c * TILE_SIZE + TILE_SIZE / 2, pixelY: r * TILE_SIZE + TILE_SIZE / 2});
+        }
+      }
+    }
+
+    for (let i = 0; i < Math.min(COP_COLORS.length, copSpawnPoints.length); i++) {
+        const spawnPoint = copSpawnPoints[i % copSpawnPoints.length];
+        cops.push({
+            id: i, x: spawnPoint.x, y: spawnPoint.y,
+            pixelX: spawnPoint.pixelX, pixelY: spawnPoint.pixelY,
+            size: TILE_SIZE * 0.75, speed: COP_SPEED,
+            dx: 0, dy: 0, persistentDx:0, persistentDy:0,
+            color: COP_COLORS[i], state: 'IN_JAIL', frightenedTimer: 0,
+            releaseTimer: COP_RELEASE_TIMERS[i], targetTile: null, isEaten: false,
+            evasionTimer: 0, evadingCopId: null
+        });
+    }
+    taxCollector = null; taxCollectorSpawnTimer = TAX_COLLECTOR_SPAWN_TIME;
+
+    if (totalCashBags === 0 && gameState !== GAME_STATE_INIT && gameState !== GAME_STATE_EDITOR) {
+        handleLevelClear();
+    }
+  }
+
+  function initializePheromoneMaps() {
+      if (!gameMap || gameMap.length === 0) return;
+      const rows = gameMap.length;
+      const cols = gameMap[0].length;
+      copPheromoneMap = Array(rows).fill(null).map(() => Array(cols).fill(0));
+      taxCollectorPheromoneMap = Array(rows).fill(null).map(() => Array(cols).fill(0));
+  }
+
+  function decayAllPheromones(deltaTime) {
+      const decayAmount = PHEROMONE_DECAY_PER_SECOND * (deltaTime / 1000);
+      function decayMap(map) {
+          if (!map) return;
+          for (let r = 0; r < map.length; r++) {
+              for (let c = 0; c < map[0].length; c++) {
+                  if (map[r][c] > 0) {
+                      map[r][c] = Math.max(0, map[r][c] - decayAmount);
+                  }
+              }
+          }
+      }
+      decayMap(copPheromoneMap);
+      decayMap(taxCollectorPheromoneMap);
+  }
+
+  function resizeCanvas() {
+    if (gameMap && gameMap.length > 0 && gameMap[0].length > 0) {
+        canvas.width = gameMap[0].length * TILE_SIZE;
+        canvas.height = gameMap.length * TILE_SIZE;
+    } else { canvas.width = 20 * TILE_SIZE; canvas.height = 15 * TILE_SIZE; }
+  }
+
+  function startGameLoop() {
+    if (gameState === GAME_STATE_INIT || gameState === GAME_STATE_EDITOR) {
+        gameState = GAME_STATE_PLAYING;
+        messageBoard.textContent = "";
+        mapExportContainer.classList.add('hidden');
+        lastTime = performance.now();
+        gameLoop();
+    }
+  }
+
+  let lastTime = 0;
+  function gameLoop(timestamp) {
+    const deltaTime = (timestamp - lastTime) || 0;
+    lastTime = timestamp;
+
+    if (gameState === GAME_STATE_EDITOR) { updateEditor(deltaTime); }
+    else if (gameState !== GAME_STATE_GAME_OVER && gameState !== GAME_STATE_LEVEL_CLEAR && gameState !== GAME_STATE_INIT) {
+        update(deltaTime);
+    }
+    draw();
+    if (gameState !== GAME_STATE_GAME_OVER && gameState !== GAME_STATE_LEVEL_CLEAR) {
+        requestAnimationFrame(gameLoop);
+    }
+  }
+
+  function update(deltaTime) {
+    if (gameState === GAME_STATE_LIFE_LOST_ANIM) {
+        caughtAnimationTimer -= deltaTime;
+        caughtAnimationRotation += (Math.PI * 4) * (deltaTime / 1000);
+        if (caughtAnimationTimer <= 0) handleLifeLostEnd();
+        return;
+    }
+    if (gameState !== GAME_STATE_PLAYING) return;
+
+    moveTrumpman(deltaTime);
+    updateTrumpmanAnimation(deltaTime);
+    updateTrumpmanPheromones();
+    moveCops(deltaTime);
+    updateAndSpawnTaxCollector(deltaTime);
+    if (taxCollector) moveTaxCollector(deltaTime);
+    decayAllPheromones(deltaTime);
+    checkCollisions();
+
+    if (trumpman.isPoweredUp) {
+      powerUpTimer -= deltaTime;
+      if (powerUpTimer <= 0) deactivatePowerUp();
+    }
+    if (trumpman.isInvulnerable) {
+      invulnerableTimer -= deltaTime;
+      if (invulnerableTimer <= 0) trumpman.isInvulnerable = false;
+    }
+
+    cops.forEach(cop => {
+        if (cop.state === 'FRIGHTENED' || cop.state === 'EVADING_PROXIMITY') {
+            if(cop.state === 'FRIGHTENED') cop.frightenedTimer -= deltaTime;
+            if(cop.state === 'EVADING_PROXIMITY') cop.evasionTimer -= deltaTime;
+            if (cop.frightenedTimer <= 0 && cop.state === 'FRIGHTENED') { cop.state = 'NORMAL'; cop.speed = COP_SPEED; }
+            if (cop.evasionTimer <= 0 && cop.state === 'EVADING_PROXIMITY') { cop.state = 'NORMAL';}
+        }
+        if (cop.state === 'IN_JAIL' && cop.releaseTimer > 0) {
+            cop.releaseTimer -= deltaTime;
+            if (cop.releaseTimer <= 0) { cop.state = 'EXITING_JAIL'; findJailExitPath(cop); }
+        }
+    });
+    if (taxCollector && taxCollector.pauseTimer > 0){
+        taxCollector.pauseTimer -= deltaTime;
+    }
+    if (totalCashBags <= 0) handleLevelClear();
+  }
+
+  function updateEditor(deltaTime) {
+    editorCursor.blinkTimer += deltaTime;
+    if (editorCursor.blinkTimer > 500) {
+        editorCursor.visible = !editorCursor.visible;
+        editorCursor.blinkTimer = 0;
+    }
+  }
+
+  function updateAndSpawnTaxCollector(deltaTime) {
+      if (!taxCollector && gameState === GAME_STATE_PLAYING) {
+          taxCollectorSpawnTimer -= deltaTime;
+          if (taxCollectorSpawnTimer <= 0) spawnTaxCollector();
+      }
+  }
+
+  function spawnTaxCollector() {
+    let spawnPoints = [];
+    for (let r = 0; r < gameMap.length; r++) { for (let c = 0; c < gameMap[0].length; c++) { if (gameMap[r][c] === TILE_COP_SPAWN) spawnPoints.push({x: c, y: r, pixelX: c * TILE_SIZE + TILE_SIZE / 2, pixelY: r * TILE_SIZE + TILE_SIZE / 2}); } }
+    if (spawnPoints.length > 0) {
+        const spawnPoint = spawnPoints[Math.floor(Math.random() * spawnPoints.length)];
+        taxCollector = {
+            id: 'TC', x: spawnPoint.x, y: spawnPoint.y,
+            pixelX: spawnPoint.pixelX, pixelY: spawnPoint.pixelY,
+            size: TILE_SIZE * 0.8, speed: TAX_COLLECTOR_SPEED,
+            dx: 0, dy: 0, persistentDx:0, persistentDy:0,
+            color: TAX_COLLECTOR_COLOR, symbolColor: TAX_COLLECTOR_SYMBOL_COLOR,
+            state: 'IN_JAIL', targetTile: null, mode: 'RANDOM',
+            isActive: false, targetPheromone: null, pauseTimer: 0
+        };
+        findJailExitPath(taxCollector); taxCollector.state = 'EXITING_JAIL';
+    }
+  }
+
+  function findJailExitPath(entity) {
+    for (let r = 0; r < gameMap.length; r++) { for (let c = 0; c < gameMap[0].length; c++) { if (gameMap[r][c] === TILE_JAIL_DOOR) { entity.targetTile = { x: c, y: r }; return; } } }
+  }
+
+  function getGridCoords(pixelX, pixelY) { return { x: Math.floor(pixelX / TILE_SIZE), y: Math.floor(pixelY / TILE_SIZE) }; }
+  function getCenteredPixelCoords(gridX, gridY) { return { pixelX: gridX * TILE_SIZE + TILE_SIZE / 2, pixelY: gridY * TILE_SIZE + TILE_SIZE / 2 }; }
+
+  function canMoveTo(gridX, gridY, entity) {
+    const entityType = entity.id === 'TC' ? 'tax_collector' : (typeof entity.id === 'number' ? 'cop' : 'trumpman');
+    const numCols = gameMap[0].length; const numRows = gameMap.length;
+    let checkX = gridX; let checkY = gridY;
+
+    if (gridX < 0) checkX = numCols - 1; else if (gridX >= numCols) checkX = 0;
+    if (gridY < 0) checkY = numRows - 1; else if (gridY >= numRows) checkY = 0;
+
+    const tileType = gameMap[checkY][checkX];
+    if (tileType === TILE_WALL) return false;
+
+    if (entityType === 'trumpman') return !isJailTileValue(tileType);
+    
+    if (entityType === 'cop' || entityType === 'tax_collector') {
+         if (entity.state === 'IN_JAIL' || entity.state === 'EXITING_JAIL') {
+             return isJailTileValue(tileType) || tileType === TILE_EMPTY_PATH || tileType === TILE_CASH_BAG || tileType === TILE_POWER_UP || tileType === TILE_TRUMPMAN_START;
+         }
+        return !isJailTileValue(tileType);
+    }
+    return true;
+  }
+  function isJailTileValue(tileValue){ return tileValue === TILE_JAIL_FLOOR || tileValue === TILE_COP_SPAWN || tileValue === TILE_JAIL_DOOR; }
+
+  function applyWrapping(entity) {
+    const numCols = gameMap[0].length; const numRows = gameMap.length;
+    let wrapped = false; const halfTile = TILE_SIZE / 2;
+    if (entity.pixelX < 0) { entity.pixelX = canvas.width - halfTile; entity.x = numCols -1; wrapped = true;}
+    else if (entity.pixelX >= canvas.width) { entity.pixelX = halfTile ; entity.x = 0; wrapped = true;}
+    if (entity.pixelY < 0) { entity.pixelY = canvas.height - halfTile; entity.y = numRows -1; wrapped = true;}
+    else if (entity.pixelY >= canvas.height) { entity.pixelY = halfTile; entity.y = 0; wrapped = true;}
+    if(wrapped){ const centered = getCenteredPixelCoords(entity.x, entity.y); entity.pixelX = centered.pixelX; entity.pixelY = centered.pixelY;}
+  }
+
+  function moveGenericEntity(entity, deltaTime, entityType) {
+    const oldGridX = entity.x; const oldGridY = entity.y;
+    const currentGrid = getGridCoords(entity.pixelX, entity.pixelY);
+    entity.x = currentGrid.x; entity.y = currentGrid.y;
+
+    const currentTileCenterX = entity.x * TILE_SIZE + TILE_SIZE / 2;
+    const currentTileCenterY = entity.y * TILE_SIZE + TILE_SIZE / 2;
+    const closeToCenterX = Math.abs(entity.pixelX - currentTileCenterX) < entity.speed;
+    const closeToCenterY = Math.abs(entity.pixelY - currentTileCenterY) < entity.speed;
+
+    if (closeToCenterX && closeToCenterY) {
+        entity.pixelX = currentTileCenterX; entity.pixelY = currentTileCenterY;
+
+        if (entityType === 'trumpman') {
+            // Corrected Trumpman Movement Logic
+            let currentPathStillValid = canMoveTo(entity.x + entity.persistentDx, entity.y + entity.persistentDy, entity);
+            let newTurnQueued = (entity.nextDx !== 0 || entity.nextDy !== 0);
+            let newTurnValid = newTurnQueued && canMoveTo(entity.x + entity.nextDx, entity.y + entity.nextDy, entity);
+
+            if (newTurnValid) {
+                entity.dx = entity.nextDx; entity.dy = entity.nextDy;
+                entity.nextDx = 0; entity.nextDy = 0;
+            } else if (currentPathStillValid) {
+                entity.dx = entity.persistentDx; entity.dy = entity.persistentDy;
+            } else {
+                entity.dx = 0; entity.dy = 0;
+            }
+            entity.persistentDx = entity.dx; entity.persistentDy = entity.dy;
+        } else {
+            if (entityType === 'cop') decideCopMove(entity);
+            else if (entityType === 'tax_collector') decideTaxCollectorMove(entity);
+        }
+        if (!canMoveTo(entity.x + entity.dx, entity.y + entity.dy, entity)) {
+            entity.dx = 0; entity.dy = 0; entity.persistentDx = 0; entity.persistentDy = 0;
+        }
+    }
+
+    if (!(entityType === 'tax_collector' && entity.pauseTimer > 0)) {
+        entity.pixelX += entity.dx * entity.speed;
+        entity.pixelY += entity.dy * entity.speed;
+    }
+    applyWrapping(entity);
+
+    const newGridPos = getGridCoords(entity.pixelX, entity.pixelY);
+    if (oldGridX !== newGridPos.x || oldGridY !== newGridPos.y) { // Moved to a new tile
+        entity.x = newGridPos.x; entity.y = newGridPos.y;
+
+        // State change for entities exiting jail
+        if ((entityType === 'cop' || entityType === 'tax_collector') && entity.state === 'EXITING_JAIL') {
+            if (!isJailTile(entity.x, entity.y)) { // Successfully moved to a non-jail tile
+                entity.state = (entityType === 'tax_collector') ? 'ACTIVE_RANDOM' : 'NORMAL';
+                if(entityType === 'tax_collector') entity.isActive = true;
+                entity.targetTile = null;
+            }
+        }
+
+        if (entityType === 'trumpman') {
+            if (gameMap[oldGridY][oldGridX] === TILE_TRUMPMAN_START && (oldGridX !== entity.x || oldGridY !== entity.y)) {
+                gameMap[oldGridY][oldGridX] = TILE_EMPTY_PATH;
+            }
+            const tileType = gameMap[entity.y][entity.x];
+            if (tileType === TILE_CASH_BAG) { gameMap[entity.y][entity.x] = TILE_EMPTY_PATH; score += 10; totalCashBags--; updateScoreDisplay(); }
+            else if (tileType === TILE_POWER_UP) { gameMap[entity.y][entity.x] = TILE_EMPTY_PATH; score += 50; updateScoreDisplay(); activatePowerUp(); }
+        } else if (entityType === 'tax_collector' && entity.isActive) {
+            if (gameMap[entity.y][entity.x] === TILE_CASH_BAG) { gameMap[entity.y][entity.x] = TILE_EMPTY_PATH; score = Math.max(0, score - 10); totalCashBags--; updateScoreDisplay(); }
+            if (taxCollectorPheromoneMap && taxCollectorPheromoneMap[entity.y] && taxCollectorPheromoneMap[entity.y][entity.x] !== undefined) {
+                taxCollectorPheromoneMap[entity.y][entity.x] = Math.min(MAX_TC_PHEROMONE_STRENGTH, taxCollectorPheromoneMap[entity.y][entity.x] + TC_PHEROMONE_DEPOSIT_STRENGTH);
+            }
+        } else if (entityType === 'cop' && entity.state === 'NORMAL') {
+            if (copPheromoneMap && copPheromoneMap[entity.y] && copPheromoneMap[entity.y][entity.x] !== undefined) {
+                 copPheromoneMap[entity.y][entity.x] = Math.min(MAX_COP_PHEROMONE_STRENGTH, copPheromoneMap[entity.y][entity.x] + COP_PHEROMONE_DEPOSIT_STRENGTH);
+            }
+        }
+    }
+  }
+
+function decideCopMove(cop) {
+    if (cop.state !== 'FRIGHTENED' && cop.state !== 'EATEN' && cop.state !== 'IN_JAIL' && cop.state !== 'EXITING_JAIL') {
+        for (const otherCop of cops) {
+            if (cop.id === otherCop.id || otherCop.state === 'FRIGHTENED' || otherCop.state === 'EATEN' || otherCop.state === 'IN_JAIL' || otherCop.state === 'EXITING_JAIL') continue;
+            const dist = Math.hypot(cop.pixelX - otherCop.pixelX, cop.pixelY - otherCop.pixelY);
+            if (dist < COP_PROXIMITY_THRESHOLD) {
+                cop.state = 'EVADING_PROXIMITY'; cop.evasionTimer = PROXIMITY_EVASION_DURATION;
+                cop.evadingCopId = otherCop.id; cop.persistentDx = 0; cop.persistentDy = 0; break;
+            }
+        }
+    }
+
+    if (cop.state === 'EVADING_PROXIMITY') {
+        const otherCop = cops.find(c => c.id === cop.evadingCopId);
+        if (otherCop) {
+            let possibleMoves = getValidMoves(cop.x, cop.y, cop);
+            possibleMoves.sort((a,b) => { const dA = Math.hypot((cop.x+a.dx)-otherCop.x, (cop.y+a.dy)-otherCop.y); const dB = Math.hypot((cop.x+b.dx)-otherCop.x, (cop.y+b.dy)-otherCop.y); return dB - dA; });
+            if (possibleMoves.length > 0) { cop.dx = possibleMoves[0].dx; cop.dy = possibleMoves[0].dy; } else { cop.dx = 0; cop.dy = 0; }
+        } else { cop.state = 'NORMAL'; } // Other cop might have been eaten or despawned
+        cop.persistentDx = cop.dx; cop.persistentDy = cop.dy; return;
+    }
+
+    if (cop.state === 'EXITING_JAIL') {
+        if (gameMap[cop.y][cop.x] === TILE_JAIL_DOOR) { // Cop is AT the jail door tile
+            let foundExitMove = false;
+            // Try current dx/dy IF it leads out and is valid
+            if ((cop.dx !== 0 || cop.dy !== 0) && !isJailTile(cop.x + cop.dx, cop.y + cop.dy) && canMoveTo(cop.x + cop.dx, cop.y + cop.dy, cop)) {
+                foundExitMove = true; // Current direction is good for exiting
+            }
+
+            if (!foundExitMove) { // Current dx/dy not good OR cop is stationary at door, find a new valid exit move
+                let possibleMoves = getValidMoves(cop.x, cop.y, cop);
+                let outMove = possibleMoves.find(m =>
+                    !isJailTile(cop.x + m.dx, cop.y + m.dy) && // Target is not a jail tile
+                    canMoveTo(cop.x + m.dx, cop.y + m.dy, cop)  // Target is traversable
+                );
+                if(outMove) {
+                    cop.dx = outMove.dx; cop.dy = outMove.dy;
+                } else {
+                    cop.dx = 0; cop.dy = 0; // Truly stuck at door
+                }
+            }
+            // State change to NORMAL will happen in moveGenericEntity after the move occurs
+        } else if (cop.targetTile) { // Cop is IN JAIL, moving towards targetTile (the jail door)
+            const dirX = Math.sign(cop.targetTile.x - cop.x); const dirY = Math.sign(cop.targetTile.y - cop.y); let moved = false;
+            if (dirX !== 0 && canMoveTo(cop.x + dirX, cop.y, cop) && isJailTile(cop.x+dirX, cop.y)) { cop.dx = dirX; cop.dy = 0; moved = true; }
+            else if (dirY !== 0 && canMoveTo(cop.x, cop.y + dirY, cop) && isJailTile(cop.x, cop.y+dirY)) { cop.dx = 0; cop.dy = dirY; moved = true; }
+            if (!moved) { let mvs = getValidMoves(cop.x, cop.y, cop).filter(m=>isJailTile(cop.x+m.dx, cop.y+m.dy)); if(mvs.length>0){const rM=mvs[Math.floor(Math.random()*mvs.length)]; cop.dx=rM.dx; cop.dy=rM.dy;}else{cop.dx=0;cop.dy=0;}}
+        }
+        cop.persistentDx = cop.dx; cop.persistentDy = cop.dy;
+    } else if (cop.state === 'NORMAL') {
+        let madePersistentMove = false;
+        if ((cop.persistentDx !== 0 || cop.persistentDy !== 0) && canMoveTo(cop.x + cop.persistentDx, cop.y + cop.persistentDy, cop)) {
+            const possibleMovesAtCurrent = getValidMoves(cop.x, cop.y, cop);
+            if (possibleMovesAtCurrent.length <= 2) { cop.dx = cop.persistentDx; cop.dy = cop.persistentDy; madePersistentMove = true; }
+            else { cop.persistentDx = 0; cop.persistentDy = 0; }
+        } else { cop.persistentDx = 0; cop.persistentDy = 0; }
+
+        if (!madePersistentMove) {
+            let possibleMoves = getValidMoves(cop.x, cop.y, cop);
+            let nonReversingMoves = possibleMoves.filter(m => !(m.dx === -cop.dx && m.dy === -cop.dy && (cop.dx !==0 || cop.dy !==0) ));
+            possibleMoves.forEach(move => {
+                const nextX = cop.x + move.dx; const nextY = cop.y + move.dy;
+                move.desirability = 100;
+                if (copPheromoneMap && copPheromoneMap[nextY] && copPheromoneMap[nextY][nextX] !== undefined) move.desirability -= copPheromoneMap[nextY][nextX];
+                const distToPlayer = Math.hypot((nextX) - trumpman.x, (nextY) - trumpman.y); move.desirability -= distToPlayer * 5;
+                for(const other of cops){ if(other.id !== cop.id && other.x === nextX && other.y === nextY && other.state === 'NORMAL') { move.desirability -= 150; break;}}
+            });
+            let targetMoves = nonReversingMoves.length > 0 ? nonReversingMoves : possibleMoves;
+            if (targetMoves.length > 0) { targetMoves.sort((a,b) => b.desirability - a.desirability); cop.dx = targetMoves[0].dx; cop.dy = targetMoves[0].dy; }
+            else { cop.dx = 0; cop.dy = 0; }
+            cop.persistentDx = cop.dx; cop.persistentDy = cop.dy;
+        }
+    } else if (cop.state === 'FRIGHTENED') {
+        let possibleMoves = getValidMoves(cop.x, cop.y, cop);
+        possibleMoves.sort((a,b) => { const dA = Math.hypot((cop.x+a.dx)-trumpman.x, (cop.y+a.dy)-trumpman.y); const dB = Math.hypot((cop.x+b.dx)-trumpman.x, (cop.y+b.dy)-trumpman.y); return dB - dA; });
+        if (possibleMoves.length > 0) { cop.dx = possibleMoves[0].dx; cop.dy = possibleMoves[0].dy; } else { cop.dx = 0; cop.dy = 0; }
+        cop.persistentDx = cop.dx; cop.persistentDy = cop.dy;
+    }
+}
+
+function decideTaxCollectorMove(tc) {
+    if (tc.pauseTimer > 0) { tc.dx = 0; tc.dy = 0; return; }
+    if (tc.state === 'EXITING_JAIL') {
+        if (gameMap[tc.y][tc.x] === TILE_JAIL_DOOR) {
+            let foundExitMove = false;
+            if ((tc.dx !==0 || tc.dy !==0) && !isJailTile(tc.x + tc.dx, tc.y + tc.dy) && canMoveTo(tc.x + tc.dx, tc.y + tc.dy, tc)) foundExitMove = true;
+            if (!foundExitMove) {let pM = getValidMoves(tc.x,tc.y,tc); let oM = pM.find(m=>!isJailTile(tc.x+m.dx,tc.y+m.dy)&&canMoveTo(tc.x+m.dx,tc.y+m.dy,tc)); if(oM){tc.dx=oM.dx;tc.dy=oM.dy;}else{tc.dx=0;tc.dy=0;}}
+            // State change to ACTIVE_RANDOM happens in moveGenericEntity
+        } else if (tc.targetTile) {
+            const dX=Math.sign(tc.targetTile.x-tc.x); const dY=Math.sign(tc.targetTile.y-tc.y); let mvd=false;
+            if(dX!==0 && canMoveTo(tc.x+dX,tc.y,tc)&&isJailTile(tc.x+dX,tc.y)){tc.dx=dX;tc.dy=0;mvd=true;}
+            else if(dY!==0 && canMoveTo(tc.x,tc.y+dY,tc)&&isJailTile(tc.x,tc.y+dY)){tc.dx=0;tc.dy=dY;mvd=true;}
+            if(!mvd){let mvs=getValidMoves(tc.x,tc.y,tc).filter(m=>isJailTile(tc.x+m.dx,tc.y+m.dy)); if(mvs.length>0){const rM=mvs[Math.floor(Math.random()*mvs.length)];tc.dx=rM.dx;tc.dy=rM.dy;}else{tc.dx=0;tc.dy=0;}}
+        }
+        tc.persistentDx = tc.dx; tc.persistentDy = tc.dy;
+    } else if (tc.isActive) {
+        const distToPlayer = Math.hypot(trumpman.x - tc.x, trumpman.y - tc.y);
+        if (distToPlayer <= TAX_COLLECTOR_DIRECT_SIGHT_RANGE && hasClearPath(tc, trumpman)) { tc.mode = 'TARGETING_PLAYER'; tc.targetPheromone = null; }
+        else { tc.targetPheromone = findStrongestPheromoneNearTC(tc); tc.mode = tc.targetPheromone ? 'HUNTING_PHEROMONE' : 'RANDOM';}
+        let madePersistentMove = false;
+        if ((tc.persistentDx !== 0 || tc.persistentDy !== 0) && canMoveTo(tc.x + tc.persistentDx, tc.y + tc.persistentDy, tc)) {
+            const pMA = getValidMoves(tc.x, tc.y, tc); if (pMA.length <= 2) { tc.dx = tc.persistentDx; tc.dy = tc.persistentDy; madePersistentMove = true; }
+            else { tc.persistentDx = 0; tc.persistentDy = 0; }
+        } else { tc.persistentDx = 0; tc.persistentDy = 0; }
+        if (!madePersistentMove) {
+            let pM = getValidMoves(tc.x, tc.y, tc); let nRM = pM.filter(m => !(m.dx === -tc.dx && m.dy === -tc.dy && (tc.dx !==0 || tc.dy !==0) ));
+            let tX = trumpman.x, tY = trumpman.y; if (tc.mode === 'HUNTING_PHEROMONE' && tc.targetPheromone) { tX = tc.targetPheromone.x; tY = tc.targetPheromone.y; }
+            pM.forEach(mv => { const nX=tc.x+mv.dx; const nY=tc.y+mv.dy; mv.desirability=100; if(tc.mode==='RANDOM'&&taxCollectorPheromoneMap&&taxCollectorPheromoneMap[nY]&&taxCollectorPheromoneMap[nY][nX]!==undefined)mv.desirability-=taxCollectorPheromoneMap[nY][nX]; if(tc.mode==='TARGETING_PLAYER'||tc.mode==='HUNTING_PHEROMONE'){const dT=Math.hypot(nX-tX,nY-tY);mv.desirability-=dT*10;}});
+            let tgs = nRM.length > 0 ? nRM : pM;
+            if (tgs.length > 0) { tgs.sort((a,b) => b.desirability - a.desirability); tc.dx = tgs[0].dx; tc.dy = tgs[0].dy; }
+            else { tc.dx = 0; tc.dy = 0; }
+            tc.persistentDx = tc.dx; tc.persistentDy = tc.dy;
+        }
+    }
+}
+
+  function hasClearPath(entity, targetEntity) { // entity is the one moving, targetEntity is Trumpman
+    let dx = Math.sign(targetEntity.x - entity.x); let dy = Math.sign(targetEntity.y - entity.y);
+    let currX = entity.x; let currY = entity.y;
+
+    if (dx !== 0) {
+        let tempX = currX + dx;
+        while (tempX !== targetEntity.x) {
+            if (!canMoveTo(tempX, currY, entity) || gameMap[currY][tempX] === TILE_WALL) return false;
+            tempX += dx;
+        }
+        currX = targetEntity.x;
+    }
+    if (dy !== 0) {
+        let tempY = currY + dy;
+        while (tempY !== targetEntity.y) {
+            if (!canMoveTo(currX, tempY, entity) || gameMap[tempY][currX] === TILE_WALL) return false;
+            tempY += dy;
+        }
+    }
+    return true;
+}
+
+  function findStrongestPheromoneNearTC(tcEntity) {
+    let strongestPheromone = null; let maxStrength = 0;
+    for (const p of trumpman.pheromoneTrail) {
+        const distance = Math.hypot(p.x - tcEntity.x, p.y - tcEntity.y);
+        if (distance <= TAX_COLLECTOR_SNIFF_RADIUS) { if (p.strength > maxStrength) { maxStrength = p.strength; strongestPheromone = p; } }
+    }
+    return strongestPheromone;
+  }
+
+  function moveTrumpman(deltaTime) { moveGenericEntity(trumpman, deltaTime, 'trumpman'); }
+  function moveCops(deltaTime) { cops.forEach(cop => { if(cop.state !== 'EATEN') moveGenericEntity(cop, deltaTime, 'cop'); else moveEatenCop(cop); });}
+  function moveTaxCollector(deltaTime) { if(taxCollector) moveGenericEntity(taxCollector, deltaTime, 'tax_collector'); }
+
+  function moveEatenCop(cop) {
+    let jailCenterTarget = null;
+    for (let r = 0; r < gameMap.length; r++) { for (let c = 0; c < gameMap[0].length; c++) { if (gameMap[r][c] === TILE_COP_SPAWN) { jailCenterTarget = getCenteredPixelCoords(c,r); break; } } if(jailCenterTarget) break; }
+    if (!jailCenterTarget && gameMap[0]) jailCenterTarget = {pixelX: gameMap[0].length * TILE_SIZE / 2, pixelY: gameMap.length * TILE_SIZE / 2};
+    else if (!jailCenterTarget) jailCenterTarget = {pixelX: 100, pixelY: 100};
+
+    const targetDx = Math.sign(jailCenterTarget.pixelX - cop.pixelX); const targetDy = Math.sign(jailCenterTarget.pixelY - cop.pixelY);
+    cop.pixelX += targetDx * COP_EYES_SPEED; cop.pixelY += targetDy * COP_EYES_SPEED;
+
+    if (Math.abs(cop.pixelX - jailCenterTarget.pixelX) < COP_EYES_SPEED && Math.abs(cop.pixelY - jailCenterTarget.pixelY) < COP_EYES_SPEED) {
+        const spawnPoint = findCopSpawnPoint(cop.id); cop.x = spawnPoint.x; cop.y = spawnPoint.y; cop.pixelX = spawnPoint.pixelX; cop.pixelY = spawnPoint.pixelY;
+        cop.state = 'IN_JAIL'; cop.isEaten = false; cop.speed = COP_SPEED;
+        cop.releaseTimer = (COP_RELEASE_TIMERS[cop.id % COP_RELEASE_TIMERS.length] || 0) + COP_EATEN_RESPAWN_PENALTY;
+    }
+  }
+
+  function updateTrumpmanAnimation(deltaTime) {
+    trumpman.animationTimer += deltaTime;
+    if (trumpman.animationTimer > 150) { trumpman.mouthOpen = !trumpman.mouthOpen; trumpman.animationTimer = 0; }
+    trumpman.mouthAngle = trumpman.mouthOpen ? 0.25 * Math.PI : 0.01 * Math.PI;
+  }
+
+  function updateTrumpmanPheromones() {
+      for (let i = trumpman.pheromoneTrail.length - 1; i >= 0; i--) {
+          trumpman.pheromoneTrail[i].strength -= PHEROMONE_DECAY_TRUMPMAN;
+          if (trumpman.pheromoneTrail[i].strength <= 0) trumpman.pheromoneTrail.splice(i, 1);
+      }
+      const lastPheromone = trumpman.pheromoneTrail[trumpman.pheromoneTrail.length -1];
+      if (!lastPheromone || lastPheromone.x !== trumpman.x || lastPheromone.y !== trumpman.y) {
+           trumpman.pheromoneTrail.push({ x: trumpman.x, y: trumpman.y, strength: MAX_PHEROMONE_STRENGTH_TRUMPMAN });
+      } else { lastPheromone.strength = Math.min(MAX_PHEROMONE_STRENGTH_TRUMPMAN, lastPheromone.strength + MAX_PHEROMONE_STRENGTH_TRUMPMAN / 2); }
+      while (trumpman.pheromoneTrail.length > MAX_PHEROMONE_TRAIL_LENGTH_TRUMPMAN) trumpman.pheromoneTrail.shift();
+  }
+
+  function isJailTile(gridX, gridY) {
+    if (gridX < 0 || gridX >= gameMap[0].length || gridY < 0 || gridY >= gameMap.length) return false;
+    const tile = gameMap[gridY][gridX]; return tile === TILE_JAIL_DOOR || tile === TILE_JAIL_FLOOR || tile === TILE_COP_SPAWN;
+  }
+
+  function getValidMoves(gridX, gridY, entity) {
+    const moves = []; const directions = [{dx:1,dy:0}, {dx:-1,dy:0}, {dx:0,dy:1}, {dx:0,dy:-1}];
+    directions.forEach(dir => { if (canMoveTo(gridX + dir.dx, gridY + dir.dy, entity)) moves.push({dx: dir.dx, dy: dir.dy, desirability: 100}); });
+    return moves;
+  }
+
+  function checkCollisions() {
+    const trumpmanRect = { left: trumpman.pixelX - trumpman.size / 3.5, right: trumpman.pixelX + trumpman.size / 3.5, top: trumpman.pixelY - trumpman.size / 3.5, bottom: trumpman.pixelY + trumpman.size / 3.5, };
+    cops.forEach(cop => {
+      if (cop.state === 'EATEN' || cop.state === 'IN_JAIL') return;
+      const copRect = { left: cop.pixelX - cop.size / 2.5, right: cop.pixelX + cop.size / 2.5, top: cop.pixelY - cop.size / 2.5, bottom: cop.pixelY + cop.size / 2.5, };
+      if (rectsOverlap(trumpmanRect, copRect)) {
+        if (trumpman.isPoweredUp && cop.state === 'FRIGHTENED') { score += 200; updateScoreDisplay(); cop.state = 'EATEN'; cop.isEaten = true; cop.speed = COP_EYES_SPEED; }
+        else if (!trumpman.isInvulnerable && cop.state !== 'FRIGHTENED' && cop.state !== 'EXITING_JAIL') handleLifeLost();
+      }
+    });
+    if (taxCollector && taxCollector.isActive) {
+        const tcRect = { left: taxCollector.pixelX - taxCollector.size / 2.5, right: taxCollector.pixelX + taxCollector.size / 2.5, top: taxCollector.pixelY - taxCollector.size / 2.5, bottom: taxCollector.pixelY + taxCollector.size / 2.5, };
+        if (rectsOverlap(trumpmanRect, tcRect)) { if (!trumpman.isInvulnerable && !trumpman.isPoweredUp) {handleLifeLost(); taxCollector.pauseTimer = TAX_COLLECTOR_PAUSE_DURATION;} }
+    }
+  }
+
+  function rectsOverlap(rect1, rect2) { return rect1.left < rect2.right && rect1.right > rect2.left && rect1.top < rect2.bottom && rect1.bottom > rect2.top; }
+
+  function activatePowerUp() {
+    trumpman.isPoweredUp = true; powerUpTimer = POWER_UP_DURATION; messageBoard.textContent = "POWER-UP ACTIVE!";
+    cops.forEach(cop => { if (cop.state === 'NORMAL' || cop.state === 'EXITING_JAIL' || cop.state === 'EVADING_PROXIMITY') { cop.state = 'FRIGHTENED'; cop.frightenedTimer = POWER_UP_DURATION; cop.speed = COP_FRIGHTENED_SPEED; cop.persistentDx = 0; cop.persistentDy = 0; } });
+    setTimeout(() => { if (trumpman.isPoweredUp) messageBoard.textContent = "POWER-UP ACTIVE!"; else if (gameState === GAME_STATE_PLAYING) messageBoard.textContent = ""; }, 2000);
+  }
+
+  function deactivatePowerUp() {
+    trumpman.isPoweredUp = false; if (gameState === GAME_STATE_PLAYING) messageBoard.textContent = "";
+    cops.forEach(cop => { if (cop.state === 'FRIGHTENED') { cop.state = 'NORMAL'; cop.speed = COP_SPEED; } });
+  }
+
+  function handleLifeLost() {
+    lives--; updateLivesDisplay(); gameState = GAME_STATE_LIFE_LOST_ANIM;
+    caughtAnimationTimer = CAUGHT_ANIMATION_DURATION; caughtAnimationRotation = 0;
+    trumpman.dx = 0; trumpman.dy = 0; messageBoard.textContent = lives <= 0 ? "GAME OVER!" : "CAUGHT!";
+  }
+
+  function handleLifeLostEnd() {
+    if (lives <= 0) { gameState = GAME_STATE_GAME_OVER; messageBoard.textContent = "GAME OVER! Press R to Restart."; restartButton.classList.remove('hidden'); }
+    else { resetEntitiesPostLifeLoss(); trumpman.isInvulnerable = true; invulnerableTimer = INVULNERABLE_DURATION; gameState = GAME_STATE_PLAYING; messageBoard.textContent = ""; }
+    draw();
+  }
+
+  function findCopSpawnPoint(copId) {
+    let spawnPoints = [];
+    for (let r = 0; r < gameMapInitial.length; r++) { for (let c = 0; c < gameMapInitial[0].length; c++) { if (gameMapInitial[r][c] === TILE_COP_SPAWN) spawnPoints.push({x: c, y: r, pixelX: c * TILE_SIZE + TILE_SIZE / 2, pixelY: r * TILE_SIZE + TILE_SIZE / 2}); } }
+    return spawnPoints[copId % spawnPoints.length] || spawnPoints[0] || {x:1,y:1,pixelX: TILE_SIZE*1.5, pixelY: TILE_SIZE*1.5};
+  }
+
+  function resetEntitiesPostLifeLoss() {
+    initializePheromoneMaps();
+    for (let r = 0; r < gameMapInitial.length; r++) { for (let c = 0; c < gameMapInitial[0].length; c++) { if (gameMapInitial[r][c] === TILE_TRUMPMAN_START) { trumpman.x = c; trumpman.y = r; const centered = getCenteredPixelCoords(c,r); trumpman.pixelX = centered.pixelX; trumpman.pixelY = centered.pixelY; trumpman.dx = 0; trumpman.dy = 0; trumpman.nextDx = 0; trumpman.nextDy = 0; trumpman.persistentDx =0; trumpman.persistentDy=0; break; } } }
+    cops.forEach((cop, index) => {
+        const spawnPoint = findCopSpawnPoint(cop.id); cop.x = spawnPoint.x; cop.y = spawnPoint.y; cop.pixelX = spawnPoint.pixelX; cop.pixelY = spawnPoint.pixelY;
+        cop.dx = 0; cop.dy = 0; cop.persistentDx = 0; cop.persistentDy = 0; cop.state = 'IN_JAIL'; cop.isEaten = false;
+        cop.frightenedTimer = 0; cop.speed = COP_SPEED; cop.releaseTimer = COP_RELEASE_TIMERS[index % COP_RELEASE_TIMERS.length];
+        cop.evasionTimer = 0; cop.evadingCopId = null;
+    });
+    if (taxCollector) {
+        const spawnPoint = findCopSpawnPoint(cops.length); taxCollector.x = spawnPoint.x; taxCollector.y = spawnPoint.y; taxCollector.pixelX = spawnPoint.pixelX; taxCollector.pixelY = spawnPoint.pixelY;
+        taxCollector.dx = 0; taxCollector.dy = 0; taxCollector.persistentDx = 0; taxCollector.persistentDy = 0;
+        taxCollector.state = 'IN_JAIL'; taxCollector.isActive = false; taxCollector.mode = 'RANDOM'; taxCollector.pauseTimer = 0;
+        findJailExitPath(taxCollector); taxCollector.state = 'EXITING_JAIL';
+    }
+    if (trumpman.isPoweredUp) deactivatePowerUp();
+  }
+
+  function handleLevelClear() {
+    gameState = GAME_STATE_LEVEL_CLEAR; messageBoard.textContent = "LEVEL CLEARED!";
+    trumpman.dx = 0; trumpman.dy = 0; currentLevel++;
+    setTimeout(() => {
+        if (currentLevel -1 < levels.length) { loadLevel(currentLevel -1); gameState = GAME_STATE_PLAYING; messageBoard.textContent = ""; if (gameState === GAME_STATE_PLAYING && !lastTime && typeof requestAnimationFrame !== 'undefined') { lastTime = performance.now(); requestAnimationFrame(gameLoop); } }
+        else { messageBoard.textContent = "YOU WON THE GAME! Press R to Restart."; gameState = GAME_STATE_GAME_OVER; restartButton.classList.remove('hidden'); }
+        draw();
+    }, 3000);
+  }
+
+  // --- Drawing ---
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (let r = 0; r < gameMap.length; r++) {
+      for (let c = 0; c < gameMap[0].length; c++) {
+        const tile = gameMap[r][c]; const tileX = c * TILE_SIZE; const tileY = r * TILE_SIZE;
+        ctx.fillStyle = EMPTY_PATH_COLOR; ctx.fillRect(tileX, tileY, TILE_SIZE, TILE_SIZE);
+        if (tile === TILE_WALL) { ctx.fillStyle = WALL_COLOR; ctx.fillRect(tileX, tileY, TILE_SIZE, TILE_SIZE); }
+        else if (tile === TILE_CASH_BAG) drawCashBag(tileX + TILE_SIZE / 2, tileY + TILE_SIZE / 2);
+        else if (tile === TILE_POWER_UP) drawPowerUp(tileX + TILE_SIZE / 2, tileY + TILE_SIZE / 2);
+        else if (tile === TILE_TRUMPMAN_START && gameMap[r][c] !== TILE_EMPTY_PATH) {
+             ctx.fillStyle = EMPTY_PATH_COLOR; ctx.fillRect(tileX, tileY, TILE_SIZE, TILE_SIZE);
+        }
+        else if (tile === TILE_JAIL_FLOOR || tile === TILE_COP_SPAWN) { ctx.fillStyle = JAIL_FLOOR_COLOR; ctx.fillRect(tileX, tileY, TILE_SIZE, TILE_SIZE); }
+        else if (tile === TILE_JAIL_DOOR) { ctx.fillStyle = JAIL_BARS_COLOR; ctx.fillRect(tileX, tileY, TILE_SIZE, TILE_SIZE); ctx.fillStyle = JAIL_FLOOR_COLOR; ctx.fillRect(tileX, tileY + TILE_SIZE*0.4, TILE_SIZE, TILE_SIZE*0.2); }
+      }
+    }
+
+    // Draw Pheromone Trails (under characters)
+    if (trumpman.pheromoneTrail.length > 0) {
+        trumpman.pheromoneTrail.forEach(p => {
+            const alpha = Math.max(0.05, Math.min(0.5, p.strength / MAX_PHEROMONE_STRENGTH_TRUMPMAN));
+            ctx.fillStyle = TRUMPMAN_PHEROMONE_COLOR.replace('P_ALPHA', alpha);
+            ctx.fillRect(p.x * TILE_SIZE, p.y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+        });
+    }
+    if (copPheromoneMap) {
+        for (let r = 0; r < copPheromoneMap.length; r++) {
+            for (let c = 0; c < copPheromoneMap[r].length; c++) {
+                if (copPheromoneMap[r][c] > 0) {
+                    const alpha = Math.max(0.05, Math.min(0.4, copPheromoneMap[r][c] / MAX_COP_PHEROMONE_STRENGTH));
+                    ctx.fillStyle = COP_PHEROMONE_COLOR.replace('P_ALPHA', alpha);
+                    ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                }
+            }
+        }
+    }
+    if (taxCollectorPheromoneMap) {
+         for (let r = 0; r < taxCollectorPheromoneMap.length; r++) {
+            for (let c = 0; c < taxCollectorPheromoneMap[r].length; c++) {
+                if (taxCollectorPheromoneMap[r][c] > 0) {
+                    const alpha = Math.max(0.05, Math.min(0.4, taxCollectorPheromoneMap[r][c] / MAX_TC_PHEROMONE_STRENGTH));
+                    ctx.fillStyle = TC_PHEROMONE_COLOR.replace('P_ALPHA', alpha);
+                    ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                }
+            }
+        }
+    }
+
+
+    if (gameState === GAME_STATE_EDITOR && editorCursor.visible) {
+        ctx.strokeStyle = EDITOR_CURSOR_COLOR; ctx.lineWidth = 2;
+        ctx.strokeRect(editorCursor.x * TILE_SIZE, editorCursor.y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+    }
+
+    if (gameState === GAME_STATE_LIFE_LOST_ANIM) {
+        ctx.save(); ctx.translate(trumpman.pixelX, trumpman.pixelY);
+        const scale = Math.max(0, caughtAnimationTimer / CAUGHT_ANIMATION_DURATION);
+        ctx.scale(scale, scale); ctx.rotate(caughtAnimationRotation);
+        ctx.translate(-trumpman.pixelX, -trumpman.pixelY);
+        ctx.beginPath(); let mS = trumpman.mouthAngle; let mE = 2*Math.PI-trumpman.mouthAngle;
+        ctx.arc(trumpman.pixelX, trumpman.pixelY, trumpman.size/2, mS, mE);
+        ctx.lineTo(trumpman.pixelX, trumpman.pixelY); ctx.closePath();
+        ctx.fillStyle = TRUMPMAN_COLOR; ctx.fill(); ctx.restore();
+    } else if (gameState !== GAME_STATE_GAME_OVER) {
+        ctx.beginPath(); let mS = trumpman.mouthAngle; let mE = 2*Math.PI-trumpman.mouthAngle;
+        if(trumpman.dx===-1){mS+=Math.PI;mE+=Math.PI;}else if(trumpman.dy===-1){mS+=1.5*Math.PI;mE+=1.5*Math.PI;}else if(trumpman.dy===1){mS+=0.5*Math.PI;mE+=0.5*Math.PI;}
+        ctx.arc(trumpman.pixelX,trumpman.pixelY,trumpman.size/2,mS,mE);
+        ctx.lineTo(trumpman.pixelX,trumpman.pixelY);ctx.closePath();
+        if(trumpman.isInvulnerable&&(invulnerableTimer%300<150))ctx.fillStyle=TRUMPMAN_INVULNERABLE_COLOR;
+        else if(trumpman.isPoweredUp)ctx.fillStyle=(powerUpTimer%500<250)?'darkgreen':'lime';else ctx.fillStyle=TRUMPMAN_COLOR;
+        ctx.fill();
+    }
+
+    if (gameState === GAME_STATE_GAME_OVER) {
+        let jS=null; for(let r=0;r<gameMap.length;r++){for(let c=0;c<gameMap[0].length;c++){if(gameMap[r][c]===TILE_JAIL_FLOOR||gameMap[r][c]===TILE_COP_SPAWN){jS={x:c*TILE_SIZE+TILE_SIZE/2,y:r*TILE_SIZE+TILE_SIZE/2};break;}}if(jS)break;}
+        if(jS){ctx.fillStyle=TRUMPMAN_COLOR;ctx.beginPath();ctx.arc(jS.x,jS.y,trumpman.size/3,0,Math.PI*2);ctx.fill();}
+    }
+    cops.forEach(cop => drawCop(cop));
+    if (taxCollector) drawTaxCollector(taxCollector);
+  }
+
+  function drawCashBag(x, y) {
+    ctx.font = `${TILE_SIZE * 0.75}px Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('💰', x, y + TILE_SIZE * 0.08);
+  }
+  function drawPowerUp(x, y) {
+    ctx.font = `${TILE_SIZE * 0.75}px Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('🍔', x, y + TILE_SIZE * 0.08);
+  }
+  function drawCop(cop) {
+    if (cop.state === 'EATEN') { ctx.fillStyle = 'white'; ctx.beginPath(); ctx.arc(cop.pixelX - cop.size * 0.2, cop.pixelY, cop.size * 0.15, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.arc(cop.pixelX + cop.size * 0.2, cop.pixelY, cop.size * 0.15, 0, Math.PI * 2); ctx.fill(); }
+    else { ctx.beginPath(); ctx.arc(cop.pixelX, cop.pixelY, cop.size / 2, 0, Math.PI * 2);
+        if (cop.state === 'FRIGHTENED') ctx.fillStyle = (cop.frightenedTimer < 3000 && cop.frightenedTimer % 500 < 250) ? 'white' : '#ADD8E6';
+        else if (cop.state === 'EVADING_PROXIMITY') ctx.fillStyle = '#FFB6C1';
+        else ctx.fillStyle = cop.color;
+        ctx.fill(); drawEntityEyes(cop);
+    }
+  }
+  function drawTaxCollector(tc) {
+    if (!tc) return; ctx.beginPath(); ctx.arc(tc.pixelX, tc.pixelY, tc.size / 2, 0, Math.PI * 2); ctx.fillStyle = tc.color; ctx.fill();
+    ctx.fillStyle = tc.symbolColor; ctx.font = `bold ${tc.size * 0.6}px Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('§', tc.pixelX, tc.pixelY + tc.size * 0.05);
+    drawEntityEyes(tc);
+  }
+  function drawEntityEyes(entity) {
+    ctx.fillStyle = 'white'; const eOX = entity.size*0.15; const eOY = entity.size*0.2; let pOX=0, pOY=0;
+    if(entity.dx===1)pOX=entity.size*0.07;else if(entity.dx===-1)pOX=-entity.size*0.07; if(entity.dy===1)pOY=entity.size*0.07;else if(entity.dy===-1)pOY=-entity.size*0.07;
+    ctx.beginPath();ctx.arc(entity.pixelX-eOX,entity.pixelY-eOY*0.2,entity.size*0.15,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();ctx.arc(entity.pixelX+eOX,entity.pixelY-eOY*0.2,entity.size*0.15,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='black';
+    ctx.beginPath();ctx.arc(entity.pixelX-eOX+pOX,entity.pixelY-eOY*0.2+pOY,entity.size*0.07,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();ctx.arc(entity.pixelX+eOX+pOX,entity.pixelY-eOY*0.2+pOY,entity.size*0.07,0,Math.PI*2);ctx.fill();
+  }
+
+  // --- Input Handling ---
+  function handleKeyDown(e) {
+    if (e.key === '`') {
+        if (gameState === GAME_STATE_EDITOR) { gameState = GAME_STATE_INIT; loadLevel(currentLevel -1, true); showStartMessage(); }
+        else if (gameState === GAME_STATE_PLAYING || gameState === GAME_STATE_INIT) {
+            gameState = GAME_STATE_EDITOR; messageBoard.textContent = "EDITOR MODE - Keys: 0-7, Space, E, Ctrl+Arrows, `";
+            editorCursor.x = Math.floor(trumpman.x); editorCursor.y = Math.floor(trumpman.y);
+            mapExportContainer.classList.add('hidden');
+            if (gameState === GAME_STATE_EDITOR && !lastTime && (typeof requestAnimationFrame !== 'undefined')) { lastTime = performance.now(); requestAnimationFrame(gameLoop); }
+        }
+        return;
+    }
+    if (gameState === GAME_STATE_EDITOR) { handleEditorInput(e); return; }
+    if (gameState === GAME_STATE_INIT && e.key.includes('Arrow')) startGameLoop();
+    if (gameState !== GAME_STATE_PLAYING) { if ((gameState === GAME_STATE_GAME_OVER || gameState === GAME_STATE_LEVEL_CLEAR) && (e.key === 'r' || e.key === 'R')) fullRestartGame(); return; }
+    let nNDx = trumpman.nextDx, nNDy = trumpman.nextDy;
+    if (e.key==='ArrowLeft'||e.key.toLowerCase()==='a'){nNDx=-1;nNDy=0;}else if(e.key==='ArrowRight'||e.key.toLowerCase()==='d'){nNDx=1;nNDy=0;}else if(e.key==='ArrowUp'||e.key.toLowerCase()==='w'){nNDx=0;nNDy=-1;}else if(e.key==='ArrowDown'||e.key.toLowerCase()==='s'){nNDx=0;nNDy=1;}
+    trumpman.nextDx = nNDx; trumpman.nextDy = nNDy;
+    if(e.key.includes('Arrow') || e.key === ' ') e.preventDefault();
+  }
+
+  function handleEditorInput(e) {
+    let movedCursor = false;
+    if (e.ctrlKey) {
+        let newRows = gameMap.length; let newCols = gameMap[0].length;
+        if (e.key === 'ArrowRight') newCols = Math.min(50, newCols + 1);
+        else if (e.key === 'ArrowLeft') newCols = Math.max(MIN_MAP_WIDTH, newCols - 1);
+        else if (e.key === 'ArrowDown') newRows = Math.min(50, newRows + 1);
+        else if (e.key === 'ArrowUp') newRows = Math.max(MIN_MAP_HEIGHT, newRows - 1);
+
+        if (newRows !== gameMap.length || newCols !== gameMap[0].length) {
+            const oldMap = JSON.parse(JSON.stringify(gameMap));
+            gameMap = Array(newRows).fill(null).map(() => Array(newCols).fill(TILE_WALL));
+            for (let r = 0; r < Math.min(newRows, oldMap.length); r++) { for (let c = 0; c < Math.min(newCols, oldMap[0].length); c++) { gameMap[r][c] = oldMap[r][c]; } }
+            editorCursor.x = Math.min(editorCursor.x, newCols - 1); editorCursor.y = Math.min(editorCursor.y, newRows - 1);
+            initializePheromoneMaps(); resizeCanvas(); movedCursor = true;
+        }
+        e.preventDefault(); return;
+    }
+
+    if (e.key === 'ArrowLeft') { editorCursor.x = Math.max(0, editorCursor.x - 1); movedCursor = true; }
+    else if (e.key === 'ArrowRight') { editorCursor.x = Math.min(gameMap[0].length - 1, editorCursor.x + 1); movedCursor = true; }
+    else if (e.key === 'ArrowUp') { editorCursor.y = Math.max(0, editorCursor.y - 1); movedCursor = true; }
+    else if (e.key === 'ArrowDown') { editorCursor.y = Math.min(gameMap.length - 1, editorCursor.y + 1); movedCursor = true; }
+    else if (e.key >= '0' && e.key <= '7') {
+        const tileType = parseInt(e.key); gameMap[editorCursor.y][editorCursor.x] = tileType;
+        if (tileType === TILE_CASH_BAG || tileType === TILE_EMPTY_PATH) { totalCashBags = 0; for(let r=0; r<gameMap.length; r++) for(let c=0; c<gameMap[0].length; c++) if(gameMap[r][c] === TILE_CASH_BAG) totalCashBags++; }
+    } else if (e.key === ' ') {
+        gameMap[editorCursor.y][editorCursor.x] = TILE_CASH_BAG;
+        totalCashBags = 0; for(let r=0; r<gameMap.length; r++) for(let c=0; c<gameMap[0].length; c++) if(gameMap[r][c] === TILE_CASH_BAG) totalCashBags++;
+    } else if (e.key.toLowerCase() === 'e') {
+        mapExportTextArea.value = JSON.stringify(gameMap, null, 2);
+        mapExportContainer.classList.remove('hidden');
+        messageBoard.textContent = "Map exported to text area!";
+        setTimeout(() => { if(gameState === GAME_STATE_EDITOR) messageBoard.textContent = "EDITOR MODE - Keys: 0-7, Space, E, Ctrl+Arrows, `";}, 3000);
+    }
+    if (movedCursor) { editorCursor.visible = true; editorCursor.blinkTimer = 0; }
+  }
+
+  // --- Utility Functions ---
+  function updateScoreDisplay() { scoreBoard.textContent = `Score: ${score}`; }
+  function updateLivesDisplay() { livesBoard.textContent = `Lives: ${lives}`; }
+  function updateLevelDisplay() { levelBoard.textContent = `Level: ${currentLevel}`; }
+
+</script>
+</body>
+</html>

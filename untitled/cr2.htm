@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Copts and Robbers - Basic Demo</title>
+    <style>
+        body {
+            margin: 0;
+            display: flex;
+            flex-direction: column; /* To allow for messages above/below canvas */
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background-color: #202020;
+            font-family: Arial, sans-serif;
+            color: white;
+        }
+        canvas {
+            border: 2px solid #555;
+            background-color: #000; /* Will be overridden by room floor */
+        }
+        #gameMessages {
+            margin-top: 10px;
+            font-size: 18px;
+            min-height: 25px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Copts and Robbers - Single Room Demo</h1>
+    <canvas id="gameCanvas"></canvas>
+    <div id="gameMessages">Use A (Up), Z (Down), Left/Right Arrows to Move. Pick up the Jewel!</div>
+
+    <script>
+        // --- Canvas and Context ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const gameMessages = document.getElementById('gameMessages');
+
+        // --- Game Settings ---
+        const TILE_SIZE = 32;       // Size of each grid square in pixels
+        const MAZE_COLS = 16;       // Number of columns in our example room
+        const MAZE_ROWS = 12;       // Number of rows in our example room
+
+        canvas.width = MAZE_COLS * TILE_SIZE;
+        canvas.height = MAZE_ROWS * TILE_SIZE;
+
+        // --- Colors ---
+        const COLORS = {
+            player: 'white',
+            wall: '#654321',       // Brownish for walls
+            floor: '#D2B48C',      // Tan color for floor (Orange room as per prompt for beginner)
+            jewel: 'yellow',
+            mummy: '#808080',      // Grey for mummy
+            text: 'white'
+        };
+        currentRoomColor = '#FFA500'; // Orange room
+
+        // --- Player Object ---
+        const player = {
+            x: TILE_SIZE * 1.5,    // Start in an open space
+            y: TILE_SIZE * 1.5,
+            size: TILE_SIZE * 0.7, // Slightly smaller than a tile
+            speed: 2,
+            dx: 0,
+            dy: 0,
+            color: COLORS.player,
+            inventory: {
+                jewel: false
+            }
+        };
+
+        // --- Item Objects ---
+        const jewel = {
+            x: TILE_SIZE * 7,
+            y: TILE_SIZE * 5,
+            size: TILE_SIZE * 0.5,
+            color: COLORS.jewel,
+            onMap: true
+        };
+
+        // --- Enemy Objects (Static Mummy) ---
+        const mummy = {
+            x: TILE_SIZE * 10,
+            y: TILE_SIZE * 8,
+            size: TILE_SIZE * 0.8,
+            color: COLORS.mummy
+        };
+
+        // --- Maze Definition (Single Room) ---
+        // 0 = floor, 1 = wall
+        const currentMazeLayout = [
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,0,1,0,1,1,1,0,1,1,1,0,1],
+            [1,0,0,0,0,1,0,0,0,1,0,0,0,0,0,1],
+            [1,0,1,0,1,1,0,1,0,1,0,1,1,0,0,1],
+            [1,0,1,0,0,0,0,1,0,0,0,1,0,0,0,1], // Jewel might be around here
+            [1,0,1,1,1,0,1,1,1,1,0,1,0,1,0,1],
+            [1,0,0,0,0,0,1,0,0,0,0,1,0,1,0,1], // Mummy might be around here
+            [1,0,1,1,0,1,1,0,1,1,1,1,0,1,0,1],
+            [1,0,0,1,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,0,1,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+        ];
+
+        // --- Input Handling ---
+        const keysPressed = {};
+
+        document.addEventListener('keydown', (e) => {
+            keysPressed[e.key.toLowerCase()] = true;
+            keysPressed[e.code] = true; // For arrow keys
+
+            // Stop diagonal movement bias by prioritizing last pressed direction or zeroing out
+            player.dx = 0;
+            player.dy = 0;
+
+            if (keysPressed['a']) player.dy = -player.speed; // 'A' for Up
+            if (keysPressed['z']) player.dy = player.speed;  // 'Z' for Down
+            if (keysPressed['arrowleft']) player.dx = -player.speed;
+            if (keysPressed['arrowright']) player.dx = player.speed;
+        });
+
+        document.addEventListener('keyup', (e) => {
+            delete keysPressed[e.key.toLowerCase()];
+            delete keysPressed[e.code];
+
+            // Stop movement if the specific key is released
+            if ((e.key.toLowerCase() === 'a' && player.dy < 0) || (e.key.toLowerCase() === 'z' && player.dy > 0)) {
+                player.dy = 0;
+            }
+            if ((e.code === 'ArrowLeft' && player.dx < 0) || (e.code === 'ArrowRight' && player.dx > 0)) {
+                player.dx = 0;
+            }
+
+            // Re-evaluate movement if other relevant keys are still pressed
+            if (player.dy === 0) {
+                if (keysPressed['a']) player.dy = -player.speed;
+                else if (keysPressed['z']) player.dy = player.speed;
+            }
+            if (player.dx === 0) {
+                if (keysPressed['arrowleft']) player.dx = -player.speed;
+                else if (keysPressed['arrowright']) player.dx = player.speed;
+            }
+        });
+
+        // --- Collision Detection ---
+        function isCollidingWithWall(objectX, objectY, objectSize) {
+            const objLeftCol = Math.floor(objectX / TILE_SIZE);
+            const objRightCol = Math.floor((objectX + objectSize - 1) / TILE_SIZE);
+            const objTopRow = Math.floor(objectY / TILE_SIZE);
+            const objBottomRow = Math.floor((objectY + objectSize - 1) / TILE_SIZE);
+
+            for (let r = objTopRow; r <= objBottomRow; r++) {
+                for (let c = objLeftCol; c <= objRightCol; c++) {
+                    if (r >= 0 && r < MAZE_ROWS && c >= 0 && c < MAZE_COLS) {
+                        if (currentMazeLayout[r][c] === 1) {
+                            return true; // Collision with a wall
+                        }
+                    } else {
+                        return true; // Collision with outer boundary (out of maze)
+                    }
+                }
+            }
+            return false;
+        }
+
+        function checkGenericCollision(obj1, obj2) {
+            // Simple AABB (Axis-Aligned Bounding Box) collision
+            return obj1.x < obj2.x + obj2.size &&
+                   obj1.x + obj1.size > obj2.x &&
+                   obj1.y < obj2.y + obj2.size &&
+                   obj1.y + obj1.size > obj2.y;
+        }
+
+
+        // --- Update Functions ---
+        function updatePlayer() {
+            let newX = player.x + player.dx;
+            let newY = player.y + player.dy;
+
+            // Prevent moving outside canvas boundaries (redundant if maze walls are solid at edges)
+            if (newX < 0) newX = 0;
+            if (newX + player.size > canvas.width) newX = canvas.width - player.size;
+            if (newY < 0) newY = 0;
+            if (newY + player.size > canvas.height) newY = canvas.height - player.size;
+
+            // Check wall collision for X movement
+            if (!isCollidingWithWall(newX, player.y, player.size)) {
+                player.x = newX;
+            } else {
+                // If collide on X, may need to stop dx if moving towards wall
+                player.x = (player.dx > 0) ? (Math.floor(player.x / TILE_SIZE) + 1) * TILE_SIZE - player.size -1 : Math.ceil(player.x / TILE_SIZE) * TILE_SIZE ;
+                 // A bit of a snap-back if you want to prevent getting stuck.
+                 // More robust collision would involve resolving collision by pushing player back minimally.
+            }
+
+
+            // Check wall collision for Y movement (with potentially updated X)
+            if (!isCollidingWithWall(player.x, newY, player.size)) {
+                player.y = newY;
+            } else {
+                player.y = (player.dy > 0) ? (Math.floor(player.y / TILE_SIZE) + 1) * TILE_SIZE - player.size -1 : Math.ceil(player.y / TILE_SIZE) * TILE_SIZE ;
+            }
+
+
+            // Check collision with Jewel
+            if (jewel.onMap && checkGenericCollision(player, jewel)) {
+                jewel.onMap = false;
+                player.inventory.jewel = true;
+                gameMessages.textContent = "Jewel collected! (Inventory not fully implemented)";
+                console.log("Jewel collected!");
+            }
+
+            // Check collision with Mummy (just stops player for now)
+            if (checkGenericCollision(player, mummy)) {
+                // Simple pushback - not ideal but demonstrates collision
+                // Calculate overlap and push player back
+                const overlapX = (player.x + player.size / 2) - (mummy.x + mummy.size / 2);
+                const overlapY = (player.y + player.size / 2) - (mummy.y + mummy.size / 2);
+                const combinedHalfWidths = player.size / 2 + mummy.size / 2;
+                const combinedHalfHeights = player.size / 2 + mummy.size / 2;
+
+                if (Math.abs(overlapX) < combinedHalfWidths && Math.abs(overlapY) < combinedHalfHeights) {
+                    const PUSH_BACK_AMOUNT = player.speed + 1; // Push back slightly more than speed
+                    if (Math.abs(overlapX) > Math.abs(overlapY)) { // Horizontal collision
+                        player.x += (overlapX > 0 ? PUSH_BACK_AMOUNT : -PUSH_BACK_AMOUNT) * 0.5;
+                    } else { // Vertical collision
+                        player.y += (overlapY > 0 ? PUSH_BACK_AMOUNT : -PUSH_BACK_AMOUNT) * 0.5;
+                    }
+                }
+                gameMessages.textContent = "Blocked by a Mummy!";
+            } else if (player.inventory.jewel && gameMessages.textContent === "Blocked by a Mummy!") {
+                 gameMessages.textContent = "Jewel collected! (Inventory not fully implemented)";
+            } else if (!player.inventory.jewel && gameMessages.textContent === "Blocked by a Mummy!") {
+                 gameMessages.textContent = "Use A (Up), Z (Down), Left/Right Arrows to Move. Pick up the Jewel!";
+            }
+
+
+        }
+
+        // --- Drawing Functions ---
+        function drawMaze() {
+            for (let row = 0; row < MAZE_ROWS; row++) {
+                for (let col = 0; col < MAZE_COLS; col++) {
+                    const tileVal = currentMazeLayout[row][col];
+                    ctx.fillStyle = (tileVal === 1) ? COLORS.wall : currentRoomColor;
+                    ctx.fillRect(col * TILE_SIZE, row * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                }
+            }
+        }
+
+        function drawPlayer() {
+            ctx.fillStyle = player.color;
+            ctx.fillRect(player.x, player.y, player.size, player.size);
+        }
+
+        function drawJewel() {
+            if (jewel.onMap) {
+                ctx.fillStyle = jewel.color;
+                const jewelCenterX = jewel.x + (TILE_SIZE - jewel.size) / 2; // Center it in its conceptual tile
+                const jewelCenterY = jewel.y + (TILE_SIZE - jewel.size) / 2;
+                ctx.fillRect(jewelCenterX, jewelCenterY, jewel.size, jewel.size);
+            }
+        }
+
+        function drawMummy() {
+            ctx.fillStyle = mummy.color;
+             const mummyCenterX = mummy.x + (TILE_SIZE - mummy.size) / 2; // Center it
+             const mummyCenterY = mummy.y + (TILE_SIZE - mummy.size) / 2;
+            ctx.fillRect(mummyCenterX, mummyCenterY, mummy.size, mummy.size);
+        }
+
+        function drawStatus() {
+            if (player.inventory.jewel && gameMessages.textContent !== "Blocked by a Mummy!") {
+                 gameMessages.textContent = "Jewel collected!";
+            }
+            // Could add more status text on canvas if needed
+            // ctx.fillStyle = COLORS.text;
+            // ctx.font = "16px Arial";
+            // if (player.inventory.jewel) {
+            //     ctx.fillText("Jewel: Collected", 10, canvas.height - 10);
+            // } else {
+            //     ctx.fillText("Jewel: Needed", 10, canvas.height - 10);
+            // }
+        }
+
+        // --- Game Loop ---
+        function gameLoop() {
+            // 1. Update game state
+            updatePlayer();
+            // (In a full game: updateMummies(), updateGhosts(), etc.)
+
+            // 2. Clear canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 3. Draw elements
+            drawMaze();
+            drawJewel(); // Draw before player so player can be on top
+            drawMummy();
+            drawPlayer();
+            drawStatus(); // Draw UI elements last
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // --- Start Game ---
+        console.log("Starting Copts and Robbers Demo...");
+        gameLoop();
+
+    </script>
+</body>
+</html>

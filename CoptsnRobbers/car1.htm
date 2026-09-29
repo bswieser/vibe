@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Copts and Robbers - Level 1</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Press Start 2P', cursive;
+            background-color: #111;
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        .btn-action {
+            background-color: #008CBA; border: none; color: white;
+            padding: 12px; font-family: 'Press Start 2P', cursive; font-size: 0.7em;
+            cursor: pointer; border-radius: 4px; transition: 0.2s;
+        }
+        .btn-action:hover { filter: brightness(1.2); }
+
+        #gameContainer {
+            background-color: #000; border: 4px solid #555; border-radius: 8px;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.1); padding: 15px;
+            display: flex; flex-direction: row; gap: 20px; align-items: flex-start;
+            flex-wrap: wrap; justify-content: center; position: relative;
+        }
+        
+        canvas {
+            display: block; background-color: #000; border: 2px solid #444;
+            image-rendering: pixelated;
+        }
+        
+        .side-panel {
+            display: flex; flex-direction: column; gap: 15px; width: 360px;
+        }
+
+        .game-ui {
+            padding: 15px; background-color: #222; border-radius: 6px;
+            border: 2px solid #555; text-align: left; width: 100%; box-sizing: border-box;
+        }
+        .game-ui p { margin: 8px 0; font-size: 0.7em; line-height: 1.4; display: block;}
+        .highlight { color: #FFD700; }
+
+        #minimap { background-color: #000; border: 2px solid #555; border-radius: 4px; width: 360px; height: 240px; }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <div class="main-col">
+            <canvas id="gameCanvas" width="560" height="384"></canvas>
+        </div>
+        
+        <div class="side-panel">
+            <canvas id="minimap" width="360" height="240"></canvas>
+            <div style="font-size: 0.55em; color: #aaa; text-align: left; line-height: 1.8; padding: 0 5px;">
+                <span style="display:inline-block; width:32%;"><span style="color:#FF0">■</span> Player</span>
+                <span style="display:inline-block; width:32%;"><span style="color:#F00">■</span> Mummy</span>
+                <span style="display:inline-block; width:32%;"><span style="color:#FFF">■</span> Ghost/Key</span>
+                <span style="display:inline-block; width:32%;"><span style="color:#A0522D">■</span> Coffin</span>
+                <span style="display:inline-block; width:32%;"><span style="color:#FFD700">■</span> Vase</span>
+                <span style="display:inline-block; width:32%;"><span style="color:#0080FF">■</span> Magnet</span>
+            </div>
+            <div class="game-ui">
+                <p id="message" style="color: #00FFFF; font-size: 0.9em; text-align: center; margin-bottom: 15px; min-height: 30px;">Welcome, Explorer!</p>
+                <p>Holding: <span id="inventory" class="highlight">Empty</span></p>
+                <p>Vault Stars: <span id="jewelsDeposited" class="highlight">0</span>/4</p>
+                <p>Room ID: <span id="currentRoomId" class="highlight">0</span></p>
+            </div>
+            <button class="btn-action" onclick="setupLevel()" style="width:100%">Restart Game</button>
+        </div>
+    </div>
+
+    <script>
+        // --- LEVEL 1 FINAL JSON ---
+        let LEVEL_TEMPLATES = [
+          {"id":"Tmpl_2","metadata":{"width":140,"height":96,"cols":8,"rows":8,"accuracy":"100%"},"colors":["#31b52d"],"data":[[1,1,1,0,0,1,1,1],[1,0,0,0,0,0,0,1],[1,0,0,0,0,0,0,1],[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0],[1,0,0,0,0,0,0,1],[1,0,0,0,0,0,0,1],[1,1,1,0,0,1,1,1]]},
+          {"id":"Tmpl_3","metadata":{"width":140,"height":96,"cols":8,"rows":8,"accuracy":"100%"},"colors":["#4066e5"],"data":[[1,1,1,1,1,1,1,1],[1,0,0,0,0,0,0,0],[1,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0],[1,1,1,1,1,1,1,1],[1,0,0,0,0,0,0,0],[1,0,0,0,0,0,0,1]]},
+          {"id":"Tmpl_4","metadata":{"width":140,"height":96,"cols":8,"rows":8,"accuracy":"100%"},"colors":["#f26d21"],"data":[[1,1,1,1,1,1,1,1],[0,0,0,0,0,0,0,1],[0,0,0,0,0,0,0,1],[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0],[1,1,1,1,1,1,1,1],[0,0,0,0,0,0,0,1],[1,0,0,0,0,0,0,1]]},
+          {"id":"Tmpl_5","metadata":{"width":140,"height":96,"cols":8,"rows":8,"accuracy":"100%"},"colors":["#4066e5"],"data":[[1,0,0,0,0,0,0,1],[0,0,0,0,0,0,0,0],[1,1,1,1,1,1,1,1],[0,0,0,0,0,0,0,0],[1,1,1,1,1,0,0,0],[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0],[1,1,1,1,1,1,1,1]]},
+          {"id":"Tmpl_6","metadata":{"width":140,"height":96,"cols":8,"rows":8,"accuracy":"100%"},"colors":["#c247a8"],"data":[[1,1,1,0,0,1,1,1],[0,0,0,0,0,0,0,0],[1,1,1,1,1,1,1,1],[0,0,0,0,0,0,0,0],[0,0,0,0,0,1,1,1],[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0],[1,0,0,0,0,1,1,1]]},
+          {"id":"Tmpl_7","metadata":{"width":140,"height":96,"cols":8,"rows":8,"accuracy":"100%"},"colors":["#31b52d"],"data":[[1,0,0,0,0,1,1,1],[1,0,0,0,0,0,0,0],[1,0,0,0,0,0,0,0],[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1],[1,0,0,0,0,0,0,0],[1,0,0,0,0,0,0,0],[1,1,1,0,0,1,1,1]]},
+          {"id":"Tmpl_8","metadata":{"width":140,"height":96,"cols":8,"rows":8,"accuracy":"100%"},"colors":["#c247a8"],"data":[[1,1,1,0,0,0,0,1],[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0],[1,1,1,0,0,0,0,0],[1,1,1,0,0,0,0,0],[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0],[1,1,1,0,0,1,1,1]]},
+          {"id":"Tmpl_9","metadata":{"width":140,"height":96,"cols":8,"rows":8,"accuracy":"100%"},"colors":["#f26d21"],"data":[[1,0,0,0,0,0,0,1],[1,0,0,0,0,0,0,0],[1,1,1,1,1,1,1,0],[0,0,0,0,0,0,1,0],[0,0,0,0,0,0,1,0],[1,0,0,0,0,0,1,1],[1,0,0,0,0,0,0,0],[1,1,1,1,1,1,1,1]]},
+          {"id":"Tmpl_10","metadata":{"width":140,"height":96,"cols":8,"rows":8,"accuracy":"100%"},"colors":["#31b52d"],"data":[[1,1,1,1,1,1,1,1],[0,0,0,0,0,0,0,1],[0,0,0,0,0,0,0,1],[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0],[1,1,1,1,1,1,1,1],[0,0,0,0,0,0,0,1],[1,1,1,1,1,1,1,1]]},
+          {"id":"Tmpl_11","metadata":{"width":140,"height":96,"cols":8,"rows":8,"accuracy":"Merged"},"colors":["#f26d21"],"data":[[1,1,1,0,0,1,1,1],[0,0,0,0,0,0,0,0],[1,1,1,1,1,1,1,1],[0,0,0,0,0,0,0,0],[1,1,1,1,1,1,1,1],[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0],[1,1,1,0,0,0,0,1]]},
+          {"id":"Tmpl_12","metadata":{"width":140,"height":96,"cols":8,"rows":8,"accuracy":"Merged"},"colors":["#31b52d"],"data":[[1,0,0,0,0,0,0,1],[0,0,0,0,0,0,0,0],[1,1,1,1,1,0,0,1],[0,0,0,0,1,0,0,0],[1,1,0,0,1,1,1,1],[0,0,1,1,1,0,0,0],[0,0,0,0,1,0,0,0],[1,0,0,0,1,0,0,1]]},
+          {"id":"Tmpl_13","metadata":{"width":140,"height":96,"cols":8,"rows":8,"accuracy":"Merged"},"colors":["#c247a8"],"data":[[1,0,0,0,1,0,0,1],[0,0,0,0,1,0,0,1],[0,0,0,0,1,0,0,1],[0,0,0,0,1,0,0,0],[0,0,0,0,1,0,0,0],[0,0,0,0,1,1,1,1],[0,0,0,0,0,0,0,1],[1,0,0,0,0,0,0,1]]},
+          {
+            "id":"Tmpl_14",
+            "metadata":{"width":140,"height":96,"cols":35,"rows":32,"accuracy":"Selected","vault":true},
+            "colors":["#c247a8"],
+            "data":[
+              [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+              [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+              [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+              [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+              [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+              [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+              [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+              [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+              [1,1,1,1,1,1,1,1,1,0,0,0,0,1,1,1,1,1,1,1,1,1,0,0,0,0,1,1,1,1,1,1,1,1,1],
+              [1,1,1,1,1,1,1,1,1,0,0,0,0,1,1,1,1,1,1,1,1,1,0,0,0,0,1,1,1,1,1,1,1,1,1],
+              [1,1,1,1,1,1,1,1,1,0,0,0,0,1,1,1,1,1,1,1,1,1,0,0,0,0,1,1,1,1,1,1,1,1,1],
+              [1,1,1,1,1,1,1,1,1,0,0,0,0,1,1,1,1,1,1,1,1,1,0,0,0,0,1,1,1,1,1,1,1,1,1],
+              [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1],
+              [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1],
+              [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1],
+              [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1],
+              [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1],
+              [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1],
+              [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1],
+              [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1],
+              [1,1,1,1,1,1,1,1,1,0,0,0,0,1,1,1,1,1,1,1,1,1,0,0,0,0,1,1,1,1,1,1,1,1,1],
+              [1,1,1,1,1,1,1,1,1,0,0,0,0,1,1,1,1,1,1,1,1,1,0,0,0,0,1,1,1,1,1,1,1,1,1],
+              [1,1,1,1,1,1,1,1,1,0,0,0,0,1,1,1,1,1,1,1,1,1,0,0,0,0,1,1,1,1,1,1,1,1,1],
+              [1,1,1,1,1,1,1,1,1,0,0,0,0,1,1,1,1,1,1,1,1,1,0,0,0,0,1,1,1,1,1,1,1,1,1],
+              [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+              [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+              [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+              [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+              [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+              [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+              [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+              [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+            ]
+          }
+        ];
+
+        let MAP_STATE = [
+          {"id": 1, "templateId": "Tmpl_3", "color": "#4066e5", "n": 29, "e": 2, "s": 9, "w": 4, "edX": 170, "edY": 50},
+          {"id": 2, "templateId": "Tmpl_4", "color": "#f26d21", "n": 30, "e": 3, "s": 10, "w": 1, "edX": 290, "edY": 50},
+          {"id": 3, "templateId": "Tmpl_2", "color": "#4066e5", "n": 27, "e": 4, "s": 11, "w": 2, "edX": 410, "edY": 50},
+          {"id": 4, "templateId": "Tmpl_2", "color": "#31b52d", "n": 28, "e": 1, "s": 12, "w": 3, "edX": 530, "edY": 50},
+          {"id": 9, "templateId": "Tmpl_12", "color": "#31b52d", "n": 1, "e": 10, "s": 17, "w": 12, "edX": 170, "edY": 130},
+          {"id": 10, "templateId": "Tmpl_5", "color": "#4066e5", "n": 2, "e": 11, "s": 18, "w": 9, "edX": 290, "edY": 130},
+          {"id": 11, "templateId": "Tmpl_6", "color": "#c247a8", "n": 3, "e": 12, "s": 19, "w": 10, "edX": 410, "edY": 130},
+          {"id": 12, "templateId": "Tmpl_11", "color": "#f26d21", "n": 4, "e": 9, "s": 20, "w": 11, "edX": 530, "edY": 130},
+          {"id": 17, "templateId": "Tmpl_13", "color": "#c247a8", "n": 9, "e": 18, "s": 29, "w": 20, "edX": 170, "edY": 210},
+          {"id": 18, "templateId": "Tmpl_14", "color": "#c247a8", "n": 10, "e": 19, "s": 30, "w": 17, "edX": 290, "edY": 210},
+          {"id": 19, "templateId": "Tmpl_7", "color": "#31b52d", "n": 11, "e": 20, "s": 27, "w": 18, "edX": 410, "edY": 210},
+          {"id": 20, "templateId": "Tmpl_8", "color": "#c247a8", "n": 12, "e": 17, "s": 28, "w": 19, "edX": 530, "edY": 210},
+          {"id": 27, "templateId": "Tmpl_2", "color": "#f26d21", "n": 19, "e": 28, "s": 3, "w": 30, "edX": 410, "edY": 290},
+          {"id": 28, "templateId": "Tmpl_2", "color": "#c247a8", "n": 20, "e": 29, "s": 4, "w": 27, "edX": 530, "edY": 290},
+          {"id": 29, "templateId": "Tmpl_9", "color": "#f26d21", "n": 17, "e": 30, "s": 1, "w": 28, "edX": 170, "edY": 290},
+          {"id": 30, "templateId": "Tmpl_10", "color": "#31b52d", "n": 18, "e": 27, "s": 2, "w": 29, "edX": 290, "edY": 290}
+        ];
+
+        // --- 140x96 GRID SYSTEM ---
+        const ROOM_COLS = 140;
+        const ROOM_ROWS = 96;
+        const TILE_SIZE = 4; // Canvas size: 560x384
+        
+        let VAULT_ROOM_ID = null; 
+
+        let canvas, ctx, miniCanvas, miniCtx;
+        const keys = {};
+
+        // Play State Enums
+        const EMPTY = 0, WALL = 1, DEPOSIT = 2, BARRIER_1 = 7, BARRIER_2 = 8, WIN_DEPOSIT = 9;
+        const KEY = 'Key', STAR = 'Star', VASE = 'Vase', RING = 'Ring', STONE = 'Stone', MAGNET = 'Magnet';
+        let player, mummies, ghosts, items, coffins, maze = [], currentRoomId = 1;
+        let isGameOver = false, hasWon = false;
+        let lastMummyMove = 0, lastGhostMove = 0, lastMagnetTick = 0;
+        let gameMessageEl;
+
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            const now = audioCtx.currentTime;
+
+            if (type === 'pickup') {
+                osc.type = 'square'; osc.frequency.setValueAtTime(440, now); osc.frequency.exponentialRampToValueAtTime(880, now + 0.1);
+                gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0, now + 0.1);
+                osc.start(now); osc.stop(now + 0.1);
+            } else if (type === 'drop') {
+                osc.type = 'square'; osc.frequency.setValueAtTime(300, now); osc.frequency.exponentialRampToValueAtTime(150, now + 0.1);
+                gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0, now + 0.1);
+                osc.start(now); osc.stop(now + 0.1);
+            } else if (type === 'open') {
+                osc.type = 'sawtooth'; osc.frequency.setValueAtTime(100, now); osc.frequency.linearRampToValueAtTime(300, now + 0.2);
+                gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0, now + 0.2);
+                osc.start(now); osc.stop(now + 0.2);
+            } else if (type === 'hit') {
+                osc.type = 'sawtooth'; osc.frequency.setValueAtTime(150, now); osc.frequency.exponentialRampToValueAtTime(40, now + 0.3);
+                gain.gain.setValueAtTime(0.2, now); gain.gain.linearRampToValueAtTime(0, now + 0.3);
+                osc.start(now); osc.stop(now + 0.3);
+            } else if (type === 'win') {
+                osc.type = 'square'; [523.25, 659.25, 783.99, 1046.50].forEach((freq, i) => { osc.frequency.setValueAtTime(freq, now + i * 0.15); });
+                gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0, now + 0.6);
+                osc.start(now); osc.stop(now + 0.6);
+            } else if (type === 'deposit') {
+                osc.type = 'sine'; osc.frequency.setValueAtTime(600, now); osc.frequency.linearRampToValueAtTime(1200, now + 0.2);
+                gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0, now + 0.2);
+                osc.start(now); osc.stop(now + 0.2);
+            }
+        }
+
+        function initGame() {
+            canvas = document.getElementById('gameCanvas');
+            ctx = canvas.getContext('2d');
+            miniCanvas = document.getElementById('minimap');
+            miniCtx = miniCanvas.getContext('2d');
+            gameMessageEl = document.getElementById('message');
+
+            document.addEventListener('keydown', e => {
+                keys[e.key.toLowerCase()] = true;
+                if (e.key === ' ' && !e.repeat) handleAction();
+                if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+            });
+            document.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+            setupLevel();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function gameLoop(timestamp) {
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            updatePlay(timestamp);
+            renderPlay();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function buildMaze() {
+            maze = [];
+            let vaultNode = MAP_STATE.find(m => {
+                let t = LEVEL_TEMPLATES.find(t => t.id === m.templateId);
+                return t && t.metadata && t.metadata.vault;
+            });
+            VAULT_ROOM_ID = vaultNode ? vaultNode.id : null;
+
+            MAP_STATE.forEach(roomState => {
+                let template = LEVEL_TEMPLATES.find(t => t.id === roomState.templateId);
+                let roomGrid = [];
+                for (let r = 0; r < ROOM_ROWS; r++) {
+                    roomGrid[r] = [];
+                    for (let c = 0; c < ROOM_COLS; c++) {
+                        if (template) {
+                            let tRows = template.data.length;
+                            let tCols = template.data[0].length;
+                            let sourceR = Math.floor(r * tRows / ROOM_ROWS);
+                            let sourceC = Math.floor(c * tCols / ROOM_COLS);
+                            roomGrid[r][c] = template.data[sourceR][sourceC];
+                        } else {
+                            roomGrid[r][c] = EMPTY;
+                        }
+                    }
+                }
+                maze[roomState.id] = roomGrid;
+            });
+
+            if(VAULT_ROOM_ID !== null) {
+                let vault = maze[VAULT_ROOM_ID];
+                let placeObj = (type, x, y, w, h) => {
+                    for(let r=y; r<y+h; r++) for(let c=x; c<x+w; c++) vault[r][c] = type;
+                };
+                
+                // NO CARVING OF TEMPLATE WALLS! 
+                // We perfectly target the existing '0' empty spaces in Tmpl_14 for functional areas.
+
+                // Orange Barrier (Hollow Box)
+                placeObj(BARRIER_1, 36, 36, 68, 4);  // Top Edge
+                placeObj(BARRIER_1, 36, 56, 68, 4);  // Bottom Edge
+                placeObj(BARRIER_1, 36, 40, 4, 16);  // Left Edge
+                placeObj(BARRIER_1, 100, 40, 4, 16); // Right Edge
+
+                // Green Barrier (Hollow Box) sitting right behind Orange
+                placeObj(BARRIER_2, 104, 36, 20, 4); // Top edge
+                placeObj(BARRIER_2, 104, 56, 20, 4); // Bottom edge
+                placeObj(BARRIER_2, 104, 40, 4, 16); // Left edge
+                placeObj(BARRIER_2, 120, 40, 4, 16); // Right edge
+
+                // Receptacles (We explicitly tag them so collision logic works)
+                placeObj(DEPOSIT, 40, 24, 12, 12); // Top Left
+                placeObj(DEPOSIT, 88, 24, 12, 12); // Top Right
+                placeObj(DEPOSIT, 40, 60, 12, 12); // Bottom Left
+                placeObj(DEPOSIT, 88, 60, 12, 12); // Bottom Right
+
+                // Vase Receptacle (Inside Green Border)
+                placeObj(WIN_DEPOSIT, 108, 40, 12, 16);
+            }
+        }
+
+        function findValidSpawn(roomId) {
+            let cx = 70, cy = 48;
+            for(let rad = 0; rad < 60; rad+=4) {
+                for(let angle = 0; angle < Math.PI*2; angle+=Math.PI/4) {
+                    let tx = Math.floor(cx + Math.cos(angle)*rad);
+                    let ty = Math.floor(cy + Math.sin(angle)*rad);
+                    if (isAreaClear(roomId, tx, ty, 6)) return {x: tx, y: ty};
+                }
+            }
+            return {x: 70, y: 48}; 
+        }
+
+        function isAreaClear(roomId, cx, cy, rad) {
+            if(!maze[roomId]) return false;
+            for(let y=cy-rad; y<=cy+rad; y++) {
+                for(let x=cx-rad; x<=cx+rad; x++) {
+                    if (x < 0 || x >= ROOM_COLS || y < 0 || y >= ROOM_ROWS) return false;
+                    if (maze[roomId][y][x] !== EMPTY) return false;
+                }
+            }
+            return true;
+        }
+
+        function setupLevel() {
+            buildMaze();
+            isGameOver = false; hasWon = false; currentRoomId = 1;
+            player = { roomId: 1, x: 70, y: 48, inventory: null, deposited: 0, mTouch: false };
+            items = []; coffins = []; mummies = []; ghosts = [];
+
+            items.push({ roomId: 1, x: 70, y: 56, type: KEY });
+
+            const addGhost = (roomId, x, y) => ghosts.push({roomId, x, y, vx: 1, vy: 1, carrying: null, pickupCooldown: 0});
+            addGhost(17, 70, 48); addGhost(10, 70, 20); addGhost(3, 40, 70);
+
+            const placements = [
+                {roomId: 4, item: STAR}, {roomId: 11, item: STAR},
+                {roomId: 20, item: STAR}, {roomId: 29, item: STAR},
+                {roomId: 2, item: RING}, {roomId: 19, item: MAGNET},
+                {roomId: 10, item: VASE}, {roomId: 12, item: STONE},
+                {roomId: 9, item: 'Mummy'}, {roomId: 27, item: 'Mummy'},
+                {roomId: 28, item: 'Mummy'}, {roomId: 30, item: 'Mummy'}
+            ];
+
+            placements.forEach(p => {
+                if(MAP_STATE.find(m=>m.id===p.roomId)) {
+                    let spot = findValidSpawn(p.roomId);
+                    coffins.push({ roomId: p.roomId, x: spot.x, y: spot.y, isOpen: false, content: p.item });
+                }
+            });
+
+            updateUI();
+            document.getElementById('message').textContent = "Find the Key and explore the map graph!";
+            document.getElementById('message').style.color = '#FFD700';
+        }
+
+        function updatePlay(timestamp) {
+            if (isGameOver || hasWon) return;
+
+            let dx = 0, dy = 0;
+            const SPEED = 2; 
+            
+            if (keys['arrowup'] || keys['w']) dy -= SPEED;
+            if (keys['arrowdown'] || keys['s']) dy += SPEED;
+            if (keys['arrowleft'] || keys['a']) dx -= SPEED;
+            if (keys['arrowright'] || keys['d']) dx += SPEED;
+
+            if (dx !== 0) {
+                let nextX = handleTransition(player, player.x + dx, player.y);
+                if (isMovementAllowed(nextX.x, nextX.y, nextX.roomId)) updatePlayerPos(nextX);
+            }
+            if (dy !== 0) {
+                let nextY = handleTransition(player, player.x, player.y + dy);
+                if (isMovementAllowed(nextY.x, nextY.y, nextY.roomId)) updatePlayerPos(nextY);
+            }
+
+            if (timestamp - lastGhostMove > 50) { updateGhosts(); lastGhostMove = timestamp; }
+            if (timestamp - lastMummyMove > 50) { updateMummies(); lastMummyMove = timestamp; }
+            if (timestamp - lastMagnetTick > 200) { updateMagnet(); lastMagnetTick = timestamp; }
+        }
+
+        function isMovementAllowed(nx, ny, roomId) {
+            const rad = 2.5; 
+            let hitBarrier1 = false, hitBarrier2 = false, hitWin = false, hitDeposit = false;
+            let blocked = false;
+
+            for(let y=Math.floor(ny-rad); y<=Math.ceil(ny+rad); y++) {
+                for(let x=Math.floor(nx-rad); x<=Math.ceil(nx+rad); x++) {
+                    if (x < 0 || x >= ROOM_COLS || y < 0 || y >= ROOM_ROWS) continue;
+                    if (!maze[roomId] || !maze[roomId][y]) { blocked = true; continue; }
+                    
+                    let t = maze[roomId][y][x];
+                    if (t === WALL) blocked = true;
+                    if (t === BARRIER_1) { hitBarrier1 = true; blocked = true; }
+                    if (t === BARRIER_2) { hitBarrier2 = true; blocked = true; }
+                    if (t === WIN_DEPOSIT) { hitWin = true; blocked = true; }
+                    if (t === DEPOSIT) { hitDeposit = true; blocked = true; }
+                    
+                    let coffinHit = coffins.find(c => c.roomId === roomId && Math.abs(c.x - x) < 4 && Math.abs(c.y - y) < 4 && !c.isOpen);
+                    if (coffinHit) blocked = true;
+                }
+            }
+
+            if (roomId === VAULT_ROOM_ID) {
+                if (player.inventory === STAR) {
+                    if ((hitBarrier1 || hitDeposit) && player.deposited < 4) { 
+                        depositStar(); 
+                        return false; 
+                    }
+                }
+                if (player.inventory === VASE && hitWin && player.deposited === 4) {
+                    player.inventory = null; hasWon = true;
+                    playSound('win'); gameMessageEl.textContent = "YOU PLACED THE VASE! YOU ESCAPED! YOU WIN!";
+                    gameMessageEl.style.color = '#FFD700';
+                    return false;
+                }
+            }
+
+            return !blocked;
+        }
+
+        function replaceAll(roomId, target, replace) {
+            if(!maze[roomId]) return;
+            for(let r=0; r<ROOM_ROWS; r++) {
+                for(let c=0; c<ROOM_COLS; c++) {
+                    if (maze[roomId][r][c] === target) maze[roomId][r][c] = replace;
+                }
+            }
+        }
+
+        function depositStar() {
+            player.inventory = null; 
+            player.deposited++; 
+            playSound('deposit');
+
+            if (player.deposited === 4) {
+                replaceAll(VAULT_ROOM_ID, BARRIER_1, EMPTY);
+                replaceAll(VAULT_ROOM_ID, BARRIER_2, EMPTY);
+                gameMessageEl.textContent = "Vault fully open! Bring the Vase inside to win!";
+            } else {
+                gameMessageEl.textContent = `Star Deposited! (${player.deposited}/4)`;
+            }
+            updateUI();
+        }
+
+        function updatePlayerPos(next) {
+            if (next.roomId !== currentRoomId) player.mTouch = false;
+            
+            currentRoomId = next.roomId; player.roomId = currentRoomId;
+            player.x = next.x; player.y = next.y;
+
+            let hitMummy = mummies.find(m => m.roomId === currentRoomId && Math.hypot(m.x - player.x, m.y - player.y) < 6);
+            if (hitMummy) checkMummyCollision(hitMummy);
+            updateUI();
+        }
+
+        function handleTransition(entity, nx, ny) {
+            let state = MAP_STATE.find(m=>m.id === entity.roomId);
+            if(!state) return { roomId: entity.roomId, x: nx, y: ny };
+
+            let nextRoomId = entity.roomId;
+            let finalX = nx, finalY = ny;
+
+            if (nx < 0) { nextRoomId = state.w !== null ? state.w : nextRoomId; finalX = ROOM_COLS + nx; }
+            else if (nx >= ROOM_COLS) { nextRoomId = state.e !== null ? state.e : nextRoomId; finalX = nx - ROOM_COLS; }
+            
+            if (ny < 0) { nextRoomId = state.n !== null ? state.n : nextRoomId; finalY = ROOM_ROWS + ny; }
+            else if (ny >= ROOM_ROWS) { nextRoomId = state.s !== null ? state.s : nextRoomId; finalY = ny - ROOM_ROWS; }
+
+            if (nx < 0 && state.w === null) finalX = 0;
+            if (nx >= ROOM_COLS && state.e === null) finalX = ROOM_COLS - 1;
+            if (ny < 0 && state.n === null) finalY = 0;
+            if (ny >= ROOM_ROWS && state.s === null) finalY = ROOM_ROWS - 1;
+
+            return { roomId: nextRoomId, x: finalX, y: finalY };
+        }
+
+        function handleAction() {
+            let itemOnGroundIndex = items.findIndex(i => i.roomId === currentRoomId && Math.hypot(i.x - player.x, i.y - player.y) < 10);
+            
+            if (itemOnGroundIndex !== -1) {
+                let item = items[itemOnGroundIndex];
+                let oldInv = player.inventory;
+                player.inventory = item.type;
+                items.splice(itemOnGroundIndex, 1);
+                playSound('pickup'); gameMessageEl.textContent = `Picked up ${item.type}.`;
+
+                if (oldInv) items.push({roomId: currentRoomId, x: player.x, y: player.y, type: oldInv});
+                updateUI(); return;
+            }
+
+            let coffin = coffins.find(c => c.roomId === currentRoomId && Math.hypot(c.x - player.x, c.y - player.y) < 15 && !c.isOpen);
+            if (coffin) {
+                if (player.inventory === KEY) {
+                    coffin.isOpen = true; playSound('open');
+                    if (coffin.content === 'Mummy') {
+                        mummies.push({roomId: currentRoomId, x: coffin.x, y: coffin.y}); gameMessageEl.textContent = "A Mummy awoke!";
+                    } else {
+                        items.push({roomId: currentRoomId, x: coffin.x, y: coffin.y, type: coffin.content});
+                        gameMessageEl.textContent = `Opened coffin! Found a ${coffin.content}.`;
+                    }
+                    return;
+                }
+                gameMessageEl.textContent = "You need the Key to open Coffins!"; return;
+            }
+
+            if (player.inventory) {
+                items.push({roomId: currentRoomId, x: player.x, y: player.y, type: player.inventory});
+                gameMessageEl.textContent = `Dropped ${player.inventory}.`;
+                player.inventory = null; playSound('drop'); updateUI(); return;
+            }
+            gameMessageEl.textContent = "Nothing to do here.";
+        }
+
+        function updateGhosts() {
+            ghosts.forEach(g => {
+                if (Math.random() < 0.1) {
+                    g.vx = Math.floor(Math.random() * 3) - 1; g.vy = Math.floor(Math.random() * 3) - 1;
+                }
+                let next = handleTransition(g, g.x + g.vx*2, g.y + g.vy*2);
+                g.roomId = next.roomId; g.x = next.x; g.y = next.y;
+
+                if (g.pickupCooldown > 0) g.pickupCooldown--;
+
+                if (!g.carrying && g.pickupCooldown <= 0) {
+                    let itemIdx = items.findIndex(i => i.roomId === g.roomId && Math.hypot(i.x - g.x, i.y - g.y) < 6);
+                    if (itemIdx !== -1) { g.carrying = items[itemIdx].type; items.splice(itemIdx, 1); } 
+                    else {
+                        let mummyIdx = mummies.findIndex(m => m.roomId === g.roomId && Math.hypot(m.x - g.x, m.y - g.y) < 6);
+                        if (mummyIdx !== -1) { g.carrying = 'Mummy'; mummies.splice(mummyIdx, 1); }
+                    }
+                }
+
+                if (!g.carrying && player.inventory && g.roomId === currentRoomId && Math.hypot(g.x - player.x, g.y - player.y) < 10) {
+                    g.carrying = player.inventory; player.inventory = null;
+                    gameMessageEl.textContent = "A Ghost stole your item!"; gameMessageEl.style.color = '#FFD700';
+                    playSound('hit'); updateUI();
+                    g.pickupCooldown = 40; 
+                }
+
+                if (g.carrying && Math.random() < 0.01) {
+                    if (isAreaClear(g.roomId, g.x, g.y, 2)) {
+                        if (g.carrying === 'Mummy') mummies.push({ roomId: g.roomId, x: g.x, y: g.y });
+                        else items.push({ roomId: g.roomId, x: g.x, y: g.y, type: g.carrying });
+                        g.carrying = null;
+                        g.pickupCooldown = 100; 
+                    }
+                }
+            });
+        }
+
+        function updateMummies() {
+            let ringX = null, ringY = null;
+            if (player.inventory === RING) { ringX = player.x; ringY = player.y; }
+            else {
+                let ringOnGround = items.find(i => i.type === RING && i.roomId === currentRoomId);
+                if (ringOnGround) { ringX = ringOnGround.x; ringY = ringOnGround.y; }
+            }
+
+            mummies.forEach(m => {
+                if (m.roomId !== currentRoomId) return;
+
+                if (ringX !== null && ringY !== null) {
+                    let dx = Math.sign(m.x - ringX), dy = Math.sign(m.y - ringY);
+                    if (dx === 0 && dy === 0) { dx = Math.random() < 0.5 ? 1 : -1; dy = Math.random() < 0.5 ? 1 : -1; }
+                    let next = handleTransition(m, m.x + dx, m.y + dy);
+                    m.roomId = next.roomId; m.x = next.x; m.y = next.y;
+                } else {
+                    let dx = Math.sign(player.x - m.x), dy = Math.sign(player.y - m.y);
+                    if (dx !== 0 && dy !== 0) {
+                        if (Math.random() < 0.5) m.x += dx;
+                        else m.y += dy;
+                    } else if (dx !== 0) {
+                        m.x += dx;
+                    } else if (dy !== 0) {
+                        m.y += dy;
+                    }
+                }
+
+                let next = handleTransition(m, m.x, m.y);
+                m.roomId = next.roomId; m.x = next.x; m.y = next.y;
+
+                checkMummyCollision(m);
+            });
+        }
+
+        function updateMagnet() {
+            if (player.inventory === MAGNET) {
+                items.forEach(item => {
+                    if (item.roomId === currentRoomId && item.type !== RING) {
+                        if (item.x < player.x) item.x+=2; else if (item.x > player.x) item.x-=2;
+                        if (item.y < player.y) item.y+=2; else if (item.y > player.y) item.y-=2;
+                    }
+                });
+            }
+        }
+
+        function checkMummyCollision(m) {
+            if (Math.hypot(m.x - player.x, m.y - player.y) < 6 && m.roomId === currentRoomId) {
+                if (player.inventory === RING) return;
+                else if (player.inventory === STONE) {
+                    mummies = mummies.filter(mu => mu !== m); 
+                    playSound('hit'); gameMessageEl.textContent = "You smashed a Mummy with the Stone!";
+                } else {
+                    if (!player.mTouch) {
+                        player.mTouch = true;
+                        playSound('hit'); gameMessageEl.textContent = "Mummy touched you! RUN!"; gameMessageEl.style.color = '#FFD700';
+                    } else {
+                        isGameOver = true;
+                        playSound('hit'); gameMessageEl.textContent = "A Mummy killed you! GAME OVER."; gameMessageEl.style.color = '#FFD700';
+                    }
+                }
+            }
+        }
+
+        function updateUI() {
+            document.getElementById('inventory').textContent = player.inventory || 'Empty';
+            document.getElementById('inventory').style.color = player.inventory ? '#FFD700' : '#aaa';
+            document.getElementById('jewelsDeposited').textContent = player.deposited;
+            document.getElementById('currentRoomId').textContent = currentRoomId;
+            let rmState = MAP_STATE.find(m=>m.id === currentRoomId);
+            if (rmState) document.getElementById('currentRoomId').style.color = rmState.color || '#fff';
+        }
+
+        function drawEntity(ctx, cx, cy, type, isPlayerHit = false) {
+            const px = cx * TILE_SIZE; const py = cy * TILE_SIZE;
+            const w = 24; const h = 24;
+
+            ctx.save(); ctx.translate(px - w/2, py - h/2);
+
+            switch(type) {
+                case 'Player': case 'Mummy':
+                    ctx.strokeStyle = (isPlayerHit && Math.floor(Date.now() / 150) % 2 === 0) ? '#FF0000' : (type === 'Mummy' ? '#3399FF' : '#FFFFFF');
+                    ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(w/2, h*0.25, w*0.15, 0, Math.PI*2); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(w*0.3, h*0.5); ctx.lineTo(w*0.7, h*0.5);
+                    ctx.moveTo(w*0.3, h*0.6); ctx.lineTo(w*0.7, h*0.6); ctx.moveTo(w*0.3, h*0.7); ctx.lineTo(w*0.7, h*0.7); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(w*0.4, h*0.7); ctx.lineTo(w*0.3, h*0.9); ctx.moveTo(w*0.6, h*0.7); ctx.lineTo(w*0.7, h*0.9); ctx.stroke();
+                    if (type === 'Mummy') { ctx.fillStyle = '#FF0000'; ctx.fillRect(w*0.4, h*0.2, 2, 2); ctx.fillRect(w*0.55, h*0.2, 2, 2); }
+                    break;
+                case 'Ghost':
+                    ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(w*0.5, h*0.4, w*0.3, Math.PI, 0); 
+                    ctx.lineTo(w*0.8, h*0.8); ctx.lineTo(w*0.7, h*0.7); ctx.lineTo(w*0.6, h*0.8);
+                    ctx.lineTo(w*0.5, h*0.7); ctx.lineTo(w*0.4, h*0.8); ctx.lineTo(w*0.3, h*0.7); ctx.lineTo(w*0.2, h*0.8); ctx.closePath(); ctx.fill();
+                    ctx.fillStyle = '#000000'; ctx.beginPath(); ctx.moveTo(w*0.35, h*0.35); ctx.lineTo(w*0.45, h*0.45); ctx.lineTo(w*0.35, h*0.45); ctx.fill();
+                    ctx.beginPath(); ctx.moveTo(w*0.65, h*0.35); ctx.lineTo(w*0.55, h*0.45); ctx.lineTo(w*0.65, h*0.45); ctx.fill();
+                    break;
+                case KEY:
+                    ctx.fillStyle = '#FFFFFF'; ctx.fillRect(w*0.2, h*0.4, w*0.3, h*0.2); ctx.fillRect(w*0.5, h*0.45, w*0.4, h*0.05); 
+                    ctx.fillRect(w*0.7, h*0.5, w*0.05, h*0.15); ctx.fillRect(w*0.85, h*0.5, w*0.05, h*0.15); 
+                    break;
+                case STAR:
+                    ctx.strokeStyle = '#FF4500'; ctx.lineWidth = 2; ctx.beginPath();
+                    ctx.moveTo(w/2, h*0.1); ctx.lineTo(w/2, h*0.9); ctx.moveTo(w*0.1, h/2); ctx.lineTo(w*0.9, h/2); 
+                    ctx.moveTo(w*0.2, h*0.2); ctx.lineTo(w*0.8, h*0.8); ctx.moveTo(w*0.2, h*0.8); ctx.lineTo(w*0.8, h*0.2); ctx.stroke();
+                    break;
+                case RING:
+                    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(w/2, h*0.6, w*0.2, 0, Math.PI*2); ctx.stroke();
+                    ctx.fillStyle = '#00FFFF'; ctx.beginPath(); ctx.moveTo(w/2, h*0.2); ctx.lineTo(w*0.6, h*0.3); ctx.lineTo(w/2, h*0.4); ctx.lineTo(w*0.4, h*0.3); ctx.fill();
+                    break;
+                case MAGNET:
+                    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(w/2, h*0.6, w*0.25, Math.PI, 0); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(w*0.25, h*0.6); ctx.lineTo(w*0.25, h*0.2); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(w*0.75, h*0.6); ctx.lineTo(w*0.75, h*0.2); ctx.stroke();
+                    ctx.fillStyle = '#0080FF'; ctx.fillRect(w*0.15, h*0.15, w*0.2, h*0.1); ctx.fillRect(w*0.65, h*0.15, w*0.2, h*0.1);
+                    break;
+                case STONE: 
+                    ctx.fillStyle = '#00BFFF'; ctx.beginPath(); ctx.moveTo(w/2, h*0.2); ctx.lineTo(w*0.8, h*0.5); ctx.lineTo(w/2, h*0.8); ctx.lineTo(w*0.2, h*0.5); ctx.fill();
+                    ctx.strokeStyle = '#FFF'; ctx.stroke();
+                    break;
+                case VASE:
+                    ctx.fillStyle = '#FFD700'; ctx.beginPath(); ctx.moveTo(w*0.2, h*0.2); ctx.lineTo(w*0.8, h*0.2); ctx.lineTo(w*0.6, h*0.6); ctx.lineTo(w*0.4, h*0.6); ctx.fill();
+                    ctx.fillRect(w*0.45, h*0.6, w*0.1, h*0.2); ctx.fillRect(w*0.3, h*0.8, w*0.4, h*0.1);
+                    break;
+                case 'CoffinClosed': case 'CoffinOpen':
+                    ctx.strokeStyle = (type === 'CoffinOpen') ? '#555' : '#FFF'; ctx.lineWidth = 2;
+                    ctx.beginPath(); ctx.moveTo(w*0.3, h*0.1); ctx.lineTo(w*0.7, h*0.1); ctx.lineTo(w*0.9, h*0.3); ctx.lineTo(w*0.7, h*0.9);
+                    ctx.lineTo(w*0.3, h*0.9); ctx.lineTo(w*0.1, h*0.3); ctx.closePath(); ctx.stroke();
+                    if (type === 'CoffinClosed') { ctx.beginPath(); ctx.moveTo(w/2, h*0.1); ctx.lineTo(w/2, h*0.9); ctx.stroke(); }
+                    break;
+            }
+            ctx.restore();
+        }
+
+        function renderPlayMinimap() {
+            miniCtx.fillStyle = '#111'; miniCtx.fillRect(0, 0, miniCanvas.width, miniCanvas.height);
+            const ts = 0.5;
+            
+            MAP_STATE.forEach(roomState => {
+                const id = roomState.id;
+                const gridX = roomState.edX !== undefined ? roomState.edX / 100 : (id % 5) * 1.5;
+                const gridY = roomState.edY !== undefined ? roomState.edY / 80 : Math.floor(id / 5) * 1.5;
+                const offsetX = gridX * ROOM_COLS * ts;
+                const offsetY = gridY * ROOM_ROWS * ts;
+                const roomGrid = maze[id];
+                if(!roomGrid) return;
+
+                for (let r = 0; r < ROOM_ROWS; r+=2) {
+                    for (let c = 0; c < ROOM_COLS; c+=2) {
+                        const tile = roomGrid[r][c];
+                        if (tile === WALL) { miniCtx.fillStyle = roomState.color || '#555'; miniCtx.fillRect(offsetX + c*ts, offsetY + r*ts, ts*2, ts*2); } 
+                        else if (tile === BARRIER_1) { miniCtx.fillStyle = '#FF4500'; miniCtx.fillRect(offsetX + c*ts, offsetY + r*ts, ts*2, ts*2); }
+                        else if (tile === BARRIER_2) { miniCtx.fillStyle = '#32CD32'; miniCtx.fillRect(offsetX + c*ts, offsetY + r*ts, ts*2, ts*2); }
+                    }
+                }
+            });
+
+            const getMapPos = (id, x, y) => {
+                let n = MAP_STATE.find(m=>m.id === id);
+                let gx = n && n.edX !== undefined ? n.edX/100 : (id % 5)*1.5;
+                let gy = n && n.edY !== undefined ? n.edY/80 : Math.floor(id / 5)*1.5;
+                return { x: (gx * ROOM_COLS + x) * ts, y: (gy * ROOM_ROWS + y) * ts };
+            };
+            const eSize = 2;
+
+            miniCtx.fillStyle = '#A0522D'; coffins.forEach(c => { let p = getMapPos(c.roomId, c.x, c.y); miniCtx.fillRect(p.x, p.y, eSize, eSize); });
+            items.forEach(i => {
+                if (i.type === MAGNET) miniCtx.fillStyle = '#0080FF'; else if (i.type === STONE) miniCtx.fillStyle = '#00BFFF';
+                else if (i.type === RING) miniCtx.fillStyle = '#00FFFF'; else if (i.type === VASE) miniCtx.fillStyle = '#FFD700';
+                else if (i.type === KEY) miniCtx.fillStyle = '#FFF'; else if (i.type === STAR) miniCtx.fillStyle = '#FF4500';
+                let p = getMapPos(i.roomId, i.x, i.y); miniCtx.fillRect(p.x, p.y, eSize, eSize);
+            });
+            miniCtx.fillStyle = '#F00'; mummies.forEach(m => { let p = getMapPos(m.roomId, m.x, m.y); miniCtx.fillRect(p.x, p.y, eSize, eSize); });
+            miniCtx.fillStyle = '#FFF'; ghosts.forEach(g => {
+                let p = getMapPos(g.roomId, g.x, g.y); miniCtx.fillRect(p.x, p.y, eSize, eSize);
+                if (g.carrying) {
+                    let col = '#FFF';
+                    if (g.carrying === MAGNET) col = '#0080FF'; else if (g.carrying === STONE) col = '#00BFFF';
+                    else if (g.carrying === RING) col = '#00FFFF'; else if (g.carrying === VASE) col = '#FFD700';
+                    else if (g.carrying === STAR) col = '#FF4500'; else if (g.carrying === 'Mummy') col = '#F00';
+                    miniCtx.fillStyle = col; miniCtx.fillRect(p.x + 1, p.y + 1, eSize, eSize); miniCtx.fillStyle = '#FFF';
+                }
+            });
+            miniCtx.fillStyle = '#FF0'; let pp = getMapPos(currentRoomId, player.x, player.y); miniCtx.fillRect(pp.x, pp.y, eSize, eSize);
+            
+            miniCtx.strokeStyle = 'rgba(255, 255, 255, 0.6)'; miniCtx.lineWidth = 1;
+            let n = MAP_STATE.find(m=>m.id === currentRoomId);
+            let gx = n && n.edX !== undefined ? n.edX/100 : (currentRoomId % 5)*1.5;
+            let gy = n && n.edY !== undefined ? n.edY/80 : Math.floor(currentRoomId / 5)*1.5;
+            miniCtx.strokeRect(gx * ROOM_COLS * ts, gy * ROOM_ROWS * ts, ROOM_COLS * ts, ROOM_ROWS * ts);
+        }
+
+        function renderPlay() {
+            if (!maze || !maze[currentRoomId]) return;
+            const roomState = MAP_STATE.find(m=>m.id===currentRoomId);
+            const roomGrid = maze[currentRoomId];
+            const wallColor = roomState ? roomState.color : '#555';
+
+            // 1. Draw solid base walls (respecting 100% of the template)
+            for (let r = 0; r < ROOM_ROWS; r++) {
+                for (let c = 0; c < ROOM_COLS; c++) {
+                    if (roomGrid[r][c] === WALL) { 
+                        let drawColor = wallColor;
+                        if (currentRoomId === VAULT_ROOM_ID) {
+                            // If this wall surrounds a gem pocket, draw it Cyan!
+                            if ((r >= 20 && r <= 39) || (r >= 56 && r <= 75)) {
+                                if ((c >= 32 && c <= 55) || (c >= 84 && c <= 107)) {
+                                    drawColor = '#00FFFF'; // Apple II Cyan Box Outline
+                                }
+                            }
+                        }
+                        ctx.fillStyle = drawColor; 
+                        ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE); 
+                    }
+                }
+            }
+
+            // 2. Draw Functional Elements Over Top
+            for (let r = 0; r < ROOM_ROWS; r++) {
+                for (let c = 0; c < ROOM_COLS; c++) {
+                    const tile = roomGrid[r][c];
+                    let x = c * TILE_SIZE, y = r * TILE_SIZE;
+                    
+                    if (tile === BARRIER_1) {
+                        ctx.fillStyle = '#FF4500'; // Orange Border
+                        ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+                    } else if (tile === BARRIER_2) {
+                        ctx.fillStyle = '#32CD32'; // Green Border
+                        ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+                    } else if (tile === DEPOSIT || tile === WIN_DEPOSIT) {
+                        ctx.fillStyle = '#000000'; // Pure black holes (inside borders/cyan highlights)
+                        ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE); 
+                    }
+                }
+            }
+
+            // 3. Draw the deposited items from the player's progress flawlessly!
+            if (currentRoomId === VAULT_ROOM_ID) {
+                // Fixed geometric centers of the 4 cyan receptacles
+                const starSpots = [
+                    {c: 46, r: 30}, // Top Left
+                    {c: 94, r: 30}, // Top Right
+                    {c: 46, r: 66}, // Bottom Left
+                    {c: 94, r: 66}  // Bottom Right
+                ];
+                for(let i=0; i<player.deposited; i++) {
+                    if (i < 4) drawEntity(ctx, starSpots[i].c, starSpots[i].r, STAR);
+                }
+                
+                // Fixed geometric center of the Green Vase Border pocket
+                if (hasWon) {
+                    drawEntity(ctx, 114, 48, VASE);
+                }
+            }
+
+            coffins.forEach(c => { if (c.roomId === currentRoomId) drawEntity(ctx, c.x, c.y, c.isOpen ? 'CoffinOpen' : 'CoffinClosed'); });
+            items.forEach(i => { if (i.roomId === currentRoomId) drawEntity(ctx, i.x, i.y, i.type); });
+            ghosts.forEach(g => { 
+                if (g.roomId === currentRoomId) {
+                    drawEntity(ctx, g.x, g.y, 'Ghost'); 
+                    if (g.carrying) {
+                        ctx.save(); ctx.translate(g.x*TILE_SIZE + 6, g.y*TILE_SIZE - 6); ctx.scale(0.5, 0.5);
+                        drawEntity(ctx, 0, 0, g.carrying); ctx.restore();
+                    }
+                } 
+            });
+            mummies.forEach(m => { if (m.roomId === currentRoomId) drawEntity(ctx, m.x, m.y, 'Mummy'); });
+            drawEntity(ctx, player.x, player.y, 'Player', player.mTouch);
+            
+            if (player.inventory) {
+                ctx.save(); ctx.translate(player.x*TILE_SIZE + 6, player.y*TILE_SIZE - 6); ctx.scale(0.6, 0.6);
+                drawEntity(ctx, 0, 0, player.inventory); ctx.restore();
+            }
+            renderPlayMinimap();
+        }
+
+        window.onload = initGame;
+    </script>
+</body>
+</html>

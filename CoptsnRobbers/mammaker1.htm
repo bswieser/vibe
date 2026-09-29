@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Map Master - Full Suite Editor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --bg: #0f1115; --panel: #1a1d24; --border: #2d3748;
+            --text: #e2e8f0; --accent: #3182ce;
+        }
+        body { background-color: var(--bg); color: var(--text); font-family: system-ui, sans-serif; margin: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+        .header { background: #111; padding: 15px 20px; border-bottom: 1px solid var(--border); display: flex; gap: 10px; align-items: center; }
+        .btn { background: #2d3748; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; transition: 0.2s; font-size: 14px; }
+        .btn.active { background: var(--accent); }
+        .btn:hover:not(.active) { background: #4a5568; }
+        .btn-green { background: #48bb78; }
+        .btn-green:hover { background: #38a169; }
+        .workspace { display: flex; flex: 1; overflow: hidden; }
+        .panel { flex: 1; padding: 20px; overflow-y: auto; display: none; flex-direction: column; }
+        .panel.active { display: flex; }
+        
+        /* Shared JSON Editor */
+        textarea { width: 100%; flex: 1; background: #000; color: #0f0; font-family: monospace; padding: 10px; border: 1px solid var(--border); border-radius: 4px; resize: none; }
+        
+        /* 2D Map Render Styles */
+        #mapWrapper { flex: 1; overflow: auto; background: #050505; position: relative; border: 1px solid var(--border); border-radius: 4px; }
+        canvas { display: block; transform-origin: 0 0; }
+        .legend { position: absolute; bottom: 20px; right: 20px; background: rgba(0,0,0,0.8); padding: 15px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }
+        .legend-item { display: flex; align-items: center; margin-bottom: 5px; }
+        .color-box { width: 12px; height: 12px; margin-right: 8px; }
+
+        /* Extractor Styles */
+        .upload-area { border: 2px dashed var(--border); padding: 40px; text-align: center; border-radius: 8px; margin-bottom: 20px; cursor: pointer; transition: 0.2s; }
+        .upload-area:hover { border-color: var(--accent); background: rgba(49, 130, 206, 0.1); }
+        .two-col { display: flex; gap: 20px; flex: 1; min-height: 0; }
+        .col { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+        
+        /* Buffer Styles */
+        .buffer-card { background: #111; border: 1px solid var(--border); border-radius: 4px; padding: 10px; display: flex; flex-direction: column; gap: 8px; position: relative; transition: 0.2s; }
+        .buffer-card.selected { border-color: var(--accent); background: rgba(49, 130, 206, 0.2); }
+        .buffer-canvas { background: #000; max-width: 100%; height: auto; image-rendering: pixelated; align-self: center; border: 1px solid #333; }
+        
+        /* Visual Editor Styles */
+        #visualGrid { display: grid; gap: 1px; background: var(--border); border: 2px solid var(--border); margin: 20px auto; width: max-content; }
+        .grid-cell { width: 24px; height: 24px; background: #000; cursor: pointer; transition: background 0.1s; }
+        .grid-cell:hover { opacity: 0.8; }
+        .grid-cell.wall { background: var(--accent); }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h2 style="margin: 0; margin-right: 20px; font-size: 1.2rem;">🗺️ Map Master Suite</h2>
+        <button class="btn active" onclick="switchTab('tab-map')">2D Map Assembly</button>
+        <button class="btn" onclick="switchTab('tab-state')">State Graph (Topology)</button>
+        <button class="btn" onclick="switchTab('tab-templates')">Template Editor</button>
+        <button class="btn" onclick="switchTab('tab-extract')">Image Extractor</button>
+        
+        <div style="margin-left: auto; display: flex; gap: 10px; align-items: center;">
+            <label class="text-sm">Ghost Overlay:</label>
+            <input type="file" id="ghostUpload" accept="image/png, image/jpeg" class="text-sm" onchange="loadGhostImage(event)" style="width: 180px;">
+            <input type="range" id="ghostOpacity" min="0" max="1" step="0.1" value="0.5" oninput="renderMap()" title="Overlay Opacity">
+            <button class="btn btn-green" onclick="forceRebuild()">🔄 Sync & Render</button>
+        </div>
+    </div>
+
+    <div class="workspace">
+        
+        <!-- TAB 1: 2D MAP -->
+        <div id="tab-map" class="panel active" style="padding: 10px;">
+            <div id="mapWrapper">
+                <canvas id="mapCanvas"></canvas>
+                <div class="legend">
+                    <div class="legend-item"><div class="color-box" style="background:#48bb78"></div> Valid Spatial Link</div>
+                    <div class="legend-item"><div class="color-box" style="background:#ecc94b"></div> Non-Euclidean Warp (Cycle)</div>
+                    <div class="legend-item"><div class="color-box" style="background:#f56565"></div> Spatial Collision (Overlap)</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 2: STATE TABLE -->
+        <div id="tab-state" class="panel">
+            <h3>State Transition Graph</h3>
+            <p class="text-sm text-gray-400 mb-2">Edit topology connections. Must be valid JSON array of room objects.</p>
+            <textarea id="stateJson" oninput="markDirty()"></textarea>
+        </div>
+
+        <!-- TAB 3: TEMPLATES -->
+        <div id="tab-templates" class="panel">
+            <div class="two-col">
+                <div class="col" style="flex: 1.5;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                        <h3>Visual Template Editor</h3>
+                        <select id="templateSelector" onchange="loadVisualTemplate()" class="bg-gray-800 text-white p-2 rounded border border-gray-600"></select>
+                    </div>
+                    <div id="visualGridContainer" style="overflow: auto; flex: 1; background: #050505; border-radius: 4px; display: flex; align-items: center; justify-content: center;">
+                        <div id="visualGrid"></div>
+                    </div>
+                </div>
+                <div class="col" style="flex: 1;">
+                    <h3>Raw Template JSON</h3>
+                    <textarea id="templateJson" oninput="markDirty()"></textarea>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 4: EXTRACTOR -->
+        <div id="tab-extract" class="panel">
+            <div class="two-col">
+                <div class="col" style="flex: 1.5;">
+                    <div class="upload-area" onclick="document.getElementById('extractUpload').click()">
+                        <h3 class="mb-2">Click to Upload Game Map Screenshot</h3>
+                        <p class="text-sm text-gray-400">Extracts 140x96 regions. White grids are automatically ignored.</p>
+                        <input type="file" id="extractUpload" hidden accept="image/png, image/jpeg" onchange="handleExtraction(event)">
+                    </div>
+                    <div style="overflow: auto; flex: 1; border: 1px solid var(--border); background: #000;">
+                        <canvas id="extractCanvas"></canvas>
+                    </div>
+                </div>
+                <div class="col" style="flex: 1;">
+                    <h3>Extraction Buffer</h3>
+                    <p class="text-xs text-gray-400 mb-2">Check two rooms to fuse them together (ignores black/floor).</p>
+                    
+                    <div style="display: flex; gap: 5px; margin-bottom: 10px;">
+                        <button class="btn" style="padding: 8px 10px; font-size: 13px; flex:1;" onclick="mergeSelected()">Fusion: Combine Layers</button>
+                    </div>
+                    
+                    <div id="extractBufferList" style="flex: 1; overflow-y: auto; background: var(--panel); border: 1px solid var(--border); padding: 10px; display: flex; flex-direction: column; gap: 10px;">
+                        <div class="text-sm text-gray-500">No templates in buffer. Upload an image to extract.</div>
+                    </div>
+                    
+                    <button class="btn btn-green mt-3 w-full" onclick="commitExtracted()">✓ Commit Buffer to Project</button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+<script>
+    // --- Global State & Apple II Constants ---
+    const APPLE_PALETTE = [
+        { name: "Black", hex: "#000000", r: 0, g: 0, b: 0 },
+        { name: "Magenta", hex: "#c247a8", r: 194, g: 71, b: 168 },
+        { name: "Dark Blue", hex: "#4066e5", r: 64, g: 102, b: 229 },
+        { name: "Green", hex: "#31b52d", r: 49, g: 181, b: 45 },
+        { name: "Orange", hex: "#f26d21", r: 242, g: 109, b: 33 },
+        { name: "White", hex: "#ffffff", r: 255, g: 255, b: 255 }
+    ];
+
+    let templates = [];
+    let stateGraph = [];
+    let ghostImgElement = null;
+    
+    // Extractor Buffer State
+    let extractedDataCache = [];
+    let bufferSelection = new Set();
+    
+    // Default Fallback Data
+    const defaultTemplates = [
+      { "id": "Template_1", "metadata": { "width": 140, "height": 96, "cols": 16, "rows": 10 }, "colors": ["#31b52d", "#4066e5"], "data": [
+          [1,1,1,1,1,1,0,0,0,0,1,1,1,1,1,1], [1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1],
+          [1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1], [1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1],
+          [1,1,1,1,1,0,0,0,0,0,0,1,1,1,1,1], [1,1,1,1,1,0,0,0,0,0,0,1,1,1,1,1],
+          [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1], [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+      ]}
+    ];
+
+    const defaultState = [
+      { "id": 0, "templateId": "Template_1", "color": "#31b52d", "n": 5, "e": 1, "s": 5, "w": 4 },
+      { "id": 1, "templateId": "Template_1", "color": "#4066e5", "n": null, "e": 2, "s": null, "w": 0 },
+      { "id": 2, "templateId": "Template_1", "color": "#f26d21", "n": null, "e": 3, "s": null, "w": 1 },
+      { "id": 3, "templateId": "Template_1", "color": "#c247a8", "n": null, "e": 4, "s": null, "w": 2 },
+      { "id": 4, "templateId": "Template_1", "color": "#31b52d", "n": null, "e": 0, "s": null, "w": 3 },
+      { "id": 5, "templateId": "Template_1", "color": "#f26d21", "n": 0, "e": null, "s": 0, "w": null }
+    ];
+
+    function init() {
+        document.getElementById('templateJson').value = JSON.stringify(defaultTemplates, null, 2);
+        document.getElementById('stateJson').value = JSON.stringify(defaultState, null, 2);
+        forceRebuild();
+    }
+
+    function switchTab(tabId) {
+        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+        document.querySelectorAll('.header .btn:not(.btn-green)').forEach(b => b.classList.remove('active'));
+        document.getElementById(tabId).classList.add('active');
+        event.target.classList.add('active');
+        
+        if (tabId === 'tab-templates') {
+            refreshTemplateSelector();
+            loadVisualTemplate();
+        }
+        if (tabId === 'tab-map') renderMap();
+    }
+
+    function markDirty() {}
+
+    function forceRebuild() {
+        try {
+            templates = JSON.parse(document.getElementById('templateJson').value);
+            stateGraph = JSON.parse(document.getElementById('stateJson').value);
+            
+            refreshTemplateSelector();
+            if(document.getElementById('tab-templates').classList.contains('active')) {
+                loadVisualTemplate();
+            }
+            if(document.getElementById('tab-map').classList.contains('active')) {
+                renderMap();
+            }
+        } catch (e) {
+            alert("JSON Parse Error: " + e.message);
+        }
+    }
+
+    // --- VISUAL TEMPLATE EDITOR ---
+    function refreshTemplateSelector() {
+        const sel = document.getElementById('templateSelector');
+        const currentVal = sel.value;
+        sel.innerHTML = templates.map((t, i) => `<option value="${i}">${t.id}</option>`).join('');
+        if (currentVal && sel.querySelector(`option[value="${currentVal}"]`)) {
+            sel.value = currentVal;
+        }
+    }
+
+    function loadVisualTemplate() {
+        const index = document.getElementById('templateSelector').value;
+        if (!templates[index]) return;
+        
+        const tmpl = templates[index];
+        const grid = document.getElementById('visualGrid');
+        
+        grid.style.gridTemplateColumns = `repeat(${tmpl.metadata.cols}, 24px)`;
+        grid.innerHTML = '';
+
+        tmpl.data.forEach((row, rIdx) => {
+            row.forEach((cell, cIdx) => {
+                const div = document.createElement('div');
+                div.className = `grid-cell ${cell === 1 ? 'wall' : ''}`;
+                div.style.backgroundColor = cell === 1 ? (tmpl.colors[0] || 'var(--accent)') : '#000';
+                div.onclick = () => toggleCell(index, rIdx, cIdx, div);
+                grid.appendChild(div);
+            });
+        });
+    }
+
+    function toggleCell(tIndex, r, c, el) {
+        let val = templates[tIndex].data[r][c];
+        templates[tIndex].data[r][c] = val === 1 ? 0 : 1;
+        document.getElementById('templateJson').value = JSON.stringify(templates, null, 2);
+        loadVisualTemplate(); 
+    }
+
+    // --- MAP RENDERER ---
+    const TILE_SIZE = 4;
+    const ROOM_GAP = 40;
+
+    function loadGhostImage(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            ghostImgElement = new Image();
+            ghostImgElement.onload = () => renderMap();
+            ghostImgElement.src = event.target.result;
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function renderMap() {
+        const canvas = document.getElementById('mapCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        const placed = {}; 
+        const occupied = {}; 
+        const links = []; 
+        const queue = [{ id: stateGraph[0]?.id || 0, x: 0, y: 0 }]; 
+        
+        if (stateGraph.length === 0) return;
+
+        placed[queue[0].id] = { x: 0, y: 0, isCollision: false };
+        occupied["0,0"] = queue[0].id;
+        
+        const stateMap = {};
+        stateGraph.forEach(s => stateMap[s.id] = s);
+        const tmplMap = {};
+        templates.forEach(t => tmplMap[t.id] = t);
+
+        const directions = [
+            { key: 'n', dx: 0, dy: -1 }, { key: 's', dx: 0, dy: 1 },
+            { key: 'e', dx: 1, dy: 0 }, { key: 'w', dx: -1, dy: 0 }
+        ];
+
+        let limboX = 5; 
+        let head = 0;
+
+        while(head < queue.length) {
+            const curr = queue[head++];
+            const nodeData = stateMap[curr.id];
+            if (!nodeData) continue;
+
+            directions.forEach(dir => {
+                const targetId = nodeData[dir.key];
+                if (targetId === null || targetId === undefined) return;
+                
+                const expectedX = curr.x + dir.dx;
+                const expectedY = curr.y + dir.dy;
+                const expectedKey = `${expectedX},${expectedY}`;
+
+                if (placed[targetId]) {
+                    const p = placed[targetId];
+                    if (p.x === expectedX && p.y === expectedY) {
+                        links.push({ from: curr.id, to: targetId, type: 'normal' });
+                    } else {
+                        links.push({ from: curr.id, to: targetId, type: 'warp' });
+                    }
+                } else {
+                    if (occupied[expectedKey] !== undefined) {
+                        placed[targetId] = { x: limboX++, y: curr.y + 2, isCollision: true }; 
+                        occupied[`${placed[targetId].x},${placed[targetId].y}`] = targetId;
+                        links.push({ from: curr.id, to: targetId, type: 'collision' });
+                    } else {
+                        placed[targetId] = { x: expectedX, y: expectedY, isCollision: false };
+                        occupied[expectedKey] = targetId;
+                        links.push({ from: curr.id, to: targetId, type: 'normal' });
+                    }
+                    queue.push({ id: targetId, x: placed[targetId].x, y: placed[targetId].y });
+                }
+            });
+        }
+
+        let minX = 0, minY = 0, maxX = 0, maxY = 0;
+        for (let id in placed) {
+            minX = Math.min(minX, placed[id].x); minY = Math.min(minY, placed[id].y);
+            maxX = Math.max(maxX, placed[id].x); maxY = Math.max(maxY, placed[id].y);
+        }
+
+        const baseW = tmplMap[templates[0]?.id]?.metadata.width || 140;
+        const baseH = tmplMap[templates[0]?.id]?.metadata.height || 96;
+        const physCellW = baseW + ROOM_GAP;
+        const physCellH = baseH + ROOM_GAP;
+
+        canvas.width = Math.max((maxX - minX + 2) * physCellW + 200, ghostImgElement ? ghostImgElement.width : 0);
+        canvas.height = Math.max((maxY - minY + 2) * physCellH + 200, ghostImgElement ? ghostImgElement.height : 0);
+        
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        if (ghostImgElement) {
+            ctx.globalAlpha = parseFloat(document.getElementById('ghostOpacity').value);
+            ctx.drawImage(ghostImgElement, physCellW, physCellH); 
+            ctx.globalAlpha = 1.0;
+        }
+
+        const getScreenCoord = (gx, gy) => ({
+            cx: (gx - minX) * physCellW + physCellW,
+            cy: (gy - minY) * physCellH + physCellH
+        });
+
+        ctx.lineWidth = 2;
+        links.forEach(link => {
+            const p1 = placed[link.from]; const p2 = placed[link.to];
+            if (!p1 || !p2) return;
+
+            const c1 = getScreenCoord(p1.x, p1.y); const c2 = getScreenCoord(p2.x, p2.y);
+            const startX = c1.cx + baseW/2; const startY = c1.cy + baseH/2;
+            const endX = c2.cx + baseW/2; const endY = c2.cy + baseH/2;
+
+            ctx.beginPath();
+            if (link.type === 'normal') {
+                ctx.strokeStyle = '#48bb78';
+                ctx.moveTo(startX, startY); ctx.lineTo(endX, endY);
+                ctx.stroke();
+            } else {
+                ctx.strokeStyle = link.type === 'warp' ? '#ecc94b' : '#f56565';
+                ctx.setLineDash([5, 5]);
+                const cpX = startX + (endX - startX)/2 - (endY - startY)*0.4;
+                const cpY = startY + (endY - startY)/2 + (endX - startX)*0.4;
+                
+                ctx.moveTo(startX, startY); ctx.quadraticCurveTo(cpX, cpY, endX, endY);
+                ctx.stroke(); ctx.setLineDash([]); 
+
+                const angle = Math.atan2(endY - cpY, endX - cpX);
+                ctx.fillStyle = ctx.strokeStyle;
+                ctx.beginPath(); ctx.moveTo(endX, endY);
+                ctx.lineTo(endX - 10 * Math.cos(angle - Math.PI/6), endY - 10 * Math.sin(angle - Math.PI/6));
+                ctx.lineTo(endX - 10 * Math.cos(angle + Math.PI/6), endY - 10 * Math.sin(angle + Math.PI/6));
+                ctx.fill();
+            }
+        });
+
+        for (let id in placed) {
+            const p = placed[id];
+            const sData = stateMap[id];
+            const tmpl = tmplMap[sData.templateId];
+            
+            const realW = tmpl ? tmpl.metadata.cols * TILE_SIZE : baseW;
+            const realH = tmpl ? tmpl.metadata.rows * TILE_SIZE : baseH;
+            const c = getScreenCoord(p.x, p.y);
+            
+            ctx.fillStyle = 'rgba(0,0,0,0.8)';
+            ctx.strokeStyle = p.isCollision ? '#f56565' : '#555';
+            ctx.lineWidth = p.isCollision ? 3 : 1;
+            ctx.fillRect(c.cx, c.cy, realW, realH);
+            ctx.strokeRect(c.cx, c.cy, realW, realH);
+            
+            if (tmpl) {
+                ctx.fillStyle = sData.color || tmpl.colors[0] || '#4066e5';
+                for (let r=0; r<tmpl.metadata.rows; r++) {
+                    for (let col=0; col<tmpl.metadata.cols; col++) {
+                        if (tmpl.data[r] && tmpl.data[r][col] === 1) {
+                            ctx.fillRect(c.cx + col*TILE_SIZE, c.cy + r*TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                        }
+                    }
+                }
+            }
+
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 12px monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(`ID: ${id}`, c.cx + realW/2, c.cy - 5);
+        }
+    }
+
+    // --- EXTRACTOR LOGIC WITH INTERACTIVE BUFFER ---
+    function snapToApplePalette(r, g, b) {
+        let closest = APPLE_PALETTE[0];
+        let minDist = Infinity;
+        for (let c of APPLE_PALETTE) {
+            let dist = Math.pow(r - c.r, 2) + Math.pow(g - c.g, 2) + Math.pow(b - c.b, 2);
+            if (dist < minDist) { minDist = dist; closest = c; }
+        }
+        return closest.hex;
+    }
+
+    function handleExtraction(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            const img = new Image();
+            img.onload = () => processExtractionImage(img);
+            img.src = event.target.result;
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function processExtractionImage(img) {
+        const canvas = document.getElementById('extractCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        ctx.drawImage(img, 0, 0);
+
+        extractedDataCache = [];
+        bufferSelection.clear();
+        const sw = 140, sh = 96;
+        let count = 0;
+        
+        let foundRects = []; // Store drawn bounding boxes to draw LATER so we don't corrupt imgData
+
+        for (let y = 0; y <= img.height - sh; y += sh) {
+            for (let x = 0; x <= img.width - sw; x += sw) {
+                const imgData = ctx.getImageData(x, y, sw, sh).data;
+                
+                let isBlank = true;
+                let colorTallies = {};
+                
+                for (let i = 0; i < imgData.length; i += 4) {
+                    let r = imgData[i], g = imgData[i+1], b = imgData[i+2];
+                    // Filter out the white grid! White grid hints are NOT walls.
+                    let isWhite = r > 200 && g > 200 && b > 200;
+                    
+                    if (!isWhite && (r > 20 || g > 20 || b > 20)) {
+                        isBlank = false;
+                        let hex = snapToApplePalette(r, g, b);
+                        if (hex !== '#000000' && hex !== '#ffffff') {
+                            colorTallies[hex] = (colorTallies[hex] || 0) + 1;
+                        }
+                    }
+                }
+
+                if (!isBlank) {
+                    let domColor = Object.keys(colorTallies).sort((a,b)=>colorTallies[b]-colorTallies[a])[0] || "#4066e5";
+                    
+                    const cols = sw / 4; const rows = sh / 4; 
+                    let binaryGrid = [];
+                    for (let r=0; r<rows; r++) {
+                        let rowData = [];
+                        for (let c=0; c<cols; c++) {
+                            const pxIdx = ((r*4 * sw) + (c*4)) * 4;
+                            let pr = imgData[pxIdx], pg = imgData[pxIdx+1], pb = imgData[pxIdx+2];
+                            let isWhite = pr > 200 && pg > 200 && pb > 200;
+                            // Treat white as floor (0), anything else visible as wall (1)
+                            const isWall = (!isWhite && (pr > 20 || pg > 20 || pb > 20)) ? 1 : 0;
+                            rowData.push(isWall);
+                        }
+                        binaryGrid.push(rowData);
+                    }
+
+                    // Save the coordinates for the green box, but DON'T draw it yet
+                    foundRects.push({x, y, sw, sh});
+
+                    extractedDataCache.push({
+                        id: `Extracted_${Date.now()}_${count}`,
+                        metadata: { width: sw, height: sh, cols: cols, rows: rows },
+                        colors: [domColor],
+                        data: binaryGrid
+                    });
+                    count++;
+                }
+            }
+        }
+        
+        // NOW we can draw the bounding boxes! This fixes the "bleed" issue.
+        ctx.strokeStyle = "rgba(72, 187, 120, 0.8)";
+        ctx.lineWidth = 2;
+        for (let rect of foundRects) {
+            ctx.strokeRect(rect.x, rect.y, rect.sw, rect.sh);
+        }
+        
+        renderBufferList();
+    }
+
+    // --- BUFFER MANAGEMENT ---
+    function renderBufferList() {
+        const list = document.getElementById('extractBufferList');
+        list.innerHTML = '';
+        
+        if (extractedDataCache.length === 0) {
+            list.innerHTML = '<div class="text-sm text-gray-500">No templates in buffer. Upload an image to extract.</div>';
+            return;
+        }
+
+        extractedDataCache.forEach((tmpl, index) => {
+            const card = document.createElement('div');
+            card.className = `buffer-card ${bufferSelection.has(index) ? 'selected' : ''}`;
+            
+            // Preview Canvas
+            const c = document.createElement('canvas');
+            c.className = 'buffer-canvas';
+            c.width = tmpl.metadata.cols * TILE_SIZE;
+            c.height = tmpl.metadata.rows * TILE_SIZE;
+            const ctx = c.getContext('2d');
+            
+            ctx.fillStyle = tmpl.colors[0] || '#4066e5';
+            for(let r=0; r<tmpl.metadata.rows; r++){
+                for(let col=0; col<tmpl.metadata.cols; col++){
+                    if(tmpl.data[r] && tmpl.data[r][col] === 1) {
+                        ctx.fillRect(col*TILE_SIZE, r*TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                    }
+                }
+            }
+
+            card.innerHTML = `
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <label style="cursor: pointer; display: flex; align-items: center; gap: 8px;">
+                        <input type="checkbox" ${bufferSelection.has(index) ? 'checked' : ''} onchange="toggleBufferSelection(${index})">
+                        <span class="text-sm font-bold text-gray-200">${tmpl.id}</span>
+                    </label>
+                    <button class="btn" style="background: transparent; color: #f56565; padding: 2px 6px; font-size: 16px;" onclick="removeBufferItem(${index})" title="Skip / Delete">✖</button>
+                </div>
+                <div class="text-xs text-gray-400">Dimensions: ${tmpl.metadata.width}x${tmpl.metadata.height} (${tmpl.metadata.cols}x${tmpl.metadata.rows} tiles)</div>
+            `;
+            card.appendChild(c);
+            list.appendChild(card);
+        });
+    }
+
+    function toggleBufferSelection(index) {
+        if (bufferSelection.has(index)) bufferSelection.delete(index);
+        else bufferSelection.add(index);
+        renderBufferList();
+    }
+
+    function removeBufferItem(index) {
+        extractedDataCache.splice(index, 1);
+        bufferSelection.clear(); // Clear selection so indices don't get messed up
+        renderBufferList();
+    }
+
+    function mergeSelected() {
+        if (bufferSelection.size !== 2) {
+            alert("Please select exactly 2 templates to merge by checking their boxes.");
+            return;
+        }
+        
+        // Sort indices descending to splice safely
+        const indices = Array.from(bufferSelection).sort((a,b) => b - a); 
+        const t2 = extractedDataCache[indices[0]]; // The one lower in the list
+        const t1 = extractedDataCache[indices[1]]; // The one higher in the list
+
+        let newTmpl = {
+            id: `Merged_${Date.now()}`,
+            metadata: { 
+                width: Math.max(t1.metadata.width, t2.metadata.width), 
+                height: Math.max(t1.metadata.height, t2.metadata.height), 
+                cols: Math.max(t1.metadata.cols, t2.metadata.cols), 
+                rows: Math.max(t1.metadata.rows, t2.metadata.rows) 
+            },
+            colors: t1.colors.length > 0 ? t1.colors : t2.colors,
+            data: []
+        };
+
+        // Standard Fusion logic: V1 OR V2. Black space is ignored/overwritten.
+        for (let r=0; r<newTmpl.metadata.rows; r++) {
+            let row = [];
+            for (let c=0; c<newTmpl.metadata.cols; c++) {
+                let v1 = (t1.data[r] && t1.data[r][c]) ? t1.data[r][c] : 0;
+                let v2 = (t2.data[r] && t2.data[r][c]) ? t2.data[r][c] : 0;
+                
+                // If either is a wall (1), the merged block gets a wall (1). Black spaces let the other layer bleed through!
+                row.push(v1 | v2);
+            }
+            newTmpl.data.push(row);
+        }
+
+        // Apply
+        extractedDataCache.splice(indices[0], 1); 
+        extractedDataCache.splice(indices[1], 1);
+        extractedDataCache.push(newTmpl); // add merged item to end of buffer
+        
+        bufferSelection.clear();
+        renderBufferList();
+    }
+
+    function commitExtracted() {
+        if(extractedDataCache.length === 0) {
+            alert("The buffer is empty. Upload an image to extract first.");
+            return;
+        }
+        templates = templates.concat(extractedDataCache);
+        document.getElementById('templateJson').value = JSON.stringify(templates, null, 2);
+        extractedDataCache = [];
+        bufferSelection.clear();
+        renderBufferList();
+        
+        alert("Committed successfully! Check the Template Editor tab to view.");
+        forceRebuild();
+    }
+
+    // Run Init
+    window.onload = init;
+</script>
+</body>
+</html>

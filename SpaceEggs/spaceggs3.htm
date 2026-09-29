@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Space Eggs - Audio Fix</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.min.js"></script>
+    <style>
+        body {
+            background-color: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            flex-direction: column;
+            font-family: 'Press Start 2P', cursive;
+            color: #fff;
+            overflow: hidden;
+        }
+        #game-wrapper {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        canvas {
+            background-color: #000;
+            border: 2px solid #0f0;
+            display: block;
+        }
+        #game-info-container {
+            width: 600px; /* Match canvas width */
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            padding: 5px 0;
+            box-sizing: border-box;
+        }
+        #game-stats {
+            display: flex;
+            justify-content: space-between;
+            flex-grow: 1;
+            font-size: 0.9em;
+        }
+        #sound-toggle-container {
+            width: 600px; /* Match canvas width */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-top: 10px;
+            padding: 5px 0;
+            box-sizing: border-box;
+        }
+        #sound-toggle {
+            font-size: 0.7em;
+            display: flex;
+            align-items: center;
+        }
+        #sound-toggle label {
+            margin-right: 5px;
+        }
+        #sound-toggle input[type="checkbox"] {
+            appearance: none;
+            -webkit-appearance: none;
+            background-color: #333;
+            border: 1px solid #0f0;
+            width: 16px;
+            height: 16px;
+            border-radius: 3px;
+            cursor: pointer;
+            position: relative;
+            outline: none;
+        }
+        #sound-toggle input[type="checkbox"]:checked {
+            background-color: #0f0;
+        }
+        #sound-toggle input[type="checkbox"]:checked::before {
+            content: '✔';
+            font-size: 12px;
+            color: #000;
+            position: absolute;
+            top: 1px;
+            left: 2px;
+        }
+
+        .overlay-screen {
+            position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 100%; max-width: 600px; height: 100%; max-height: 400px;
+            background-color: rgba(0, 0, 0, 0.85); color: #fff; font-size: 2em;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            text-align: center; display: none; z-index: 100;
+        }
+        .overlay-screen p { margin: 15px 0; }
+        .overlay-screen .restart-message { font-size: 0.7em; color: #aaa; }
+        .button {
+            font-family: 'Press Start 2P', cursive; background-color: #0f0; color: #000;
+            border: none; padding: 10px 20px; margin-top: 20px; cursor: pointer;
+            border-radius: 5px; box-shadow: 0 0 10px #0f0, inset 0 0 5px #fff;
+            transition: background-color 0.3s, box-shadow 0.3s;
+        }
+        .button:hover { background-color: #fff; box-shadow: 0 0 15px #0f0, inset 0 0 10px #0f0; }
+
+        #touch-controls {
+            display: none; justify-content: space-between;
+            width: 100%; max-width: 300px; margin-top: 15px;
+        }
+        #touch-controls button {
+            background-color: #222; color: #0f0; border: 2px solid #0f0;
+            padding: 15px 20px; font-size: 1.5em; border-radius: 8px;
+            flex-grow: 1; margin: 0 5px; user-select: none;
+            -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none;
+        }
+        #touch-controls button:active { background-color: #0f0; color: #000; }
+    </style>
+</head>
+<body>
+    <div id="game-info-container">
+        <div id="game-stats">
+            <div>Score: <span id="score">0</span></div>
+            <div>Ships: <span id="ships">3</span></div>
+        </div>
+    </div>
+    <div id="game-wrapper">
+        <canvas id="gameCanvas" width="600" height="400"></canvas>
+        <div id="sound-toggle-container">
+            <div id="sound-toggle">
+                <label for="soundCheckbox">Audio On:</label>
+                <input type="checkbox" id="soundCheckbox" checked>
+            </div>
+        </div>
+    </div>
+
+    <div id="game-over-screen" class="overlay-screen">
+        <p>GAME OVER</p>
+        <p id="final-score"></p>
+        <p class="restart-message">Press ENTER or Tap Restart</p>
+        <button class="button" id="restart-button-gameover">Restart</button>
+    </div>
+
+    <div id="win-screen" class="overlay-screen">
+        <p>YOU WIN!</p>
+        <p>Wave Cleared!</p>
+        <button class="button" id="next-wave-button">Play Next Wave</button>
+    </div>
+
+    <div id="touch-controls">
+        <button id="touch-left">⬅️</button>
+        <button id="touch-fire">💥</button>
+        <button id="touch-right">➡️</button>
+    </div>
+
+    <script>
+        // --- Canvas and Context ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // --- Game State Variables ---
+        let score = 0; let ships = 3; let gameRunning = false; let gameOver = false; let requestId;
+        let waveWon = false;
+
+        // --- UI Elements ---
+        const scoreDisplay = document.getElementById('score');
+        const shipsDisplay = document.getElementById('ships');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const finalScoreDisplay = document.getElementById('final-score');
+        const restartButtonGameOver = document.getElementById('restart-button-gameover');
+        const soundCheckbox = document.getElementById('soundCheckbox');
+        const winScreen = document.getElementById('win-screen');
+        const nextWaveButton = document.getElementById('next-wave-button');
+
+
+        // --- Player Ship Properties ---
+        const player = {
+            width: 30, height: 30, speed: 5, bullets: [],
+            x: canvas.width / 2 - 15, y: canvas.height - 40, visible: true
+        };
+
+        // --- Egg Properties ---
+        let eggs = [];
+        const EGG_COUNT = 10; const EGG_WIDTH = 25; const EGG_HEIGHT = 30;
+        const EGGS_PER_ROW = 5; const EGG_ROW_SPACING_X = 60; const EGG_ROW_SPACING_Y = 40;
+        const EGG_START_Y_OFFSET = 50; const EGG_BOB_SPEED = 0.2; const EGG_BOB_RANGE = 3;
+        let eggBlock = {
+            x: 50, y: EGG_START_Y_OFFSET, speed: 0.5, direction: 1,
+            dropDistance: 20, nextDropY: 0
+        };
+
+        // --- Little Egg & Turd Properties ---
+        let eggDroppings = []; let spiderTurds = [];
+        const LITTLE_EGG_WIDTH = 8; const LITTLE_EGG_HEIGHT = 12; const LITTLE_EGG_SPEED = 2.5;
+        const EGG_DROP_CHANCE = 0.001; const TURD_WIDTH = 6; const TURD_HEIGHT = 6;
+        const TURD_SPEED = 3; const SPIDER_TURD_DROP_CHANCE = 0.02;
+
+        // --- Spider Properties ---
+        let spiders = [];
+        const SPIDER_WIDTH = 30; const SPIDER_HEIGHT = 20; const SPIDER_SPEED_MIN = 0.8;
+        const SPIDER_DIVE_BOMB_BASE_SPEED = 2.0; const SPIDER_POINTS = 15;
+        const SPIDER_REAPPEAR_DELAY = 2500; const SPIDER_WAIT_AT_TOP_DELAY = 1200;
+        const SPIDER_SCROLL_IN_SPEED = 1.5; const SPIDER_HOVER_Y_POSITION = SPIDER_HEIGHT * 2;
+
+        // --- Bullet & Explosion Properties ---
+        const BULLET_WIDTH = 3; const BULLET_HEIGHT = 10; const BULLET_SPEED = 7;
+        const FIRE_RATE = 200; let lastShotTime = 0;
+        let explosions = []; const EXPLOSION_DURATION = 500; const EXPLOSION_MAX_RADIUS = 40;
+
+        // --- Sound Properties ---
+        let soundEnabled = true;
+        let audioInitialized = false; // True when synths are created
+        let audioContextStartedSuccessfully = false; // True when Tone.start() has successfully made context 'running'
+        let shootSound, eggHatchSound, spiderHitSound, playerExplosionSound, itemDropSound, eggPresenceSound, eggPresenceLoop, winSound;
+
+        // --- Input Handling ---
+        const keysPressed = {};
+        let touchLeftActive = false; let touchRightActive = false; let touchFireActive = false;
+
+        // --- Audio Initialization Functions ---
+        async function tryStartAudio() {
+            if (typeof Tone === 'undefined') {
+                console.warn("Tone.js not loaded. Audio will not be available.");
+                return;
+            }
+            // Only try to start if context is not already running AND we haven't successfully started it before
+            if (Tone.context.state !== 'running' && !audioContextStartedSuccessfully) {
+                console.log("Attempting to start AudioContext...");
+                try {
+                    await Tone.start(); // This is the crucial call that needs user gesture
+                    // After Tone.start() resolves, check the context state
+                    if (Tone.context.state === 'running') {
+                        console.log("AudioContext started successfully and is running.");
+                        audioContextStartedSuccessfully = true;
+                        initializeSynths(); // Now it's safe to initialize synths
+                    } else {
+                        console.warn("Tone.start() completed, but AudioContext is not in 'running' state. State: " + Tone.context.state);
+                    }
+                } catch (e) {
+                    console.error("Error during Tone.start(): ", e);
+                }
+            } else if (Tone.context.state === 'running' && !audioInitialized) {
+                // Context is running (e.g., started by another interaction or browser behavior)
+                // but our synths are not yet initialized.
+                console.log("AudioContext already running. Initializing synths if not already done.");
+                initializeSynths();
+            } else if (audioInitialized) {
+                // console.log("Audio already initialized and context running.");
+            } else {
+                // console.log("AudioContext state: " + Tone.context.state + ", audioContextStartedSuccessfully: " + audioContextStartedSuccessfully);
+            }
+        }
+
+        function initializeSynths() {
+            if (typeof Tone === 'undefined' || audioInitialized || !audioContextStartedSuccessfully) {
+                if(!audioContextStartedSuccessfully) console.warn("Cannot initialize synths: AudioContext not successfully started.");
+                return;
+            }
+            console.log("Initializing synths...");
+            try {
+                shootSound = new Tone.Synth({ oscillator: { type: 'sawtooth' }, envelope: { attack: 0.001, decay: 0.08, sustain: 0, release: 0.05 }, volume: -18 }).toDestination();
+                shootSound.portamento = 0.01;
+                eggHatchSound = new Tone.MembraneSynth({ pitchDecay: 0.01, octaves: 3, envelope: { attack: 0.001, decay: 0.1, sustain: 0, release: 0.1 }, volume: -12 }).toDestination();
+                spiderHitSound = new Tone.NoiseSynth({ noise: { type: 'brown' }, envelope: { attack: 0.005, decay: 0.05, sustain: 0, release: 0.05 }, volume: -15 }).toDestination();
+                playerExplosionSound = new Tone.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 0.005, decay: 0.4, sustain: 0, release: 0.1 }, volume: -8 }).toDestination();
+                itemDropSound = new Tone.Synth({ oscillator: {type: 'square'}, envelope: {attack: 0.001, decay: 0.05, sustain: 0, release: 0.05}, volume: -20 }).toDestination();
+                eggPresenceSound = new Tone.NoiseSynth({ noise: { type: 'pink' }, envelope: { attack: 0.001, decay: 0.02, sustain: 0, release: 0.01 }, volume: -30 }).toDestination();
+                
+                if (eggPresenceLoop) eggPresenceLoop.dispose(); // Dispose existing loop if any
+                eggPresenceLoop = new Tone.Loop(time => {
+                    if (soundEnabled && eggs.length > 0 && gameRunning && !waveWon && audioInitialized) {
+                        eggPresenceSound.triggerAttackRelease("64n", time);
+                    }
+                }, "8n"); // Loop will be started after Tone.Transport is confirmed running
+
+                winSound = new Tone.Synth({
+                    oscillator: { type: 'triangle' },
+                    envelope: { attack: 0.05, decay: 0.2, sustain: 0.3, release: 0.5 },
+                    volume: -10
+                }).toDestination();
+
+                // Ensure Tone.Transport is started only once and when context is running
+                if (Tone.Transport.state !== "started") {
+                    Tone.Transport.start();
+                    console.log("Tone.Transport started.");
+                }
+                eggPresenceLoop.start(0); // Start the loop logic
+
+                audioInitialized = true; // Mark synths as initialized
+                console.log("Synths initialized successfully.");
+            } catch (e) {
+                console.error("Error initializing synths: ", e);
+                audioInitialized = false;
+            }
+        }
+
+        // --- Event Listeners ---
+        soundCheckbox.addEventListener('change', (e) => {
+            soundEnabled = e.target.checked;
+            // If turning sound on, try to ensure audio context is active
+            if (soundEnabled) {
+                tryStartAudio();
+            }
+        });
+
+        // Add a general click listener on the body for the very first user gesture, if others fail
+        document.body.addEventListener('click', tryStartAudio, { once: true });
+
+        document.addEventListener('keydown', (e) => {
+            tryStartAudio(); // Attempt to start audio on first keydown
+            keysPressed[e.code] = true;
+            if (e.code === 'Enter' && gameOver) initGame();
+        });
+        document.addEventListener('keyup', (e) => { keysPressed[e.code] = false; });
+
+        restartButtonGameOver.addEventListener('click', () => {
+            tryStartAudio(); // Ensure audio context is attempted on button click
+            if (gameOver) initGame();
+        });
+        nextWaveButton.addEventListener('click', () => { 
+            tryStartAudio(); // Ensure audio context is attempted on button click
+            if (waveWon) proceedToNextWave();
+        });
+
+        // Touch Controls Setup
+        const touchControlsDiv = document.getElementById('touch-controls');
+        if (isTouchDevice()) {
+            touchControlsDiv.style.display = 'flex';
+            // The body click listener above might cover touchstart as well for the initial gesture.
+            // If specific touch interaction is needed to start audio:
+            document.body.addEventListener('touchstart', tryStartAudio, { once: true });
+
+            touchLeftButton.addEventListener('touchstart', (e) => { e.preventDefault(); tryStartAudio(); touchLeftActive = true; }, { passive: false });
+            touchLeftButton.addEventListener('touchend', (e) => { e.preventDefault(); touchLeftActive = false; }, { passive: false });
+            touchRightButton.addEventListener('touchstart', (e) => { e.preventDefault(); tryStartAudio(); touchRightActive = true; }, { passive: false });
+            touchRightButton.addEventListener('touchend', (e) => { e.preventDefault(); touchRightActive = false; }, { passive: false });
+            touchFireButton.addEventListener('touchstart', (e) => { e.preventDefault(); tryStartAudio(); touchFireActive = true; }, { passive: false });
+            touchFireButton.addEventListener('touchend', (e) => { e.preventDefault(); touchFireActive = false; }, { passive: false });
+        }
+        function isTouchDevice() { return (('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (navigator.msMaxTouchPoints > 0)); }
+
+
+        // --- Game Initialization and Reset ---
+        function initGame() {
+            // tryStartAudio(); // Called by user gesture now, not directly in initGame unless no gesture yet.
+                            // However, it's safe to call it here as it checks states.
+            tryStartAudio(); 
+
+            score = 0; ships = 3;
+            player.x = canvas.width/2 - player.width/2; player.y = canvas.height - player.height - 20;
+            player.visible = true; player.bullets = [];
+            eggs = []; spiders = []; eggDroppings = []; spiderTurds = []; explosions = [];
+            gameOver = false; gameRunning = true; waveWon = false; 
+            gameOverScreen.style.display = 'none';
+            winScreen.style.display = 'none'; 
+            lastShotTime = 0;
+            eggBlock.x = 50; eggBlock.y = EGG_START_Y_OFFSET; eggBlock.direction = 1;
+            const numRows = Math.ceil(EGG_COUNT / EGGS_PER_ROW);
+            const blockHeight = (numRows > 0 ? (numRows -1) * EGG_ROW_SPACING_Y + EGG_HEIGHT : 0);
+            eggBlock.nextDropY = eggBlock.y + blockHeight;
+
+            createEggs(); updateUI();
+            if (requestId) {
+                cancelAnimationFrame(requestId);
+                requestId = undefined;
+            }
+            gameLoop(); // Start the game loop
+        }
+
+        // --- Drawing Functions (condensed for brevity) ---
+        function drawPlayer() { if (!player.visible) return; ctx.fillStyle = '#00F'; ctx.beginPath(); ctx.moveTo(player.x, player.y + player.height); ctx.lineTo(player.x + player.width, player.y + player.height); ctx.lineTo(player.x + player.width / 2, player.y); ctx.closePath(); ctx.fill(); }
+        function drawBullet(b){ctx.fillStyle='#FF0';ctx.fillRect(b.x,b.y,b.width,b.height);}
+        function drawEgg(e){const aX=eggBlock.x+e.x,aY=eggBlock.y+e.y+e.bobOffset;ctx.beginPath();ctx.ellipse(aX+e.width/2,aY+e.height/2,e.width/2,e.height/2,0,0,Math.PI*2);ctx.fillStyle='#F00';ctx.fill();ctx.beginPath();ctx.ellipse(aX+e.width/2,aY+e.height/2+5,e.width/2-5,e.height/2-5,0,0,Math.PI*2);ctx.fillStyle='#0F0';ctx.fill();ctx.beginPath();ctx.ellipse(aX+e.width/2,aY+e.height/2-5,e.width/2-8,e.height/2-8,0,0,Math.PI*2);ctx.fillStyle='#00F';ctx.fill();}
+        function drawEggDropping(d){ctx.fillStyle='#FFD700';ctx.beginPath();ctx.ellipse(d.x+d.width/2,d.y+d.height/2,d.width/2,d.height/2,0,0,Math.PI*2);ctx.fill();}
+        function drawSpider(s){if(s.status==='offscreen_cooldown')return;let c='#800080';if(s.status==='waiting_at_top'||s.status==='scrolling_into_view')c='rgba(128,0,128,0.6)';ctx.fillStyle=c;ctx.beginPath();ctx.arc(s.x+s.width/2,s.y+s.height/2,s.width/2,0,Math.PI*2);ctx.fill();ctx.strokeStyle=c;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(s.x,s.y+s.height/2);ctx.lineTo(s.x-10,s.y+s.height/2-10);ctx.moveTo(s.x,s.y+s.height/2);ctx.lineTo(s.x-10,s.y+s.height/2+10);ctx.moveTo(s.x+s.width,s.y+s.height/2);ctx.lineTo(s.x+s.width+10,s.y+s.height/2-10);ctx.moveTo(s.x+s.width,s.y+s.height/2);ctx.lineTo(s.x+s.width+10,s.y+s.height/2+10);ctx.stroke();}
+        function drawSpiderTurd(t){ctx.fillStyle='#8B4513';ctx.fillRect(t.x,t.y,t.width,t.height);}
+        function drawExplosion(ex){const el=performance.now()-ex.startTime,p=el/EXPLOSION_DURATION;if(p>1)return;const cr=EXPLOSION_MAX_RADIUS*p,al=1-p;ctx.beginPath();ctx.arc(ex.x,ex.y,cr,0,Math.PI*2);ctx.fillStyle=`rgba(255,165,0,${al*0.8})`;ctx.fill();ctx.beginPath();ctx.arc(ex.x,ex.y,cr*0.6,0,Math.PI*2);ctx.fillStyle=`rgba(255,255,0,${al})`;ctx.fill();}
+
+        // --- Update Logic Functions ---
+        function updatePlayer() {
+            if (keysPressed['ArrowLeft'] || touchLeftActive) player.x -= player.speed;
+            if (keysPressed['ArrowRight'] || touchRightActive) player.x += player.speed;
+            player.x = Math.max(0, Math.min(canvas.width - player.width, player.x));
+            if ((keysPressed['Space'] || touchFireActive) && (performance.now() - lastShotTime > FIRE_RATE)) {
+                player.bullets.push({ x: player.x + player.width/2 - BULLET_WIDTH/2, y: player.y, width: BULLET_WIDTH, height: BULLET_HEIGHT });
+                lastShotTime = performance.now();
+                if (soundEnabled && shootSound && audioInitialized) {
+                    shootSound.triggerAttackRelease('G4', '32n', Tone.now());
+                    shootSound.setNote('F#4', Tone.now() + 0.02);
+                }
+            }
+        }
+        function updateBullets(){for(let i=player.bullets.length-1;i>=0;i--){player.bullets[i].y-=BULLET_SPEED;if(player.bullets[i].y+player.bullets[i].height<0)player.bullets.splice(i,1);}}
+
+        function updateEggs() {
+            eggBlock.x += eggBlock.speed * eggBlock.direction;
+            let hitWall = false;
+            if (eggs.length > 0) {
+                const lX=eggBlock.x+Math.min(...eggs.map(e=>e.x)), rX=eggBlock.x+Math.max(...eggs.map(e=>e.x))+EGG_WIDTH;
+                if(rX>canvas.width&&eggBlock.direction===1){hitWall=true;eggBlock.x=canvas.width-(rX-eggBlock.x);}
+                else if(lX<0&&eggBlock.direction===-1){hitWall=true;eggBlock.x=0-(lX-eggBlock.x);}
+            }
+            if(hitWall){eggBlock.direction*=-1;eggBlock.y+=eggBlock.dropDistance;const nR=Math.ceil(eggs.length/EGGS_PER_ROW),bH=(nR>0?(nR-1)*EGG_ROW_SPACING_Y+EGG_HEIGHT:0);eggBlock.nextDropY=eggBlock.y+bH;}
+            if(eggBlock.nextDropY>=player.y&&eggs.length>0){endGame();return;} 
+            eggs.forEach(e=>{e.bobOffset+=e.bobDirection*EGG_BOB_SPEED;if(e.bobOffset>EGG_BOB_RANGE||e.bobOffset<-EGG_BOB_RANGE){e.bobDirection*=-1;e.bobOffset=Math.max(-EGG_BOB_RANGE,Math.min(EGG_BOB_RANGE,e.bobOffset));}
+            if(Math.random()<EGG_DROP_CHANCE){eggDroppings.push({x:eggBlock.x+e.x+e.width/2-LITTLE_EGG_WIDTH/2,y:eggBlock.y+e.y+e.bobOffset+e.height,width:LITTLE_EGG_WIDTH,height:LITTLE_EGG_HEIGHT});if(soundEnabled&&itemDropSound&&audioInitialized)itemDropSound.triggerAttackRelease('C6','64n',Tone.now());}});
+        }
+        function updateEggDroppings(){for(let i=eggDroppings.length-1;i>=0;i--){eggDroppings[i].y+=LITTLE_EGG_SPEED;if(eggDroppings[i].y>canvas.height)eggDroppings.splice(i,1);}}
+
+        function updateSpiders() {
+            const n=performance.now();spiders.forEach(s=>{switch(s.status){case'diving':s.x+=s.dx;s.y+=s.dy;if(s.x<0||s.x+s.width>canvas.width){s.dx*=-1;s.x=Math.max(0,Math.min(s.x,canvas.width-s.width));}
+            if(Math.random()<SPIDER_TURD_DROP_CHANCE){spiderTurds.push({x:s.x+s.width/2-TURD_WIDTH/2,y:s.y+s.height,width:TURD_WIDTH,height:TURD_HEIGHT});if(soundEnabled&&itemDropSound&&audioInitialized)itemDropSound.triggerAttackRelease('B5','64n',Tone.now());}
+            if(s.y>canvas.height){s.status='offscreen_cooldown';s.reappearAt=n+SPIDER_REAPPEAR_DELAY;}break;case'offscreen_cooldown':if(n>=s.reappearAt){s.y=-SPIDER_HEIGHT*1.5;s.x=Math.random()*(canvas.width-SPIDER_WIDTH);s.status='scrolling_into_view';}break;case'scrolling_into_view':s.y+=SPIDER_SCROLL_IN_SPEED;if(s.y>=SPIDER_HOVER_Y_POSITION){s.y=SPIDER_HOVER_Y_POSITION;s.status='waiting_at_top';s.diveAt=n+SPIDER_WAIT_AT_TOP_DELAY;}break;case'waiting_at_top':if(n>=s.diveAt){s.status='diving';s.dy=SPIDER_DIVE_BOMB_BASE_SPEED*(0.8+Math.random()*0.4);s.dx=(Math.random()<0.5?-1:1)*(SPIDER_SPEED_MIN+Math.random()*(SPIDER_DIVE_BOMB_BASE_SPEED-SPIDER_SPEED_MIN));if(Math.abs(s.dx)>s.dy)s.dx=Math.sign(s.dx)*s.dy*(0.6+Math.random()*0.3);}break;}});
+        }
+        function updateSpiderTurds(){for(let i=spiderTurds.length-1;i>=0;i--){spiderTurds[i].y+=TURD_SPEED;if(spiderTurds[i].y>canvas.height)spiderTurds.splice(i,1);}}
+        function updateExplosions(){for(let i=explosions.length-1;i>=0;i--){if(performance.now()-explosions[i].startTime>EXPLOSION_DURATION)explosions.splice(i,1);}}
+
+        // --- Collision Detection ---
+        function checkCollisions() {
+            if(!player.visible)return;
+            for(let i=player.bullets.length-1;i>=0;i--){const b=player.bullets[i];for(let j=eggs.length-1;j>=0;j--){const e=eggs[j];const eX=eggBlock.x+e.x,eY=eggBlock.y+e.y+e.bobOffset;if(collision(b,{x:eX,y:eY,width:e.width,height:e.height})){player.bullets.splice(i,1);const hX=eX,hY=eY;eggs.splice(j,1);score+=5;let nS={x:hX,y:hY,width:SPIDER_WIDTH,height:SPIDER_HEIGHT,status:'diving',dy:SPIDER_DIVE_BOMB_BASE_SPEED*(0.8+Math.random()*0.4),dx:(Math.random()<0.5?-1:1)*(SPIDER_SPEED_MIN+Math.random()*(SPIDER_DIVE_BOMB_BASE_SPEED-SPIDER_SPEED_MIN)),reappearAt:0,diveAt:0};if(Math.abs(nS.dx)>nS.dy)nS.dx=Math.sign(nS.dx)*nS.dy*(0.6+Math.random()*0.3);spiders.push(nS);if(soundEnabled&&eggHatchSound&&audioInitialized)eggHatchSound.triggerAttackRelease('A4','8n',Tone.now());updateUI();break;}}}
+            for(let i=player.bullets.length-1;i>=0;i--){const b=player.bullets[i];for(let j=spiders.length-1;j>=0;j--){const s=spiders[j];if((s.status==='diving'||s.status==='waiting_at_top'||s.status==='scrolling_into_view')&&collision(b,s)){player.bullets.splice(i,1);spiders.splice(j,1);score+=SPIDER_POINTS;if(soundEnabled&&spiderHitSound&&audioInitialized)spiderHitSound.triggerAttackRelease("16n",Tone.now());updateUI();break;}}}
+            spiders.forEach(s=>{if(!player.visible)return;if(s.status==='diving'&&collision(player,s)){const idx=spiders.indexOf(s);if(idx>-1)spiders.splice(idx,1);handlePlayerHit();}});
+            [...eggDroppings,...spiderTurds].forEach(it=>{if(!player.visible)return;if(collision(player,it)){let itIdx=eggDroppings.indexOf(it);if(itIdx>-1)eggDroppings.splice(itIdx,1);else{itIdx=spiderTurds.indexOf(it);if(itIdx>-1)spiderTurds.splice(itIdx,1);}handlePlayerHit();}});
+        }
+
+        function handlePlayerHit() {
+            if (!player.visible || !gameRunning) return;
+            explosions.push({ x: player.x + player.width / 2, y: player.y + player.height / 2, startTime: performance.now() });
+            if (soundEnabled && playerExplosionSound && audioInitialized) playerExplosionSound.triggerAttackRelease("8n", Tone.now());
+            player.visible = false;
+            ships--;
+            updateUI();
+
+            if (ships <= 0) {
+                setTimeout(() => {
+                    if (!gameOver) { 
+                         endGame(true); 
+                    }
+                }, EXPLOSION_DURATION / 1.5);
+            } else {
+                setTimeout(() => {
+                    if (gameOver || waveWon) return; 
+                    player.x = canvas.width / 2 - player.width / 2;
+                    player.y = canvas.height - player.height - 20;
+                    player.visible = true;
+                    player.bullets = [];
+                }, EXPLOSION_DURATION);
+            }
+        }
+
+        function collision(r1,r2){return r1.x<r2.x+r2.width&&r1.x+r1.width>r2.x&&r1.y<r2.y+r2.height&&r1.y+r1.height>r2.y;}
+
+        function proceedToNextWave() { 
+            waveWon = false;
+            winScreen.style.display = 'none';
+            gameRunning = true; 
+            player.visible = true; 
+            score += 50; 
+            updateUI();
+            eggBlock.x = 50; eggBlock.y = EGG_START_Y_OFFSET; eggBlock.direction = 1;
+            const numRows = Math.ceil(EGG_COUNT / EGGS_PER_ROW);
+            const blockHeight = (numRows > 0 ? (numRows - 1) * EGG_ROW_SPACING_Y + EGG_HEIGHT : 0);
+            eggBlock.nextDropY = eggBlock.y + blockHeight;
+            createEggs();
+            if (!requestId && gameRunning) { 
+                gameLoop();
+            }
+        }
+
+        function gameLoop() {
+            if (!gameRunning && !waveWon && !gameOver) { // If explicitly stopped and not for win/loss, then stop.
+                if (requestId) {
+                    cancelAnimationFrame(requestId);
+                    requestId = undefined;
+                }
+                return;
+            }
+             // If game is paused for win/loss, explosions should still animate.
+            if (!gameRunning && (waveWon || gameOver)) {
+                 // Minimal updates for win/loss screen persistence + explosions
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                updateExplosions();
+                // Redraw existing elements for static background
+                if (player.visible) drawPlayer(); // Should be false if game over
+                player.bullets.forEach(drawBullet); eggs.forEach(drawEgg); eggDroppings.forEach(drawEggDropping);
+                spiders.forEach(drawSpider); spiderTurds.forEach(drawSpiderTurd); explosions.forEach(drawExplosion);
+
+                requestId = requestAnimationFrame(gameLoop); // Keep loop for explosion
+                return;
+            }
+
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            if (player.visible) updatePlayer(); // Only update if game is active and player visible
+            updateBullets(); updateEggs(); updateEggDroppings(); updateSpiders(); updateSpiderTurds();
+            updateExplosions(); 
+            
+            if (player.visible) checkCollisions(); // Only check collisions if player is active
+
+            if (player.visible) drawPlayer();
+            player.bullets.forEach(drawBullet); eggs.forEach(drawEgg); eggDroppings.forEach(drawEggDropping);
+            spiders.forEach(drawSpider); spiderTurds.forEach(drawSpiderTurd); explosions.forEach(drawExplosion);
+
+            if (eggs.length === 0 && spiders.length === 0 && gameRunning && player.visible && !waveWon && ships > 0) {
+                gameRunning = false; 
+                waveWon = true;
+                winScreen.style.display = 'flex';
+                if (soundEnabled && winSound && audioInitialized) {
+                    const now = Tone.now();
+                    winSound.triggerAttackRelease('C4', '8n', now);
+                    winSound.triggerAttackRelease('E4', '8n', now + 0.2);
+                    winSound.triggerAttackRelease('G4', '8n', now + 0.4);
+                    winSound.triggerAttackRelease('C5', '4n', now + 0.6);
+                }
+            }
+            // Always request next frame if game is running, or if on win/loss screen (for explosion animations)
+            requestId = requestAnimationFrame(gameLoop);
+        }
+
+        function endGame(playerLost = true){ 
+            if (gameOver && playerLost) return; 
+            if (waveWon && !playerLost) return; 
+
+            gameRunning = false; // Stop active game logic
+            if (playerLost) {
+                gameOver = true; 
+                player.visible = false; 
+                winScreen.style.display = 'none'; 
+                gameOverScreen.style.display = 'flex';
+                finalScoreDisplay.textContent = `Final Score: ${score}`;
+            }
+            // The gameLoop will continue if gameOver or waveWon is true to allow explosion animations
+            // but active game updates (player movement, enemy logic) will be skipped due to gameRunning = false.
+        }
+
+        function createEggs() { eggs = []; for (let i = 0; i < EGG_COUNT; i++) { const r = Math.floor(i / EGGS_PER_ROW), c = i % EGGS_PER_ROW; eggs.push({ id: Date.now()+Math.random(), x:c*EGG_ROW_SPACING_X, y:r*EGG_ROW_SPACING_Y, width:EGG_WIDTH, height:EGG_HEIGHT, bobOffset:(Math.random()*EGG_BOB_RANGE*2)-EGG_BOB_RANGE, bobDirection:(Math.random()<0.5?1:-1)});}}
+        function updateUI() { scoreDisplay.textContent = score; shipsDisplay.textContent = ships; }
+
+        initGame();
+    </script>
+</body>
+</html>

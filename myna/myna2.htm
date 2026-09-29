@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Myna Brain: Auditory Inverse Synthesis</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+        body {
+            background-color: #020617; /* Slate 950 */
+            color: #f8fafc;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            overflow: hidden;
+        }
+        .mono { font-family: 'JetBrains Mono', monospace; }
+        
+        /* Custom scrollbar for songbook */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+        
+        .pulse-recording {
+            animation: pulse-red 1.5s infinite;
+        }
+        @keyframes pulse-red {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { box-shadow: 0 0 0 15px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+
+        .pulse-babbling {
+            animation: pulse-blue 1.5s infinite;
+        }
+        @keyframes pulse-blue {
+            0% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.7); }
+            70% { box-shadow: 0 0 0 15px rgba(56, 189, 248, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0); }
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col p-4 gap-4">
+
+    <!-- Header -->
+    <header class="flex justify-between items-end border-b border-slate-800 pb-2">
+        <div>
+            <h1 class="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-sky-400 to-emerald-400 flex items-center gap-2">
+                <svg class="w-6 h-6 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"></path></svg>
+                Myna v2.0: Continuous-Time Auditory Synthesis
+            </h1>
+            <p class="text-slate-400 text-sm mt-1">Stigmergic Search & Liquid Neural Routing</p>
+        </div>
+        <div class="text-right mono text-xs text-slate-500">
+            <div>STATUS: <span id="ui-status" class="text-sky-400 font-bold">IDLE</span></div>
+            <div>BEST FITNESS: <span id="ui-fitness">0.00%</span></div>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 grid grid-cols-12 gap-4 min-h-0">
+        
+        <!-- Left Panel: Controls & Songbook -->
+        <div class="col-span-3 flex flex-col gap-4">
+            
+            <!-- Controls -->
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col gap-3 shadow-lg">
+                <h2 class="text-sm font-bold text-slate-300 uppercase tracking-wider mb-2">1. Input (STM)</h2>
+                
+                <button id="btn-mic" class="w-full py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-all font-semibold flex items-center justify-center gap-2 border border-slate-700 select-none cursor-pointer">
+                    🎤 Hold to Whistle (Record Target)
+                </button>
+
+                <h2 class="text-sm font-bold text-slate-300 uppercase tracking-wider mb-2 mt-4">2. Learning Engine</h2>
+                
+                <button id="btn-babble" class="w-full py-3 bg-sky-900/50 hover:bg-sky-800/80 text-sky-300 border border-sky-700/50 rounded-lg transition-all font-semibold flex items-center justify-center gap-2">
+                    🧠 Start Babbling (Auto-Tune)
+                </button>
+            </div>
+
+            <!-- Songbook (LTM) -->
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col flex-1 min-h-0 shadow-lg">
+                <h2 class="text-sm font-bold text-emerald-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+                    📚 Long-Term Memory (Songbook)
+                </h2>
+                <div id="songbook-list" class="flex-1 overflow-y-auto flex flex-col gap-2">
+                    <div class="text-slate-600 text-sm italic text-center mt-4">No tunes learned yet.<br>Record a target and babble!</div>
+                    <!-- Tunes will be appended here -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Center: Brain Visualization -->
+        <div class="col-span-5 bg-slate-900 border border-slate-800 rounded-xl relative overflow-hidden flex flex-col shadow-lg">
+            <div class="absolute top-3 left-3 text-xs font-bold text-slate-500 z-10 mono">Neural Topology (Liquid Routing)</div>
+            <canvas id="brain-canvas" class="w-full h-full block"></canvas>
+            
+            <!-- Floating Stats inside brain -->
+            <div class="absolute bottom-3 left-3 text-[10px] text-slate-400 mono bg-slate-950/80 p-2 rounded border border-slate-800">
+                Nodes: 42 <br>
+                Synaptic Weight Updates: <span id="ui-updates">0</span><br>
+                Plasticity State: <span id="ui-plasticity">DORMANT</span>
+            </div>
+        </div>
+
+        <!-- Right: Spectrogram & Signals -->
+        <div class="col-span-4 bg-slate-900 border border-slate-800 rounded-xl flex flex-col relative shadow-lg">
+            <div class="absolute top-3 left-3 text-xs font-bold text-slate-500 z-10 mono">Signal Comparison</div>
+            
+            <div class="absolute top-3 right-3 flex gap-3 text-[10px] mono font-bold z-10">
+                <div class="flex items-center gap-1"><div class="w-2 h-2 bg-emerald-500 rounded-full"></div> Target STM</div>
+                <div class="flex items-center gap-1"><div class="w-2 h-2 bg-sky-500 rounded-full"></div> Motor Path</div>
+            </div>
+
+            <canvas id="signal-canvas" class="w-full h-full block"></canvas>
+        </div>
+
+    </div>
+
+    <!-- Initialization Overlay -->
+    <div id="init-overlay" class="fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center backdrop-blur-sm">
+        <div class="bg-slate-900 border border-slate-700 p-8 rounded-2xl text-center max-w-md shadow-2xl">
+            <h2 class="text-2xl font-bold text-white mb-4">Initialize Myna Audio System</h2>
+            <p class="text-slate-400 mb-6 text-sm">This simulation requires microphone access to record "target" tunes (whistles), and audio output to synthesize the bird's "babbling" attempts.</p>
+            <button id="btn-init" class="bg-sky-600 hover:bg-sky-500 text-white px-8 py-3 rounded-xl font-bold transition-colors w-full">
+                Grant Permissions & Start
+            </button>
+        </div>
+    </div>
+
+<script>
+/**
+ * MYNA v2.0 - Core Logic
+ * - AudioContext for processing and synthesis
+ * - Stigmergic/Evolutionary algorithm for sequence matching
+ * - Canvas visualizers (Brain & Signals)
+ */
+
+// --- Global State ---
+let audioCtx = null;
+let micStream = null;
+let analyser = null;
+let isInitialized = false;
+
+// Application State
+let isRecording = false;
+let isBabbling = false;
+
+// Audio parameters
+const SEQUENCE_LENGTH = 30; // Number of time steps in a sequence
+const STEP_DURATION = 0.05; // Seconds per step (50ms)
+const MIN_FREQ = 300;
+const MAX_FREQ = 2500;
+
+// Memory structures
+let targetSTM = new Array(SEQUENCE_LENGTH).fill(0);   // The recorded whistle
+let currentMotorPath = new Array(SEQUENCE_LENGTH).fill(0); // The bird's current best attempt
+let bestFitness = 0;
+let mutationRate = 0.5; 
+let synapticUpdates = 0;
+let learnedTunesCount = 0;
+
+// Visualizer State
+let brainNodes = [];
+let brainEdges = [];
+let animFrame = 0;
+
+// --- Initialization ---
+document.getElementById('btn-init').addEventListener('click', async () => {
+    try {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 2048;
+        const source = audioCtx.createMediaStreamSource(micStream);
+        source.connect(analyser); // Connect mic to analyser ONLY (no speaker output to prevent feedback)
+
+        document.getElementById('init-overlay').style.display = 'none';
+        isInitialized = true;
+        
+        initVisualizers();
+        requestAnimationFrame(renderLoop);
+    } catch (err) {
+        alert("Microphone access is required for the Myna simulation. Please check browser permissions.");
+        console.error(err);
+    }
+});
+
+// --- Audio Input (The Tutor) ---
+const btnMic = document.getElementById('btn-mic');
+let recordingInterval;
+let recordStep = 0;
+
+function startRecording() {
+    if (!isInitialized) return;
+    if (isBabbling) toggleBabbling(); // Stop babbling to record
+
+    isRecording = true;
+    recordStep = 0;
+    targetSTM.fill(0);
+    bestFitness = 0;
+    currentMotorPath = new Array(SEQUENCE_LENGTH).fill(0); 
+    
+    // Randomize initial motor path (Blank slate)
+    for(let i=0; i<SEQUENCE_LENGTH; i++) {
+        currentMotorPath[i] = MIN_FREQ + Math.random() * (MAX_FREQ - MIN_FREQ);
+    }
+
+    btnMic.classList.add('bg-red-600', 'text-white', 'pulse-recording');
+    btnMic.classList.remove('bg-slate-800', 'text-slate-200');
+    btnMic.innerText = "🔴 Listening... (Keep Whistling)";
+    document.getElementById('ui-status').innerText = "RECORDING STM";
+    document.getElementById('ui-status').className = "text-red-400 font-bold";
+
+    const dataArray = new Float32Array(analyser.frequencyBinCount);
+    
+    recordingInterval = setInterval(() => {
+        if (recordStep >= SEQUENCE_LENGTH) {
+            recordStep = 0; // Loop recording buffer circularly
+        }
+
+        analyser.getFloatFrequencyData(dataArray);
+        
+        // Find peak frequency
+        let maxVal = -Infinity;
+        let maxIndex = 0;
+        // Search in typical whistle range (approx index 10 to 200 for 44.1kHz / 2048)
+        for (let i = 10; i < 300; i++) {
+            if (dataArray[i] > maxVal) {
+                maxVal = dataArray[i];
+                maxIndex = i;
+            }
+        }
+
+        let dominantFreq = 0;
+        if (maxVal > -60) { // Volume threshold
+            dominantFreq = maxIndex * audioCtx.sampleRate / analyser.fftSize;
+            dominantFreq = Math.max(MIN_FREQ, Math.min(MAX_FREQ, dominantFreq));
+        }
+
+        // Smooth slightly with previous step
+        if (recordStep > 0 && dominantFreq > 0 && targetSTM[recordStep-1] > 0) {
+            dominantFreq = (dominantFreq + targetSTM[recordStep-1]) / 2;
+        }
+
+        targetSTM[recordStep] = dominantFreq;
+        recordStep++;
+
+    }, STEP_DURATION * 1000);
+}
+
+function stopRecording() {
+    if (!isRecording) return;
+    isRecording = false;
+    clearInterval(recordingInterval);
+    
+    btnMic.classList.remove('bg-red-600', 'text-white', 'pulse-recording');
+    btnMic.classList.add('bg-slate-800', 'text-slate-200');
+    btnMic.innerText = "🎤 Hold to Whistle (Record Target)";
+    document.getElementById('ui-status').innerText = "STM BUFFERED";
+    document.getElementById('ui-status').className = "text-emerald-400 font-bold";
+}
+
+// Bind events for mic recording (Mouse & Touch)
+btnMic.addEventListener('mousedown', startRecording);
+btnMic.addEventListener('mouseup', stopRecording);
+btnMic.addEventListener('mouseleave', stopRecording);
+btnMic.addEventListener('touchstart', (e) => { e.preventDefault(); startRecording(); }, {passive: false});
+btnMic.addEventListener('touchend', (e) => { e.preventDefault(); stopRecording(); }, {passive: false});
+
+
+// --- Audio Output (Synthesis) ---
+function playSequence(sequence, onComplete = null) {
+    if (!audioCtx) return;
+
+    const osc = audioCtx.createOscillator();
+    const gainNode = audioCtx.createGain();
+    
+    osc.type = 'sine'; // Bird-like tone
+    osc.connect(gainNode);
+    gainNode.connect(audioCtx.destination);
+
+    const startTime = audioCtx.currentTime + 0.05; // slight buffer
+    let timeCursor = startTime;
+
+    gainNode.gain.setValueAtTime(0, timeCursor);
+    let hasSound = false;
+
+    for (let i = 0; i < sequence.length; i++) {
+        let freq = sequence[i];
+        
+        if (freq > 0) {
+            if (!hasSound) {
+                // Attack
+                gainNode.gain.linearRampToValueAtTime(0.4, timeCursor + 0.02);
+                osc.frequency.setValueAtTime(freq, timeCursor);
+                hasSound = true;
+            } else {
+                // Glide
+                osc.frequency.exponentialRampToValueAtTime(freq, timeCursor);
+            }
+        } else {
+            if (hasSound) {
+                // Release
+                gainNode.gain.linearRampToValueAtTime(0, timeCursor + 0.02);
+                hasSound = false;
+            }
+        }
+        timeCursor += STEP_DURATION;
+    }
+    
+    gainNode.gain.linearRampToValueAtTime(0, timeCursor);
+    
+    osc.start(startTime);
+    osc.stop(timeCursor);
+
+    if (onComplete) {
+        setTimeout(onComplete, (timeCursor - startTime) * 1000 + 100);
+    }
+}
+
+
+// --- The Learning Engine (Stigmergy / Babbling) ---
+const btnBabble = document.getElementById('btn-babble');
+
+function toggleBabbling() {
+    if (!isInitialized) return;
+    
+    const hasTarget = targetSTM.some(f => f > 0);
+    if (!hasTarget && !isBabbling) {
+        document.getElementById('ui-status').innerText = "ERR: NO TARGET STM";
+        document.getElementById('ui-status').className = "text-amber-500 font-bold";
+        setTimeout(()=> {
+            document.getElementById('ui-status').innerText = "IDLE";
+            document.getElementById('ui-status').className = "text-sky-400 font-bold";
+        }, 2000);
+        return;
+    }
+
+    isBabbling = !isBabbling;
+
+    if (isBabbling) {
+        btnBabble.innerHTML = "🛑 Stop Babbling";
+        btnBabble.classList.add('bg-sky-600', 'text-white', 'pulse-babbling');
+        btnBabble.classList.remove('bg-sky-900/50', 'text-sky-300');
+        document.getElementById('ui-status').innerText = "EVOLVING MOTOR PATH";
+        document.getElementById('ui-plasticity').innerText = "HIGH (SEARCHING)";
+        document.getElementById('ui-plasticity').className = "text-amber-400";
+        mutationRate = 1.0; 
+        runBabbleCycle();
+    } else {
+        btnBabble.innerHTML = "🧠 Start Babbling (Auto-Tune)";
+        btnBabble.classList.remove('bg-sky-600', 'text-white', 'pulse-babbling');
+        btnBabble.classList.add('bg-sky-900/50', 'text-sky-300');
+        document.getElementById('ui-status').innerText = "IDLE";
+        document.getElementById('ui-plasticity').innerText = "DORMANT";
+        document.getElementById('ui-plasticity').className = "text-slate-400";
+    }
+}
+
+btnBabble.addEventListener('click', toggleBabbling);
+
+function calculateFitness(attempt, target) {
+    let error = 0;
+    let validFrames = 0;
+    for (let i = 0; i < SEQUENCE_LENGTH; i++) {
+        if (target[i] > 0) {
+            let tNorm = (target[i] - MIN_FREQ) / (MAX_FREQ - MIN_FREQ);
+            let aNorm = attempt[i] > 0 ? (attempt[i] - MIN_FREQ) / (MAX_FREQ - MIN_FREQ) : 0;
+            error += Math.pow(tNorm - aNorm, 2);
+            validFrames++;
+        } else if (attempt[i] > 0) {
+            error += 0.5; // Penalty for sound during target silence
+            validFrames++;
+        }
+    }
+    if (validFrames === 0) return 0;
+    const mse = error / validFrames;
+    let score = Math.max(0, 100 - (mse * 400)); 
+    return score;
+}
+
+function runBabbleCycle() {
+    if (!isBabbling) return;
+
+    // 1. Mutate
+    let testPath = [...currentMotorPath];
+    for (let i = 0; i < SEQUENCE_LENGTH; i++) {
+        if (targetSTM[i] > 0 || Math.random() < 0.1) {
+            if (testPath[i] === 0) testPath[i] = MIN_FREQ + Math.random() * (MAX_FREQ - MIN_FREQ);
+            const noise = (Math.random() + Math.random() + Math.random() - 1.5) * 500 * mutationRate;
+            testPath[i] = Math.max(MIN_FREQ, Math.min(MAX_FREQ, testPath[i] + noise));
+        } else {
+            testPath[i] = 0; 
+        }
+    }
+
+    // Smooth (Liquid constraint)
+    for(let i=1; i<SEQUENCE_LENGTH-1; i++) {
+        if(testPath[i] > 0 && testPath[i-1] > 0 && testPath[i+1] > 0) {
+            testPath[i] = testPath[i-1]*0.25 + testPath[i]*0.5 + testPath[i+1]*0.25;
+        }
+    }
+
+    // 2. Play
+    playSequence(testPath, () => {
+        // 3. Evaluate
+        const fitness = calculateFitness(testPath, targetSTM);
+
+        // 4. Selection (Keep if better)
+        if (fitness >= bestFitness) {
+            currentMotorPath = testPath;
+            bestFitness = fitness;
+            synapticUpdates++;
+            
+            document.getElementById('ui-fitness').innerText = bestFitness.toFixed(1) + "%";
+            document.getElementById('ui-updates').innerText = synapticUpdates;
+
+            // Simulated Annealing
+            mutationRate = Math.max(0.05, 1.0 - (bestFitness / 100));
+            
+            if (bestFitness > 85) {
+                document.getElementById('ui-plasticity').innerText = "CRYSTALLIZING";
+                document.getElementById('ui-plasticity').className = "text-sky-400";
+            }
+        }
+
+        // Trigger brain visualizer nodes
+        brainNodes.forEach(n => {
+            if(Math.random() < mutationRate) n.activation = 1.0;
+        });
+
+        // 5. Success Check
+        if (bestFitness > 93) {
+            saveToSongbook(currentMotorPath);
+            toggleBabbling(); // Stop
+            document.getElementById('ui-status').innerText = "TUNE MEMORIZED";
+            document.getElementById('ui-status').className = "text-emerald-400 font-bold";
+        } else {
+            if (isBabbling) setTimeout(runBabbleCycle, 100); 
+        }
+    });
+}
+
+// --- Long Term Memory (Songbook) ---
+function saveToSongbook(pathArray) {
+    learnedTunesCount++;
+    const container = document.getElementById('songbook-list');
+    
+    if (learnedTunesCount === 1) {
+        container.innerHTML = ''; // Clear placeholder
+    }
+
+    const savedPath = [...pathArray]; // Immutable copy
+    
+    const btn = document.createElement('button');
+    btn.className = "w-full text-left px-4 py-3 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg flex justify-between items-center group transition-colors cursor-pointer";
+    
+    // Complete UI inside button with standard Play Icon SVG
+    btn.innerHTML = `
+        <div class="flex flex-col">
+            <span class="text-emerald-400 font-bold text-sm">Learned Tune #${learnedTunesCount}</span>
+            <span class="text-slate-500 text-[10px] mono">Nodes: ${synapticUpdates} updates</span>
+        </div>
+        <svg class="w-6 h-6 text-slate-500 group-hover:text-emerald-400 transition-colors" fill="currentColor" viewBox="0 0 20 20">
+            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+        </svg>
+    `;
+    
+    // Play button event
+    btn.addEventListener('click', () => {
+        if(isBabbling) return;
+        document.getElementById('ui-status').innerText = "PLAYING LTM...";
+        
+        // Show in visualizer temporarily
+        const oldMotorPath = [...currentMotorPath];
+        currentMotorPath = savedPath;
+        
+        playSequence(savedPath, () => {
+            document.getElementById('ui-status').innerText = "IDLE";
+            currentMotorPath = oldMotorPath; // Restore current state
+        });
+    });
+
+    // Add to top of list
+    container.insertBefore(btn, container.firstChild);
+}
+
+
+// --- Visualizers ---
+const brainCanvas = document.getElementById('brain-canvas');
+const bCtx = brainCanvas.getContext('2d');
+const signalCanvas = document.getElementById('signal-canvas');
+const sCtx = signalCanvas.getContext('2d');
+
+function initVisualizers() {
+    resizeCanvases();
+    window.addEventListener('resize', resizeCanvases);
+    
+    // Generate Brain Graph
+    const numNodes = 42;
+    for(let i=0; i<numNodes; i++) {
+        brainNodes.push({
+            x: Math.random(), // relative 0-1
+            y: Math.random(), // relative 0-1
+            vx: (Math.random()-0.5)*0.001,
+            vy: (Math.random()-0.5)*0.001,
+            activation: 0
+        });
+    }
+    for(let i=0; i<60; i++) {
+        brainEdges.push({
+            a: Math.floor(Math.random() * numNodes),
+            b: Math.floor(Math.random() * numNodes),
+            weight: Math.random()
+        });
+    }
+}
+
+function resizeCanvases() {
+    brainCanvas.width = brainCanvas.clientWidth;
+    brainCanvas.height = brainCanvas.clientHeight;
+    signalCanvas.width = signalCanvas.clientWidth;
+    signalCanvas.height = signalCanvas.clientHeight;
+}
+
+function renderLoop() {
+    animFrame++;
+    drawBrain();
+    drawSignals();
+    requestAnimationFrame(renderLoop);
+}
+
+function drawBrain() {
+    bCtx.clearRect(0, 0, brainCanvas.width, brainCanvas.height);
+    const w = brainCanvas.width;
+    const h = brainCanvas.height;
+
+    // Determine colors based on state
+    let baseColor = 'rgba(51, 65, 85, '; // slate-700
+    let activeColor = isBabbling ? 'rgba(56, 189, 248, ' : 'rgba(16, 185, 129, '; // sky or emerald
+
+    // Update & Draw Edges
+    bCtx.lineWidth = 1;
+    brainEdges.forEach(edge => {
+        const na = brainNodes[edge.a];
+        const nb = brainNodes[edge.b];
+        
+        // Pulse edges if babbling
+        let edgeAct = 0;
+        if (isBabbling && mutationRate > 0) {
+             edgeAct = Math.sin(animFrame * 0.1 + edge.weight * 10) * mutationRate;
+        } else if (!isBabbling && bestFitness > 0) {
+             edgeAct = edge.weight * (bestFitness/100); // Fixed crystallized paths
+        }
+
+        bCtx.beginPath();
+        bCtx.moveTo(na.x * w, na.y * h);
+        bCtx.lineTo(nb.x * w, nb.y * h);
+        
+        if (edgeAct > 0.5) {
+            bCtx.strokeStyle = activeColor + (edgeAct * 0.5) + ')';
+        } else {
+            bCtx.strokeStyle = baseColor + '0.3)';
+        }
+        bCtx.stroke();
+    });
+
+    // Update & Draw Nodes
+    brainNodes.forEach(node => {
+        // Slow float
+        node.x += node.vx; node.y += node.vy;
+        if(node.x < 0.05 || node.x > 0.95) node.vx *= -1;
+        if(node.y < 0.05 || node.y > 0.95) node.vy *= -1;
+
+        // Fade activation
+        node.activation *= 0.9;
+
+        bCtx.beginPath();
+        bCtx.arc(node.x * w, node.y * h, 3 + node.activation * 3, 0, Math.PI*2);
+        
+        if (node.activation > 0.1) {
+            bCtx.fillStyle = isBabbling ? '#38bdf8' : '#10b981';
+            bCtx.shadowBlur = 10;
+            bCtx.shadowColor = bCtx.fillStyle;
+        } else {
+            bCtx.fillStyle = '#475569';
+            bCtx.shadowBlur = 0;
+        }
+        bCtx.fill();
+    });
+}
+
+function drawSignals() {
+    sCtx.clearRect(0, 0, signalCanvas.width, signalCanvas.height);
+    const w = signalCanvas.width;
+    const h = signalCanvas.height;
+
+    // Draw grid
+    sCtx.strokeStyle = '#1e293b';
+    sCtx.lineWidth = 1;
+    sCtx.beginPath();
+    for(let i=1; i<4; i++) {
+        sCtx.moveTo(0, h * (i/4)); sCtx.lineTo(w, h * (i/4));
+    }
+    sCtx.stroke();
+
+    const stepW = w / SEQUENCE_LENGTH;
+
+    function plotPath(data, color, lineWidth, isDashed = false) {
+        sCtx.beginPath();
+        sCtx.strokeStyle = color;
+        sCtx.lineWidth = lineWidth;
+        if (isDashed) sCtx.setLineDash([5, 5]); else sCtx.setLineDash([]);
+        
+        let hasStarted = false;
+        for(let i=0; i<SEQUENCE_LENGTH; i++) {
+            let val = data[i];
+            if (val > 0) {
+                let y = h - ((val - MIN_FREQ) / (MAX_FREQ - MIN_FREQ)) * h;
+                // Add padding to keep lines off the extreme edges
+                y = Math.max(10, Math.min(h-10, y)); 
+                
+                let x = i * stepW + (stepW/2);
+                if (!hasStarted) {
+                    sCtx.moveTo(x, y);
+                    hasStarted = true;
+                } else {
+                    sCtx.lineTo(x, y);
+                }
+            } else {
+                hasStarted = false; // Break line on silence
+            }
+        }
+        sCtx.stroke();
+        sCtx.setLineDash([]); // Reset
+    }
+
+    // Plot Target STM (Emerald, Thick)
+    plotPath(targetSTM, '#10b981', 4);
+
+    // Plot Current Motor Path (Sky, thinner)
+    plotPath(currentMotorPath, '#38bdf8', 2);
+    
+    // Scanline indicator during recording or playback
+    if (isRecording) {
+        let scanX = (recordStep / SEQUENCE_LENGTH) * w;
+        sCtx.fillStyle = 'rgba(239, 68, 68, 0.5)';
+        sCtx.fillRect(scanX - 2, 0, 4, h);
+    }
+}
+
+</script>
+</body>
+</html>

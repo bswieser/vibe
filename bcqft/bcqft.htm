@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Mini Quest for Tires</title>
+<style>
+  body { margin: 0; overflow: hidden; background-color: #87CEEB; display: flex; justify-content: center; align-items: center; height: 100vh; }
+  #gameArea {
+    width: 600px;
+    height: 300px;
+    border: 1px solid black;
+    position: relative;
+    overflow: hidden; /* Important for scrolling effect */
+    background-color: #90EE90; /* Light green ground */
+  }
+  #thor {
+    width: 40px;
+    height: 60px;
+    background-color: #FFB6C1; /* Pink placeholder for Thor */
+    position: absolute;
+    bottom: 10px; /* Start on the 'ground' */
+    left: 50px;
+    transition: bottom 0.3s ease-out, height 0.2s, transform 0.2s; /* Smooth jump/duck */
+  }
+  .obstacle {
+    width: 30px;
+    height: 30px;
+    background-color: #A9A9A9; /* Grey for rock */
+    position: absolute;
+    bottom: 10px; /* On the ground */
+  }
+  .flyingObstacle {
+    width: 50px;
+    height: 20px;
+    background-color: #8B4513; /* Brown for branch */
+    position: absolute;
+    bottom: 150px; /* Higher up */
+  }
+  #score {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    font-family: monospace;
+    font-size: 20px;
+  }
+  #gameOver {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 30px;
+    color: red;
+    display: none; /* Hidden by default */
+    font-family: Impact, Haettenschweiler, 'Arial Narrow Bold', sans-serif;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+
+<div id="gameArea">
+  <div id="thor"></div>
+  <div id="score">Score: 0</div>
+  <div id="gameOver">GAME OVER<br><small>Refresh to play again</small></div>
+</div>
+
+<script>
+  const gameArea = document.getElementById('gameArea');
+  const thor = document.getElementById('thor');
+  const scoreDisplay = document.getElementById('score');
+  const gameOverDisplay = document.getElementById('gameOver');
+
+  let thorY = 10; // Thor's bottom position
+  let thorHeight = 60;
+  const originalThorHeight = 60;
+  const duckThorHeight = 30;
+  const groundY = 10;
+  let isJumping = false;
+  let isDucking = false;
+  let score = 0;
+  let gameSpeed = 3; // Pixels per frame for obstacle movement
+  let obstacles = [];
+  let gameLoopInterval;
+  let spawnInterval = 2000; // ms between obstacle spawns
+  let lastSpawnTime = 0;
+  let gameRunning = true;
+
+  // --- Player Controls ---
+  document.addEventListener('keydown', function(e) {
+    if (!gameRunning) return;
+
+    if ((e.key === ' ' || e.key === 'ArrowUp') && !isJumping && !isDucking) {
+      isJumping = true;
+      let jumpHeight = 100;
+      let jumpDuration = 600; //ms
+
+      thor.style.bottom = (thorY + jumpHeight) + 'px';
+
+      setTimeout(() => {
+        thor.style.bottom = thorY + 'px';
+        isJumping = false;
+      }, jumpDuration / 2); // Land halfway through total jump "animation"
+    } else if (e.key === 'ArrowDown' && !isJumping && !isDucking) {
+      isDucking = true;
+      thor.style.height = duckThorHeight + 'px';
+      thor.style.transform = 'translateY(' + (originalThorHeight - duckThorHeight) + 'px)'; // Keep bottom aligned
+    }
+  });
+
+  document.addEventListener('keyup', function(e) {
+    if (!gameRunning) return;
+
+    if (e.key === 'ArrowDown' && isDucking) {
+      isDucking = false;
+      thor.style.height = originalThorHeight + 'px';
+      thor.style.transform = 'translateY(0px)';
+    }
+  });
+
+  // --- Obstacle Management ---
+  function createObstacle() {
+    const obstacle = document.createElement('div');
+    let isFlying = Math.random() < 0.4; // 40% chance of being a flying obstacle
+
+    if (isFlying) {
+        obstacle.classList.add('flyingObstacle');
+        obstacle.style.bottom = (120 + Math.random() * 60) + 'px'; // Vary height
+        obstacle.style.width = (40 + Math.random() * 40) + 'px'; // Vary width
+    } else {
+        obstacle.classList.add('obstacle');
+        obstacle.style.height = (20 + Math.random() * 40) + 'px'; // Vary height
+        obstacle.style.bottom = groundY + 'px';
+    }
+
+    obstacle.style.left = (gameArea.offsetWidth) + 'px'; // Start off-screen right
+    gameArea.appendChild(obstacle);
+    obstacles.push(obstacle);
+  }
+
+  function moveObstacles() {
+    for (let i = obstacles.length - 1; i >= 0; i--) {
+      let obs = obstacles[i];
+      let obsRect = obs.getBoundingClientRect();
+      let gameAreaRect = gameArea.getBoundingClientRect(); // Get gameArea's absolute position
+
+      // Current left relative to gameArea's left edge
+      let currentLeft = parseFloat(obs.style.left);
+      obs.style.left = (currentLeft - gameSpeed) + 'px';
+
+      // Remove obstacle if it's off-screen
+      if (currentLeft < -obsRect.width) {
+        obs.remove();
+        obstacles.splice(i, 1);
+        score++;
+        scoreDisplay.textContent = 'Score: ' + score;
+        if (score % 10 === 0) { // Increase speed every 10 points
+            gameSpeed += 0.2;
+            spawnInterval = Math.max(500, spawnInterval * 0.95); // Decrease spawn time, cap at 0.5s
+        }
+      }
+    }
+  }
+
+  // --- Collision Detection ---
+  function checkCollision() {
+    const thorRect = thor.getBoundingClientRect();
+    for (let obs of obstacles) {
+      const obsRect = obs.getBoundingClientRect();
+
+      // Basic AABB collision detection
+      if (
+        thorRect.left < obsRect.right &&
+        thorRect.right > obsRect.left &&
+        thorRect.top < obsRect.bottom &&
+        thorRect.bottom > obsRect.top
+      ) {
+        // Collision!
+        gameRunning = false;
+        gameOverDisplay.style.display = 'block';
+        clearInterval(gameLoopInterval);
+        return true; // Collision detected
+      }
+    }
+    return false; // No collision
+  }
+
+  // --- Game Loop ---
+  function gameTick(timestamp) {
+    if (!gameRunning) return;
+
+    moveObstacles();
+    checkCollision();
+
+    // Spawn new obstacles based on time
+    if (timestamp - lastSpawnTime > spawnInterval) {
+        createObstacle();
+        lastSpawnTime = timestamp;
+    }
+
+    requestAnimationFrame(gameTick);
+  }
+
+  // --- Start Game ---
+  function startGame() {
+    thor.style.bottom = groundY + 'px';
+    thor.style.height = originalThorHeight + 'px';
+    thor.style.transform = 'translateY(0px)';
+    obstacles.forEach(obs => obs.remove());
+    obstacles = [];
+    score = 0;
+    scoreDisplay.textContent = 'Score: 0';
+    gameSpeed = 3;
+    spawnInterval = 2000;
+    lastSpawnTime = 0;
+    gameRunning = true;
+    gameOverDisplay.style.display = 'none';
+    requestAnimationFrame(gameTick); // Start the loop
+  }
+
+  startGame(); // Auto-start for this example
+
+</script>
+
+</body>
+</html>

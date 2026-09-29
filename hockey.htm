@@ -1,0 +1,785 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hockey: The Card Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --card-width: 80px;
+            --card-height: 112px;
+            --border-radius: 8px;
+            --team-a-color: #3b82f6; /* blue-500 */
+            --team-b-color: #ef4444; /* red-500 */
+        }
+        body {
+            font-family: 'Roboto', sans-serif;
+            background-color: #1f2937; /* gray-800 */
+            color: #f3f4f6; /* gray-100 */
+            overflow: hidden;
+        }
+        .font-orbitron {
+            font-family: 'Orbitron', sans-serif;
+        }
+        .game-board {
+            display: grid;
+            grid-template-areas:
+                "player2 player2"
+                "player1 pot"
+                "player0 player0";
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: auto 1fr auto;
+            gap: 1rem;
+            height: 100vh;
+            padding: 1rem;
+            box-sizing: border-box;
+            position: relative;
+        }
+        @media (min-width: 1024px) {
+            .game-board {
+                grid-template-areas:
+                    ". player2 ."
+                    "player1 pot player3"
+                    ". player0 .";
+                grid-template-columns: 250px 1fr 250px;
+                grid-template-rows: 1fr auto 1fr;
+            }
+        }
+        .player-area {
+            border-radius: var(--border-radius);
+            padding: 0.75rem;
+            min-height: 160px;
+            z-index: 10;
+            transition: box-shadow 0.3s, background-color 0.3s;
+            background-color: rgba(17, 24, 39, 0.5); /* gray-900 with opacity */
+        }
+        .player-area.active {
+            box-shadow: 0 0 15px 5px rgba(250, 204, 21, 0.6); /* amber-400 */
+            background-color: rgba(55, 65, 81, 0.5); /* gray-700 with opacity */
+        }
+        #player-0 { grid-area: player0; }
+        #player-1 { grid-area: player1; }
+        #player-2 { grid-area: player2; }
+        #player-3 { grid-area: player3; }
+        #pot-area { grid-area: pot; }
+
+        .card {
+            width: var(--card-width);
+            height: var(--card-height);
+            border-radius: var(--border-radius);
+            background-color: white;
+            color: black;
+            border: 1px solid #4b5563; /* gray-600 */
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 4px;
+            font-size: 1.5rem;
+            font-weight: bold;
+            position: absolute;
+            cursor: pointer;
+            transition: transform 0.3s ease-in-out, box-shadow 0.2s;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            user-select: none;
+            transform-origin: center center;
+        }
+        .card.playable:hover {
+            transform: translateY(-10px) scale(1.05);
+            box-shadow: 0 8px 16px rgba(0,0,0,0.3);
+            z-index: 20;
+        }
+        .card.red { color: #dc2626; }
+        .card.back {
+            background-image:
+                linear-gradient(45deg, #4b5563 25%, transparent 25%),
+                linear-gradient(-45deg, #4b5563 25%, transparent 25%),
+                linear-gradient(45deg, transparent 75%, #4b5563 75%),
+                linear-gradient(-45deg, transparent 75%, #4b5563 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+            background-color: #374151; /* gray-700 */
+        }
+        .card-rank { line-height: 1; }
+        .card-suit { font-size: 1.25rem; }
+        .hand {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            justify-content: center;
+            position: relative;
+            min-height: var(--card-height);
+        }
+        #pot {
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 150px;
+            border: 2px dashed #4b5563;
+            border-radius: var(--border-radius);
+            padding: 1rem;
+            background-color: rgba(0,0,0,0.2);
+            width: 100%;
+            height: 100%;
+        }
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.7);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+        .dealer-chip {
+            display: inline-block;
+            background-color: #f59e0b; /* amber-500 */
+            color: #1f2937; /* gray-800 */
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            font-size: 14px;
+            font-weight: bold;
+            text-align: center;
+            line-height: 24px;
+            margin-left: 8px;
+            vertical-align: middle;
+        }
+        /* Animation Classes */
+        .card.is-dealing {
+            transition: transform 0.5s ease-out;
+        }
+        .card.is-playing {
+            transition: transform 0.4s ease-in-out, opacity 0.4s;
+            z-index: 50;
+        }
+        .card.is-clearing {
+            transition: transform 0.5s ease-in, opacity 0.5s;
+            opacity: 0;
+        }
+    </style>
+</head>
+<body class="bg-gray-800 text-gray-100">
+
+    <div id="setup-modal" class="modal">
+        <div class="bg-gray-700 p-8 rounded-lg shadow-2xl w-full max-w-md">
+            <h1 class="text-3xl font-orbitron mb-6 text-center text-amber-400">Hockey: The Card Game</h1>
+            <div class="space-y-4">
+                <div>
+                    <label for="game-mode" class="block mb-2 font-bold">Game Mode:</label>
+                    <select id="game-mode" class="w-full p-2 rounded bg-gray-800 border border-gray-600 focus:outline-none focus:ring-2 focus:ring-amber-400">
+                        <option value="1h1a">1 Human vs 1 AI</option>
+                        <option value="1h3a" selected>1 Human vs 3 AI</option>
+                        <option value="2h2a">2 Humans vs 2 AI (4p)</option>
+                        <option value="2h">2 Humans (2p)</option>
+                    </select>
+                </div>
+                <div id="ai-difficulty-container" class="space-y-4">
+                    </div>
+            </div>
+            <button id="start-game-btn" class="w-full mt-8 bg-amber-500 hover:bg-amber-600 text-gray-900 font-bold py-3 rounded-lg text-xl transition-transform duration-200 hover:scale-105">Start Game</button>
+        </div>
+    </div>
+    
+    <div id="game-over-modal" class="modal hidden">
+        <div class="bg-gray-700 p-8 rounded-lg shadow-2xl text-center">
+            <h2 id="game-over-message" class="text-3xl font-orbitron mb-4 text-amber-400">Game Over!</h2>
+            <p id="game-over-submessage" class="text-lg mb-6">Thanks for playing!</p>
+            <button id="play-again-btn" class="bg-amber-500 hover:bg-amber-600 text-gray-900 font-bold py-2 px-6 rounded-lg text-lg transition-transform duration-200 hover:scale-105">Play Again</button>
+        </div>
+    </div>
+
+    <div id="game-container" class="hidden">
+        <div class="absolute top-4 left-4 font-orbitron z-20">
+            <div id="score-board" class="text-2xl space-x-4">
+                <span id="team-a-score" class="text-blue-400">Team A: 0</span>
+                <span id="team-b-score" class="text-red-400">Team B: 0</span>
+            </div>
+            <div id="period-display" class="text-lg text-gray-400">Period 1</div>
+        </div>
+
+        <div id="message-area" class="absolute top-4 right-4 text-right bg-black bg-opacity-30 p-2 rounded-lg max-w-xs z-20">
+            <p id="game-message" class="font-semibold text-lg text-amber-400">Welcome to Hockey!</p>
+            <p id="sub-message" class="text-sm text-gray-300">Setting up the game...</p>
+        </div>
+        
+        <div id="deck-pile" class="card back absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"></div>
+        <div id="discard-pile" class="card back absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-50 hidden"></div>
+
+        <div class="game-board">
+            </div>
+    </div>
+
+
+<script>
+// A utility function for delaying execution
+const delay = ms => new Promise(res => setTimeout(res, ms));
+
+const Game = {
+    // --- STATE ---
+    state: {},
+
+    // --- CONFIG ---
+    config: {
+        suits: ['♥', '♦', '♣', '♠'],
+        ranks: ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'],
+        aiDelay: 1500, // ms
+    },
+
+    // --- DOM ELEMENTS ---
+    elements: {},
+
+    // --- INITIALIZATION ---
+    init() {
+        this.elements = {
+            setupModal: document.getElementById('setup-modal'),
+            gameOverModal: document.getElementById('game-over-modal'),
+            gameContainer: document.getElementById('game-container'),
+            gameModeSelect: document.getElementById('game-mode'),
+            aiDifficultyContainer: document.getElementById('ai-difficulty-container'),
+            startGameBtn: document.getElementById('start-game-btn'),
+            playAgainBtn: document.getElementById('play-again-btn'),
+            scoreA: document.getElementById('team-a-score'),
+            scoreB: document.getElementById('team-b-score'),
+            periodDisplay: document.getElementById('period-display'),
+            mainMessage: document.getElementById('game-message'),
+            subMessage: document.getElementById('sub-message'),
+            gameOverMessage: document.getElementById('game-over-message'),
+            gameOverSubMessage: document.getElementById('game-over-submessage'),
+            potArea: null, // Will be created dynamically
+            gameBoard: document.querySelector('.game-board'),
+            deckPile: document.getElementById('deck-pile'),
+            discardPile: document.getElementById('discard-pile'),
+        };
+
+        this.elements.gameModeSelect.addEventListener('change', () => this.updateAiSelectors());
+        this.elements.startGameBtn.addEventListener('click', () => this.startGame());
+        this.elements.playAgainBtn.addEventListener('click', () => this.resetGame());
+        this.updateAiSelectors();
+        this.resetState();
+    },
+
+    resetState() {
+        this.state = {
+            players: [],
+            deck: [],
+            pot: [],
+            discardPile: [],
+            currentPlayerIndex: 0,
+            dealerIndex: 0,
+            scores: { 'A': 0, 'B': 0 },
+            gamePhase: 'setup', // setup, dealing, playing, periodOver, gameOver
+            period: 1,
+            isOvertime: false,
+        };
+    },
+    
+    // --- PHASE 1: SETUP & INITIALIZATION ---
+
+    updateAiSelectors() {
+        const gameMode = this.elements.gameModeSelect.value;
+        const aiContainer = this.elements.aiDifficultyContainer;
+        aiContainer.innerHTML = '';
+        
+        let aiPlayers = [];
+        if (gameMode === '1h1a') aiPlayers = ['AI Player'];
+        if (gameMode === '1h3a') aiPlayers = ['AI Player 2', 'AI Player 3', 'AI Player 4'];
+        if (gameMode === '2h2a') aiPlayers = ['AI Player 1', 'AI Player 2'];
+
+        aiPlayers.forEach((name, index) => {
+            const id = `ai-difficulty-${index}`;
+            const selectorHtml = `
+                <div>
+                    <label for="${id}" class="block mb-1 text-sm font-bold">${name} Difficulty:</label>
+                    <select id="${id}" class="w-full p-2 rounded bg-gray-800 border border-gray-600">
+                        <option value="easy">Easy</option>
+                        <option value="medium" selected>Medium</option>
+                    </select>
+                </div>
+            `;
+            aiContainer.innerHTML += selectorHtml;
+        });
+    },
+
+    startGame() {
+        // 1. Create Players from setup
+        const gameMode = this.elements.gameModeSelect.value;
+        const players = [];
+        if (gameMode === '1h1a') {
+            players.push({ id: 0, name: 'Human', isHuman: true, team: 'A', hand: [] });
+            players.push({ id: 1, name: 'AI Bot', isHuman: false, team: 'B', hand: [] });
+        } else if (gameMode === '1h3a') {
+            players.push({ id: 0, name: 'Human', isHuman: true, team: 'A', hand: [] });
+            players.push({ id: 1, name: 'AI Partner', isHuman: false, team: 'A', hand: [] });
+            players.push({ id: 2, name: 'AI Opponent 1', isHuman: false, team: 'B', hand: [] });
+            players.push({ id: 3, name: 'AI Opponent 2', isHuman: false, team: 'B', hand: [] });
+        } else if (gameMode === '2h2a') {
+             players.push({ id: 0, name: 'Human 1', isHuman: true, team: 'A', hand: [] });
+             players.push({ id: 1, name: 'AI Opponent 1', isHuman: false, team: 'B', hand: [] });
+             players.push({ id: 2, name: 'Human 2', isHuman: true, team: 'A', hand: [] });
+             players.push({ id: 3, name: 'AI Opponent 2', isHuman: false, team: 'B', hand: [] });
+        } else if (gameMode === '2h') {
+             players.push({ id: 0, name: 'Human 1', isHuman: true, team: 'A', hand: [] });
+             players.push({ id: 1, name: 'Human 2', isHuman: true, team: 'B', hand: [] });
+        }
+        this.state.players = players;
+        this.state.dealerIndex = Math.floor(Math.random() * players.length);
+
+        // 2. Transition UI
+        this.elements.setupModal.classList.add('hidden');
+        this.elements.gameContainer.classList.remove('hidden');
+        this.ui.renderBoard();
+        
+        // 3. Start the first period
+        this.startPeriod();
+    },
+
+    // --- PHASE 2: CORE GAME LOOP MECHANICS ---
+    
+    async startPeriod() {
+        this.state.gamePhase = 'dealing';
+        this.state.pot = [];
+        this.state.discardPile = [];
+        this.ui.updateInfoDisplays();
+        this.ui.updatePot();
+
+        this.createAndShuffleDeck();
+        await this.dealFaceOff();
+
+        this.state.gamePhase = 'playing';
+        this.state.currentPlayerIndex = (this.state.dealerIndex + 1) % this.state.players.length;
+        this.nextTurn();
+    },
+
+    createAndShuffleDeck() {
+        this.state.deck = [];
+        for (const suit of this.config.suits) {
+            for (const rank of this.config.ranks) {
+                this.state.deck.push({ rank, suit, id: `${rank}${suit}` });
+            }
+        }
+        // Fisher-Yates shuffle
+        for (let i = this.state.deck.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [this.state.deck[i], this.state.deck[j]] = [this.state.deck[j], this.state.deck[i]];
+        }
+    },
+    
+    async dealFaceOff() {
+        this.ui.updateMessage("Face-off!", "Dealing cards...");
+        const numPlayers = this.state.players.length;
+
+        for (let i = 0; i < 4; i++) {
+            // Deal one card to each player
+            for (let j = 0; j < numPlayers; j++) {
+                const playerIndex = (this.state.dealerIndex + 1 + j) % numPlayers;
+                const player = this.state.players[playerIndex];
+                const card = this.state.deck.pop();
+                player.hand.push(card);
+                this.ui.animateCardDeal(card, player);
+                await delay(150);
+            }
+            // Deal one card to the pot
+            let cardForPot;
+            let isValid = false;
+            while (!isValid) {
+                cardForPot = this.state.deck.pop();
+                const isJack = cardForPot.rank === 'J';
+                const isDuplicate = this.state.pot.some(c => c.rank === cardForPot.rank);
+                if (!isJack && !isDuplicate) {
+                    isValid = true;
+                } else {
+                    // Re-insert invalid card randomly
+                    const insertPos = Math.floor(Math.random() * (this.state.deck.length + 1));
+                    this.state.deck.splice(insertPos, 0, cardForPot);
+                }
+            }
+            this.state.pot.push(cardForPot);
+            this.ui.animateCardDeal(cardForPot, null); // null destination means pot
+            await delay(150);
+        }
+
+        // Initial hand render for all players
+        this.state.players.forEach(p => this.ui.updatePlayerHand(p));
+        this.ui.updatePot();
+    },
+
+    // --- PHASE 4: PLAYER TURN & ACTION PROCESSING ---
+    
+    nextTurn() {
+        const player = this.state.players[this.state.currentPlayerIndex];
+        this.ui.updateActivePlayer();
+        this.ui.updateMessage(`${player.name}'s Turn`, "Select a card to play.");
+        
+        this.state.players.forEach(p => this.ui.updatePlayerHand(p));
+
+        if (player.isHuman) {
+            // Input is handled by event listeners set in ui.updatePlayerHand
+        } else {
+            this.executeAiTurn();
+        }
+    },
+
+    async processMove(player, card) {
+        // Remove card from player's hand state
+        player.hand = player.hand.filter(c => c.id !== card.id);
+        this.ui.animatePlayCard(card, player);
+        await delay(500);
+
+        const potSize = this.state.pot.length;
+        const topCard = potSize > 0 ? this.state.pot[potSize - 1] : null;
+        let outcome = 'add'; // Default outcome
+
+        // Determine outcome
+        if (card.rank === 'J') {
+            outcome = 'breakaway-jack';
+        } else if (potSize === 1 && card.rank === topCard.rank) {
+            outcome = 'score';
+        } else if (potSize >= 2 && card.rank === topCard.rank) {
+            outcome = 'breakaway-match';
+        }
+
+        this.state.pot.push(card);
+        this.ui.updatePot();
+        await delay(500);
+
+        // Handle outcome
+        switch (outcome) {
+            case 'score':
+                this.state.scores[player.team]++;
+                this.ui.updateMessage("SCORE!", `${player.name} scores for Team ${player.team}!`);
+                await this.ui.animateClearPot();
+                this.state.pot = [];
+                this.state.currentPlayerIndex = (this.state.currentPlayerIndex + 1) % this.state.players.length;
+                break;
+            case 'breakaway-jack':
+            case 'breakaway-match':
+                this.ui.updateMessage("Breakaway!", `${player.name} clears the pot.`);
+                await this.ui.animateClearPot();
+                this.state.pot = [];
+                this.ui.updatePot();
+                // Player who caused breakaway plays again
+                this.ui.updateMessage(`${player.name}'s Turn`, "Breakaway! Play another card.");
+                // The current player index does not change
+                break;
+            case 'add':
+            default:
+                this.state.currentPlayerIndex = (this.state.currentPlayerIndex + 1) % this.state.players.length;
+                break;
+        }
+
+        this.ui.updateInfoDisplays();
+        
+        if (this.checkEndOfRound()) {
+            await this.handleRoundEnd();
+        } else {
+            this.nextTurn();
+        }
+    },
+
+    async executeAiTurn() {
+        const player = this.state.players[this.state.currentPlayerIndex];
+        await delay(this.config.aiDelay);
+
+        // Simple AI Logic: 1. Score, 2. Breakaway, 3. Play lowest card
+        let selectedCard = null;
+        const potSize = this.state.pot.length;
+        const topCard = potSize > 0 ? this.state.pot[potSize - 1] : null;
+
+        // 1. Can I score?
+        if (potSize === 1) {
+            const scoringCard = player.hand.find(c => c.rank === topCard.rank);
+            if (scoringCard) selectedCard = scoringCard;
+        }
+        
+        // 2. Can I breakaway?
+        if (!selectedCard && potSize >= 2) {
+            const breakawayCard = player.hand.find(c => c.rank === topCard.rank);
+            if (breakawayCard) selectedCard = breakawayCard;
+        }
+        
+        // 3. Do I have a Jack? (Play it if the pot is valuable)
+        if (!selectedCard && potSize >= 2) {
+            const jack = player.hand.find(c => c.rank === 'J');
+            if (jack) selectedCard = jack;
+        }
+
+        // 4. Play lowest card (Ace is high)
+        if (!selectedCard) {
+            const sortedHand = [...player.hand].sort((a, b) => {
+                const rankOrder = this.config.ranks;
+                return rankOrder.indexOf(a.rank) - rankOrder.indexOf(b.rank);
+            });
+            selectedCard = sortedHand[0];
+        }
+
+        this.processMove(player, selectedCard);
+    },
+
+    // --- PHASE 5: GAME PROGRESSION & END CONDITIONS ---
+
+    checkEndOfRound() {
+        return this.state.players.every(p => p.hand.length === 0);
+    },
+
+    async handleRoundEnd() {
+        if (this.state.deck.length > 0) {
+            // Deal new hands
+            this.ui.updateMessage("Empty Hands", "Dealing new cards...");
+            await delay(1000);
+            for (let i = 0; i < 4; i++) {
+                for (const player of this.state.players) {
+                    if (this.state.deck.length > 0) {
+                        const card = this.state.deck.pop();
+                        player.hand.push(card);
+                        this.ui.animateCardDeal(card, player);
+                        await delay(150);
+                    }
+                }
+            }
+             this.state.players.forEach(p => this.ui.updatePlayerHand(p));
+             this.nextTurn();
+        } else {
+            // Period is over
+            this.endPeriod();
+        }
+    },
+
+    async endPeriod() {
+        this.state.gamePhase = 'periodOver';
+        this.ui.updateMessage(`Period ${this.state.period} Over!`, `Final Score: Team A ${this.state.scores.A} - Team B ${this.state.scores.B}`);
+        await delay(4000);
+
+        if (this.state.period >= 3 && this.state.scores.A !== this.state.scores.B) {
+            this.checkGameOver();
+        } else {
+             if (this.state.period >=3 && this.state.scores.A === this.state.scores.B) {
+                this.state.isOvertime = true;
+                this.ui.updateMessage("Tied Game!", "Entering Sudden Death Overtime!");
+                await delay(2000);
+            }
+            this.state.period++;
+            this.state.dealerIndex = (this.state.dealerIndex + 1) % this.state.players.length;
+            this.startPeriod();
+        }
+    },
+    
+    checkGameOver() {
+        let winner, message;
+        if (this.state.scores.A > this.state.scores.B) {
+            winner = 'Team A';
+            message = 'Team A Wins!';
+        } else {
+            winner = 'Team B';
+            message = 'Team B Wins!';
+        }
+        this.endGame(winner, message);
+    },
+
+    endGame(winner, message) {
+        this.state.gamePhase = 'gameOver';
+        this.elements.gameOverMessage.textContent = message;
+        this.elements.gameOverSubMessage.textContent = `Final Score: Team A ${this.state.scores.A} - Team B ${this.state.scores.B}`;
+        this.elements.gameOverModal.classList.remove('hidden');
+    },
+
+    // --- PHASE 6: FINALIZATION & POLISH ---
+    
+    resetGame() {
+        this.resetState();
+        this.ui.clearBoard();
+        this.elements.gameOverModal.classList.add('hidden');
+        this.elements.gameContainer.classList.add('hidden');
+        this.elements.setupModal.classList.remove('hidden');
+    },
+    
+    // --- UI SUB-OBJECT ---
+    ui: {
+        renderBoard() {
+            const board = Game.elements.gameBoard;
+            board.innerHTML = ''; // Clear previous board
+            
+            Game.state.players.forEach(player => {
+                const playerArea = document.createElement('div');
+                playerArea.id = `player-${player.id}-area`;
+                playerArea.className = 'player-area';
+                playerArea.style.gridArea = `player${player.id}`;
+                
+                const teamColor = player.team === 'A' ? 'var(--team-a-color)' : 'var(--team-b-color)';
+                playerArea.innerHTML = `
+                    <div class="flex items-center mb-2">
+                        <span class="font-bold" style="color: ${teamColor};">${player.name}</span>
+                        <span id="dealer-chip-${player.id}" class="dealer-chip hidden">D</span>
+                    </div>
+                    <div id="player-${player.id}-hand" class="hand"></div>
+                `;
+                board.appendChild(playerArea);
+            });
+            
+            const potArea = document.createElement('div');
+            potArea.id = 'pot-area';
+            potArea.innerHTML = '<div id="pot"></div>';
+            board.appendChild(potArea);
+            Game.elements.potArea = document.getElementById('pot');
+        },
+
+        clearBoard() {
+            Game.elements.gameBoard.innerHTML = '';
+        },
+
+        renderCard(card) {
+            const isRed = card.suit === '♥' || card.suit === '♦';
+            const cardEl = document.createElement('div');
+            cardEl.className = `card ${isRed ? 'red' : ''}`;
+            cardEl.dataset.cardId = card.id;
+            cardEl.innerHTML = `
+                <div class="card-rank">${card.rank}</div>
+                <div class="card-suit">${card.suit}</div>
+            `;
+            return cardEl;
+        },
+
+        updatePlayerHand(player) {
+            const handEl = document.getElementById(`player-${player.id}-hand`);
+            if (!handEl) return;
+            handEl.innerHTML = '';
+            player.hand.forEach(card => {
+                const cardEl = this.renderCard(card);
+                if (player.isHuman && Game.state.gamePhase === 'playing' && Game.state.currentPlayerIndex === player.id) {
+                    cardEl.classList.add('playable');
+                    cardEl.onclick = () => {
+                        // Disable all cards after one is clicked
+                        handEl.querySelectorAll('.card').forEach(c => c.classList.remove('playable'));
+                        Game.processMove(player, card);
+                    };
+                }
+                handEl.appendChild(cardEl);
+            });
+        },
+
+        updatePot() {
+            this.potArea.innerHTML = '';
+            Game.state.pot.forEach((card, index) => {
+                const cardEl = this.renderCard(card);
+                cardEl.style.position = 'absolute';
+                cardEl.style.transform = `translateX(${(index - (Game.state.pot.length -1) / 2) * 20}px) rotate(${(Math.random() - 0.5) * 10}deg)`;
+                this.potArea.appendChild(cardEl);
+            });
+        },
+        
+        updateActivePlayer() {
+            document.querySelectorAll('.player-area').forEach(el => el.classList.remove('active'));
+            document.getElementById(`player-${Game.state.currentPlayerIndex}-area`)?.classList.add('active');
+            
+            document.querySelectorAll('.dealer-chip').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`dealer-chip-${Game.state.dealerIndex}`)?.classList.remove('hidden');
+        },
+
+        updateInfoDisplays() {
+            Game.elements.scoreA.textContent = `Team A: ${Game.state.scores.A}`;
+            Game.elements.scoreB.textContent = `Team B: ${Game.state.scores.B}`;
+            Game.elements.periodDisplay.textContent = Game.state.isOvertime ? 'Overtime' : `Period ${Game.state.period}`;
+        },
+        
+        updateMessage(main, sub = '') {
+            Game.elements.mainMessage.textContent = main;
+            Game.elements.subMessage.textContent = sub;
+        },
+        
+        animateCardDeal(card, player) {
+            const cardEl = this.renderCard(card);
+            cardEl.style.position = 'fixed'; // Use fixed for viewport-relative positioning
+            cardEl.style.top = '50%';
+            cardEl.style.left = '50%';
+            cardEl.style.transform = 'translate(-50%, -50%)';
+            cardEl.style.zIndex = '99';
+            document.body.appendChild(cardEl);
+
+            const destinationEl = player ? document.getElementById(`player-${player.id}-hand`) : this.potArea;
+            const destRect = destinationEl.getBoundingClientRect();
+            
+            // Animate to destination
+            cardEl.classList.add('is-dealing');
+            cardEl.style.transform = `translate(${destRect.left + destRect.width/2 - window.innerWidth/2}px, ${destRect.top + destRect.height/2 - window.innerHeight/2}px) scale(0.5)`;
+            
+            setTimeout(() => {
+                cardEl.remove();
+                this.updatePlayerHand(player);
+                this.updatePot();
+            }, 500);
+        },
+        
+        animatePlayCard(card, player) {
+            const cardEl = this.renderCard(card);
+            const handEl = document.getElementById(`player-${player.id}-hand`);
+            const handRect = handEl.getBoundingClientRect();
+            
+            cardEl.style.position = 'fixed';
+            cardEl.style.top = `${handRect.top + handRect.height/2}px`;
+            cardEl.style.left = `${handRect.left + handRect.width/2}px`;
+            cardEl.style.zIndex = '90';
+            document.body.appendChild(cardEl);
+            
+            const potRect = this.potArea.getBoundingClientRect();
+            
+            // Force repaint
+            void cardEl.offsetWidth;
+
+            cardEl.classList.add('is-playing');
+            cardEl.style.transform = `translate(${potRect.left + potRect.width/2 - (handRect.left + handRect.width/2)}px, ${potRect.top + potRect.height/2 - (handRect.top + handRect.height/2)}px)`;
+            
+            setTimeout(() => cardEl.remove(), 400);
+            this.updatePlayerHand(player);
+        },
+        
+        async animateClearPot() {
+            const potCards = this.potArea.querySelectorAll('.card');
+            const discardRect = Game.elements.discardPile.getBoundingClientRect();
+            const potRect = this.potArea.getBoundingClientRect();
+
+            potCards.forEach(cardEl => {
+                cardEl.classList.add('is-clearing');
+                cardEl.style.transform = `translate(${discardRect.left - potRect.left}px, ${discardRect.top - potRect.top}px) scale(0.1)`;
+                cardEl.style.opacity = '0';
+            });
+            
+            await delay(500);
+        }
+    }
+};
+
+// Start the application once the DOM is ready
+document.addEventListener('DOMContentLoaded', () => {
+    Game.init();
+});
+
+</script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+Video
+
+Deep Research
+
+Canvas
+
+Gemini can make mistakes, so double-check it
+

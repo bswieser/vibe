@@ -1,0 +1,141 @@
+// A utility function for delaying execution - useful for AI turns
+const delay = ms => new Promise(res => setTimeout(res, ms));
+
+class HockeyGame {
+    constructor(players, gameType) {
+        this.players = players; // Expects an array of player objects { id, name, team, isHuman, difficulty }
+        this.gameType = gameType;
+        this.deck = [];
+        this.pot = [];
+        this.discardPile = [];
+        this.playedCards = [];
+        this.currentPlayerIndex = 0;
+        this.dealerIndex = Math.floor(Math.random() * players.length);
+        this.scores = { 'A': 0, 'B': 0 };
+        this.periodScores = [{ A: 0, B: 0 }, { A: 0, B: 0 }, { A: 0, B: 0 }];
+        this.gamePhase = 'setup'; // setup, dealing, playing, periodOver, gameOver
+        this.period = 1;
+        this.isOvertime = false;
+
+        this.config = {
+            suits: ['♥', '♦', '♣', '♠'],
+            ranks: ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'],
+        };
+
+        console.log(`New Hockey Game instance created for ${this.gameType}.`);
+    }
+
+    // --- GAME STATE MANAGEMENT ---
+
+    /**
+     * Returns a snapshot of the current game state, safe to send to clients.
+     */
+    getState() {
+        return {
+            players: this.players.map(p => ({ ...p, hand: p.hand.length })), // Only send hand lengths, not the actual cards
+            pot: this.pot,
+            currentPlayerIndex: this.currentPlayerIndex,
+            dealerIndex: this.dealerIndex,
+            scores: this.scores,
+            periodScores: this.periodScores,
+            gamePhase: this.gamePhase,
+            period: this.period,
+            isOvertime: this.isOvertime,
+            deckSize: this.deck.length
+        };
+    }
+
+    /**
+     * Starts the first period of the game.
+     */
+    startPeriod() {
+        this.gamePhase = 'dealing';
+        this.pot = [];
+        this.playedCards.push(...this.discardPile);
+        this.discardPile = [];
+        this.createAndShuffleDeck();
+        
+        // Logic for dealing the initial 4 cards to players and pot
+        this.dealFaceOff();
+
+        this.gamePhase = 'playing';
+        this.currentPlayerIndex = (this.dealerIndex + 1) % this.players.length;
+        return this.getState();
+    }
+
+    createAndShuffleDeck() {
+        this.deck = [];
+        for (const suit of this.config.suits) {
+            for (const rank of this.config.ranks) {
+                this.deck.push({ rank, suit, id: `${rank}${suit}` });
+            }
+        }
+        for (let i = this.deck.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [this.deck[i], this.deck[j]] = [this.deck[j], this.state.deck[i]];
+        }
+    }
+    
+    drawCardFromDeck() {
+        const card = this.deck.pop();
+        if(card) this.playedCards.push(card);
+        return card;
+    }
+
+    dealFaceOff() {
+        const numPlayers = this.players.length;
+        for (let i = 0; i < 4; i++) {
+            for (let j = 0; j < numPlayers; j++) {
+                const playerIndex = (this.dealerIndex + 1 + j) % numPlayers;
+                const player = this.players[playerIndex];
+                const card = this.drawCardFromDeck();
+                if (card) player.hand.push(card);
+            }
+            let cardForPot, isValid = false;
+            while (!isValid && this.deck.length > 0) {
+                cardForPot = this.drawCardFromDeck();
+                if (cardForPot.rank !== 'J' && !this.pot.some(c => c.rank === cardForPot.rank)) {
+                    isValid = true;
+                } else {
+                    this.deck.splice(Math.floor(Math.random() * (this.deck.length + 1)), 0, cardForPot);
+                    this.playedCards = this.playedCards.filter(c => c.id !== cardForPot.id);
+                }
+            }
+            if(isValid) this.pot.push(cardForPot);
+        }
+    }
+
+    /**
+     * Processes a single card play from a user.
+     * @param {string} playerId - The ID of the player making the move.
+     * @param {string} cardId - The ID of the card being played.
+     * @returns {object} The result of the move, including new state and any events.
+     */
+    processMove(playerId, cardId) {
+        // ... Core game logic for a move ...
+        // This will be very similar to your client-side processMove, but will
+        // modify 'this.state' and return events instead of calling UI functions.
+        
+        // Placeholder logic
+        const player = this.players[this.currentPlayerIndex];
+        if (player.id !== playerId) {
+            return { error: "Not your turn." };
+        }
+
+        // Find and remove card from hand
+        const cardIndex = player.hand.findIndex(c => c.id === cardId);
+        if (cardIndex === -1) {
+            return { error: "Card not in hand." };
+        }
+        const [cardPlayed] = player.hand.splice(cardIndex, 1);
+        
+        this.pot.push(cardPlayed);
+        
+        // Advance to next player
+        this.currentPlayerIndex = (this.currentPlayerIndex + 1) % this.players.length;
+
+        return { event: 'move-successful', newState: this.getState() };
+    }
+}
+
+module.exports = HockeyGame;

@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Copts and Robbers - Multi-Room Dev Base</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Press Start 2P', cursive;
+            background-color: #1a1a1a; /* Dark background for retro feel */
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        #gameContainer {
+            background-color: #000;
+            border: 4px solid #555;
+            border-radius: 8px;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.2);
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        canvas {
+            display: block;
+            background-color: #222; /* Default room background if not specified */
+            border: 2px solid #444;
+            border-radius: 4px;
+            max-width: 100%;
+            height: auto;
+        }
+        .game-ui {
+            margin-top: 15px;
+            padding: 10px;
+            background-color: #333;
+            border-radius: 6px;
+            border: 2px solid #555;
+            text-align: center;
+            width: 100%;
+            max-width: 600px; /* Match typical canvas width */
+        }
+        .game-ui p {
+            margin: 5px 0;
+            font-size: 0.9em;
+        }
+        button {
+            font-family: 'Press Start 2P', cursive;
+            background-color: #4CAF50; /* Green */
+            border: none;
+            color: white;
+            padding: 10px 20px;
+            text-align: center;
+            text-decoration: none;
+            display: inline-block;
+            font-size: 1em;
+            margin: 10px 5px;
+            cursor: pointer;
+            border-radius: 5px;
+            box-shadow: 0 4px #999;
+            transition: all 0.1s ease-in-out;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        button:active {
+            background-color: #3e8e41;
+            box-shadow: 0 2px #666;
+            transform: translateY(2px);
+        }
+        h1 {
+            color: #FFD700; /* Gold color for title */
+            margin-bottom: 20px;
+        }
+        .instructions {
+            background-color: #282828;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            max-width: 600px;
+            text-align: left;
+            font-size: 0.8em;
+            border: 2px solid #444;
+        }
+        .instructions h2 {
+            font-size: 1.1em;
+            color: #FFA500; /* Orange for instruction heading */
+            margin-bottom: 10px;
+        }
+        .instructions ul {
+            list-style-type: none;
+            padding-left: 0;
+        }
+        .instructions li {
+            margin-bottom: 5px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Copts and Robbers</h1>
+
+    <div class="instructions">
+        <h2>Instructions: (Simplified for Demo)</h2>
+        <ul>
+            <li>You are the white square. Escape the pyramid!</li>
+            <li>Goal: Find 4 Jewels (J) & 1 Vase (V).</li>
+            <li>1. Find the Key (K).</li>
+            <li>2. Open Coffins (C) with the Key.</li>
+            <li>3. Take Jewels to the Vault Room (top-left, Green) & deposit on 'X'.</li>
+            <li>4. After 4 Jewels, find the Vase. With Vase, return to Vault to win.</li>
+            <li>Avoid Mummies (M)! Controls: Arrow Keys. Space: Action. R: Restart.</li>
+            <li>TODO: Update instructions for AZ movement, running, detailed item effects etc.</li>
+        </ul>
+    </div>
+
+    <div id="gameContainer">
+        <canvas id="gameCanvas"></canvas>
+        <div class="game-ui">
+            <p id="message">Welcome to Copts and Robbers!</p>
+            <p>Inventory: <span id="inventory">Empty</span></p>
+            <p>Jewels Deposited: <span id="jewelsDeposited">0</span>/4</p>
+            <p>Current Room: <span id="currentRoomCoords">1, 1</span></p>
+            </div>
+        <button id="restartButton">Restart Game</button>
+    </div>
+
+    <script>
+        // Game Constants and Configuration
+        const TILE_SIZE = 30;
+        const ROOM_COLS = 15;
+        const ROOM_ROWS = 10;
+        const MAZE_DIM_COLS = 2; // Number of rooms horizontally
+        const MAZE_DIM_ROWS = 2; // Number of rooms vertically
+        // TODO: Implement difficulty levels (Beginner, Advanced 1, Advanced 2)
+        // TODO: Beginner: 16 rooms, Advanced: 25 rooms. Current is MAZE_DIM_COLS * MAZE_DIM_ROWS.
+
+        const PlayerColor = '#FFFFFF';
+        const WallColor = '#8B4513';
+        const ThinWallColor = '#CD853F'; // Peru - For thin walls
+        const CoffinColor = '#A0522D';
+        const OpenCoffinColor = '#808080';
+        const KeyColor = '#FFD700';
+        const JewelColor = '#00FFFF'; // Representing "Stars"
+        const VaseColor = '#800080';  // Representing "Chalice" or "Fleur-de-lis"
+        const MummyColor = '#FF0000';
+        const GhostColor = '#E0E0E0'; // Light gray for ghosts
+        const VaultRoomColor = '#006400'; // DarkGreen
+        // TODO: Implement specific room colors (Orange, Blue, Purple, Green) based on original prompt
+        // Example for Orange room: const OrangeRoomColor = '#FFA500';
+
+        const VaultDepositSpotColor = '#90EE90';
+        const RingColor = '#C0C0C0'; // Silver for Ring
+        const KillerStoneColor = '#00BFFF'; // DeepSkyBlue for Killer Stone (Diamond)
+        const MagnetColor = '#708090'; // SlateGray for Magnet (u-shaped symbol)
+
+
+        // Game Elements
+        const EMPTY = 0;
+        const WALL = 1;
+        const COFFIN = 2;
+        const OPEN_COFFIN = 3;
+        const KEY_ITEM = 4; // Renamed to avoid conflict with 'KEY' const for keyboard
+        const JEWEL_ITEM = 5;
+        const VASE_ITEM = 6;
+        // const MUMMY_ENTITY = 7; // No longer placing mummies as tiles
+        const VAULT_DEPOSIT = 8;
+        const THIN_WALL = 9; // For walls that might be breakable or different interaction
+        // TODO: Define more tile types if needed (e.g., breakable barriers in vault)
+
+        // Game State
+        let canvas, ctx;
+        let player, mummies, ghosts, items, coffinsData;
+        let currentRoomX, currentRoomY; // Coordinates of the current room in the MAZE_DIM grid
+        let mazeLayout;
+        let roomBackgroundColors; // To store specific background colors for each room
+        let gameMessageEl, inventoryEl, jewelsDepositedEl, currentRoomCoordsEl;
+        let hasWon = false;
+        let hasLost = false;
+        let playerIsRunning = false; // For run mechanic
+        let currentPlayerSpeedFactor = 3; // Default speed, 0-7 range. Higher is slower for this logic.
+                                        // Original prompt: 7 is fastest. Adjust logic if using this.
+
+        // --- Room Templates ---
+        // TODO: Expand room templates or create a level editor/generator for 16-25 rooms.
+        // TODO: Maze layout is always the same for a given difficulty level, but the layout changes between difficulty levels.
+        const roomTemplates = [
+            // Template 0: Basic room with border walls
+            [
+                [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+                [1,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+                [1,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+                [1,0,0,0,0,0,0,0,0,0,0,0,0,0,1], // Exit points are implicitly borders without wall
+                [1,0,0,0,0,0,0,0,0,0,0,0,0,0,1], // Can add explicit door tiles later
+                [1,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+                [1,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+                [1,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+                [1,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+                [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            ],
+            // Template 1: Vault Room (top-left, 0,0)
+            [
+                [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+                [1,8,8,0,0,0,0,0,0,0,0,0,0,0,1], // 8 are deposit spots
+                [1,8,8,0,0,0,0,0,0,0,0,0,0,0,1], // TODO: Implement barrier breaking in vault as jewels are deposited.
+                [1,0,0,0,0,1,1,1,1,1,0,0,0,0,1],
+                [1,0,0,0,0,1,0,0,0,1,0,0,0,0,1],
+                [1,0,0,0,0,1,0,0,0,1,0,0,0,0,1],
+                [1,0,0,0,0,1,1,1,1,1,0,0,0,0,1],
+                [1,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+                [1,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+                [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            ],
+            // Template 2: Room with some internal walls and THIN_WALL example
+            [
+                [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+                [1,0,0,0,1,0,0,0,1,0,0,0,0,0,1],
+                [1,0,9,0,1,0,0,0,1,0,0,0,0,0,1], // 9 is THIN_WALL
+                [1,0,0,0,1,1,1,1,1,0,0,0,0,0,1],
+                [1,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+                [1,1,1,1,1,0,0,0,0,0,1,1,1,1,1],
+                [1,0,0,0,1,0,0,0,1,0,0,0,0,0,1],
+                [1,0,0,0,1,0,0,0,1,0,0,0,0,0,1],
+                [1,0,0,0,1,0,9,0,1,0,0,0,0,0,1], // 9 is THIN_WALL
+                [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            ]
+        ];
+
+        // --- Game Initialization ---
+        function initGame() {
+            canvas = document.getElementById('gameCanvas');
+            ctx = canvas.getContext('2d');
+            canvas.width = ROOM_COLS * TILE_SIZE;
+            canvas.height = ROOM_ROWS * TILE_SIZE;
+
+            gameMessageEl = document.getElementById('message');
+            inventoryEl = document.getElementById('inventory');
+            jewelsDepositedEl = document.getElementById('jewelsDeposited');
+            currentRoomCoordsEl = document.getElementById('currentRoomCoords');
+            document.getElementById('restartButton').addEventListener('click', () => resetGame(false)); // False for not full Ctrl+R reset
+            
+            setupInputListeners();
+            resetGame(true); // True for initial full reset
+            gameLoop(); // Start the main game loop
+        }
+
+        function resetGame(isFullReset) {
+            // TODO: Implement partial (R) vs full (Ctrl+R) restart logic.
+            // R: player returns to start, items/mummies remain. Dead mummies stay dead.
+            // Ctrl+R: full reset, all reincarnate, items return to start.
+            // For now, all resets are full resets.
+            
+            hasWon = false;
+            hasLost = false;
+            currentRoomX = MAZE_DIM_COLS - 1; // Start in bottom-right room (e.g., 1,1 in a 2x2)
+            currentRoomY = MAZE_DIM_ROWS - 1;
+
+            player = {
+                x: 1, y: 1, // Position within the room (tile coordinates)
+                inventory: null, // {type: ITEM_TYPE, id: 'itemId', color: ItemColor, originalProps: {}}
+                hasKey: false,
+                depositedJewels: 0,
+                color: PlayerColor,
+                // TODO: Implement player two-touch death by mummies (needs mummy interaction state)
+                mummyTouchCount: 0
+            };
+            playerIsRunning = false; // Reset running state
+
+            // Initialize mazeLayout and roomBackgroundColors
+            mazeLayout = [];
+            roomBackgroundColors = [];
+            for (let r = 0; r < MAZE_DIM_ROWS; r++) {
+                mazeLayout[r] = [];
+                roomBackgroundColors[r] = [];
+                for (let c = 0; c < MAZE_DIM_COLS; c++) {
+                    if (r === 0 && c === 0) { // Vault Room (top-left)
+                        mazeLayout[r][c] = JSON.parse(JSON.stringify(roomTemplates[1]));
+                        roomBackgroundColors[r][c] = VaultRoomColor;
+                    } else { // TODO: More sophisticated room selection based on difficulty/level design
+                        const templateIndex = (r + c) % 2 === 0 ? 0 : 2; // Alternate basic and walled
+                        mazeLayout[r][c] = JSON.parse(JSON.stringify(roomTemplates[templateIndex]));
+                        // TODO: Assign room colors based on original prompt (Orange, Blue, Purple, Green) rather than just alternating
+                        roomBackgroundColors[r][c] = (r + c) % 2 === 0 ? '#4A235A' : '#154360'; // Example: Purple / Blue
+                    }
+                }
+            }
+            
+            // Initialize coffins, items, mummies, ghosts
+            items = [];
+            coffinsData = [];
+            mummies = [];
+            ghosts = []; // Initialize ghosts array
+
+            // TODO: Item placement should be based on difficulty level.
+            // TODO: Mummies can be found hidden inside some coffins.
+
+            // Place Key
+            const keyRoomX = 1 % MAZE_DIM_COLS; const keyRoomY = 0 % MAZE_DIM_ROWS;
+            const keyId = 'key1';
+            coffinsData.push({ roomX: keyRoomX, roomY: keyRoomY, x: 7, y: 2, isOpen: false, contains: keyId, color: CoffinColor });
+            items.push({ type: KEY_ITEM, id: keyId, roomX: keyRoomX, roomY: keyRoomY, x: 7, y: 2, color: KeyColor, isCarried: false });
+            mazeLayout[keyRoomY][keyRoomX][2][7] = COFFIN; // Mark coffin on map tile
+
+            // Place Jewels
+            const jewelPositions = [
+                {rx: 0, ry: 1, x: 3, y: 3, id: 'j1'}, {rx: 1, ry: 1, x: 10, y: 5, id: 'j2'},
+                {rx: 0, ry: 0, x: 6, y: 7, id: 'j3'}, {rx: 1, ry: 0, x: 5, y: 8, id: 'j4'}
+            ];
+            jewelPositions.forEach(jp => {
+                coffinsData.push({ roomX: jp.rx, roomY: jp.ry, x: jp.x, y: jp.y, isOpen: false, contains: jp.id, color: CoffinColor });
+                items.push({ type: JEWEL_ITEM, id: jp.id, roomX: jp.rx, roomY: jp.ry, x: jp.x, y: jp.y, color: JewelColor, isCarried: false });
+                if (mazeLayout[jp.ry] && mazeLayout[jp.ry][jp.rx]) {
+                    mazeLayout[jp.ry][jp.rx][jp.y][jp.x] = COFFIN;
+                }
+            });
+
+            // Place Vase
+            const vaseRoomX = 1 % MAZE_DIM_COLS; const vaseRoomY = 1 % MAZE_DIM_ROWS;
+            const vaseId = 'vase1';
+            coffinsData.push({ roomX: vaseRoomX, roomY: vaseRoomY, x: 7, y: 7, isOpen: false, contains: vaseId, color: CoffinColor });
+            items.push({ type: VASE_ITEM, id: vaseId, roomX: vaseRoomX, roomY: vaseRoomY, x: 7, y: 7, color: VaseColor, isCarried: false });
+            mazeLayout[vaseRoomY][vaseRoomX][7][7] = COFFIN;
+            
+            // TODO: Place other items: Ring, Killer Stone, Magnet
+            // Example: items.push({ type: RING_ITEM, id: 'ring1', roomX: ..., roomY: ..., x: ..., y: ..., color: RingColor, isCarried: false });
+            // These might not be in coffins.
+
+            // Initialize Mummies
+            // TODO: Mummy count and speed based on difficulty (e.g., 1 on Beginner, 3 on Adv1, 5 on Adv2)
+            // TODO: Mummies are slow on beginner, faster on advanced.
+            if (MAZE_DIM_ROWS > 1 && MAZE_DIM_COLS > 0) {
+                mummies.push({
+                    roomX: 0, roomY: 1, x: ROOM_COLS - 2, y: ROOM_ROWS - 2,
+                    color: MummyColor, speed: 0.03, // speed is chance to move per frame for simple AI
+                    isDead: false // For Killer Stone or other mechanics
+                    // TODO: Mummy movement logic: "try to take a direct line to the player", "relentless". Pathfinding?
+                });
+            }
+
+            // TODO: Initialize Ghosts on Advanced 1 and Advanced 2 levels.
+            // if (currentDifficulty === 'Advanced1' || currentDifficulty === 'Advanced2') {
+            // ghosts.push({ roomX: ..., roomY: ..., x: ..., y: ..., /* other ghost properties */ });
+            // }
+            
+            updateUI();
+            showMessage("Welcome! Find the Key to open Coffins.", false);
+        }
+
+
+        // --- Game Loop ---
+        let lastTime = 0;
+        function gameLoop(timestamp) {
+            if (hasWon || hasLost) {
+                if (hasWon) showMessage("YOU ESCAPED THE PYRAMID!", true);
+                if (hasLost) showMessage("A MUMMY GOT YOU! GAME OVER.", true);
+                // TODO: Add proper game end screen or options
+                return; 
+            }
+
+            const deltaTime = (timestamp - lastTime) || 0; // Handle initial undefined timestamp
+            lastTime = timestamp;
+
+            update(deltaTime);
+            render();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // --- Update Game State ---
+        function update(deltaTime) {
+            // Called every frame by gameLoop
+            updateMummies(deltaTime);
+            updateGhosts(deltaTime); // Stub
+            // TODO: Other time-based updates if any
+        }
+
+        function updateMummies(deltaTime) {
+            mummies.forEach(mummy => {
+                if (mummy.isDead) return;
+                if (mummy.roomX === currentRoomX && mummy.roomY === currentRoomY) {
+                    // Simple AI: move towards player if in the same room
+                    // TODO: Implement "relentless" and "direct line to player" AI more accurately.
+                    // TODO: Mummy noise on first touch (player.mummyTouchCount)
+                    if (Math.random() < mummy.speed) { 
+                        let moveX = 0;
+                        let moveY = 0;
+                        if (player.x < mummy.x) moveX = -1;
+                        else if (player.x > mummy.x) moveX = 1;
+                        if (player.y < mummy.y) moveY = -1;
+                        else if (player.y > mummy.y) moveY = 1;
+
+                        let movedInX = false;
+                        if (Math.random() < 0.5) { // Try X then Y
+                            if (moveX !== 0 && !isWallOrOccupiedByOtherMummy(mummy.x + moveX, mummy.y, currentRoomX, currentRoomY, mummy)) {
+                                mummy.x += moveX; movedInX = true;
+                            }
+                            if (moveY !== 0 && !isWallOrOccupiedByOtherMummy(mummy.x, mummy.y + moveY, currentRoomX, currentRoomY, mummy)) {
+                                mummy.y += moveY;
+                            } else if (!movedInX && moveX !== 0 && !isWallOrOccupiedByOtherMummy(mummy.x + moveX, mummy.y, currentRoomX, currentRoomY, mummy)) {
+                                // Try X again if Y was blocked and X wasn't tried successfully
+                                mummy.x += moveX;
+                            }
+                        } else { // Try Y then X
+                            if (moveY !== 0 && !isWallOrOccupiedByOtherMummy(mummy.x, mummy.y + moveY, currentRoomX, currentRoomY, mummy)) {
+                                mummy.y += moveY; movedInX = true; // Misnomer, but indicates a move was made
+                            }
+                            if (moveX !== 0 && !isWallOrOccupiedByOtherMummy(mummy.x + moveX, mummy.y, currentRoomX, currentRoomY, mummy)) {
+                                mummy.x += moveX;
+                            } else if (!movedInX && moveY !== 0 && !isWallOrOccupiedByOtherMummy(mummy.x, mummy.y + moveY, currentRoomX, currentRoomY, mummy)) {
+                                mummy.y += moveY;
+                            }
+                        }
+                    }
+
+                    // Check collision with player
+                    if (player.x === mummy.x && player.y === mummy.y) {
+                        // TODO: Implement two-touch kill:
+                        // player.mummyTouchCount++;
+                        // showMessage("Mummy touched you!");
+                        // if (player.mummyTouchCount >= 2) hasLost = true;
+                        // else playMummySound();
+                        hasLost = true; // Simplified: instant loss
+                    }
+                }
+            });
+        }
+        
+        function updateGhosts(deltaTime) {
+            // TODO: Ghost AI (Advanced 1 and 2 levels)
+            // - Appear on certain levels
+            // - Pick up and move objects (not coffins). Rarely move items far (perhaps only a room away).
+            // - Reincarnate dead mummies.
+            // - Steal objects from the player (sometimes when player moves to next screen with ghost behind).
+            ghosts.forEach(ghost => {
+                if (ghost.roomX === currentRoomX && ghost.roomY === currentRoomY) {
+                    // Ghost logic here
+                }
+            });
+        }
+
+
+        // --- Rendering ---
+        function render() {
+            const currentBgColor = roomBackgroundColors[currentRoomY] ? roomBackgroundColors[currentRoomY][currentRoomX] : '#222';
+            ctx.fillStyle = currentBgColor;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const currentRoomLayout = mazeLayout[currentRoomY][currentRoomX];
+
+            for (let r = 0; r < ROOM_ROWS; r++) {
+                for (let c = 0; c < ROOM_COLS; c++) {
+                    const tile = currentRoomLayout[r][c];
+                    if (tile === WALL) {
+                        ctx.fillStyle = WallColor;
+                        ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                    } else if (tile === THIN_WALL) {
+                        // TODO: Render thin walls differently (e.g., half height or different color)
+                        ctx.fillStyle = ThinWallColor;
+                        ctx.fillRect(c * TILE_SIZE + TILE_SIZE / 4, r * TILE_SIZE, TILE_SIZE / 2, TILE_SIZE); // Example vertical thin wall
+                    } else if (tile === VAULT_DEPOSIT) {
+                        ctx.fillStyle = VaultDepositSpotColor;
+                        ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                        ctx.fillStyle = 'darkgreen';
+                        ctx.font = `${TILE_SIZE * 0.8}px 'Press Start 2P'`;
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText('X', c * TILE_SIZE + TILE_SIZE / 2, r * TILE_SIZE + TILE_SIZE / 2 + 2);
+                    } else if (tile === COFFIN || tile === OPEN_COFFIN) {
+                        // Coffins are drawn from coffinsData for more flexibility
+                    }
+                }
+            }
+            
+            coffinsData.forEach(coffin => {
+                if (coffin.roomX === currentRoomX && coffin.roomY === currentRoomY) {
+                    ctx.fillStyle = coffin.isOpen ? OpenCoffinColor : CoffinColor;
+                    ctx.fillRect(coffin.x * TILE_SIZE, coffin.y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                    ctx.fillStyle = '#FFF';
+                    ctx.font = `${TILE_SIZE * 0.6}px 'Press Start 2P'`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('C', coffin.x * TILE_SIZE + TILE_SIZE / 2, coffin.y * TILE_SIZE + TILE_SIZE / 2 + 2);
+                }
+            });
+
+            items.forEach(item => {
+                const inUnopenedCoffin = coffinsData.some(c => c.contains === item.id && !c.isOpen &&
+                                           c.roomX === item.roomX && c.roomY === item.roomY &&
+                                           c.x === item.x && c.y === item.y);
+                if (item.roomX === currentRoomX && item.roomY === currentRoomY && !item.isCarried && !inUnopenedCoffin) {
+                    ctx.fillStyle = item.color;
+                    ctx.fillRect(item.x * TILE_SIZE, item.y * TILE_SIZE, TILE_SIZE * 0.8, TILE_SIZE * 0.8); // Slightly smaller item
+                    let initial = '';
+                    if (item.type === KEY_ITEM) initial = 'K';
+                    else if (item.type === JEWEL_ITEM) initial = 'J';
+                    else if (item.type === VASE_ITEM) initial = 'V';
+                    // TODO: Initials for Ring (R?), Killer Stone (S?), Magnet (M?) - careful with Mummy 'M'
+                    
+                    ctx.fillStyle = '#000'; 
+                    ctx.font = `${TILE_SIZE * 0.5}px 'Press Start 2P'`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(initial, item.x * TILE_SIZE + TILE_SIZE / 2 - TILE_SIZE*0.1, item.y * TILE_SIZE + TILE_SIZE / 2 - TILE_SIZE*0.1 + 2);
+                }
+            });
+
+            mummies.forEach(mummy => {
+                if (mummy.isDead) return;
+                if (mummy.roomX === currentRoomX && mummy.roomY === currentRoomY) {
+                    ctx.fillStyle = mummy.color;
+                    ctx.fillRect(mummy.x * TILE_SIZE, mummy.y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                    ctx.fillStyle = '#FFF'; 
+                    ctx.font = `${TILE_SIZE * 0.6}px 'Press Start 2P'`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('M', mummy.x * TILE_SIZE + TILE_SIZE / 2, mummy.y * TILE_SIZE + TILE_SIZE / 2 + 2);
+                }
+            });
+            
+            // TODO: Render Ghosts
+            ghosts.forEach(ghost => {
+                 if (ghost.roomX === currentRoomX && ghost.roomY === currentRoomY) {
+                    ctx.fillStyle = GhostColor; // Potentially semi-transparent
+                    // ctx.globalAlpha = 0.7;
+                    ctx.fillRect(ghost.x * TILE_SIZE, ghost.y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                    // ctx.globalAlpha = 1.0;
+                    // Draw ghost symbol if any
+                 }
+            });
+
+            ctx.fillStyle = player.color;
+            ctx.fillRect(player.x * TILE_SIZE, player.y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+        }
+
+        // --- Input Handling ---
+        let lastMoveTime = 0;
+        const moveDelay = 100; // milliseconds between moves for tile-based movement
+                               // Adjust for desired responsiveness vs. speed control
+        
+        function setupInputListeners() {
+            document.addEventListener('keydown', (e) => {
+                if (hasWon || hasLost) return;
+
+                const now = Date.now();
+                if (now - lastMoveTime < moveDelay && !(e.key === ' ' || e.key.toLowerCase() === 'r')) return; // Throttle movement, but not actions/restart
+
+                lastMoveTime = now;
+
+                let newPlayerX = player.x;
+                let newPlayerY = player.y;
+                let attemptedMove = false;
+
+                switch (e.key.toLowerCase()) {
+                    // TODO: Implement AZ movement (e.g. 'a' for up, 'z' for down or reconfigurable)
+                    case 'arrowup': case 'a': newPlayerY--; attemptedMove = true; break;
+                    case 'arrowdown': case 'z': newPlayerY++; attemptedMove = true; break;
+                    case 'arrowleft': newPlayerX--; attemptedMove = true; break;
+                    case 'arrowright': newPlayerX++; attemptedMove = true; break;
+                    case ' ': handleAction(); break; // Spacebar for actions
+                    case 'r': // Restart game
+                        if (e.ctrlKey) { // Ctrl+R for full reset
+                            // TODO: Implement full reset logic (all items back to start, mummies reincarnate)
+                            showMessage("Full Reset (Ctrl+R) - Stubbed", false);
+                            resetGame(true); 
+                        } else { // R for partial reset
+                            // TODO: Implement partial reset (player to start, mummies/items persist, dead mummies stay dead)
+                            showMessage("Partial Reset (R) - Stubbed, performs full for now", false);
+                            resetGame(false); 
+                        }
+                        break;
+                    // TODO: Implement Speed Control (0-7 keys)
+                    // case '0': case '1': ... case '7': handleSpeedControl(e.key); break;
+                    // TODO: Implement Keyboard Remapping (Ctrl+C) - Advanced
+                    // case 'c': if (e.ctrlKey) handleKeyRemap(); break;
+                }
+                
+                // TODO: Implement Run mechanic ("press twice to run", "any key press stops running")
+                // This would likely involve tracking key press times or a toggle state for `playerIsRunning`.
+                // If `playerIsRunning`, player might move 2 tiles or have reduced `moveDelay`.
+
+                if (attemptedMove) {
+                    let oldRoomX = currentRoomX;
+                    let oldRoomY = currentRoomY;
+                    let playerOldXInRoom = player.x;
+                    let playerOldYInRoom = player.y;
+
+                    if (newPlayerX < 0) { // Try move to room left
+                        if (currentRoomX > 0) {
+                            currentRoomX--; player.x = ROOM_COLS - 1; player.y = newPlayerY; // Enter from right
+                        } else { /* Hit maze boundary */ }
+                    } else if (newPlayerX >= ROOM_COLS) { // Try move to room right
+                        if (currentRoomX < MAZE_DIM_COLS - 1) {
+                            currentRoomX++; player.x = 0; player.y = newPlayerY; // Enter from left
+                        } else { /* Hit maze boundary */ }
+                    } else if (newPlayerY < 0) { // Try move to room up
+                        if (currentRoomY > 0) {
+                            currentRoomY--; player.y = ROOM_ROWS - 1; player.x = newPlayerX; // Enter from bottom
+                        } else { /* Hit maze boundary */ }
+                    } else if (newPlayerY >= ROOM_ROWS) { // Try move to room down
+                        if (currentRoomY < MAZE_DIM_ROWS - 1) {
+                            currentRoomY++; player.y = 0; player.x = newPlayerX; // Enter from top
+                        } else { /* Hit maze boundary */ }
+                    } else { // Movement within the same room
+                        if (!isWall(newPlayerX, newPlayerY, currentRoomX, currentRoomY) &&
+                            !isOccupiedByMummy(newPlayerX, newPlayerY, currentRoomX, currentRoomY)) { // Prevent moving onto mummy tile directly
+                            player.x = newPlayerX;
+                            player.y = newPlayerY;
+                        }
+                    }
+                    
+                    // "Kick back" mechanic: If player moved to a new room and new position is a wall
+                    if ((oldRoomX !== currentRoomX || oldRoomY !== currentRoomY) && 
+                        isWall(player.x, player.y, currentRoomX, currentRoomY)) {
+                        showMessage("Blocked entering new room! Kicked back.", false);
+                        currentRoomX = oldRoomX;
+                        currentRoomY = oldRoomY;
+                        player.x = playerOldXInRoom;
+                        player.y = playerOldYInRoom;
+                    }
+
+                    checkItemInteractions(); 
+                    updateUI();
+                }
+            });
+        }
+
+        function handleAction() {
+            // 1. Try to open a coffin (player must be on or adjacent to coffin)
+            const directions = [{dx:0, dy:0}, {dx:0, dy:-1}, {dx:0, dy:1}, {dx:-1, dy:0}, {dx:1, dy:0}];
+            for (const dir of directions) {
+                const targetX = player.x + dir.dx;
+                const targetY = player.y + dir.dy;
+                const coffin = coffinsData.find(c => c.roomX === currentRoomX && c.roomY === currentRoomY && 
+                                               c.x === targetX && c.y === targetY && !c.isOpen);
+                if (coffin) {
+                    if (player.hasKey) {
+                        coffin.isOpen = true;
+                        // Ensure the visual tile on map reflects open coffin if it was 'COFFIN' type
+                        if (mazeLayout[currentRoomY][currentRoomX][targetY][targetX] === COFFIN) {
+                           mazeLayout[currentRoomY][currentRoomX][targetY][targetX] = OPEN_COFFIN;
+                        }
+                        const revealedItem = items.find(item => item.id === coffin.contains);
+                        if (revealedItem) {
+                            showMessage(`Opened coffin! Found a ${getItemUserFriendlyName(revealedItem)}!`);
+                        } else { showMessage("Opened coffin! It's empty."); }
+                        updateUI(); return;
+                    } else { showMessage("You need a Key to open this coffin."); return; }
+                }
+            }
+
+            // 2. Try to pick up an item (player must be on the item's tile)
+            if (!player.inventory) { // Player can only carry one item
+                const itemOnGround = items.find(item => item.roomX === currentRoomX && item.roomY === currentRoomY &&
+                                                 item.x === player.x && item.y === player.y && !item.isCarried &&
+                                                 !coffinsData.some(c => c.contains === item.id && !c.isOpen && 
+                                                                    c.roomX === item.roomX && c.roomY === item.roomY && 
+                                                                    c.x === item.x && c.y === item.y));
+                if (itemOnGround) {
+                    if (itemOnGround.type === VASE_ITEM && player.depositedJewels < 4) {
+                        showMessage("Must deposit all 4 Jewels before taking the Vase!"); return;
+                    }
+                    player.inventory = itemOnGround;
+                    itemOnGround.isCarried = true;
+                    if (itemOnGround.type === KEY_ITEM) player.hasKey = true;
+                    showMessage(`Picked up the ${getItemUserFriendlyName(itemOnGround)}!`);
+                    updateUI(); return;
+                }
+            } else { // 3. Try to drop current inventory item
+                const currentTileType = mazeLayout[currentRoomY][currentRoomX][player.y][player.x];
+                const isUnopenedCoffinOnTile = coffinsData.some(c => c.roomX === currentRoomX && c.roomY === currentRoomY && 
+                                                              c.x === player.x && c.y === player.y && !c.isOpen);
+                if (currentTileType !== WALL && currentTileType !== THIN_WALL && !isUnopenedCoffinOnTile &&
+                    !isOccupiedByMummy(player.x, player.y, currentRoomX, currentRoomY) && /* TODO: Check for other entities */
+                    !items.some(i => i.roomX === currentRoomX && i.roomY === currentRoomY && i.x === player.x && i.y === player.y && !i.isCarried && i.id !== player.inventory.id) // Don't drop on another item
+                    ) {
+                    const itemToDrop = player.inventory;
+                    itemToDrop.isCarried = false;
+                    itemToDrop.roomX = currentRoomX; itemToDrop.roomY = currentRoomY;
+                    itemToDrop.x = player.x; itemToDrop.y = player.y;
+                    
+                    showMessage(`Dropped the ${getItemUserFriendlyName(itemToDrop)}.`);
+                    if (itemToDrop.type === KEY_ITEM) player.hasKey = false; // Simplistic: if you drop the key, you no longer "have" it in general sense.
+                                                                          // Original game might let you keep key 'power' even if not holding.
+                    player.inventory = null;
+                    updateUI(); return;
+                } else { showMessage("Cannot drop item here!"); return; }
+            }
+            showMessage("Nothing to do here.");
+        }
+
+        function checkItemInteractions() {
+            // Auto-deposit jewel
+            if (player.inventory && player.inventory.type === JEWEL_ITEM && currentRoomX === 0 && currentRoomY === 0) {
+                const currentTileInVault = mazeLayout[0][0][player.y][player.x];
+                if (currentTileInVault === VAULT_DEPOSIT) {
+                    // TODO: Check if this specific deposit spot already has a jewel. For now, any spot works up to 4.
+                    player.depositedJewels++;
+                    showMessage(`Deposited a Jewel! (${player.depositedJewels}/4)`);
+                    items = items.filter(item => item.id !== player.inventory.id); // Jewel is "gone"
+                    player.inventory = null;
+                    
+                    // TODO: Depositing jewels can break down barriers within the vault room.
+                    // if (player.depositedJewels === 1) breakBarrier(1);
+                    
+                    if (player.depositedJewels === 4) {
+                        showMessage("All Jewels deposited! Now find the Vase!");
+                    }
+                    updateUI();
+                }
+            }
+
+            // Win condition
+            if (player.inventory && player.inventory.type === VASE_ITEM && player.depositedJewels === 4 && 
+                currentRoomX === 0 && currentRoomY === 0) {
+                // TODO: Player might need to be on a specific tile in Vault or just enter it.
+                hasWon = true;
+            }
+            
+            // TODO: Implement item effects (Ring, Killer Stone, Magnet)
+            // Example: if player.inventory.type === RING_ITEM, activateRingEffect();
+            // Example: if player nearby mummy with Killer Stone, handleKillerStone();
+        }
+        
+        // --- Helper Functions ---
+        function isWall(x, y, roomX, roomY) {
+            if (!mazeLayout[roomY] || !mazeLayout[roomY][roomX] || 
+                y < 0 || y >= ROOM_ROWS || x < 0 || x >= ROOM_COLS) return true; // Out of bounds is like a wall
+            const tile = mazeLayout[roomY][roomX][y][x];
+            return tile === WALL || tile === THIN_WALL; // Treat thin wall as solid for basic movement
+            // TODO: Specific interaction for THIN_WALL if needed (e.g. magnet pulling through it but not walking)
+        }
+
+        function isOccupiedByMummy(x, y, roomX, roomY) {
+            return mummies.some(m => !m.isDead && m.roomX === roomX && m.roomY === roomY && m.x === x && m.y === y);
+        }
+        
+        function isWallOrOccupiedByOtherMummy(x, y, roomX, roomY, currentMummy) {
+            if (isWall(x,y,roomX,roomY)) return true;
+            return mummies.some(m => m !== currentMummy && !m.isDead && m.roomX === roomX && m.roomY === roomY && m.x === x && m.y === y);
+        }
+
+
+        function getItemUserFriendlyName(item) {
+            if (!item) return "nothing";
+            switch (item.type) {
+                case KEY_ITEM: return "Key";
+                case JEWEL_ITEM: return "Jewel";
+                case VASE_ITEM: return "Vase";
+                // TODO: Add names for Ring, Killer Stone, Magnet
+                default: return "strange object";
+            }
+        }
+
+        function updateUI() {
+            let inventoryText = player.inventory ? getItemUserFriendlyName(player.inventory) : 'Empty';
+            if (player.hasKey && (!player.inventory || player.inventory.type !== KEY_ITEM)) {
+                 inventoryText += " (Has Key)";
+            }
+            inventoryEl.textContent = inventoryText;
+            jewelsDepositedEl.textContent = `${player.depositedJewels}/4`;
+            currentRoomCoordsEl.textContent = `${currentRoomX}, ${currentRoomY}`;
+            // TODO: Update UI for player speed, mummy alerts, etc.
+        }
+        
+        function showMessage(msg, important = false) {
+            gameMessageEl.textContent = msg;
+            gameMessageEl.style.color = important ? '#FFD700' : '#FFFFFF';
+            gameMessageEl.style.fontWeight = important ? 'bold' : 'normal';
+        }
+        
+        // TODO: Placeholder functions for stubbed features
+        function setDifficulty(level) { /* console.log("Setting difficulty to: " + level); */ }
+        function activateRingEffect() { /* console.log("Ring effect activated - STUB"); */ }
+        function handleKillerStone() { /* console.log("Killer Stone interaction - STUB"); */ }
+        function handleMagnetEffect() { /* console.log("Magnet effect - STUB"); */ }
+        function playMummySound() { /* console.log("Mummy sound plays - STUB"); */ }
+        function handleSpeedControl(key) { /* console.log("Speed control: " + key + " - STUB"); playerSpeedFactor = ... */ }
+        function handleKeyRemap() { /* console.log("Ctrl+C Key Remap - STUB"); */ }
+        function breakBarrierInVault(barrierId) { /* console.log("Breaking barrier: " + barrierId + " - STUB"); */ }
+
+
+        // --- Start Game ---
+        window.onload = initGame;
+
+    </script>
+</body>
+</html>

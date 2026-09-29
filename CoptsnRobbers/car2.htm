@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Copts and Robbers - Multi-Level</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Press Start 2P', cursive;
+            background-color: #111;
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        .btn-action {
+            background-color: #008CBA; border: none; color: white;
+            padding: 12px; font-family: 'Press Start 2P', cursive; font-size: 0.7em;
+            cursor: pointer; border-radius: 4px; transition: 0.2s; outline: none;
+        }
+        .btn-action:hover { filter: brightness(1.2); }
+        select.btn-action { appearance: none; text-align: center; background-color: #d35400; }
+
+        #gameContainer {
+            background-color: #000; border: 4px solid #555; border-radius: 8px;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.1); padding: 15px;
+            display: flex; flex-direction: row; gap: 20px; align-items: flex-start;
+            flex-wrap: wrap; justify-content: center; position: relative;
+        }
+        
+        canvas {
+            display: block; background-color: #000; border: 2px solid #444;
+            image-rendering: pixelated;
+        }
+        
+        .side-panel {
+            display: flex; flex-direction: column; gap: 15px; width: 360px;
+        }
+
+        .game-ui {
+            padding: 15px; background-color: #222; border-radius: 6px;
+            border: 2px solid #555; text-align: left; width: 100%; box-sizing: border-box;
+        }
+        .game-ui p { margin: 8px 0; font-size: 0.7em; line-height: 1.4; display: block;}
+        .highlight { color: #FFD700; }
+
+        #minimap { background-color: #000; border: 2px solid #555; border-radius: 4px; width: 360px; height: 240px; }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <div class="main-col">
+            <canvas id="gameCanvas" width="560" height="384"></canvas>
+        </div>
+        
+        <div class="side-panel">
+            <select id="levelSelect" class="btn-action" style="width:100%" onchange="setupLevel()">
+                <option value="1">Level 1: The Crypt</option>
+                <option value="2">Level 2: Wigngs</option>
+            </select>
+            
+            <canvas id="minimap" width="360" height="240"></canvas>
+            <div style="font-size: 0.55em; color: #aaa; text-align: left; line-height: 1.8; padding: 0 5px;">
+                <span style="display:inline-block; width:32%;"><span style="color:#FF0">■</span> Player</span>
+                <span style="display:inline-block; width:32%;"><span style="color:#F00">■</span> Mummy</span>
+                <span style="display:inline-block; width:32%;"><span style="color:#FFF">■</span> Ghost/Key</span>
+                <span style="display:inline-block; width:32%;"><span style="color:#A0522D">■</span> Coffin</span>
+                <span style="display:inline-block; width:32%;"><span style="color:#FFD700">■</span> Vase</span>
+                <span style="display:inline-block; width:32%;"><span style="color:#0080FF">■</span> Magnet</span>
+            </div>
+            <div class="game-ui">
+                <p id="message" style="color: #00FFFF; font-size: 0.9em; text-align: center; margin-bottom: 15px; min-height: 30px;">Welcome, Explorer!</p>
+                <p>Holding: <span id="inventory" class="highlight">Empty</span></p>
+                <p>Vault Stars: <span id="jewelsDeposited" class="highlight">0</span>/4</p>
+                <p>Room ID: <span id="currentRoomId" class="highlight">0</span></p>
+            </div>
+            <button class="btn-action" onclick="setupLevel()" style="width:100%">Restart Level</button>
+        </div>
+    </div>
+
+    <script>
+        // --- LEVEL DATA ARCHIVE (Hex & CSV Encoded) ---
+        const LEVELS = {
+            1: {
+                spawnRoom: 1,
+                mapState: [
+                    "1,Tmpl_3,#4066e5,29,2,9,4,170,50", "2,Tmpl_4,#f26d21,30,3,10,1,290,50", "3,Tmpl_2,#4066e5,27,4,11,2,410,50",
+                    "4,Tmpl_2,#31b52d,28,1,12,3,530,50", "9,Tmpl_12,#31b52d,1,10,17,12,170,130", "10,Tmpl_5,#4066e5,2,11,18,9,290,130",
+                    "11,Tmpl_6,#c247a8,3,12,19,10,410,130", "12,Tmpl_11,#f26d21,4,9,20,11,530,130", "17,Tmpl_13,#c247a8,9,18,29,20,170,210",
+                    "18,Tmpl_14,#c247a8,10,19,30,17,290,210", "19,Tmpl_7,#31b52d,11,20,27,18,410,210", "20,Tmpl_8,#c247a8,12,17,28,19,530,210",
+                    "27,Tmpl_2,#f26d21,19,28,3,30,410,290", "28,Tmpl_2,#c247a8,20,29,4,27,530,290", "29,Tmpl_9,#f26d21,17,30,1,28,170,290",
+                    "30,Tmpl_10,#31b52d,18,27,2,29,290,290"
+                ],
+                templates: [
+                    { id: "Tmpl_2", metadata: { cols: 8, rows: 8, accuracy: "100%" }, colors: ["#31b52d"], data: ["e7","81","81","00","00","81","81","e7"] },
+                    { id: "Tmpl_3", metadata: { cols: 8, rows: 8, accuracy: "100%" }, colors: ["#4066e5"], data: ["ff","80","80","00","00","ff","80","81"] },
+                    { id: "Tmpl_4", metadata: { cols: 8, rows: 8, accuracy: "100%" }, colors: ["#f26d21"], data: ["ff","01","01","00","00","ff","01","81"] },
+                    { id: "Tmpl_5", metadata: { cols: 8, rows: 8, accuracy: "100%" }, colors: ["#4066e5"], data: ["81","00","ff","00","f8","00","00","ff"] },
+                    { id: "Tmpl_6", metadata: { cols: 8, rows: 8, accuracy: "100%" }, colors: ["#c247a8"], data: ["e7","00","ff","00","07","00","00","87"] },
+                    { id: "Tmpl_7", metadata: { cols: 8, rows: 8, accuracy: "100%" }, colors: ["#31b52d"], data: ["87","80","80","ff","ff","80","80","e7"] },
+                    { id: "Tmpl_8", metadata: { cols: 8, rows: 8, accuracy: "100%" }, colors: ["#c247a8"], data: ["e1","00","00","e0","e0","00","00","e7"] },
+                    { id: "Tmpl_9", metadata: { cols: 8, rows: 8, accuracy: "100%" }, colors: ["#f26d21"], data: ["81","80","fe","02","02","83","80","ff"] },
+                    { id: "Tmpl_10", metadata: { cols: 8, rows: 8, accuracy: "100%" }, colors: ["#31b52d"], data: ["ff","01","01","00","00","ff","01","ff"] },
+                    { id: "Tmpl_11", metadata: { cols: 8, rows: 8, accuracy: "Merged" }, colors: ["#f26d21"], data: ["e7","00","ff","00","ff","00","00","e1"] },
+                    { id: "Tmpl_12", metadata: { cols: 8, rows: 8, accuracy: "Merged" }, colors: ["#31b52d"], data: ["81","00","f9","08","cf","38","08","89"] },
+                    { id: "Tmpl_13", metadata: { cols: 8, rows: 8, accuracy: "Merged" }, colors: ["#c247a8"], data: ["89","09","09","08","08","0f","01","81"] },
+                    { id: "Tmpl_14", metadata: { cols: 35, rows: 32, vault: true }, colors: ["#c247a8"], data: [
+                        "7ffffffff", "7ffffffff", "7ffffffff", "7ffffffff", "7ffffffff", "7ffffffff", "7ffffffff", "7ffffffff",
+                        "7fc3fe1ff", "7fc3fe1ff", "7fc3fe1ff", "7fc3fe1ff", "00000000f", "00000000f", "00000000f", "00000000f",
+                        "00000000f", "00000000f", "00000000f", "00000000f", "7fc3fe1ff", "7fc3fe1ff", "7fc3fe1ff", "7fc3fe1ff",
+                        "7ffffffff", "7ffffffff", "7ffffffff", "7ffffffff", "7ffffffff", "7ffffffff", "7ffffffff", "7ffffffff"
+                    ]}
+                ]
+            },
+            2: {
+                spawnRoom: 0,
+                mapState: [
+                    "0,Tmpl_2,#4066e5,5,1,5,11", "1,Tmpl_3,#f26d21,6,2,6,0", "2,Tmpl_4,#31b52d,7,3,7,1", "3,Tmpl_5,#c247a8,13,4,8,2",
+                    "4,Tmpl_6,#4066e5,9,11,9,3", "5,Tmpl_7,#c247a8,0,6,0,16", "6,Tmpl_8,#31b52d,1,7,1,5", "7,Tmpl_9,#c247a8,2,8,2,6",
+                    "8,Tmpl_10,#c247a8,3,9,13,7", "9,Tmpl_11,#f26d21,4,15,4,8", "11,Tmpl_12,#31b52d,21,0,16,4", "13,Tmpl_13,#31b52d,8,20,3,21",
+                    "15,Tmpl_14,#f26d21,20,16,20,9", "16,Tmpl_15,#4066e5,11,5,21,15", "20,Tmpl_16,#4066e5,15,21,15,13", "21,Tmpl_17,#c247a8,16,13,11,20"
+                ],
+                templates: [
+                  { "id": "Tmpl_2", "metadata": { "width": 140, "height": 96, "cols": 46, "rows": 32, "accuracy": "100%" }, "colors": [ "#4066e5" ], "data": [ "3fffffffffff", "3fffffffffff", "3fffffffffff", "3fffffffffff", "3f0020000000", "3f0020000000", "3f0020000000", "3f0020000000", "3f0020000000", "3f0020000000", "3f0020000000", "3f00207fffff", "3f00207fffff", "3f0020400000", "3f0020400000", "3f0020400000", "3f0020400000", "3f0020400000", "3f0020400000", "3f0020400000", "3f002043ffc0", "3f0020420000", "3f0020420000", "3f0020420000", "3f0020420000", "3f0020420000", "3f0020420000", "3f0020420000", "3f0000400001", "3f0000400001", "3f0000400001", "3f000040003f" ] },
+                  { "id": "Tmpl_3", "metadata": { "width": 140, "height": 96, "cols": 46, "rows": 32, "accuracy": "100%" }, "colors": [ "#f26d21" ], "data": [ "3fffffffffff", "3fffffffffff", "3fffffffffff", "3fffffffffff", "0003e0000000", "0003e0000000", "0003e0000000", "0003e0000000", "0003fffff840", "0003e0010040", "0003e0010040", "3f03e00107c0", "3f03e0400000", "0103e0400000", "0103e0400000", "0103e07fffff", "0103e001ffff", "0103e001ffff", "0103e001ffff", "0103e001ffff", "0103ff81ffff", "0103e081fc00", "0103e081fc00", "0103e081fc00", "0103e001fc30", "0103e001fc30", "0103e001fc30", "0103e07ffc30", "2103e07ffc00", "2103e001fc00", "2103e001fc00", "3f03e001ffff" ] },
+                  { "id": "Tmpl_4", "metadata": { "width": 140, "height": 96, "cols": 46, "rows": 32, "accuracy": "100%" }, "colors": [ "#31b52d" ], "data": [ "3fffffffffff", "3f0000000000", "3f0000000000", "3f0000000000", "000000000000", "000000000000", "000000000000", "000000000000", "0007ffffffff", "000400600000", "000400600000", "000400600000", "000400600000", "000400600000", "000400600000", "3ffc0061ffff", "3ffc1861f800", "3ffc1861f800", "3ffc1861f800", "3ffc1861f800", "3ffc1861f800", "3fc01861f800", "3fc01861f800", "3fc01861ffff", "00c21801ffff", "00c21801ffff", "00c21801ffff", "00c3f801ffff", "00001801ffff", "00001801ffff", "00001801ffff", "3fffffffffff" ] },
+                  { "id": "Tmpl_5", "metadata": { "width": 140, "height": 96, "cols": 46, "rows": 32, "accuracy": "100%" }, "colors": [ "#c247a8" ], "data": [ "3fffffffffff", "000020000000", "000020000000", "000020000000", "00f8007e0000", "00f8007e0000", "00f8007e0000", "00f8007e0000", "3fffffffffff", "000000000000", "000000000000", "000000000000", "000000000000", "000000000000", "000000000000", "3fffffffffff", "00000000003f", "00000000003f", "00000000003f", "00000000003f", "00000001fc3f", "000000000c00", "000000000c00", "3ffffffe0fc0", "3f001ffe0c00", "3f001ffe0c00", "3f001ffe0c00", "3f001ffe0c3f", "3f07fffe003f", "3f001ffe003f", "3f001ffe003f", "3f001ffe003f" ] },
+                  { "id": "Tmpl_6", "metadata": { "width": 140, "height": 96, "cols": 46, "rows": 32, "accuracy": "100%" }, "colors": [ "#4066e5" ], "data": [ "3fffffffffff", "00f80001ffff", "00f80001ffff", "00f80001ffff", "00001f800fff", "00001f800fff", "00001f800fff", "00001f800fff", "3ff81ffe003f", "00001ffe003f", "00001ffe003f", "00001ffe003f", "00001ffff03f", "00001ffff03f", "00001ffff03f", "3f001ffff03f", "3f0000c0003f", "3f0000c0003f", "3f0000c0003f", "3f0000c0003f", "3f07e0c1ffff", "0007e0c1ffff", "0007e0c1ffff", "0007e0c1ffff", "000000c0003f", "000000c0003f", "000000c0003f", "3ff800c0003f", "3f001ffe003f", "3f001ffe003f", "3f001ffe003f", "3f001ffe003f" ] },
+                  { "id": "Tmpl_7", "metadata": { "width": 140, "height": 96, "cols": 46, "rows": 32, "accuracy": "100%" }, "colors": [ "#c247a8" ], "data": [ "3f0000400001", "3f0000400001", "3f0000400001", "3f0000400001", "3f003041ffff", "3f003041ffc0", "3f003041ffc0", "3f003041ffc0", "3f0030400000", "3f0030400000", "3f0030400000", "3f00307fffff", "3f00307e003f", "3f00307e003f", "3f00307e003f", "3ff8307e003f", "3f0030000c00", "3f0030000c00", "3f0030000c00", "3f07ffffffc0", "3f07ffffffc0", "3f0030000c00", "3f0030000c00", "3f0030000c00", "3ff8007e003f", "3ff8007e003f", "3ff8007e003f", "3ff8007e003f", "3fffffffffff", "3fffffffffff", "3fffffffffff", "3fffffffffff" ] },
+                  { "id": "Tmpl_8", "metadata": { "width": 140, "height": 96, "cols": 46, "rows": 32, "accuracy": "100%" }, "colors": [ "#31b52d" ], "data": [ "3f03e001ffff", "3f03e001ffff", "3f03e001ffff", "3f03e001ffff", "3f000000003f", "00000000003f", "00000000003f", "00000000003f", "00000000003f", "00000000003f", "00000000003f", "3fffffffffff", "3f0400401800", "3f0400401800", "3f0400401800", "3f0400401800", "000410400000", "000410400000", "000410400000", "000410400000", "00041041ffff", "00041040183f", "00041040183f", "00041040183f", "3f001000003f", "3f001000003f", "3f001000003f", "3f001000003f", "3fffffffffff", "3fffffffffff", "3fffffffffff", "3fffffffffff" ] },
+                  { "id": "Tmpl_9", "metadata": { "width": 140, "height": 96, "cols": 46, "rows": 32, "vault": true, "accuracy": "100%" }, "colors": [ "#c247a8" ], "data": [ "3fffffffffff", "3fffffffffff", "3fffffffffff", "3fffffffffff", "3fffffffffff", "3fffffffffff", "3fffffffffff", "3fffffffffff", "3ffc1ffe0fff", "3ffc1ffe0fff", "3ffc1ffe0fff", "3ffc1ffe0fff", "00000000001f", "00000000001f", "00000000001f", "00000000001f", "00000000001f", "00000000001f", "00000000001f", "00000000001f", "3ffc1ffe0fff", "3ffc1ffe0fff", "3ffc1ffe0fff", "3ffc1ffe0fff", "3fffffffffff", "3fffffffffff", "3fffffffffff", "3fffffffffff", "3fffffffffff", "3fffffffffff", "3fffffffffff", "3fffffffffff" ] },
+                  { "id": "Tmpl_10", "metadata": { "width": 140, "height": 96, "cols": 46, "rows": 32, "accuracy": "100%" }, "colors": [ "#c247a8" ], "data": [ "3f001ffe003f", "3f001ffe003f", "3f001ffe003f", "3f001ffe003f", "200000c00000", "200000c00000", "200000c00000", "200000c00000", "200600c00c00", "200600c00c00", "200600c00c00", "20ffffffffc0", "20ffffffffc0", "2007fffffc00", "2007fffffc00", "3f07fffffc3f", "3f07fffffc3f", "2007fffffc00", "2007fffffc00", "20ffffffffc0", "20ffffffffc0", "200600c00c00", "200600c00c00", "200600c00c00", "200000c00000", "200000c00000", "200000c00000", "200000c00000", "3ff800000fff", "3ff800000fff", "3ff800000fff", "3ff800000fff" ] },
+                  { "id": "Tmpl_11", "metadata": { "width": 140, "height": 96, "cols": 46, "rows": 32, "accuracy": "100%" }, "colors": [ "#f26d21" ], "data": [ "3f001ffe003f", "3f001ffe003f", "3f001ffe003f", "3f001ffe003f", "00000002083f", "00000002083f", "00000002083f", "00000002083f", "00ffff82083f", "00000082083f", "00000082083f", "00000082083f", "00000082083f", "00000082083f", "00000082083f", "3fffff82083f", "3fffff82083f", "00000002083f", "00000002083f", "00000002083f", "0003fffe083f", "00020000083f", "00020000083f", "00020000083f", "0003fffff83f", "00000000003f", "00000000003f", "00000000003f", "3fffffffffff", "3fffffffffff", "3fffffffffff", "3fffffffffff" ] },
+                  { "id": "Tmpl_12", "metadata": { "width": 140, "height": 96, "cols": 46, "rows": 32, "accuracy": "100%" }, "colors": [ "#31b52d" ], "data": [ "3fffffffffff", "3fffffffffff", "3fffffffffff", "3fffffffffff", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3ffc00c00fff", "3ffc00c00fff", "3ffc00c00fff", "3ffc00c00fff" ] },
+                  { "id": "Tmpl_13", "metadata": { "width": 140, "height": 96, "cols": 46, "rows": 32, "accuracy": "100%" }, "colors": [ "#31b52d" ], "data": [ "3ff800000fff", "3ff800000fff", "3ff800000fff", "3ff800000fff", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f0000000000", "3f0000000000", "3f0000000000", "3f0000000000", "3f0000000000", "3f0000000000", "3f0000000000", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3fffffffffff", "3fffffffffff", "3fffffffffff", "3fffffffffff" ] },
+                  { "id": "Tmpl_14", "metadata": { "width": 140, "height": 96, "cols": 46, "rows": 32, "accuracy": "100%" }, "colors": [ "#f26d21" ], "data": [ "3fffffffffff", "3fffffffffff", "3fffffffffff", "3fffffffffff", "3f0000000000", "3f0000000000", "3f0000000000", "3f0000000000", "3f0000000000", "3f0000000000", "3f0000000000", "3f0000000000", "3f0000000000", "3f0000000000", "3f0000000000", "3f00007fffff", "3f00007e0000", "3f00007e0000", "3f00007e0000", "3f00007e0000", "3f00007e0000", "3f00007e0000", "3f00007e0000", "3f00007e0000", "3f00007e0000", "3f00007e0000", "3f00007e0000", "3f00007e0000", "3f00007e003f", "3f00007e003f", "3f00007e003f", "3f00007e003f" ] },
+                  { "id": "Tmpl_15", "metadata": { "width": 140, "height": 96, "cols": 46, "rows": 32, "accuracy": "100%" }, "colors": [ "#4066e5" ], "data": [ "3ffc00c00fff", "3ffc00c00fff", "3ffc00c00fff", "3ffc00c00fff", "000000c0003f", "000000c0003f", "000000c0003f", "000000c0003f", "000000c0003f", "000000c0003f", "000000c0003f", "000000c0003f", "000000c0003f", "000000c0003f", "000000c0003f", "3fffffc0003f", "00000000003f", "00000000003f", "00000000003f", "00000000003f", "00000000003f", "00000000003f", "00000000003f", "00000000003f", "00000000003f", "00000000003f", "00000000003f", "00000000003f", "3fffffffffff", "3fffffffffff", "3fffffffffff", "3fffffffffff" ] },
+                  { "id": "Tmpl_16", "metadata": { "width": 140, "height": 96, "cols": 46, "rows": 32, "accuracy": "100%" }, "colors": [ "#4066e5" ], "data": [ "3f00007e003f", "3f00007e003f", "3f00007e003f", "3f00007e003f", "3f00007e003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f0000000000", "3f0000000000", "3f0000000000", "3f0000000000", "3f0000000000", "000000000000", "000000000000", "000000000000", "00000000003f", "00000000003f", "00000000003f", "00000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3fffffffffff", "3fffffffffff", "3fffffffffff", "3fffffffffff" ] },
+                  { "id": "Tmpl_17", "metadata": { "width": 140, "height": 96, "cols": 46, "rows": 32, "accuracy": "100%" }, "colors": [ "#c247a8" ], "data": [ "3fffffffffff", "3fffffffffff", "3fffffffffff", "3fffffffffff", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "00000000003f", "00000000003f", "00000000003f", "00000000003f", "00000000003f", "00000000003f", "00000000003f", "00000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3f000000003f", "3fffffffffff", "3fffffffffff", "3fffffffffff", "3fffffffffff" ] }
+                ]
+            }
+        };
+
+        // --- GLOBAL DECODED MAP STATE ---
+        let MAP_STATE = [];
+        let LEVEL_TEMPLATES = [];
+        let VAULT_ROOM_ID = null; 
+
+        // --- 140x96 GRID SYSTEM ---
+        const ROOM_COLS = 140;
+        const ROOM_ROWS = 96;
+        const TILE_SIZE = 4; // Canvas size: 560x384
+        
+        let canvas, ctx, miniCanvas, miniCtx;
+        const keys = {};
+
+        // Play State Enums
+        const EMPTY = 0, WALL = 1, DEPOSIT = 2, BARRIER_1 = 7, BARRIER_2 = 8, WIN_DEPOSIT = 9;
+        const KEY = 'Key', STAR = 'Star', VASE = 'Vase', RING = 'Ring', STONE = 'Stone', MAGNET = 'Magnet';
+        let player, mummies, ghosts, items, coffins, maze = [], currentRoomId = 1;
+        let isGameOver = false, hasWon = false;
+        let lastMummyMove = 0, lastGhostMove = 0, lastMagnetTick = 0;
+        let gameMessageEl;
+
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            const now = audioCtx.currentTime;
+
+            if (type === 'pickup') {
+                osc.type = 'square'; osc.frequency.setValueAtTime(440, now); osc.frequency.exponentialRampToValueAtTime(880, now + 0.1);
+                gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0, now + 0.1);
+                osc.start(now); osc.stop(now + 0.1);
+            } else if (type === 'drop') {
+                osc.type = 'square'; osc.frequency.setValueAtTime(300, now); osc.frequency.exponentialRampToValueAtTime(150, now + 0.1);
+                gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0, now + 0.1);
+                osc.start(now); osc.stop(now + 0.1);
+            } else if (type === 'open') {
+                osc.type = 'sawtooth'; osc.frequency.setValueAtTime(100, now); osc.frequency.linearRampToValueAtTime(300, now + 0.2);
+                gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0, now + 0.2);
+                osc.start(now); osc.stop(now + 0.2);
+            } else if (type === 'hit') {
+                osc.type = 'sawtooth'; osc.frequency.setValueAtTime(150, now); osc.frequency.exponentialRampToValueAtTime(40, now + 0.3);
+                gain.gain.setValueAtTime(0.2, now); gain.gain.linearRampToValueAtTime(0, now + 0.3);
+                osc.start(now); osc.stop(now + 0.3);
+            } else if (type === 'win') {
+                osc.type = 'square'; [523.25, 659.25, 783.99, 1046.50].forEach((freq, i) => { osc.frequency.setValueAtTime(freq, now + i * 0.15); });
+                gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0, now + 0.6);
+                osc.start(now); osc.stop(now + 0.6);
+            } else if (type === 'deposit') {
+                osc.type = 'sine'; osc.frequency.setValueAtTime(600, now); osc.frequency.linearRampToValueAtTime(1200, now + 0.2);
+                gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0, now + 0.2);
+                osc.start(now); osc.stop(now + 0.2);
+            }
+        }
+
+        // --- ENCODING & DECODING LOGIC ---
+        function decodeTemplates(templates) {
+            return templates.map(t => {
+                let decData = t.data.map(rowStr => {
+                    let bits = rowStr.split('').map(h => parseInt(h, 16).toString(2).padStart(4, '0')).join('');
+                    // Strip the leading padding bits! (hex packing aligns to the right side of the bitstream)
+                    bits = bits.substring(bits.length - t.metadata.cols);
+                    return bits.split('').map(Number);
+                });
+                return { ...t, data: decData };
+            });
+        }
+
+        function decodeMapState(mapStateArray) {
+            return mapStateArray.map(row => {
+                let parts = row.split(',');
+                const parse = v => (v !== '' && v !== undefined && v !== 'null') ? parseInt(v) : null;
+                return {
+                    id: parse(parts[0]), templateId: parts[1], color: parts[2],
+                    n: parse(parts[3]), e: parse(parts[4]), s: parse(parts[5]), w: parse(parts[6]),
+                    edX: parse(parts[7]), edY: parse(parts[8])
+                };
+            });
+        }
+
+        function initGame() {
+            canvas = document.getElementById('gameCanvas');
+            ctx = canvas.getContext('2d');
+            miniCanvas = document.getElementById('minimap');
+            miniCtx = miniCanvas.getContext('2d');
+            gameMessageEl = document.getElementById('message');
+
+            document.addEventListener('keydown', e => {
+                keys[e.key.toLowerCase()] = true;
+                if (e.key === ' ' && !e.repeat) handleAction();
+                if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+            });
+            document.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+            setupLevel();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function gameLoop(timestamp) {
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            updatePlay(timestamp);
+            renderPlay();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function buildMaze() {
+            maze = [];
+            let vaultNode = MAP_STATE.find(m => {
+                let t = LEVEL_TEMPLATES.find(t => t.id === m.templateId);
+                return t && t.metadata && t.metadata.vault;
+            });
+            VAULT_ROOM_ID = vaultNode ? vaultNode.id : null;
+
+            MAP_STATE.forEach(roomState => {
+                let template = LEVEL_TEMPLATES.find(t => t.id === roomState.templateId);
+                let roomGrid = [];
+                for (let r = 0; r < ROOM_ROWS; r++) {
+                    roomGrid[r] = [];
+                    for (let c = 0; c < ROOM_COLS; c++) {
+                        if (template) {
+                            let tRows = template.data.length;
+                            let tCols = template.data[0].length;
+                            let sourceR = Math.floor(r * tRows / ROOM_ROWS);
+                            let sourceC = Math.floor(c * tCols / ROOM_COLS);
+                            roomGrid[r][c] = template.data[sourceR][sourceC];
+                        } else {
+                            roomGrid[r][c] = EMPTY;
+                        }
+                    }
+                }
+                maze[roomState.id] = roomGrid;
+            });
+
+            if(VAULT_ROOM_ID !== null) {
+                let vault = maze[VAULT_ROOM_ID];
+                let placeObj = (type, x, y, w, h) => {
+                    for(let r=y; r<y+h; r++) for(let c=x; c<x+w; c++) vault[r][c] = type;
+                };
+                
+                // NO CARVING OF TEMPLATE WALLS! 
+                // We perfectly target the existing '0' empty spaces for functional areas.
+                // Orange Barrier (Hollow Box)
+                placeObj(BARRIER_1, 36, 36, 68, 4);  // Top Edge
+                placeObj(BARRIER_1, 36, 56, 68, 4);  // Bottom Edge
+                placeObj(BARRIER_1, 36, 40, 4, 16);  // Left Edge
+                placeObj(BARRIER_1, 100, 40, 4, 16); // Right Edge
+
+                // Green Barrier (Hollow Box) sitting right behind Orange
+                placeObj(BARRIER_2, 104, 36, 20, 4); // Top edge
+                placeObj(BARRIER_2, 104, 56, 20, 4); // Bottom edge
+                placeObj(BARRIER_2, 104, 40, 4, 16); // Left edge
+                placeObj(BARRIER_2, 120, 40, 4, 16); // Right edge
+
+                // Receptacles
+                placeObj(DEPOSIT, 40, 24, 12, 12); // Top Left
+                placeObj(DEPOSIT, 88, 24, 12, 12); // Top Right
+                placeObj(DEPOSIT, 40, 60, 12, 12); // Bottom Left
+                placeObj(DEPOSIT, 88, 60, 12, 12); // Bottom Right
+
+                // Vase Receptacle (Inside Green Border)
+                placeObj(WIN_DEPOSIT, 108, 40, 12, 16);
+            }
+        }
+
+        function findValidSpawn(roomId, reqRad = 1, avoidX = -1, avoidY = -1, avoidDist = 0) {
+            let cx = 70, cy = 48;
+            for(let rad = 0; rad < 60; rad+=2) {
+                for(let angle = 0; angle < Math.PI*2; angle+=Math.PI/4) {
+                    let tx = Math.floor(cx + Math.cos(angle)*rad);
+                    let ty = Math.floor(cy + Math.sin(angle)*rad);
+                    if (avoidDist > 0 && Math.hypot(tx - avoidX, ty - avoidY) < avoidDist) continue;
+                    if (isAreaClear(roomId, tx, ty, reqRad)) return {x: tx, y: ty};
+                }
+            }
+            // Linear scan fallback
+            for(let y=5; y<ROOM_ROWS-5; y++) {
+                for(let x=5; x<ROOM_COLS-5; x++) {
+                    if (avoidDist > 0 && Math.hypot(x - avoidX, y - avoidY) < avoidDist) continue;
+                    if (isAreaClear(roomId, x, y, reqRad)) return {x, y};
+                }
+            }
+            return {x: 70, y: 48}; 
+        }
+
+        function isAreaClear(roomId, cx, cy, rad) {
+            if(!maze[roomId]) return false;
+            for(let y=cy-rad; y<=cy+rad; y++) {
+                for(let x=cx-rad; x<=cx+rad; x++) {
+                    if (x < 0 || x >= ROOM_COLS || y < 0 || y >= ROOM_ROWS) return false;
+                    if (maze[roomId][y][x] !== EMPTY) return false;
+                }
+            }
+            return true;
+        }
+
+        function setupLevel() {
+            const lvlId = parseInt(document.getElementById('levelSelect').value);
+            const rawLvl = LEVELS[lvlId];
+
+            // Decode templates & Map MapState dynamically into the engine
+            LEVEL_TEMPLATES = decodeTemplates(rawLvl.templates);
+            MAP_STATE = decodeMapState(rawLvl.mapState);
+
+            buildMaze();
+            
+            isGameOver = false; hasWon = false; 
+            currentRoomId = rawLvl.spawnRoom;
+
+            let pSpawn = findValidSpawn(currentRoomId, 1);
+            player = { roomId: currentRoomId, x: pSpawn.x, y: pSpawn.y, inventory: null, deposited: 0, mTouch: false };
+            items = []; coffins = []; mummies = []; ghosts = [];
+
+            // Base Key
+            let keySpawn = findValidSpawn(currentRoomId, 1, player.x, player.y, 8);
+            items.push({ roomId: rawLvl.spawnRoom, x: keySpawn.x, y: keySpawn.y, type: KEY });
+
+            const addGhost = (roomId, x, y) => ghosts.push({roomId, x, y, vx: 1, vy: 1, carrying: null, pickupCooldown: 0});
+            
+            // Entity Generation
+            let placements = [];
+            if (lvlId === 1) {
+                // Strict fidelity for Level 1 Hardcoded map values
+                let g1 = findValidSpawn(17, 1); addGhost(17, g1.x, g1.y); 
+                let g2 = findValidSpawn(10, 1); addGhost(10, g2.x, g2.y); 
+                let g3 = findValidSpawn(3, 1); addGhost(3, g3.x, g3.y);
+                placements = [
+                    {roomId: 4, item: STAR}, {roomId: 11, item: STAR},
+                    {roomId: 20, item: STAR}, {roomId: 29, item: STAR},
+                    {roomId: 2, item: RING}, {roomId: 19, item: MAGNET},
+                    {roomId: 10, item: VASE}, {roomId: 12, item: STONE},
+                    {roomId: 9, item: 'Mummy'}, {roomId: 27, item: 'Mummy'},
+                    {roomId: 28, item: 'Mummy'}, {roomId: 30, item: 'Mummy'}
+                ];
+            } else {
+                // Procedural generation for new graph maps like Wigngs
+                let validRooms = MAP_STATE.map(m => m.id).filter(id => id !== VAULT_ROOM_ID && id !== currentRoomId);
+                validRooms.sort(() => Math.random() - 0.5); // Shuffle
+
+                let g1 = findValidSpawn(validRooms[0], 1); addGhost(validRooms[0], g1.x, g1.y); 
+                let g2 = findValidSpawn(validRooms[1], 1); addGhost(validRooms[1], g2.x, g2.y); 
+                let g3 = findValidSpawn(validRooms[2], 1); addGhost(validRooms[2], g3.x, g3.y);
+                
+                let rIdx = 0; const getR = () => validRooms[rIdx++ % validRooms.length];
+                ['Star','Star','Star','Star','Ring','Magnet','Vase','Stone','Mummy','Mummy','Mummy','Mummy'].forEach(item => {
+                    placements.push({roomId: getR(), item: item});
+                });
+            }
+
+            placements.forEach(p => {
+                if(MAP_STATE.find(m=>m.id===p.roomId)) {
+                    let spot = findValidSpawn(p.roomId, 1);
+                    coffins.push({ roomId: p.roomId, x: spot.x, y: spot.y, isOpen: false, content: p.item });
+                }
+            });
+
+            updateUI();
+            document.getElementById('message').textContent = `Loaded Level ${lvlId}! Find the Key and explore.`;
+            document.getElementById('message').style.color = '#FFD700';
+        }
+
+        function updatePlay(timestamp) {
+            if (isGameOver || hasWon) return;
+
+            let dx = 0, dy = 0;
+            const SPEED = 2; 
+            
+            if (keys['arrowup'] || keys['w']) dy -= SPEED;
+            if (keys['arrowdown'] || keys['s']) dy += SPEED;
+            if (keys['arrowleft'] || keys['a']) dx -= SPEED;
+            if (keys['arrowright'] || keys['d']) dx += SPEED;
+
+            if (dx !== 0) {
+                let nextX = handleTransition(player, player.x + dx, player.y);
+                if (isMovementAllowed(nextX.x, nextX.y, nextX.roomId)) updatePlayerPos(nextX);
+            }
+            if (dy !== 0) {
+                let nextY = handleTransition(player, player.x, player.y + dy);
+                if (isMovementAllowed(nextY.x, nextY.y, nextY.roomId)) updatePlayerPos(nextY);
+            }
+
+            if (timestamp - lastGhostMove > 50) { updateGhosts(); lastGhostMove = timestamp; }
+            if (timestamp - lastMummyMove > 50) { updateMummies(); lastMummyMove = timestamp; }
+            if (timestamp - lastMagnetTick > 200) { updateMagnet(); lastMagnetTick = timestamp; }
+        }
+
+        function isMovementAllowed(nx, ny, roomId) {
+            const rad = 1.0; 
+            let hitBarrier1 = false, hitBarrier2 = false, hitWin = false, hitDeposit = false;
+            let blocked = false;
+
+            for(let y=Math.floor(ny-rad); y<=Math.ceil(ny+rad); y++) {
+                for(let x=Math.floor(nx-rad); x<=Math.ceil(nx+rad); x++) {
+                    if (x < 0 || x >= ROOM_COLS || y < 0 || y >= ROOM_ROWS) continue;
+                    if (!maze[roomId] || !maze[roomId][y]) { blocked = true; continue; }
+                    
+                    let t = maze[roomId][y][x];
+                    if (t === WALL) blocked = true;
+                    if (t === BARRIER_1) { hitBarrier1 = true; blocked = true; }
+                    if (t === BARRIER_2) { hitBarrier2 = true; blocked = true; }
+                    if (t === WIN_DEPOSIT) { hitWin = true; blocked = true; }
+                    if (t === DEPOSIT) { hitDeposit = true; blocked = true; }
+                    
+                    let coffinHit = coffins.find(c => c.roomId === roomId && Math.abs(c.x - x) < 4 && Math.abs(c.y - y) < 4 && !c.isOpen);
+                    if (coffinHit) blocked = true;
+                }
+            }
+
+            if (roomId === VAULT_ROOM_ID) {
+                if (player.inventory === STAR) {
+                    if ((hitBarrier1 || hitDeposit) && player.deposited < 4) { 
+                        depositStar(); 
+                        return false; 
+                    }
+                }
+                if (player.inventory === VASE && hitWin && player.deposited === 4) {
+                    player.inventory = null; hasWon = true;
+                    playSound('win'); gameMessageEl.textContent = "YOU PLACED THE VASE! YOU ESCAPED! YOU WIN!";
+                    gameMessageEl.style.color = '#FFD700';
+                    return false;
+                }
+            }
+
+            return !blocked;
+        }
+
+        function replaceAll(roomId, target, replace) {
+            if(!maze[roomId]) return;
+            for(let r=0; r<ROOM_ROWS; r++) {
+                for(let c=0; c<ROOM_COLS; c++) {
+                    if (maze[roomId][r][c] === target) maze[roomId][r][c] = replace;
+                }
+            }
+        }
+
+        function depositStar() {
+            player.inventory = null; 
+            player.deposited++; 
+            playSound('deposit');
+
+            if (player.deposited === 4) {
+                replaceAll(VAULT_ROOM_ID, BARRIER_1, EMPTY);
+                replaceAll(VAULT_ROOM_ID, BARRIER_2, EMPTY);
+                gameMessageEl.textContent = "Vault fully open! Bring the Vase inside to win!";
+            } else {
+                gameMessageEl.textContent = `Star Deposited! (${player.deposited}/4)`;
+            }
+            updateUI();
+        }
+
+        function updatePlayerPos(next) {
+            if (next.roomId !== currentRoomId) player.mTouch = false;
+            
+            currentRoomId = next.roomId; player.roomId = currentRoomId;
+            player.x = next.x; player.y = next.y;
+
+            let hitMummy = mummies.find(m => m.roomId === currentRoomId && Math.hypot(m.x - player.x, m.y - player.y) < 6);
+            if (hitMummy) checkMummyCollision(hitMummy);
+            updateUI();
+        }
+
+        function handleTransition(entity, nx, ny) {
+            let state = MAP_STATE.find(m=>m.id === entity.roomId);
+            if(!state) return { roomId: entity.roomId, x: nx, y: ny };
+
+            let nextRoomId = entity.roomId;
+            let finalX = nx, finalY = ny;
+
+            if (nx < 0) { nextRoomId = state.w !== null ? state.w : nextRoomId; finalX = ROOM_COLS + nx; }
+            else if (nx >= ROOM_COLS) { nextRoomId = state.e !== null ? state.e : nextRoomId; finalX = nx - ROOM_COLS; }
+            
+            if (ny < 0) { nextRoomId = state.n !== null ? state.n : nextRoomId; finalY = ROOM_ROWS + ny; }
+            else if (ny >= ROOM_ROWS) { nextRoomId = state.s !== null ? state.s : nextRoomId; finalY = ny - ROOM_ROWS; }
+
+            if (nx < 0 && state.w === null) finalX = 0;
+            if (nx >= ROOM_COLS && state.e === null) finalX = ROOM_COLS - 1;
+            if (ny < 0 && state.n === null) finalY = 0;
+            if (ny >= ROOM_ROWS && state.s === null) finalY = ROOM_ROWS - 1;
+
+            return { roomId: nextRoomId, x: finalX, y: finalY };
+        }
+
+        function handleAction() {
+            let itemOnGroundIndex = items.findIndex(i => i.roomId === currentRoomId && Math.hypot(i.x - player.x, i.y - player.y) < 5);
+            
+            if (itemOnGroundIndex !== -1) {
+                let item = items[itemOnGroundIndex];
+                let oldInv = player.inventory;
+                player.inventory = item.type;
+                items.splice(itemOnGroundIndex, 1);
+                playSound('pickup'); gameMessageEl.textContent = `Picked up ${item.type}.`;
+
+                if (oldInv) items.push({roomId: currentRoomId, x: player.x, y: player.y, type: oldInv});
+                updateUI(); return;
+            }
+
+            let coffin = coffins.find(c => c.roomId === currentRoomId && Math.hypot(c.x - player.x, c.y - player.y) < 8 && !c.isOpen);
+            if (coffin) {
+                if (player.inventory === KEY) {
+                    coffin.isOpen = true; playSound('open');
+                    if (coffin.content === 'Mummy') {
+                        mummies.push({roomId: currentRoomId, x: coffin.x, y: coffin.y}); gameMessageEl.textContent = "A Mummy awoke!";
+                    } else {
+                        items.push({roomId: currentRoomId, x: coffin.x, y: coffin.y, type: coffin.content});
+                        gameMessageEl.textContent = `Opened coffin! Found a ${coffin.content}.`;
+                    }
+                    return;
+                }
+                gameMessageEl.textContent = "You need the Key to open Coffins!"; return;
+            }
+
+            if (player.inventory) {
+                items.push({roomId: currentRoomId, x: player.x, y: player.y, type: player.inventory});
+                gameMessageEl.textContent = `Dropped ${player.inventory}.`;
+                player.inventory = null; playSound('drop'); updateUI(); return;
+            }
+            gameMessageEl.textContent = "Nothing to do here.";
+        }
+
+        function updateGhosts() {
+            ghosts.forEach(g => {
+                if (Math.random() < 0.1) {
+                    g.vx = Math.floor(Math.random() * 3) - 1; g.vy = Math.floor(Math.random() * 3) - 1;
+                }
+                let next = handleTransition(g, g.x + g.vx*2, g.y + g.vy*2);
+                g.roomId = next.roomId; g.x = next.x; g.y = next.y;
+
+                if (g.pickupCooldown > 0) g.pickupCooldown--;
+
+                if (!g.carrying && g.pickupCooldown <= 0) {
+                    let itemIdx = items.findIndex(i => i.roomId === g.roomId && Math.hypot(i.x - g.x, i.y - g.y) < 4);
+                    if (itemIdx !== -1) { g.carrying = items[itemIdx].type; items.splice(itemIdx, 1); } 
+                    else {
+                        let mummyIdx = mummies.findIndex(m => m.roomId === g.roomId && Math.hypot(m.x - g.x, m.y - g.y) < 4);
+                        if (mummyIdx !== -1) { g.carrying = 'Mummy'; mummies.splice(mummyIdx, 1); }
+                    }
+                }
+
+                if (!g.carrying && player.inventory && g.roomId === currentRoomId && Math.hypot(g.x - player.x, g.y - player.y) < 5) {
+                    g.carrying = player.inventory; player.inventory = null;
+                    gameMessageEl.textContent = "A Ghost stole your item!"; gameMessageEl.style.color = '#FFD700';
+                    playSound('hit'); updateUI();
+                    g.pickupCooldown = 40; 
+                }
+
+                if (g.carrying && Math.random() < 0.01) {
+                    if (isAreaClear(g.roomId, g.x, g.y, 2)) {
+                        if (g.carrying === 'Mummy') mummies.push({ roomId: g.roomId, x: g.x, y: g.y });
+                        else items.push({ roomId: g.roomId, x: g.x, y: g.y, type: g.carrying });
+                        g.carrying = null;
+                        g.pickupCooldown = 100; 
+                    }
+                }
+            });
+        }
+
+        function updateMummies() {
+            let ringX = null, ringY = null;
+            if (player.inventory === RING) { ringX = player.x; ringY = player.y; }
+            else {
+                let ringOnGround = items.find(i => i.type === RING && i.roomId === currentRoomId);
+                if (ringOnGround) { ringX = ringOnGround.x; ringY = ringOnGround.y; }
+            }
+
+            mummies.forEach(m => {
+                if (m.roomId !== currentRoomId) return;
+
+                if (ringX !== null && ringY !== null) {
+                    let dx = Math.sign(m.x - ringX), dy = Math.sign(m.y - ringY);
+                    if (dx === 0 && dy === 0) { dx = Math.random() < 0.5 ? 1 : -1; dy = Math.random() < 0.5 ? 1 : -1; }
+                    let next = handleTransition(m, m.x + dx, m.y + dy);
+                    m.roomId = next.roomId; m.x = next.x; m.y = next.y;
+                } else {
+                    let dx = Math.sign(player.x - m.x), dy = Math.sign(player.y - m.y);
+                    if (dx !== 0 && dy !== 0) {
+                        if (Math.random() < 0.5) m.x += dx;
+                        else m.y += dy;
+                    } else if (dx !== 0) {
+                        m.x += dx;
+                    } else if (dy !== 0) {
+                        m.y += dy;
+                    }
+                }
+
+                let next = handleTransition(m, m.x, m.y);
+                m.roomId = next.roomId; m.x = next.x; m.y = next.y;
+
+                checkMummyCollision(m);
+            });
+        }
+
+        function updateMagnet() {
+            if (player.inventory === MAGNET) {
+                items.forEach(item => {
+                    if (item.roomId === currentRoomId && item.type !== RING) {
+                        if (item.x < player.x) item.x+=2; else if (item.x > player.x) item.x-=2;
+                        if (item.y < player.y) item.y+=2; else if (item.y > player.y) item.y-=2;
+                    }
+                });
+            }
+        }
+
+        function checkMummyCollision(m) {
+            if (Math.hypot(m.x - player.x, m.y - player.y) < 4 && m.roomId === currentRoomId) {
+                if (player.inventory === RING) return;
+                else if (player.inventory === STONE) {
+                    mummies = mummies.filter(mu => mu !== m); 
+                    playSound('hit'); gameMessageEl.textContent = "You smashed a Mummy with the Stone!";
+                } else {
+                    if (!player.mTouch) {
+                        player.mTouch = true;
+                        playSound('hit'); gameMessageEl.textContent = "Mummy touched you! RUN!"; gameMessageEl.style.color = '#FFD700';
+                    } else {
+                        isGameOver = true;
+                        playSound('hit'); gameMessageEl.textContent = "A Mummy killed you! GAME OVER."; gameMessageEl.style.color = '#FFD700';
+                    }
+                }
+            }
+        }
+
+        function updateUI() {
+            document.getElementById('inventory').textContent = player.inventory || 'Empty';
+            document.getElementById('inventory').style.color = player.inventory ? '#FFD700' : '#aaa';
+            document.getElementById('jewelsDeposited').textContent = player.deposited;
+            document.getElementById('currentRoomId').textContent = currentRoomId;
+            let rmState = MAP_STATE.find(m=>m.id === currentRoomId);
+            if (rmState) document.getElementById('currentRoomId').style.color = rmState.color || '#fff';
+        }
+
+        function drawEntity(ctx, cx, cy, type, isPlayerHit = false, customScale = 0.5) {
+            const px = cx * TILE_SIZE; const py = cy * TILE_SIZE;
+            const w = 24; const h = 24;
+
+            ctx.save(); 
+            ctx.translate(px, py);
+            ctx.scale(customScale, customScale);
+            ctx.translate(-w/2, -h/2);
+
+            switch(type) {
+                case 'Player': case 'Mummy':
+                    ctx.strokeStyle = (isPlayerHit && Math.floor(Date.now() / 150) % 2 === 0) ? '#FF0000' : (type === 'Mummy' ? '#3399FF' : '#FFFFFF');
+                    ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(w/2, h*0.25, w*0.15, 0, Math.PI*2); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(w*0.3, h*0.5); ctx.lineTo(w*0.7, h*0.5);
+                    ctx.moveTo(w*0.3, h*0.6); ctx.lineTo(w*0.7, h*0.6); ctx.moveTo(w*0.3, h*0.7); ctx.lineTo(w*0.7, h*0.7); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(w*0.4, h*0.7); ctx.lineTo(w*0.3, h*0.9); ctx.moveTo(w*0.6, h*0.7); ctx.lineTo(w*0.7, h*0.9); ctx.stroke();
+                    if (type === 'Mummy') { ctx.fillStyle = '#FF0000'; ctx.fillRect(w*0.4, h*0.2, 2, 2); ctx.fillRect(w*0.55, h*0.2, 2, 2); }
+                    break;
+                case 'Ghost':
+                    ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(w*0.5, h*0.4, w*0.3, Math.PI, 0); 
+                    ctx.lineTo(w*0.8, h*0.8); ctx.lineTo(w*0.7, h*0.7); ctx.lineTo(w*0.6, h*0.8);
+                    ctx.lineTo(w*0.5, h*0.7); ctx.lineTo(w*0.4, h*0.8); ctx.lineTo(w*0.3, h*0.7); ctx.lineTo(w*0.2, h*0.8); ctx.closePath(); ctx.fill();
+                    ctx.fillStyle = '#000000'; ctx.beginPath(); ctx.moveTo(w*0.35, h*0.35); ctx.lineTo(w*0.45, h*0.45); ctx.lineTo(w*0.35, h*0.45); ctx.fill();
+                    ctx.beginPath(); ctx.moveTo(w*0.65, h*0.35); ctx.lineTo(w*0.55, h*0.45); ctx.lineTo(w*0.65, h*0.45); ctx.fill();
+                    break;
+                case KEY:
+                    ctx.fillStyle = '#FFFFFF'; ctx.fillRect(w*0.2, h*0.4, w*0.3, h*0.2); ctx.fillRect(w*0.5, h*0.45, w*0.4, h*0.05); 
+                    ctx.fillRect(w*0.7, h*0.5, w*0.05, h*0.15); ctx.fillRect(w*0.85, h*0.5, w*0.05, h*0.15); 
+                    break;
+                case STAR:
+                    ctx.strokeStyle = '#FF4500'; ctx.lineWidth = 2; ctx.beginPath();
+                    ctx.moveTo(w/2, h*0.1); ctx.lineTo(w/2, h*0.9); ctx.moveTo(w*0.1, h/2); ctx.lineTo(w*0.9, h/2); 
+                    ctx.moveTo(w*0.2, h*0.2); ctx.lineTo(w*0.8, h*0.8); ctx.moveTo(w*0.2, h*0.8); ctx.lineTo(w*0.8, h*0.2); ctx.stroke();
+                    break;
+                case RING:
+                    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(w/2, h*0.6, w*0.2, 0, Math.PI*2); ctx.stroke();
+                    ctx.fillStyle = '#00FFFF'; ctx.beginPath(); ctx.moveTo(w/2, h*0.2); ctx.lineTo(w*0.6, h*0.3); ctx.lineTo(w/2, h*0.4); ctx.lineTo(w*0.4, h*0.3); ctx.fill();
+                    break;
+                case MAGNET:
+                    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(w/2, h*0.6, w*0.25, Math.PI, 0); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(w*0.25, h*0.6); ctx.lineTo(w*0.25, h*0.2); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(w*0.75, h*0.6); ctx.lineTo(w*0.75, h*0.2); ctx.stroke();
+                    ctx.fillStyle = '#0080FF'; ctx.fillRect(w*0.15, h*0.15, w*0.2, h*0.1); ctx.fillRect(w*0.65, h*0.15, w*0.2, h*0.1);
+                    break;
+                case STONE: 
+                    ctx.fillStyle = '#00BFFF'; ctx.beginPath(); ctx.moveTo(w/2, h*0.2); ctx.lineTo(w*0.8, h*0.5); ctx.lineTo(w/2, h*0.8); ctx.lineTo(w*0.2, h*0.5); ctx.fill();
+                    ctx.strokeStyle = '#FFF'; ctx.stroke();
+                    break;
+                case VASE:
+                    ctx.fillStyle = '#FFD700'; ctx.beginPath(); ctx.moveTo(w*0.2, h*0.2); ctx.lineTo(w*0.8, h*0.2); ctx.lineTo(w*0.6, h*0.6); ctx.lineTo(w*0.4, h*0.6); ctx.fill();
+                    ctx.fillRect(w*0.45, h*0.6, w*0.1, h*0.2); ctx.fillRect(w*0.3, h*0.8, w*0.4, h*0.1);
+                    break;
+                case 'CoffinClosed': case 'CoffinOpen':
+                    ctx.strokeStyle = (type === 'CoffinOpen') ? '#555' : '#FFF'; ctx.lineWidth = 2;
+                    ctx.beginPath(); ctx.moveTo(w*0.3, h*0.1); ctx.lineTo(w*0.7, h*0.1); ctx.lineTo(w*0.9, h*0.3); ctx.lineTo(w*0.7, h*0.9);
+                    ctx.lineTo(w*0.3, h*0.9); ctx.lineTo(w*0.1, h*0.3); ctx.closePath(); ctx.stroke();
+                    if (type === 'CoffinClosed') { ctx.beginPath(); ctx.moveTo(w/2, h*0.1); ctx.lineTo(w/2, h*0.9); ctx.stroke(); }
+                    break;
+            }
+            ctx.restore();
+        }
+
+        function renderPlayMinimap() {
+            miniCtx.fillStyle = '#111'; miniCtx.fillRect(0, 0, miniCanvas.width, miniCanvas.height);
+            const ts = 0.5;
+            
+            MAP_STATE.forEach(roomState => {
+                const id = roomState.id;
+                // Perfect 5x5 spread for undefined implicit maps using 1.05 padding multiplier
+                const gridX = roomState.edX !== null ? roomState.edX / 100 : (id % 5) * 1.05;
+                const gridY = roomState.edY !== null ? roomState.edY / 80 : Math.floor(id / 5) * 1.05;
+                const offsetX = gridX * ROOM_COLS * ts;
+                const offsetY = gridY * ROOM_ROWS * ts;
+                const roomGrid = maze[id];
+                if(!roomGrid) return;
+
+                for (let r = 0; r < ROOM_ROWS; r+=2) {
+                    for (let c = 0; c < ROOM_COLS; c+=2) {
+                        const tile = roomGrid[r][c];
+                        if (tile === WALL) { miniCtx.fillStyle = roomState.color || '#555'; miniCtx.fillRect(offsetX + c*ts, offsetY + r*ts, ts*2, ts*2); } 
+                        else if (tile === BARRIER_1) { miniCtx.fillStyle = '#FF4500'; miniCtx.fillRect(offsetX + c*ts, offsetY + r*ts, ts*2, ts*2); }
+                        else if (tile === BARRIER_2) { miniCtx.fillStyle = '#32CD32'; miniCtx.fillRect(offsetX + c*ts, offsetY + r*ts, ts*2, ts*2); }
+                    }
+                }
+            });
+
+            const getMapPos = (id, x, y) => {
+                let n = MAP_STATE.find(m=>m.id === id);
+                let gx = n && n.edX !== null ? n.edX/100 : (id % 5)*1.05;
+                let gy = n && n.edY !== null ? n.edY/80 : Math.floor(id / 5)*1.05;
+                return { x: (gx * ROOM_COLS + x) * ts, y: (gy * ROOM_ROWS + y) * ts };
+            };
+            const eSize = 2;
+
+            miniCtx.fillStyle = '#A0522D'; coffins.forEach(c => { let p = getMapPos(c.roomId, c.x, c.y); miniCtx.fillRect(p.x, p.y, eSize, eSize); });
+            items.forEach(i => {
+                if (i.type === MAGNET) miniCtx.fillStyle = '#0080FF'; else if (i.type === STONE) miniCtx.fillStyle = '#00BFFF';
+                else if (i.type === RING) miniCtx.fillStyle = '#00FFFF'; else if (i.type === VASE) miniCtx.fillStyle = '#FFD700';
+                else if (i.type === KEY) miniCtx.fillStyle = '#FFF'; else if (i.type === STAR) miniCtx.fillStyle = '#FF4500';
+                let p = getMapPos(i.roomId, i.x, i.y); miniCtx.fillRect(p.x, p.y, eSize, eSize);
+            });
+            miniCtx.fillStyle = '#F00'; mummies.forEach(m => { let p = getMapPos(m.roomId, m.x, m.y); miniCtx.fillRect(p.x, p.y, eSize, eSize); });
+            miniCtx.fillStyle = '#FFF'; ghosts.forEach(g => {
+                let p = getMapPos(g.roomId, g.x, g.y); miniCtx.fillRect(p.x, p.y, eSize, eSize);
+                if (g.carrying) {
+                    let col = '#FFF';
+                    if (g.carrying === MAGNET) col = '#0080FF'; else if (g.carrying === STONE) col = '#00BFFF';
+                    else if (g.carrying === RING) col = '#00FFFF'; else if (g.carrying === VASE) col = '#FFD700';
+                    else if (g.carrying === STAR) col = '#FF4500'; else if (g.carrying === 'Mummy') col = '#F00';
+                    miniCtx.fillStyle = col; miniCtx.fillRect(p.x + 1, p.y + 1, eSize, eSize); miniCtx.fillStyle = '#FFF';
+                }
+            });
+            miniCtx.fillStyle = '#FF0'; let pp = getMapPos(currentRoomId, player.x, player.y); miniCtx.fillRect(pp.x, pp.y, eSize, eSize);
+            
+            miniCtx.strokeStyle = 'rgba(255, 255, 255, 0.6)'; miniCtx.lineWidth = 1;
+            let n = MAP_STATE.find(m=>m.id === currentRoomId);
+            let gx = n && n.edX !== null ? n.edX/100 : (currentRoomId % 5)*1.05;
+            let gy = n && n.edY !== null ? n.edY/80 : Math.floor(currentRoomId / 5)*1.05;
+            miniCtx.strokeRect(gx * ROOM_COLS * ts, gy * ROOM_ROWS * ts, ROOM_COLS * ts, ROOM_ROWS * ts);
+        }
+
+        function renderPlay() {
+            if (!maze || !maze[currentRoomId]) return;
+            const roomState = MAP_STATE.find(m=>m.id===currentRoomId);
+            const roomGrid = maze[currentRoomId];
+            const wallColor = roomState ? roomState.color : '#555';
+
+            for (let r = 0; r < ROOM_ROWS; r++) {
+                for (let c = 0; c < ROOM_COLS; c++) {
+                    if (roomGrid[r][c] === WALL) { 
+                        let drawColor = wallColor;
+                        if (currentRoomId === VAULT_ROOM_ID) {
+                            if ((r >= 20 && r <= 39) || (r >= 56 && r <= 75)) {
+                                if ((c >= 32 && c <= 55) || (c >= 84 && c <= 107)) drawColor = '#00FFFF'; 
+                            }
+                        }
+                        ctx.fillStyle = drawColor; 
+                        ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE); 
+                    }
+                }
+            }
+
+            for (let r = 0; r < ROOM_ROWS; r++) {
+                for (let c = 0; c < ROOM_COLS; c++) {
+                    const tile = roomGrid[r][c];
+                    let x = c * TILE_SIZE, y = r * TILE_SIZE;
+                    
+                    if (tile === BARRIER_1) { ctx.fillStyle = '#FF4500'; ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE); } 
+                    else if (tile === BARRIER_2) { ctx.fillStyle = '#32CD32'; ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE); } 
+                    else if (tile === DEPOSIT || tile === WIN_DEPOSIT) { ctx.fillStyle = '#000000'; ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE); }
+                }
+            }
+
+            if (currentRoomId === VAULT_ROOM_ID) {
+                const starSpots = [ {c: 46, r: 30}, {c: 94, r: 30}, {c: 46, r: 66}, {c: 94, r: 66} ];
+                for(let i=0; i<player.deposited; i++) if (i < 4) drawEntity(ctx, starSpots[i].c, starSpots[i].r, STAR);
+                if (hasWon) drawEntity(ctx, 114, 48, VASE);
+            }
+
+            coffins.forEach(c => { if (c.roomId === currentRoomId) drawEntity(ctx, c.x, c.y, c.isOpen ? 'CoffinOpen' : 'CoffinClosed'); });
+            items.forEach(i => { if (i.roomId === currentRoomId) drawEntity(ctx, i.x, i.y, i.type); });
+            ghosts.forEach(g => { 
+                if (g.roomId === currentRoomId) {
+                    drawEntity(ctx, g.x, g.y, 'Ghost'); 
+                    if (g.carrying) {
+                        drawEntity(ctx, g.x + 3, g.y - 3, g.carrying, false, 0.25);
+                    }
+                } 
+            });
+            mummies.forEach(m => { if (m.roomId === currentRoomId) drawEntity(ctx, m.x, m.y, 'Mummy'); });
+            drawEntity(ctx, player.x, player.y, 'Player', player.mTouch);
+            
+            if (player.inventory) {
+                drawEntity(ctx, player.x + 3, player.y - 3, player.inventory, false, 0.3);
+            }
+            renderPlayMinimap();
+        }
+
+        window.onload = initGame;
+    </script>
+</body>
+</html>

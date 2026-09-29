@@ -1,0 +1,2609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trumpman</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #333;
+            font-family: 'Arial Black', Gadget, sans-serif;
+            color: white;
+            text-align: center;
+        }
+        #gameContainer {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            position: relative; /* For editor elements */
+        }
+        canvas {
+            border: 3px solid #FFD700;
+            background-color: #000;
+            box-shadow: 0 0 15px #FFD700;
+        }
+        .game-info {
+            display: flex;
+            justify-content: space-around;
+            width: 100%;
+            max-width: 600px; /* Adjust as needed */
+            margin-top: 10px;
+            font-size: 22px;
+            font-weight: bold;
+        }
+        #scoreBoard, #livesBoard, #levelBoard {
+             background-color: rgba(0,0,0,0.5);
+             padding: 5px 15px;
+             border-radius: 8px;
+             border: 2px solid #ccc;
+        }
+        #messageBoard {
+            margin-top: 15px;
+            font-size: 28px;
+            height: 40px;
+            color: #FFEB3B;
+            font-weight: bold;
+            text-shadow: 1px 1px 2px black;
+        }
+        #controls, #editorInfo {
+            margin-top: 10px;
+            font-size: 16px;
+            color: #ddd;
+        }
+        h2 {
+            color: #FFD700;
+            text-shadow: 2px 2px 4px #000000;
+            font-size: 36px;
+            margin-bottom: 10px;
+        }
+        #jsonExportContainer {
+            margin-top: 15px;
+            display: none; /* Hidden by default */
+            flex-direction: column;
+            align-items: center;
+        }
+        #jsonExportContainer textarea {
+            width: 90%;
+            max-width: 580px; /* Adjust as needed */
+            height: 150px;
+            margin-top: 5px;
+            background-color: #222;
+            color: #eee;
+            border: 1px solid #FFD700;
+            border-radius: 5px;
+            padding: 10px;
+            font-family: monospace;
+        }
+        #editorCursor {
+            position: absolute;
+            width: var(--tile-size-css);
+            height: var(--tile-size-css);
+            background-color: rgba(255, 0, 0, 0.3);
+            border: 1px dashed red;
+            pointer-events: none;
+            display: none;
+            box-sizing: border-box;
+            z-index: 10; /* Ensure it's on top of the canvas */
+        }
+        #debugControls {
+            margin-top: 10px;
+            display: flex; /* Arrange buttons in a row */
+            gap: 10px; /* Space between buttons */
+            flex-wrap: wrap; /* Allow buttons to wrap on smaller screens */
+            justify-content: center; /* Center buttons */
+        }
+        #debugControls button {
+            background-color: #555;
+            color: white;
+            border: 1px solid #FFD700;
+            padding: 5px 10px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        #debugControls button:hover {
+            background-color: #777;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <h2>TRUMPMAN</h2>
+        <div class="game-info">
+            <div id="scoreBoard">Score: 0</div>
+            <div id="levelBoard">Level: 1</div>
+            <div id="livesBoard">Lives: 3</div>
+        </div>
+        <canvas id="gameCanvas"></canvas>
+        <div id="editorCursor"></div>
+        <div id="messageBoard"></div>
+        <div id="controls">Use Arrow Keys to Move. Press R to Restart. Press ` for Editor.</div>
+        <div id="editorInfo" style="display:none;">Editor: Arrows move. 0-7 place. Ctrl+Arrows Resize. E Export. ` Exit.</div>
+        <div id="jsonExportContainer">
+            <label for="mazeJsonOutput">Maze JSON (Copy this):</label>
+            <textarea id="mazeJsonOutput" readonly></textarea>
+        </div>
+        <div id="debugControls">
+            <button id="toggleCopDebugButton">Toggle Cop Exit Debug (OFF)</button>
+            <button id="toggleTileNumbersButton">Toggle Tile Numbers (OFF)</button>
+            <button id="runUnitTestsButton">Run Motion Unit Tests</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreBoard = document.getElementById('scoreBoard');
+        const livesBoard = document.getElementById('livesBoard');
+        const levelBoard = document.getElementById('levelBoard');
+        const messageBoard = document.getElementById('messageBoard');
+        const editorCursorDiv = document.getElementById('editorCursor');
+        const jsonExportContainer = document.getElementById('jsonExportContainer');
+        const mazeJsonOutput = document.getElementById('mazeJsonOutput');
+        const controlsDisplay = document.getElementById('controls');
+        const editorInfoDisplay = document.getElementById('editorInfo');
+        const toggleCopDebugButton = document.getElementById('toggleCopDebugButton');
+        const toggleTileNumbersButton = document.getElementById('toggleTileNumbersButton');
+        const runUnitTestsButton = document.getElementById('runUnitTestsButton');
+
+
+        window.detailedCopExitDebug = false; // Global debug flag
+        window.showTileNumbers = false; // Global flag for showing tile numbers
+
+        toggleCopDebugButton.addEventListener('click', () => {
+            window.detailedCopExitDebug = !window.detailedCopExitDebug;
+            toggleCopDebugButton.textContent = `Toggle Cop Exit Debug (${window.detailedCopExitDebug ? 'ON' : 'OFF'})`;
+            console.log(`Detailed Cop Exit Debugging: ${window.detailedCopExitDebug}`);
+        });
+
+        toggleTileNumbersButton.addEventListener('click', () => {
+            window.showTileNumbers = !window.showTileNumbers;
+            toggleTileNumbersButton.textContent = `Toggle Tile Numbers (${window.showTileNumbers ? 'ON' : 'OFF'})`;
+            // No need to redraw immediately, game loop will handle it
+        });
+
+        runUnitTestsButton.addEventListener('click', () => {
+            runMotionUnitTests();
+        });
+
+
+        const TILE_SIZE = 28;
+        document.documentElement.style.setProperty('--tile-size-css', `${TILE_SIZE}px`);
+
+        const PLAYER_SIZE = TILE_SIZE * 0.7;
+        const COP_SIZE = TILE_SIZE * 0.7;
+        const DOT_SIZE = TILE_SIZE * 0.2;
+        const POWERUP_SIZE = TILE_SIZE * 0.5;
+        const EPSILON = 0.01;
+        const MIN_MAZE_WIDTH = 5;
+        const MIN_MAZE_HEIGHT = 5;
+
+        // Tile Definitions: 0: Path, 1: Wall, 2: Power-up, 3: Trumpman Start,
+        // 4: Jail Floor, 5: Cop Spawn (acts as Jail Floor), 6: Jail Bars/Door, 7: Empty Path (after item pickup)
+        const mazeLevel1 = [
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,3,0,0,0,0,2,0,0,0,1,0,0,0,0,2,0,0,0,0,1],
+            [1,0,1,1,1,0,1,1,1,0,0,0,1,1,1,0,1,1,1,0,1],
+            [1,0,1,0,0,0,0,0,0,7,7,7,0,0,0,0,0,0,1,0,1], // Changed some 0s to 7s for testing exit
+            [1,0,1,0,1,1,0,1,1,6,6,6,1,1,0,1,1,0,1,0,1],
+            [1,0,0,0,0,1,0,1,4,5,5,5,4,1,0,1,0,0,0,0,1],
+            [1,0,1,0,1,1,0,1,4,4,4,4,4,1,0,1,1,0,1,0,1],
+            [1,0,1,0,1,1,0,1,1,1,1,1,1,1,0,1,1,0,1,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,1,0,1],
+            [1,2,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,2,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+        ];
+
+
+        const mazeLevel2 = [
+            [0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0],
+            [1,3,0,0,2,0,0,0,1,0,0,0,1,0,0,0,2,0,0,0,1],
+            [1,0,1,1,0,1,1,0,1,0,1,0,1,0,1,1,0,1,1,0,1],
+            [1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,0,1,0,1,1,6,6,6,1,0,1,0,1,1,0,1,1],
+            [1,2,0,0,0,1,0,1,4,5,5,5,4,0,1,0,0,0,0,2,1],
+            [1,0,1,1,0,1,0,1,4,4,4,4,4,0,1,0,1,1,0,1,1],
+            [1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,0,1,1,0,1,0,1,0,1,0,1,1,0,1,1,0,1],
+            [1,0,0,0,2,0,0,0,1,0,0,0,1,0,0,0,2,0,0,0,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0]
+        ];
+         const mazeLevel3 = [
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,3,0,1,0,0,0,0,0,0,6,0,0,0,0,0,0,1,0,0,1],
+            [1,0,0,1,0,1,1,1,1,1,5,1,1,1,1,1,0,1,0,0,1],
+            [1,0,1,1,0,0,0,2,0,0,4,0,0,2,0,0,0,1,1,0,1],
+            [1,0,1,4,4,4,1,0,1,1,4,1,1,0,1,4,4,4,1,0,1],
+            [1,0,1,4,5,4,1,0,0,0,5,0,0,0,1,4,5,4,1,0,1],
+            [1,0,1,4,4,4,1,0,1,1,4,1,1,0,1,4,4,4,1,0,1],
+            [1,0,1,1,0,0,0,2,0,0,0,0,0,2,0,0,0,1,1,0,1],
+            [1,0,0,1,0,1,1,1,1,1,0,1,1,1,1,1,0,1,0,0,1],
+            [1,2,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,2,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+        ];
+         const mazeLevel4 = [
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,3,0,0,0,1,2,1,0,0,0,0,0,1,2,1,0,0,0,0,1],
+            [1,0,1,1,0,1,0,1,0,1,6,1,0,1,0,1,0,1,1,0,1],
+            [1,0,0,0,0,0,0,0,0,1,5,1,0,0,0,0,0,0,0,0,1],
+            [1,1,1,0,1,1,0,1,1,1,4,1,1,1,0,1,1,0,1,1,1],
+            [1,0,0,0,0,0,0,1,4,5,5,5,4,1,0,0,0,0,0,0,1],
+            [1,2,1,1,1,1,0,1,4,4,4,4,4,1,0,1,1,1,1,2,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,0,1,0,1,1,1,0,1,1,1,0,1,0,1,1,0,1],
+            [1,0,0,0,0,1,2,1,0,0,0,0,0,1,2,1,0,0,0,0,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+        ];
+
+        const mazeLevels = [mazeLevel1, mazeLevel2, mazeLevel3, mazeLevel4];
+        let currentLevelIndex = 0;
+        let currentMazeInstance = JSON.parse(JSON.stringify(mazeLevels[currentLevelIndex]));
+        let originalTrumpmanStartForLevel = {x:0, y:0};
+
+        let trumpman = {
+            x: 0, y: 0, dx: 0, dy: 0, speed: 2.5, direction: null, nextDirection: null,
+            isPoweredUp: false, powerUpTimer: 0, radius: PLAYER_SIZE / 2, color: 'yellow',
+            inJail: false, lives: 3, isInvulnerable: false, invulnerableTimer: 0,
+            mouthOpenAngle: 0.2 * Math.PI, mouthMaxAngle: 0.2 * Math.PI, mouthMinAngle: 0.01 * Math.PI, mouthSpeed: 0.05,
+            caughtAnimationTimer: 0, caughtAnimationRotation: 0, catchingCop: null,
+            pheromoneTrail: [], prevGridX: 0, prevGridY: 0
+        };
+        const INVULNERABLE_DURATION = 2000;
+        const TRUMPMAN_CAUGHT_ANIM_DURATION = 1500;
+
+        const copColors = ['#FF4136', '#0074D9', '#FF851B', '#B10DC9']; // Red, Blue, Orange, Purple
+        let cops = [];
+        const BASE_COP_SPEED = 1.8;
+        const FRIGHTENED_COP_SPEED = 1.2;
+        const POWER_UP_DURATION = 8000;
+        const COP_RELEASE_DELAY = 2500; // Milliseconds
+        const MAX_RECENT_TILES_SELF = 1; // For cop's own short-term memory
+        const COP_PROXIMITY_THRESHOLD = TILE_SIZE * 1.5;
+        const PROXIMITY_EVASION_DURATION = 2000;
+        const COP_EYES_RETREAT_DURATION = 3000;
+        const COP_EYES_SPEED = 3;
+
+        let copPheromoneMap = [];
+        const COP_PHEROMONE_DECAY_PER_FRAME = 0.005;
+        const COP_PHEROMONE_DEPOSIT_STRENGTH = 1.0;
+        const MAX_COP_PHEROMONE_STRENGTH = 5.0;
+        const JAIL_AVOIDANCE_PENALTY = 100000; // High cost to avoid re-entering jail
+        const OCCUPANCY_PENALTY_FOR_COPS = 100; // Significantly reduced penalty
+        const CHASE_TRUMPMAN_BONUS = -500; // Negative value is a bonus (attraction)
+        const FLEE_TRUMPMAN_BONUS = 500;   // Positive value is a penalty (repulsion)
+
+
+        let taxCollector = null;
+        const TAX_COLLECTOR_SPEED = 1.6;
+        const TAX_COLLECTOR_SPAWN_TIME = 60000; // 1 minute
+        const MAX_PHEROMONE_STRENGTH_TRUMPMAN = 40;
+        const PHEROMONE_DECAY_PER_MOVE_TRUMPMAN = 1;
+        const MAX_PHEROMONE_TRAIL_LENGTH_TRUMPMAN = 25;
+        const TAX_COLLECTOR_SNIFF_RADIUS = 5; // Tiles
+        const TAX_COLLECTOR_DIRECT_SIGHT_RANGE = 3; // Tiles
+        const TAX_COLLECTOR_MAX_RECENT_TILES = 2;
+
+
+        let score = 0;
+        let totalCashBags = 0;
+        let gameState = 'playing'; // playing, lifeLost, gameOver, levelClear, gameWon, editor, trumpmanCaughtAnim, trumpmanCaughtByTaxCollector
+        let jailDisplayCenter = { x: 0, y: 0 }; // For visual reference if needed
+        let jailExitTiles = []; // Store {x, y} of type 6 tiles
+        let copSpawnPoints = []; // Store {x, y} of type 5 tiles
+
+        let editorMode = false;
+        let editorCursor = { x: 0, y: 0 };
+
+        function initializeTaxCollector() {
+            taxCollector = {
+                x: 0, y: 0, dx: 0, dy: 0,
+                speed: TAX_COLLECTOR_SPEED,
+                color: '#4B0082', // Indigo
+                symbol: '§', // Section sign
+                radius: COP_SIZE / 1.9,
+                mode: 'inactive', // inactive, random, hunting
+                status: 'inactive', // inactive, exitingJail, active
+                targetPheromone: null, // {x, y, strength}
+                targetPlayer: false,
+                spawnCountdown: TAX_COLLECTOR_SPAWN_TIME,
+                lastTiles: [], // [{x,y}, {x,y}]
+                direction: 'UP',
+                isActive: false,
+                pauseTimer: 0, // Used when caught player
+                prevTileX: 0, prevTileY: 0,
+                isTaxCollector: true,
+                persistentDirection: null // Added for Tax Collector
+            };
+        }
+
+        function initializeCopPheromoneMap() {
+            copPheromoneMap = [];
+            if (currentMazeInstance.length > 0 && currentMazeInstance[0].length > 0) {
+                for (let r = 0; r < currentMazeInstance.length; r++) {
+                    copPheromoneMap[r] = new Array(currentMazeInstance[0].length).fill(0);
+                }
+            }
+        }
+
+        function decayCopPheromones() {
+            if (!copPheromoneMap.length || !copPheromoneMap[0] || !copPheromoneMap[0].length) return;
+            for (let r = 0; r < copPheromoneMap.length; r++) {
+                for (let c = 0; c < copPheromoneMap[r].length; c++) {
+                    if (copPheromoneMap[r][c] > 0) {
+                        copPheromoneMap[r][c] -= COP_PHEROMONE_DECAY_PER_FRAME;
+                        if (copPheromoneMap[r][c] < 0) {
+                            copPheromoneMap[r][c] = 0;
+                        }
+                    }
+                }
+            }
+        }
+
+
+        function startNewGame() {
+            currentLevelIndex = 0; score = 0; trumpman.lives = 3; editorMode = false;
+            jsonExportContainer.style.display = 'none'; editorCursorDiv.style.display = 'none';
+            controlsDisplay.style.display = 'block'; editorInfoDisplay.style.display = 'none';
+            initializeTaxCollector();
+            loadLevel(currentLevelIndex); updateScoreDisplay();
+        }
+
+        function findDynamicMazeElements() {
+            jailExitTiles = []; copSpawnPoints = []; let playerPosFound = false; let jailCenterRefTileFound = false; originalTrumpmanStartForLevel = null;
+            for (let r = 0; r < currentMazeInstance.length; r++) { for (let c = 0; c < currentMazeInstance[r].length; c++) { if (currentMazeInstance[r][c] === 3 && !playerPosFound) { trumpman.x = c; trumpman.y = r; trumpman.dx = c * TILE_SIZE + TILE_SIZE / 2; trumpman.dy = r * TILE_SIZE + TILE_SIZE / 2; originalTrumpmanStartForLevel = {x: c, y: r}; playerPosFound = true; } if (currentMazeInstance[r][c] === 6) jailExitTiles.push({ x: c, y: r }); if (currentMazeInstance[r][c] === 5) { copSpawnPoints.push({ x: c, y: r }); if (!jailCenterRefTileFound) { jailDisplayCenter.x = c * TILE_SIZE + TILE_SIZE / 2; jailDisplayCenter.y = r * TILE_SIZE + TILE_SIZE / 2; jailCenterRefTileFound = true; } } } }
+            if (!playerPosFound) { console.warn(`Trumpman start (3) not found! Placing at default.`); let foundSafeStart = false; for (let r = 0; r < currentMazeInstance.length; r++) { for (let c = 0; c < currentMazeInstance[r].length; c++) { if (currentMazeInstance[r][c] === 0 || currentMazeInstance[r][c] === 7) { currentMazeInstance[r][c] = 3; trumpman.x = c; trumpman.y = r; trumpman.dx = c * TILE_SIZE + TILE_SIZE / 2; trumpman.dy = r * TILE_SIZE + TILE_SIZE / 2; originalTrumpmanStartForLevel = {x: c, y: r}; playerPosFound = true; foundSafeStart = true; break; } } if (foundSafeStart) break; } if (!foundSafeStart) { const midX = Math.floor(currentMazeInstance[0].length / 2); const midY = Math.floor(currentMazeInstance.length / 2); if(currentMazeInstance[midY] && typeof currentMazeInstance[midY][midX] !== 'undefined') { currentMazeInstance[midY][midX] = 3; originalTrumpmanStartForLevel = {x: midX, y: midY}; } else { currentMazeInstance[0][0] = 3; originalTrumpmanStartForLevel = {x: 0, y: 0}; } trumpman.x = originalTrumpmanStartForLevel.x; trumpman.y = originalTrumpmanStartForLevel.y; trumpman.dx = originalTrumpmanStartForLevel.x * TILE_SIZE + TILE_SIZE / 2; trumpman.dy = originalTrumpmanStartForLevel.y * TILE_SIZE + TILE_SIZE / 2; } }
+            if (jailExitTiles.length === 0) console.warn("No jail exit tiles (6) found!"); if (copSpawnPoints.length === 0) { console.warn("No cop spawn points (5) found! Adding fallback."); copSpawnPoints.push({x: Math.floor(currentMazeInstance[0].length/2) -1, y: Math.floor(currentMazeInstance.length/2)}); }
+            if (!jailCenterRefTileFound && copSpawnPoints.length > 0) { jailDisplayCenter.x = copSpawnPoints[0].x * TILE_SIZE + TILE_SIZE / 2; jailDisplayCenter.y = copSpawnPoints[0].y * TILE_SIZE + TILE_SIZE / 2; } else if (!jailCenterRefTileFound && jailExitTiles.length > 0) { jailDisplayCenter.x = jailExitTiles[0].x * TILE_SIZE + TILE_SIZE / 2; jailDisplayCenter.y = (jailExitTiles[0].y + 1) * TILE_SIZE + TILE_SIZE / 2; } else if (!jailCenterRefTileFound) { jailDisplayCenter.x = canvas.width / 2; jailDisplayCenter.y = canvas.height / 2; }
+        }
+
+        function loadLevel(levelIndex, useEditedMaze = false) {
+            gameState = 'playing';
+            if (useEditedMaze) {
+                findDynamicMazeElements(); // Re-scan edited maze for key elements
+            } else {
+                if (levelIndex >= mazeLevels.length) { currentLevelIndex = 0; levelIndex = 0; } // Loop levels
+                currentMazeInstance = JSON.parse(JSON.stringify(mazeLevels[currentLevelIndex]));
+                findDynamicMazeElements();
+            }
+            initializeCopPheromoneMap();
+
+            // Ensure Trumpman's starting tile is clear (becomes type 7)
+            if (originalTrumpmanStartForLevel &&
+                currentMazeInstance[originalTrumpmanStartForLevel.y] &&
+                currentMazeInstance[originalTrumpmanStartForLevel.y][originalTrumpmanStartForLevel.x] === 3) {
+                currentMazeInstance[originalTrumpmanStartForLevel.y][originalTrumpmanStartForLevel.x] = 7; // Mark as empty path
+            }
+
+            canvas.width = currentMazeInstance[0].length * TILE_SIZE;
+            canvas.height = currentMazeInstance.length * TILE_SIZE;
+            document.documentElement.style.setProperty('--tile-size-css', `${TILE_SIZE}px`);
+            totalCashBags = 0;
+            currentMazeInstance.forEach(row => row.forEach(tile => { if (tile === 0) totalCashBags++; })); // Count initial cash bags
+            trumpman.isPoweredUp = false; trumpman.powerUpTimer = 0; trumpman.color = 'yellow';
+            trumpman.direction = null; trumpman.nextDirection = null; trumpman.inJail = false;
+            trumpman.isInvulnerable = false; trumpman.invulnerableTimer = 0;
+            trumpman.pheromoneTrail = [];
+            trumpman.prevGridX = Math.floor(trumpman.dx / TILE_SIZE);
+            trumpman.prevGridY = Math.floor(trumpman.dy / TILE_SIZE);
+
+            messageBoard.textContent = "";
+            updateLivesDisplay(); updateLevelDisplay();
+            initializeCopsForLevel();
+            initializeTaxCollector(); // Reset tax collector for the level
+            if (gameLoopId) cancelAnimationFrame(gameLoopId); // Clear previous loop
+            gameLoop();
+        }
+
+        function initializeCopsForLevel() {
+            cops = [];
+            // Ensure copSpawnPoints are found if not already
+            if(copSpawnPoints.length === 0 && currentMazeInstance.some(row => row.includes(5))) {
+                 for (let r = 0; r < currentMazeInstance.length; r++) {
+                    for (let c = 0; c < currentMazeInstance[r].length; c++) {
+                         if (currentMazeInstance[r][c] === 5) copSpawnPoints.push({ x: c, y: r });
+                    }
+                }
+            }
+            // Fallback if still no spawn points
+            if(copSpawnPoints.length === 0) {
+                console.warn("No cop spawn points (5) found, adding a default near maze center.");
+                copSpawnPoints.push({x: Math.floor(currentMazeInstance[0].length / 2) -1 , y: Math.floor(currentMazeInstance.length / 2)});
+            }
+            const copSpeedForLevel = BASE_COP_SPEED + (currentLevelIndex * 0.25); // Cops get faster each level
+            copColors.forEach((color, index) => {
+                let spawn = copSpawnPoints[index % copSpawnPoints.length]; // Cycle through spawn points
+                cops.push({
+                    id: `Cop-${index}-${color}`, // Added ID for debugging
+                    x: spawn.x, y: spawn.y, dx: spawn.x * TILE_SIZE + TILE_SIZE / 2, dy: spawn.y * TILE_SIZE + TILE_SIZE / 2,
+                    prevTileX: spawn.x, prevTileY: spawn.y, speed: copSpeedForLevel, direction: 'UP', color: color,
+                    isFrightened: false, isInJail: true, isEvadingProximity: false, evasionProximityTimer: 0,
+                    lastTiles: [], radius: COP_SIZE / 2, releaseTimer: (index + 1) * COP_RELEASE_DELAY,
+                    isEaten: false, eatenTimer: 0, isTaxCollector: false, persistentDirection: null
+                });
+            });
+        }
+        function drawMaze() {
+            for (let r = 0; r < currentMazeInstance.length; r++) {
+                for (let c = 0; c < currentMazeInstance[r].length; c++) {
+                    ctx.beginPath(); const tileType = currentMazeInstance[r][c];
+                    if (tileType === 1) { ctx.fillStyle = 'blue'; ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE); }
+                    else if (tileType === 0) { ctx.fillStyle = 'lightgray'; ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE); ctx.fillStyle = 'gold'; ctx.font = `${DOT_SIZE * 2}px Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('💰', c * TILE_SIZE + TILE_SIZE / 2, r * TILE_SIZE + TILE_SIZE / 2 + 2); }
+                    else if (tileType === 2) { ctx.fillStyle = 'lightgray'; ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE); ctx.fillStyle = 'orange'; ctx.font = `${POWERUP_SIZE * 1.5}px Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🍔', c * TILE_SIZE + TILE_SIZE / 2, r * TILE_SIZE + TILE_SIZE / 2 + 2); }
+                    else if (tileType === 3) { // Trumpman Start
+                        ctx.fillStyle = 'lightgray'; // Background for the start position
+                        ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                        if (editorMode) { // Visual cue in editor mode
+                            ctx.fillStyle = 'yellow'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                            ctx.font = `${PLAYER_SIZE * 0.8}px Arial`;
+                            ctx.fillText('T', c * TILE_SIZE + TILE_SIZE / 2, r * TILE_SIZE + TILE_SIZE / 2 + 1);
+                        }
+                    }
+                    else if (tileType === 4 ) { // Jail Floor
+                        ctx.fillStyle = '#696969'; // Dark Gray
+                        ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                         if (editorMode) { // Optional: subtle visual cue in editor
+                            ctx.fillStyle = 'rgba(100,100,100,0.3)'; ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                        }
+                    }
+                    else if (tileType === 5) { // Cop Spawn (acts as Jail Floor type 4)
+                        ctx.fillStyle = '#696969'; // Dark Gray
+                        ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                        if (editorMode) {
+                            ctx.fillStyle = 'red'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                            ctx.font = `${TILE_SIZE*0.6}px Arial`;
+                            ctx.fillText('S', c * TILE_SIZE + TILE_SIZE/2, r*TILE_SIZE + TILE_SIZE/2 + 2); // 'S' for Spawn
+                        }
+                    }
+                    else if (tileType === 6) { // Jail Bars/Door
+                        ctx.fillStyle = '#555'; ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE); // Darker background
+                        ctx.fillStyle = 'gray'; ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE + TILE_SIZE*0.4, TILE_SIZE, TILE_SIZE*0.2); // The bar
+                    }
+                    else { ctx.fillStyle = 'lightgray'; ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE); } // Default for empty path (type 7) or undefined
+                    ctx.closePath();
+
+                    if (window.showTileNumbers) {
+                        ctx.fillStyle = 'rgba(0,0,0,0.7)';
+                        ctx.font = `${TILE_SIZE * 0.35}px Arial`;
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText(tileType.toString(), c * TILE_SIZE + TILE_SIZE / 2, r * TILE_SIZE + TILE_SIZE / 2);
+                    }
+                }
+            }
+        }
+
+        function drawPheromones() {
+            ctx.save();
+            // Cop Pheromones (Reddish)
+            if (copPheromoneMap.length > 0 && copPheromoneMap[0].length > 0) {
+                for (let r = 0; r < copPheromoneMap.length; r++) {
+                    for (let c = 0; c < copPheromoneMap[r].length; c++) {
+                        if (copPheromoneMap[r][c] > 0) {
+                            const alpha = Math.min(1, copPheromoneMap[r][c] / MAX_COP_PHEROMONE_STRENGTH);
+                            ctx.fillStyle = `rgba(255, 0, 0, ${alpha * 0.5})`; // Semi-transparent red
+                            ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                        }
+                    }
+                }
+            }
+            // Trumpman Pheromones (Greenish)
+            trumpman.pheromoneTrail.forEach(point => {
+                if (point.strength > 0) {
+                    const alpha = Math.min(1, point.strength / MAX_PHEROMONE_STRENGTH_TRUMPMAN);
+                    ctx.fillStyle = `rgba(0, 255, 0, ${alpha * 0.4})`; // Semi-transparent green
+                    ctx.fillRect(point.x * TILE_SIZE, point.y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                }
+            });
+            ctx.restore();
+        }
+
+
+        function drawTrumpman() {
+            const dX = trumpman.inJail && gameState === 'gameOver' ? jailDisplayCenter.x : trumpman.dx;
+            const dY = trumpman.inJail && gameState === 'gameOver' ? jailDisplayCenter.y : trumpman.dy;
+            let currentTrumpmanColor = trumpman.color;
+            let mouthAngle = trumpman.mouthOpenAngle;
+            let scale = 1;
+            let baseRotation = 0;
+            let animRotation = trumpman.caughtAnimationRotation || 0;
+
+            if (gameState === 'trumpmanCaughtAnim' || gameState === 'trumpmanCaughtByTaxCollector') {
+                const progress = (TRUMPMAN_CAUGHT_ANIM_DURATION - trumpman.caughtAnimationTimer) / TRUMPMAN_CAUGHT_ANIM_DURATION;
+                scale = 1 - progress * 0.7; // Shrink
+                animRotation = progress * Math.PI * 4; // Spin
+                mouthAngle = trumpman.mouthMaxAngle; // Mouth open wide
+                currentTrumpmanColor = (Math.floor(Date.now() / 100) % 2 === 0) ? 'red' : 'darkred'; // Flashing red
+                 if (gameState === 'trumpmanCaughtByTaxCollector' && trumpman.catchingCop && trumpman.catchingCop.isTaxCollector) {
+                    currentTrumpmanColor = taxCollector.color; // Tax collector color
+                }
+            } else if (trumpman.isInvulnerable && Math.floor(Date.now() / 150) % 2 === 0) {
+                currentTrumpmanColor = 'white'; // Flash white when invulnerable
+            } else if (trumpman.isPoweredUp) {
+                currentTrumpmanColor = (Math.floor(Date.now()/200)%2===0)?'lime':'darkgreen'; // Flash green when powered up
+            } else {
+                currentTrumpmanColor = 'yellow'; // Default color
+            }
+            if (trumpman.inJail && gameState === 'gameOver') currentTrumpmanColor = 'grey'; // Greyed out in jail at game over
+
+            // Determine rotation based on direction
+            const facingDirection = trumpman.direction || trumpman.nextDirection || 'RIGHT'; // Default to right if no direction
+            if (facingDirection === 'LEFT') baseRotation = Math.PI;
+            else if (facingDirection === 'UP') baseRotation = -Math.PI / 2;
+            else if (facingDirection === 'DOWN') baseRotation = Math.PI / 2;
+            // No change for 'RIGHT' as 0 is default
+
+            ctx.save();
+            ctx.translate(dX, dY);
+            ctx.rotate(baseRotation + animRotation); // Apply base and animation rotation
+            ctx.scale(scale, scale); // Apply scaling for caught animation
+            ctx.beginPath();
+            if (trumpman.direction === null && gameState !== 'trumpmanCaughtAnim' && gameState !== 'trumpmanCaughtByTaxCollector' && !trumpman.nextDirection) { // If idle, draw full circle
+                 ctx.arc(0, 0, trumpman.radius, 0, Math.PI * 2);
+            } else { // Otherwise, draw Pac-Man shape
+                 ctx.arc(0, 0, trumpman.radius, mouthAngle, Math.PI * 2 - mouthAngle);
+            }
+            ctx.lineTo(0, 0); // Complete the Pac-Man shape
+            ctx.fillStyle=currentTrumpmanColor;
+            ctx.fill();
+            ctx.closePath();
+            // Draw eye, only if not in caught animation (to avoid weird scaling/rotation issues with eye)
+            if (scale === 1 && animRotation === 0) {
+                ctx.beginPath(); ctx.fillStyle='black';
+                let eyeX_local = trumpman.radius * 0.35; let eyeY_local = -trumpman.radius * 0.4; // Position relative to center, adjusted for rotation
+                ctx.arc(eyeX_local, eyeY_local, trumpman.radius*0.15,0,2*Math.PI);
+                ctx.fill(); ctx.closePath();
+            }
+            ctx.restore();
+        }
+        function drawCops() {
+            cops.forEach(cop=>{
+                // If game is resetting a life, don't draw cops until game is 'playing' again, unless in editor or caught animation
+                if(gameState === 'lifeLost' && trumpman.lives > 0 && !editorMode && gameState !== 'trumpmanCaughtAnim' && gameState !== 'trumpmanCaughtByTaxCollector') return;
+
+                // If Trumpman is caught by a non-tax-collector, other cops are static
+                if((gameState === 'trumpmanCaughtAnim' || gameState === 'trumpmanCaughtByTaxCollector') && trumpman.catchingCop && cop !== trumpman.catchingCop && !trumpman.catchingCop.isTaxCollector) {
+                    ctx.beginPath(); ctx.arc(cop.dx,cop.dy,cop.radius,0,Math.PI*2); ctx.fillStyle=cop.color; ctx.fill(); ctx.closePath();
+                    // Static eyes for non-active cops during catch
+                    ctx.fillStyle='white'; const eyeS_static=cop.radius*0.35; let eLX_static=cop.dx-cop.radius*0.28,eRX_static=cop.dx+cop.radius*0.28,eY_static=cop.dy-cop.radius*0.2; ctx.beginPath();ctx.arc(eLX_static,eY_static,eyeS_static,0,Math.PI*2);ctx.fill(); ctx.beginPath();ctx.arc(eRX_static,eY_static,eyeS_static,0,Math.PI*2);ctx.fill(); ctx.fillStyle='black';const pupS_static=eyeS_static*0.5; ctx.beginPath();ctx.arc(eLX_static,eY_static,pupS_static,0,Math.PI*2);ctx.fill(); ctx.beginPath();ctx.arc(eRX_static,eY_static,pupS_static,0,Math.PI*2);ctx.fill(); return;
+                }
+
+                if (cop.isEaten) { // Draw as eyes returning to jail
+                    ctx.fillStyle = 'white'; const eyeSize = COP_SIZE * 0.25;
+                    ctx.fillRect(cop.dx - eyeSize * 1.5, cop.dy - eyeSize / 2, eyeSize, eyeSize); // Left eye
+                    ctx.fillRect(cop.dx + eyeSize * 0.5, cop.dy - eyeSize / 2, eyeSize, eyeSize); // Right eye
+                    return;
+                }
+
+                // Draw cop body
+                ctx.beginPath(); ctx.arc(cop.dx,cop.dy,cop.radius,0,Math.PI*2);
+                let copBodyColor = cop.isFrightened?'lightblue':(cop.isEvadingProximity?'#ADD8E6':cop.color); // Lightblue if frightened or evading, else normal
+                if(cop.isFrightened&&trumpman.powerUpTimer<3000&&(Math.floor(Date.now()/150)%2===0)) copBodyColor='white'; // Flash white if frightened and powerup ending
+                ctx.fillStyle = copBodyColor; ctx.fill(); ctx.closePath();
+
+                // Draw eyes (sclera)
+                ctx.fillStyle='white'; const eyeS=cop.radius*0.35;
+                let eLX=cop.dx-cop.radius*0.28,eRX=cop.dx+cop.radius*0.28,eY=cop.dy-cop.radius*0.2; // Eye positions
+                ctx.beginPath();ctx.arc(eLX,eY,eyeS,0,Math.PI*2);ctx.fill(); // Left sclera
+                ctx.beginPath();ctx.arc(eRX,eY,eyeS,0,Math.PI*2);ctx.fill(); // Right sclera
+
+                // Draw pupils
+                ctx.fillStyle='black';const pupS=eyeS*0.5; // Pupil size
+                let pX=0,pY=0; // Pupil offset
+                if(!cop.isFrightened&&!cop.isInJail&&!cop.isEvadingProximity&&gameState === 'playing'){ // If chasing Trumpman
+                    let ang=Math.atan2(trumpman.dy-cop.dy,trumpman.dx-cop.dx);pX=Math.cos(ang)*eyeS*0.4;pY=Math.sin(ang)*eyeS*0.4;
+                }else if(cop.direction){ // Else, look in direction of movement
+                    if(cop.direction==='LEFT')pX=-eyeS*0.4;if(cop.direction==='RIGHT')pX=eyeS*0.4;
+                    if(cop.direction==='UP')pY=-eyeS*0.4;if(cop.direction==='DOWN')pY=eyeS*0.4;
+                }
+                ctx.beginPath();ctx.arc(eLX+pX,eY+pY,pupS,0,Math.PI*2);ctx.fill(); // Left pupil
+                ctx.beginPath();ctx.arc(eRX+pX,eY+pY,pupS,0,Math.PI*2);ctx.fill(); // Right pupil
+            });
+        }
+        function drawTaxCollector() {
+            if (!taxCollector || !taxCollector.isActive) return;
+
+            // If Trumpman is caught by a regular cop, tax collector is static
+            if (gameState === 'trumpmanCaughtAnim' && trumpman.catchingCop && !trumpman.catchingCop.isTaxCollector) {
+                 // Draw static TC
+                ctx.beginPath(); ctx.arc(taxCollector.dx, taxCollector.dy, taxCollector.radius, 0, Math.PI * 2); ctx.fillStyle = taxCollector.color; ctx.fill(); ctx.closePath();
+                ctx.fillStyle = 'white'; ctx.font = `bold ${taxCollector.radius * 1.5}px Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(taxCollector.symbol, taxCollector.dx, taxCollector.dy + taxCollector.radius*0.1);
+                // Static eyes for TC
+                ctx.fillStyle='yellow'; const eyeS_tc_static=taxCollector.radius*0.3; let eLX_tc_static=taxCollector.dx-taxCollector.radius*0.3,eRX_tc_static=taxCollector.dx+taxCollector.radius*0.3,eY_tc_static=taxCollector.dy-taxCollector.radius*0.25; ctx.beginPath();ctx.arc(eLX_tc_static,eY_tc_static,eyeS_tc_static,0,Math.PI*2);ctx.fill(); ctx.beginPath();ctx.arc(eRX_tc_static,eY_tc_static,eyeS_tc_static,0,Math.PI*2);ctx.fill(); ctx.fillStyle='black';const pupS_tc_static=eyeS_tc_static*0.5; ctx.beginPath();ctx.arc(eLX_tc_static,eY_tc_static,pupS_tc_static,0,Math.PI*2);ctx.fill(); ctx.beginPath();ctx.arc(eRX_tc_static,eY_tc_static,pupS_tc_static,0,Math.PI*2);ctx.fill();
+                return;
+            }
+             // If TC has caught player and is paused, draw static (already handled by main logic if it's the catcher)
+            if (gameState === 'trumpmanCaughtByTaxCollector' && trumpman.catchingCop === taxCollector && taxCollector.pauseTimer > 0) {
+                // Drawing is handled by the trumpmanCaughtByTaxCollector state for the catcher
+            }
+
+            // Draw TC body
+            ctx.beginPath();
+            ctx.arc(taxCollector.dx, taxCollector.dy, taxCollector.radius, 0, Math.PI * 2);
+            ctx.fillStyle = taxCollector.color;
+            ctx.fill();
+            ctx.closePath();
+
+            // Draw TC symbol
+            ctx.fillStyle = 'white';
+            ctx.font = `bold ${taxCollector.radius * 1.5}px Arial`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(taxCollector.symbol, taxCollector.dx, taxCollector.dy + taxCollector.radius*0.1); // Slight Y offset for better centering
+
+            // Draw TC eyes (sclera) - yellow
+            ctx.fillStyle='yellow'; const eyeS=taxCollector.radius*0.3;
+            let eLX=taxCollector.dx-taxCollector.radius*0.3,eRX=taxCollector.dx+taxCollector.radius*0.3,eY=taxCollector.dy-taxCollector.radius*0.25;
+            ctx.beginPath();ctx.arc(eLX,eY,eyeS,0,Math.PI*2);ctx.fill();
+            ctx.beginPath();ctx.arc(eRX,eY,eyeS,0,Math.PI*2);ctx.fill();
+
+            // Draw TC pupils - black
+            ctx.fillStyle='black';const pupS=eyeS*0.5;
+            let pX=0,pY=0; // Pupil offset
+            if (taxCollector.mode === 'hunting' && taxCollector.targetPlayer && !trumpman.inJail) { // If hunting player
+                let ang=Math.atan2(trumpman.dy-taxCollector.dy,trumpman.dx-taxCollector.dx);pX=Math.cos(ang)*eyeS*0.4;pY=Math.sin(ang)*eyeS*0.4;
+            } else if (taxCollector.direction) { // Else, look in direction of movement
+                if(taxCollector.direction==='LEFT')pX=-eyeS*0.4;if(taxCollector.direction==='RIGHT')pX=eyeS*0.4;
+                if(taxCollector.direction==='UP')pY=-eyeS*0.4;if(taxCollector.direction==='DOWN')pY=eyeS*0.4;
+            }
+            ctx.beginPath();ctx.arc(eLX+pX,eY+pY,pupS,0,Math.PI*2);ctx.fill();
+            ctx.beginPath();ctx.arc(eRX+pX,eY+pY,pupS,0,Math.PI*2);ctx.fill();
+        }
+
+        function updateEditorCursor() {
+            if (editorMode) {
+                editorCursorDiv.style.display = 'block';
+                editorCursorDiv.style.left = `${canvas.offsetLeft + editorCursor.x * TILE_SIZE}px`;
+                editorCursorDiv.style.top = `${canvas.offsetTop + editorCursor.y * TILE_SIZE}px`;
+            } else {
+                editorCursorDiv.style.display = 'none';
+            }
+        }
+
+        function updateTrumpman() {
+            if (trumpman.inJail || (gameState !== 'playing' && gameState !== 'levelClear' && gameState !== 'lifeLost') ) {
+                 // If caught by tax collector or regular cop, animation handles movement/state
+                 if (gameState === 'trumpmanCaughtByTaxCollector' || gameState === 'trumpmanCaughtAnim') return;
+            }
+
+            const prevTX_for_pheromone = Math.floor(trumpman.dx / TILE_SIZE);
+            const prevTY_for_pheromone = Math.floor(trumpman.dy / TILE_SIZE);
+            let movedToNewTile = false;
+
+            // Mouth animation
+            if (trumpman.direction !== null || trumpman.nextDirection !== null) { trumpman.mouthOpenAngle += trumpman.mouthSpeed; if (trumpman.mouthOpenAngle > trumpman.mouthMaxAngle || trumpman.mouthOpenAngle < trumpman.mouthMinAngle) { trumpman.mouthSpeed *= -1; trumpman.mouthOpenAngle = Math.max(trumpman.mouthMinAngle, Math.min(trumpman.mouthMaxAngle, trumpman.mouthOpenAngle)); } } else { trumpman.mouthOpenAngle = trumpman.mouthMinAngle; } // Keep mouth slightly open if idle
+            // Invulnerability timer
+            if (trumpman.isInvulnerable) { trumpman.invulnerableTimer -= 1000 / 60; if (trumpman.invulnerableTimer <= 0) trumpman.isInvulnerable = false; }
+
+            let pTX = Math.floor(trumpman.dx / TILE_SIZE); // Current tile X
+            let pTY = Math.floor(trumpman.dy / TILE_SIZE); // Current tile Y
+
+            // Handle turning at intersections (nextDirection)
+            if (trumpman.nextDirection) {
+                let potNextTX = pTX, potNextTY = pTY; // Potential next tile based on current position
+                if (trumpman.nextDirection === 'LEFT') potNextTX--; else if (trumpman.nextDirection === 'RIGHT') potNextTX++;
+                else if (trumpman.nextDirection === 'UP') potNextTY--; else if (trumpman.nextDirection === 'DOWN') potNextTY++;
+
+                const targetTileType = (potNextTY >= 0 && potNextTY < currentMazeInstance.length && potNextTX >=0 && potNextTX < currentMazeInstance[0].length) ? currentMazeInstance[potNextTY][potNextTX] : 1; // Default to wall if out of bounds
+                const isTargetJail = targetTileType === 4 || targetTileType === 5 || targetTileType === 6;
+
+                if (!isWall(potNextTX, potNextTY, false, trumpman) && !isTargetJail) { // Can turn if not a wall and not jail
+                    const alignThresh = TILE_SIZE / 2.5; // How close to center to allow turn
+                    if ((trumpman.nextDirection === 'LEFT' || trumpman.nextDirection === 'RIGHT') && Math.abs(trumpman.dy - (pTY * TILE_SIZE + TILE_SIZE / 2)) < alignThresh) { // Horizontal turn
+                        trumpman.direction = trumpman.nextDirection; trumpman.nextDirection = null;
+                        trumpman.dy = pTY * TILE_SIZE + TILE_SIZE / 2; // Snap to center of lane
+                    } else if ((trumpman.nextDirection === 'UP' || trumpman.nextDirection === 'DOWN') && Math.abs(trumpman.dx - (pTX * TILE_SIZE + TILE_SIZE / 2)) < alignThresh) { // Vertical turn
+                        trumpman.direction = trumpman.nextDirection; trumpman.nextDirection = null;
+                        trumpman.dx = pTX * TILE_SIZE + TILE_SIZE / 2; // Snap to center of lane
+                    }
+                }
+            }
+
+            // Movement based on current direction
+            let targetDx = trumpman.dx, targetDy = trumpman.dy;
+            if (trumpman.direction === 'LEFT') targetDx -= trumpman.speed;
+            else if (trumpman.direction === 'RIGHT') targetDx += trumpman.speed;
+            else if (trumpman.direction === 'UP') targetDy -= trumpman.speed;
+            else if (trumpman.direction === 'DOWN') targetDy += trumpman.speed;
+
+            // Collision with walls and maze wrapping
+            let wallTX, wallTY, targetTileTypeForWallCheck;
+
+            if (trumpman.direction === 'LEFT') {
+                wallTX = Math.floor((targetDx - trumpman.radius) / TILE_SIZE);
+                targetTileTypeForWallCheck = (wallTX >= 0 && pTY >=0 && pTY < currentMazeInstance.length && wallTX < currentMazeInstance[0].length) ? currentMazeInstance[pTY][wallTX] : 1;
+                if (wallTX < 0) { // Wrap around left edge
+                    const oppositeEdgeX = currentMazeInstance[0].length - 1;
+                    // Check if both entry and exit of wrap-around are not walls
+                    if (!isWall(0, pTY, false, trumpman) && !isWall(oppositeEdgeX, pTY, false, trumpman)) {
+                        trumpman.dx = oppositeEdgeX * TILE_SIZE + TILE_SIZE / 2; trumpman.dy = pTY * TILE_SIZE + TILE_SIZE / 2;
+                    } else { trumpman.dx = 0 * TILE_SIZE + trumpman.radius + EPSILON; } // Stop at edge if wrap is blocked
+                } else if (!isWall(wallTX, pTY, false, trumpman) && targetTileTypeForWallCheck !== 4 && targetTileTypeForWallCheck !== 5 && targetTileTypeForWallCheck !== 6) { trumpman.dx = targetDx; } else { trumpman.dx = (wallTX + 1) * TILE_SIZE + trumpman.radius + EPSILON; } // Collide with wall
+            } else if (trumpman.direction === 'RIGHT') {
+                wallTX = Math.floor((targetDx + trumpman.radius) / TILE_SIZE);
+                targetTileTypeForWallCheck = (wallTX >= 0 && pTY >=0 && pTY < currentMazeInstance.length && wallTX < currentMazeInstance[0].length) ? currentMazeInstance[pTY][wallTX] : 1;
+                if (wallTX >= currentMazeInstance[0].length) { // Wrap around right edge
+                    const oppositeEdgeX = 0;
+                    if (!isWall(currentMazeInstance[0].length - 1, pTY, false, trumpman) && !isWall(oppositeEdgeX, pTY, false, trumpman)) {
+                        trumpman.dx = oppositeEdgeX * TILE_SIZE + TILE_SIZE / 2; trumpman.dy = pTY * TILE_SIZE + TILE_SIZE / 2;
+                    } else { trumpman.dx = currentMazeInstance[0].length * TILE_SIZE - trumpman.radius - EPSILON; }
+                } else if (!isWall(wallTX, pTY, false, trumpman) && targetTileTypeForWallCheck !== 4 && targetTileTypeForWallCheck !== 5 && targetTileTypeForWallCheck !== 6) { trumpman.dx = targetDx; } else { trumpman.dx = wallTX * TILE_SIZE - trumpman.radius - EPSILON; }
+            }
+            // Update pTX before vertical movement checks, in case horizontal movement changed it (e.g. wrap around)
+            pTX = Math.floor(trumpman.dx / TILE_SIZE);
+            if (trumpman.direction === 'UP') {
+                wallTY = Math.floor((targetDy - trumpman.radius) / TILE_SIZE);
+                targetTileTypeForWallCheck = (pTX >= 0 && wallTY >=0 && wallTY < currentMazeInstance.length && pTX < currentMazeInstance[0].length) ? currentMazeInstance[wallTY][pTX] : 1;
+                if (wallTY < 0) { // Wrap around top edge
+                    const oppositeEdgeY = currentMazeInstance.length - 1;
+                    if (!isWall(pTX, 0, false, trumpman) && !isWall(pTX, oppositeEdgeY, false, trumpman)) {
+                        trumpman.dy = oppositeEdgeY * TILE_SIZE + TILE_SIZE / 2; trumpman.dx = pTX * TILE_SIZE + TILE_SIZE / 2;
+                    } else { trumpman.dy = 0 * TILE_SIZE + trumpman.radius + EPSILON; }
+                } else if (!isWall(pTX, wallTY, false, trumpman) && targetTileTypeForWallCheck !== 4 && targetTileTypeForWallCheck !== 5 && targetTileTypeForWallCheck !== 6) { trumpman.dy = targetDy; } else { trumpman.dy = (wallTY + 1) * TILE_SIZE + trumpman.radius + EPSILON; }
+            } else if (trumpman.direction === 'DOWN') {
+                wallTY = Math.floor((targetDy + trumpman.radius) / TILE_SIZE);
+                targetTileTypeForWallCheck = (pTX >= 0 && wallTY >=0 && wallTY < currentMazeInstance.length && pTX < currentMazeInstance[0].length) ? currentMazeInstance[wallTY][pTX] : 1;
+                if (wallTY >= currentMazeInstance.length) { // Wrap around bottom edge
+                     const oppositeEdgeY = 0;
+                    if (!isWall(pTX, currentMazeInstance.length - 1, false, trumpman) && !isWall(pTX, oppositeEdgeY, false, trumpman)) {
+                        trumpman.dy = oppositeEdgeY * TILE_SIZE + TILE_SIZE / 2; trumpman.dx = pTX * TILE_SIZE + TILE_SIZE / 2;
+                    } else { trumpman.dy = currentMazeInstance.length * TILE_SIZE - trumpman.radius - EPSILON; }
+                } else if (!isWall(pTX, wallTY, false, trumpman) && targetTileTypeForWallCheck !== 4 && targetTileTypeForWallCheck !== 5 && targetTileTypeForWallCheck !== 6) { trumpman.dy = targetDy; } else { trumpman.dy = wallTY * TILE_SIZE - trumpman.radius - EPSILON; }
+            }
+
+            // Update grid position
+            trumpman.x = Math.floor(trumpman.dx / TILE_SIZE);
+            trumpman.y = Math.floor(trumpman.dy / TILE_SIZE);
+
+            // Pheromone trail update
+            if (trumpman.x !== prevTX_for_pheromone || trumpman.y !== prevTY_for_pheromone) {
+                movedToNewTile = true;
+            }
+
+            if (movedToNewTile && trumpman.direction) { // Only drop/decay if actually moved to a new tile and has a direction
+                // Decay existing pheromones
+                trumpman.pheromoneTrail.forEach(point => point.strength -= PHEROMONE_DECAY_PER_MOVE_TRUMPMAN);
+                trumpman.pheromoneTrail = trumpman.pheromoneTrail.filter(point => point.strength > 0); // Remove depleted
+                // Add new pheromone point or refresh existing
+                const existingPoint = trumpman.pheromoneTrail.find(p => p.x === trumpman.x && p.y === trumpman.y);
+                if (existingPoint) { existingPoint.strength = MAX_PHEROMONE_STRENGTH_TRUMPMAN; }
+                else { trumpman.pheromoneTrail.unshift({ x: trumpman.x, y: trumpman.y, strength: MAX_PHEROMONE_STRENGTH_TRUMPMAN }); }
+                // Limit trail length
+                while (trumpman.pheromoneTrail.length > MAX_PHEROMONE_TRAIL_LENGTH_TRUMPMAN) { trumpman.pheromoneTrail.pop(); }
+            }
+
+            // Collect items (cash bags, power-ups)
+            if (currentMazeInstance[trumpman.y] && typeof currentMazeInstance[trumpman.y][trumpman.x] !== 'undefined') {
+                if (currentMazeInstance[trumpman.y][trumpman.x] === 0) { // Cash bag
+                    currentMazeInstance[trumpman.y][trumpman.x] = 7; score += 10; totalCashBags--; updateScoreDisplay();
+                    if (totalCashBags === 0) { gameState = 'levelClear'; messageBoard.textContent = "LEVEL CLEARED!"; setTimeout(() => { currentLevelIndex++; if (currentLevelIndex < mazeLevels.length) { loadLevel(currentLevelIndex); } else { gameState = 'gameWon'; messageBoard.textContent = "YOU WON THE GAME!"; }}, 2000); }
+                } else if (currentMazeInstance[trumpman.y][trumpman.x] === 2) { // Power-up
+                    currentMazeInstance[trumpman.y][trumpman.x] = 7; score += 50; trumpman.isPoweredUp = true; trumpman.powerUpTimer = POWER_UP_DURATION;
+                    cops.forEach(cop => { if (!cop.isInJail && !cop.isEaten && cop.releaseTimer <= 0) { cop.isFrightened = true; cop.speed = FRIGHTENED_COP_SPEED; cop.direction = getOppositeDirection(cop.direction) || getRandomValidDirection(cop, false);}}); // Turn around or pick random if stuck
+                    updateScoreDisplay();
+                }
+            }
+            // Power-up timer
+            if (trumpman.isPoweredUp) { trumpman.powerUpTimer -= 1000/60; if (trumpman.powerUpTimer <= 0) { trumpman.isPoweredUp = false; cops.forEach(cop => {if(!cop.isEaten) {cop.isFrightened = false; cop.speed = BASE_COP_SPEED + (currentLevelIndex * 0.25);}});}}
+        }
+
+        function getOppositeDirection(dir) { if (dir === 'LEFT') return 'RIGHT'; if (dir === 'RIGHT') return 'LEFT'; if (dir === 'UP') return 'DOWN'; if (dir === 'DOWN') return 'UP'; return null; }
+
+        function isTileOccupiedByOtherCop(tX, tY, selfCop) {
+            for (const otherCop of cops) {
+                if (otherCop === selfCop || otherCop.isInJail || otherCop.isEaten || otherCop.isFrightened) continue; // Ignore self, jailed, eaten, or frightened cops
+                const otherTX = Math.floor(otherCop.dx / TILE_SIZE);
+                const otherTY = Math.floor(otherCop.dy / TILE_SIZE);
+                if (otherTX === tX && otherTY === tY) { return true; }
+            }
+            return false;
+        }
+
+        function shuffleArray(array) { // Fisher-Yates shuffle
+            let currentIndex = array.length, randomIndex;
+            while (currentIndex != 0) {
+                randomIndex = Math.floor(Math.random() * currentIndex);
+                currentIndex--;
+                [array[currentIndex], array[randomIndex]] = [array[randomIndex], array[currentIndex]];
+            }
+            return array;
+        }
+
+
+        function updateCops() {
+            if (gameState !== 'playing' && gameState !== 'trumpmanCaughtAnim' && gameState !== 'trumpmanCaughtByTaxCollector') return;
+            if (gameState === 'trumpmanCaughtByTaxCollector' && taxCollector && taxCollector.pauseTimer > 0) return; // Tax collector pauses
+
+            cops.forEach((cop, i) => {
+                if (gameState === 'trumpmanCaughtAnim' && trumpman.catchingCop && cop !== trumpman.catchingCop && !trumpman.catchingCop.isTaxCollector) { return; } // Other cops freeze if Trumpman caught by regular cop
+
+                if (cop.isEaten) { // Logic for eaten cops (eyes returning)
+                    cop.eatenTimer -= 1000 / 60;
+                    if (cop.eatenTimer <= 0) { // Timer up, respawn in jail
+                        cop.isEaten = false; cop.isInJail = true; cop.persistentDirection = null;
+                        let spawnPoint = copSpawnPoints[cops.indexOf(cop) % copSpawnPoints.length] || copSpawnPoints[0]; // Get assigned or first spawn point
+                        if (spawnPoint) { cop.x = spawnPoint.x; cop.y = spawnPoint.y; cop.dx = spawnPoint.x * TILE_SIZE + TILE_SIZE / 2; cop.dy = spawnPoint.y * TILE_SIZE + TILE_SIZE / 2; cop.prevTileX = spawnPoint.x; cop.prevTileY = spawnPoint.y;}
+                        cop.releaseTimer = 2000; cop.direction = 'UP'; cop.lastTiles = []; cop.speed = BASE_COP_SPEED + (currentLevelIndex * 0.25);
+                    } else { // Move eyes towards jail center
+                        const targetX = jailDisplayCenter.x; const targetY = jailDisplayCenter.y;
+                        const angle = Math.atan2(targetY - cop.dy, targetX - cop.dx);
+                        cop.dx += Math.cos(angle) * COP_EYES_SPEED; cop.dy += Math.sin(angle) * COP_EYES_SPEED;
+                        if (Math.abs(cop.dx - targetX) < TILE_SIZE/2 && Math.abs(cop.dy - targetY) < TILE_SIZE/2) cop.eatenTimer = 0; // Reached center, force respawn
+                    }
+                    return;
+                }
+
+                if (cop.releaseTimer <= 0 && !cop.isInJail && !cop.isFrightened) { // Proximity evasion for active cops
+                    if (cop.isEvadingProximity) { cop.evasionProximityTimer -= 1000 / 60; if (cop.evasionProximityTimer <= 0) cop.isEvadingProximity = false;
+                    } else { for (let j = i + 1; j < cops.length; j++) { const otherCop = cops[j]; if (otherCop.releaseTimer > 0 || otherCop.isInJail || otherCop.isFrightened || otherCop.isEvadingProximity || otherCop.isEaten) continue; const dist = Math.sqrt(Math.pow(cop.dx - otherCop.dx, 2) + Math.pow(cop.dy - otherCop.dy, 2)); if (dist < COP_PROXIMITY_THRESHOLD) { cop.isEvadingProximity = true; cop.evasionProximityTimer = PROXIMITY_EVASION_DURATION; otherCop.isEvadingProximity = true; otherCop.evasionProximityTimer = PROXIMITY_EVASION_DURATION; break; } } }
+                }
+                if (cop.releaseTimer > 0) { cop.releaseTimer -= 1000 / 60; return; } // Countdown release timer
+
+                const cTX = Math.floor(cop.dx / TILE_SIZE); const cTY = Math.floor(cop.dy / TILE_SIZE); // Current grid tile
+                const centerThresh = cop.speed * 0.5; const atCenterX = Math.abs(cop.dx - (cTX * TILE_SIZE + TILE_SIZE / 2)) < centerThresh; const atCenterY = Math.abs(cop.dy - (cTY * TILE_SIZE + TILE_SIZE / 2)) < centerThresh; const atCenter = atCenterX && atCenterY;
+                let exitedThisTurnInDecision = false; // Variable to track if exit happened in this decision cycle
+
+                if (atCenter) { // Decision making point: when cop is centered on a tile
+                    cop.dx = cTX * TILE_SIZE + TILE_SIZE / 2; cop.dy = cTY * TILE_SIZE + TILE_SIZE / 2; // Snap to center
+
+                    const movedThisFrame = (cTX !== cop.prevTileX || cTY !== cop.prevTileY);
+                    if (movedThisFrame) { // Update short-term memory and drop pheromones
+                        cop.lastTiles.unshift({x: cop.prevTileX, y: cop.prevTileY});
+                        if (cop.lastTiles.length > MAX_RECENT_TILES_SELF) cop.lastTiles.pop();
+
+                        if (!cop.isInJail && !cop.isFrightened) { // Drop pheromone if active and not scared
+                            if(copPheromoneMap[cTY] && typeof copPheromoneMap[cTY][cTX] !== 'undefined'){
+                                copPheromoneMap[cTY][cTX] = Math.min(MAX_COP_PHEROMONE_STRENGTH, copPheromoneMap[cTY][cTX] + COP_PHEROMONE_DEPOSIT_STRENGTH);
+                            }
+                        }
+                    }
+                    cop.prevTileX = cTX; // Update previous tile
+                    cop.prevTileY = cTY;
+
+                    let newDirection = null;
+                    const currentTileType = currentMazeInstance[cTY][cTX];
+                    let shuffledDirections = shuffleArray(['UP', 'DOWN', 'LEFT', 'RIGHT']);
+
+                    if (cop.isInJail) {
+                        // exitedThisTurnInDecision is already false by default
+                        if (window.detailedCopExitDebug) console.log(`DEBUG_EXIT Cop ${cop.id} at (${cTX},${cTY}), Type: ${currentTileType}, isInJail: ${cop.isInJail}. Evaluating exit.`);
+
+                        if (currentTileType === 6) { // On a jail bar/door tile (type 6)
+                            for (const dir of shuffledDirections) {
+                                let next = getNextPixelPosition(cTX, cTY, dir, 1);
+                                let nTX = Math.floor(next.px / TILE_SIZE);
+                                let nTY = Math.floor(next.py / TILE_SIZE);
+
+                                if (window.detailedCopExitDebug) console.log(`  - Checking dir: ${dir} -> (${nTX},${nTY})`);
+
+                                if (nTY >= 0 && nTY < currentMazeInstance.length && nTX >= 0 && nTX < currentMazeInstance[0].length) { // Bounds check
+                                    const targetTileIsType = currentMazeInstance[nTY][nTX];
+                                    const isTargetWallByIsWallFunc = isWall(nTX, nTY, false, cop); // Use 'false' for entityInJailContext to simulate being "out" for this check
+
+                                    if (window.detailedCopExitDebug) console.log(`    Target tile type: ${targetTileIsType}, isWall() says: ${isTargetWallByIsWallFunc}`);
+
+                                    if ((targetTileIsType === 0 || targetTileIsType === 7) && !isTargetWallByIsWallFunc) { // Target is outside floor (type 0 or 7) AND not a wall
+                                        newDirection = dir;
+                                        cop.isInJail = false; // Cop has exited!
+                                        cop.persistentDirection = null;
+                                        cop.isFrightened = false; // Reset states
+                                        cop.speed = BASE_COP_SPEED + (currentLevelIndex * 0.25);
+                                        exitedThisTurnInDecision = true;
+                                        if (window.detailedCopExitDebug) console.log(`    SUCCESS! Cop ${cop.id} exiting to Type ${targetTileIsType} via ${dir}. cop.isInJail now: ${cop.isInJail}`);
+                                        break;
+                                    } else {
+                                         if (window.detailedCopExitDebug) console.log(`    Primary exit FAILED for dir ${dir}. Target type: ${targetTileIsType}, !isWall: ${!isTargetWallByIsWallFunc}`);
+                                    }
+                                } else {
+                                     if (window.detailedCopExitDebug) console.log(`    Dir ${dir} -> (${nTX},${nTY}) is out of bounds.`);
+                                }
+                            }
+                        } else {
+                             if (window.detailedCopExitDebug) console.log(`  Cop ${cop.id} is in jail but not on Type 6 tile (on Type ${currentTileType}). Will use getDirectionToTarget for jail navigation.`);
+                        }
+
+                        if (!exitedThisTurnInDecision) { // Still in jail, or couldn't exit directly to 0
+                            if (window.detailedCopExitDebug && currentTileType === 6) console.log(`  Cop ${cop.id} FAILED all primary exit checks from Type 6. Falling back to getDirectionToTarget (inJail context).`);
+                            newDirection = getDirectionToTarget(cop, -1, -1, true); // Target any type 6 tile or best jail move
+                            if (window.detailedCopExitDebug) console.log(`  Fallback getDirectionToTarget (inJail) for ${cop.id} chose: ${newDirection}`);
+                        }
+                    } else if (cop.isEvadingProximity && cop.evasionProximityTimer > 0) {
+                        newDirection = getDirectionToEvade(cop, false); // Evade other cops
+                        cop.persistentDirection = null;
+                    } else if (cop.isFrightened) {
+                        newDirection = getDirectionToFleeTarget(cop, trumpman.x, trumpman.y, false); // Flee Trumpman
+                        cop.persistentDirection = null;
+                    } else { // Standard behavior outside jail (chasing)
+                        if (cop.persistentDirection && !isWallInDirection(cop, cop.persistentDirection, false)) {
+                            newDirection = cop.persistentDirection; // Continue in persistent direction if possible
+                        } else {
+                            cop.persistentDirection = null; // Hit a wall or need new direction
+                            newDirection = getDirectionToTarget(cop, trumpman.x, trumpman.y, false); // Target Trumpman
+                            cop.persistentDirection = newDirection; // Set new persistent direction
+                        }
+                    }
+                    if (!newDirection) { // If no direction chosen by logic (e.g. stuck or no clear target)
+                        newDirection = getRandomValidDirection(cop, cop.isInJail);
+                        if (window.detailedCopExitDebug && !cop.isInJail) console.log(`Cop ${cop.id} fell back to random direction: ${newDirection}`);
+                    }
+                    cop.direction = newDirection || cop.direction; // Update direction, or keep current if random also fails (should be rare)
+                }
+
+
+                // Movement execution based on chosen direction
+                if (!cop.direction) {
+                    if (window.detailedCopExitDebug) console.log(`Cop ${cop.id} at (${cTX},${cTY}) has NO DIRECTION and is stopping.`);
+                    return; // Skip movement if no direction
+                }
+                let propDx = cop.dx, propDy = cop.dy; const currentSpeed = cop.isFrightened ? FRIGHTENED_COP_SPEED : cop.speed;
+                if (cop.direction === 'LEFT') propDx -= currentSpeed; else if (cop.direction === 'RIGHT') propDx += currentSpeed; else if (cop.direction === 'UP') propDy -= currentSpeed; else if (cop.direction === 'DOWN') propDy += currentSpeed;
+
+                let newCopDx = cop.dx; let newCopDy = cop.dy; // Start with current positions
+                let intendedDestTX = cTX; let intendedDestTY = cTY; // Tile cop aims for
+
+                if (cop.direction === 'LEFT') intendedDestTX--;
+                else if (cop.direction === 'RIGHT') intendedDestTX++;
+                else if (cop.direction === 'UP') intendedDestTY--;
+                else if (cop.direction === 'DOWN') intendedDestTY++;
+
+                let wallCheckContext = cop.isInJail; // This will be false if cop.isInJail was set to false during exit decision
+
+                if (!isWall(intendedDestTX, intendedDestTY, wallCheckContext, cop)) {
+                    newCopDx = propDx;
+                    newCopDy = propDy;
+                    // Handle wrap-around specifically after confirming no wall at destination
+                    if (cop.direction === 'LEFT' && intendedDestTX < 0) {
+                         newCopDx = (currentMazeInstance[0].length - 0.5) * TILE_SIZE; newCopDy = cTY * TILE_SIZE + TILE_SIZE / 2;
+                    } else if (cop.direction === 'RIGHT' && intendedDestTX >= currentMazeInstance[0].length) {
+                         newCopDx = 0.5 * TILE_SIZE; newCopDy = cTY * TILE_SIZE + TILE_SIZE / 2;
+                    } else if (cop.direction === 'UP' && intendedDestTY < 0) {
+                         newCopDy = (currentMazeInstance.length - 0.5) * TILE_SIZE; newCopDx = cTX * TILE_SIZE + TILE_SIZE / 2;
+                    } else if (cop.direction === 'DOWN' && intendedDestTY >= currentMazeInstance.length) {
+                         newCopDy = 0.5 * TILE_SIZE; newCopDx = cTX * TILE_SIZE + TILE_SIZE / 2;
+                    }
+                } else { // Hit a wall at the intended destination
+                    if (cop.direction === 'LEFT') newCopDx = (intendedDestTX + 1) * TILE_SIZE + cop.radius + EPSILON;
+                    else if (cop.direction === 'RIGHT') newCopDx = intendedDestTX * TILE_SIZE - cop.radius - EPSILON;
+                    else if (cop.direction === 'UP') newCopDy = (intendedDestTY + 1) * TILE_SIZE + cop.radius + EPSILON;
+                    else if (cop.direction === 'DOWN') newCopDy = intendedDestTY * TILE_SIZE - cop.radius - EPSILON;
+                    cop.persistentDirection = null; // Clear persistent direction on collision
+                    if(atCenter) cop.direction = getRandomValidDirection(cop, cop.isInJail) || cop.direction; // Try to pick a new random direction
+                }
+
+                cop.dx = newCopDx;
+                cop.dy = newCopDy;
+                cop.x = Math.floor(cop.dx / TILE_SIZE); cop.y = Math.floor(cop.dy / TILE_SIZE); // Update grid position
+            });
+        }
+        function getValidMoves(entity, entityInJailContextParam) {
+            const tX = Math.floor(entity.dx / TILE_SIZE);
+            const tY = Math.floor(entity.dy / TILE_SIZE);
+            const possibleDirections = ['UP', 'DOWN', 'LEFT', 'RIGHT'];
+            let validMoves = [];
+            const oppositeDir = getOppositeDirection(entity.direction);
+
+            for (const dir of possibleDirections) {
+                if (dir === oppositeDir && !entity.isTaxCollector && entity.persistentDirection === oppositeDir) {
+                    let otherOptions = false;
+                    for(const checkDir of possibleDirections) {
+                        if (checkDir === oppositeDir) continue;
+                        let tempNext = getNextPixelPosition(tX,tY,checkDir,1);
+                        if(!isWall(Math.floor(tempNext.px/TILE_SIZE), Math.floor(tempNext.py/TILE_SIZE), entityInJailContextParam, entity)){
+                            otherOptions = true; break;
+                        }
+                    }
+                    if(otherOptions) continue;
+                }
+                let next = getNextPixelPosition(tX, tY, dir, 1);
+                let nTX = Math.floor(next.px / TILE_SIZE);
+                let nTY = Math.floor(next.py / TILE_SIZE);
+                if (!isWall(nTX, nTY, entityInJailContextParam, entity)) {
+                    validMoves.push(dir);
+                }
+            }
+            return validMoves;
+        }
+
+
+        function updateTaxCollector(deltaTime) {
+            if (!taxCollector || gameState === 'gameOver' || gameState === 'gameWon') return;
+            if (gameState === 'trumpmanCaughtByTaxCollector' && taxCollector.pauseTimer > 0) { taxCollector.pauseTimer -= deltaTime; return; }
+            if (gameState === 'trumpmanCaughtAnim' && trumpman.catchingCop && !trumpman.catchingCop.isTaxCollector) return;
+
+            if (taxCollector.status === 'inactive') {
+                taxCollector.spawnCountdown -= deltaTime;
+                if (taxCollector.spawnCountdown <= 0) {
+                    taxCollector.mode = 'random'; taxCollector.status = 'exitingJail';
+                    let spawnPool = copSpawnPoints.length > 0 ? copSpawnPoints : [{x: Math.floor(currentMazeInstance[0].length/2), y: Math.floor(currentMazeInstance.length/2)}];
+                    let spawnPoint = spawnPool[Math.floor(Math.random() * spawnPool.length)];
+                    taxCollector.x = spawnPoint.x; taxCollector.y = spawnPoint.y;
+                    taxCollector.dx = spawnPoint.x * TILE_SIZE + TILE_SIZE / 2; taxCollector.dy = spawnPoint.y * TILE_SIZE + TILE_SIZE / 2;
+                    taxCollector.prevTileX = taxCollector.x; taxCollector.prevTileY = taxCollector.y; // Initialize prevTile
+                    taxCollector.isActive = true; taxCollector.persistentDirection = null;
+                    let closestExit = null; let minDist = Infinity;
+                    if (jailExitTiles.length > 0) {
+                        jailExitTiles.forEach(et => { const d = Math.abs(taxCollector.x - et.x) + Math.abs(taxCollector.y - et.y); if (d < minDist) { minDist = d; closestExit = et; }});
+                        if (closestExit) taxCollector.direction = getDirectionToTarget(taxCollector, closestExit.x, closestExit.y, true);
+                        else taxCollector.direction = getRandomValidDirection(taxCollector, true);
+                    } else { taxCollector.direction = getRandomValidDirection(taxCollector, true); }
+                    messageBoard.textContent = "TAX COLLECTOR HAS ARRIVED!";
+                    setTimeout(()=> { if (messageBoard.textContent === "TAX COLLECTOR HAS ARRIVED!") messageBoard.textContent = "";}, 3000);
+                }
+                return;
+            }
+            if (!taxCollector.isActive) return;
+
+            const tcTX = Math.floor(taxCollector.dx / TILE_SIZE); const tcTY = Math.floor(taxCollector.dy / TILE_SIZE);
+            let entityCurrentlyInJailContext = taxCollector.status === 'exitingJail';
+            let exitedJailThisDecision = false;
+
+
+            if (taxCollector.status === 'exitingJail') {
+                const currentTileType = currentMazeInstance[tcTY][tcTX];
+                 // Check if on a path tile (0 or 7) and not a wall (type 1)
+                if ((currentTileType === 0 || currentTileType === 7) && !isWall(tcTX, tcTY, false, taxCollector) ) {
+                    taxCollector.status = 'active';
+                    taxCollector.mode = 'random';
+                    entityCurrentlyInJailContext = false;
+                    taxCollector.persistentDirection = null; // Reset persistent direction upon exiting
+                    exitedJailThisDecision = true; // Mark that exit happened
+                     if (window.detailedCopExitDebug) console.log(`TAXMAN: Exited jail at (${tcTX},${tcTY}), status: active`);
+                }
+            }
+
+            // Target acquisition for active TC (only if not just exited jail this decision cycle)
+            let newTargetAcquired = false;
+            if (taxCollector.status === 'active' && !exitedJailThisDecision) {
+                const oldMode = taxCollector.mode;
+                const oldTargetPheromone = taxCollector.targetPheromone;
+                const oldTargetPlayer = taxCollector.targetPlayer;
+
+                const distToTrumpman = Math.sqrt(Math.pow(trumpman.dx - taxCollector.dx, 2) + Math.pow(trumpman.dy - taxCollector.dy, 2));
+                if (distToTrumpman < TAX_COLLECTOR_DIRECT_SIGHT_RANGE * TILE_SIZE && !trumpman.inJail && gameState === 'playing') {
+                    if (!taxCollector.targetPlayer) newTargetAcquired = true;
+                    taxCollector.mode = 'hunting'; taxCollector.targetPlayer = true; taxCollector.targetPheromone = null;
+                } else {
+                    taxCollector.targetPlayer = false;
+                    let strongestScent = null; let maxStrength = -1;
+                    for (let rOffset = -TAX_COLLECTOR_SNIFF_RADIUS; rOffset <= TAX_COLLECTOR_SNIFF_RADIUS; rOffset++) {
+                        for (let cOffset = -TAX_COLLECTOR_SNIFF_RADIUS; cOffset <= TAX_COLLECTOR_SNIFF_RADIUS; cOffset++) {
+                             if (Math.abs(rOffset) + Math.abs(cOffset) > TAX_COLLECTOR_SNIFF_RADIUS) continue;
+                            const checkX = tcTX + cOffset; const checkY = tcTY + rOffset;
+                            const pheromonePoint = trumpman.pheromoneTrail.find(p => p.x === checkX && p.y === checkY);
+                            if (pheromonePoint && pheromonePoint.strength > maxStrength) { maxStrength = pheromonePoint.strength; strongestScent = pheromonePoint; }
+                        }
+                    }
+                    if (strongestScent) {
+                        if (!taxCollector.targetPheromone || taxCollector.targetPheromone.x !== strongestScent.x || taxCollector.targetPheromone.y !== strongestScent.y) newTargetAcquired = true;
+                        taxCollector.mode = 'hunting'; taxCollector.targetPheromone = strongestScent;
+                    } else {
+                        if (taxCollector.mode === 'hunting') newTargetAcquired = true;
+                        taxCollector.mode = 'random'; taxCollector.targetPheromone = null;
+                    }
+                }
+                if (newTargetAcquired) taxCollector.persistentDirection = null;
+            }
+
+            const centerThresh = taxCollector.speed * 0.5; const atCenterX = Math.abs(taxCollector.dx - (tcTX * TILE_SIZE + TILE_SIZE / 2)) < centerThresh; const atCenterY = Math.abs(taxCollector.dy - (tcTY * TILE_SIZE + TILE_SIZE / 2)) < centerThresh; const atCenter = atCenterX && atCenterY;
+
+            if (atCenter) {
+                taxCollector.dx = tcTX * TILE_SIZE + TILE_SIZE / 2; taxCollector.dy = tcTY * TILE_SIZE + TILE_SIZE / 2;
+                if (tcTX !== taxCollector.prevTileX || tcTY !== taxCollector.prevTileY) {
+                    taxCollector.lastTiles.unshift({x: tcTX, y: tcTY});
+                    if (taxCollector.lastTiles.length > TAX_COLLECTOR_MAX_RECENT_TILES) taxCollector.lastTiles.pop();
+                    taxCollector.prevTileX = tcTX; taxCollector.prevTileY = tcTY;
+                }
+
+                let newDirection = null;
+                const validMoves = getValidMoves(taxCollector, entityCurrentlyInJailContext);
+                const nonReversingValidMoves = validMoves.filter(dir => dir !== getOppositeDirection(taxCollector.direction));
+                const isAtIntersection = nonReversingValidMoves.length > 1;
+
+                if (taxCollector.status === 'exitingJail') {
+                    // Logic for exiting jail: move towards a type 6 tile if not on one, then towards a type 0/7
+                    if (currentMazeInstance[tcTY][tcTX] === 6) { // On a jail bar
+                        for (const dir of shuffleArray(['UP', 'DOWN', 'LEFT', 'RIGHT'])) {
+                            let next = getNextPixelPosition(tcTX, tcTY, dir, 1);
+                            let nTX = Math.floor(next.px / TILE_SIZE);
+                            let nTY = Math.floor(next.py / TILE_SIZE);
+                            if (nTY >= 0 && nTY < currentMazeInstance.length && nTX >= 0 && nTX < currentMazeInstance[0].length) {
+                                const targetTileIsType = currentMazeInstance[nTY][nTX];
+                                if ((targetTileIsType === 0 || targetTileIsType === 7) && !isWall(nTX, nTY, false, taxCollector)) {
+                                    newDirection = dir;
+                                    // Status will be set to 'active' in the next frame's check if it successfully moves to 0/7
+                                    break;
+                                }
+                            }
+                        }
+                        if (!newDirection) { // If couldn't find direct exit, move along other jail bars or floor
+                           newDirection = getDirectionToTarget(taxCollector, -1, -1, true); // Target other jail tiles
+                        }
+                    } else { // Not on a type 6 tile, but still in 'exitingJail' status (e.g. on type 4 or 5)
+                        newDirection = getDirectionToTarget(taxCollector, -1, -1, true); // Target type 6 tiles
+                    }
+                } else if (taxCollector.mode === 'hunting') {
+                    if (taxCollector.targetPlayer) { newDirection = getDirectionToTarget(taxCollector, trumpman.x, trumpman.y, false); }
+                    else if (taxCollector.targetPheromone) { newDirection = getDirectionToTarget(taxCollector, taxCollector.targetPheromone.x, taxCollector.targetPheromone.y, false); if (tcTX === taxCollector.targetPheromone.x && tcTY === taxCollector.targetPheromone.y) { taxCollector.targetPheromone = null; taxCollector.mode = 'random'; taxCollector.persistentDirection = null;} }
+                    taxCollector.persistentDirection = newDirection;
+                } else if (taxCollector.mode === 'random') {
+                    if (taxCollector.persistentDirection && !isWallInDirection(taxCollector, taxCollector.persistentDirection, entityCurrentlyInJailContext) && !isAtIntersection) {
+                        newDirection = taxCollector.persistentDirection;
+                    } else {
+                        newDirection = getRandomValidDirection(taxCollector, entityCurrentlyInJailContext);
+                        taxCollector.persistentDirection = newDirection;
+                    }
+                }
+
+                if (!newDirection) {
+                    newDirection = getRandomValidDirection(taxCollector, entityCurrentlyInJailContext);
+                    taxCollector.persistentDirection = newDirection;
+                }
+                taxCollector.direction = newDirection || taxCollector.direction;
+            }
+
+            if (!taxCollector.direction) return;
+            let propDx_tc = taxCollector.dx, propDy_tc = taxCollector.dy;
+            if (taxCollector.direction === 'LEFT') propDx_tc -= taxCollector.speed; else if (taxCollector.direction === 'RIGHT') propDx_tc += taxCollector.speed; else if (taxCollector.direction === 'UP') propDy_tc -= taxCollector.speed; else if (taxCollector.direction === 'DOWN') propDy_tc += taxCollector.speed;
+
+            let tcDestTX = tcTX, tcDestTY = tcTY;
+            if (taxCollector.direction === 'LEFT') tcDestTX--;
+            else if (taxCollector.direction === 'RIGHT') tcDestTX++;
+            else if (taxCollector.direction === 'UP') tcDestTY--;
+            else if (taxCollector.direction === 'DOWN') tcDestTY++;
+
+            if (!isWall(tcDestTX, tcDestTY, entityCurrentlyInJailContext, taxCollector)) {
+                taxCollector.dx = propDx_tc;
+                taxCollector.dy = propDy_tc;
+            } else {
+                if (taxCollector.direction === 'LEFT') taxCollector.dx = (tcDestTX + 1) * TILE_SIZE + taxCollector.radius + EPSILON;
+                else if (taxCollector.direction === 'RIGHT') taxCollector.dx = tcDestTX * TILE_SIZE - taxCollector.radius - EPSILON;
+                else if (taxCollector.direction === 'UP') taxCollector.dy = (tcDestTY + 1) * TILE_SIZE + taxCollector.radius + EPSILON;
+                else if (taxCollector.direction === 'DOWN') taxCollector.dy = tcDestTY * TILE_SIZE - taxCollector.radius - EPSILON;
+                taxCollector.persistentDirection = null;
+                if(atCenter) taxCollector.direction = getRandomValidDirection(taxCollector, entityCurrentlyInJailContext) || taxCollector.direction;
+            }
+
+            taxCollector.x = Math.floor(taxCollector.dx/TILE_SIZE); taxCollector.y = Math.floor(taxCollector.dy/TILE_SIZE);
+
+            if (taxCollector.x !== taxCollector.prevTileX || taxCollector.y !== taxCollector.prevTileY) {
+                 if (currentMazeInstance[taxCollector.y] && currentMazeInstance[taxCollector.y][taxCollector.x] === 0) {
+                    currentMazeInstance[taxCollector.y][taxCollector.x] = 7;
+                    score -= 10; if (score < 0) score = 0;
+                    updateScoreDisplay();
+                }
+            }
+        }
+
+        function getDirectionToTarget(entity, tX, tY, entityInJailContextParam) {
+            const sX = Math.floor(entity.dx/TILE_SIZE), sY = Math.floor(entity.dy/TILE_SIZE); // Entity's current tile
+            let possibleMoves = [];
+            let shuffledDirections = shuffleArray(['UP', 'DOWN', 'LEFT', 'RIGHT']);
+            const oppDir = getOppositeDirection(entity.direction); // Don't immediately reverse unless no other choice
+
+            for (const dir of shuffledDirections) {
+                // Avoid immediate 180 turns if other options exist (unless in jail, where any move might be necessary, or TC)
+                if (dir === oppDir && !entityInJailContextParam && !entity.isTaxCollector) {
+                     let canMoveOtherWay = false;
+                     for(const otherDir of shuffledDirections) { // Check if any other direction is valid
+                         if(otherDir === oppDir) continue;
+                         let tempNext = getNextPixelPosition(sX,sY,otherDir,1);
+                         let tempNTX = Math.floor(tempNext.px/TILE_SIZE);
+                         let tempNTY = Math.floor(tempNext.py/TILE_SIZE);
+                         if(!isWall(tempNTX, tempNTY, entityInJailContextParam, entity)) {
+                             canMoveOtherWay = true; break;
+                         }
+                     }
+                     if(canMoveOtherWay) continue; // If other moves are possible, skip the 180 turn
+                }
+
+                let next = getNextPixelPosition(sX,sY,dir,1), nTX = Math.floor(next.px/TILE_SIZE), nTY = Math.floor(next.py/TILE_SIZE); // Target tile for this direction
+
+                if (!isWall(nTX,nTY,entityInJailContextParam, entity)) { // If target tile is not a wall
+                    let cost = 0;
+                    if (tX !== -1 && tY !== -1) { // If a specific target (tX, tY) is given (e.g., Trumpman, pheromone)
+                        cost = Math.sqrt(Math.pow(nTX-tX,2)+Math.pow(nTY-tY,2)); // Euclidean distance as base cost
+                    }
+
+                    if (entityInJailContextParam) { // In Jail Logic (for Cops or exiting Tax Collector)
+                        if (jailExitTiles.some(et => et.x === nTX && et.y === nTY)) { // Is target an exit tile?
+                            cost += -10000; // Strongest preference for exit tile (type 6)
+                        }
+                        if (copPheromoneMap[nTY] && typeof copPheromoneMap[nTY][nTX] !== 'undefined') {
+                           cost += copPheromoneMap[nTY][nTX] * 10;
+                        }
+                    } else { // Outside Jail Logic
+                        if (entity.lastTiles && entity.lastTiles.some(tile => tile.x === nTX && tile.y === nTY) && !entity.isTaxCollector) { // Tax collector doesn't care as much about its own immediate trail for random moves
+                            cost += 1000;
+                        }
+                        if (!entity.isTaxCollector && !entity.isFrightened && !entity.isEvadingProximity) { // Regular Cop, not frightened, not evading proximity
+                            if (copPheromoneMap[nTY] && typeof copPheromoneMap[nTY][nTX] !== 'undefined') {
+                                cost += copPheromoneMap[nTY][nTX];
+                            }
+                            if (isTileOccupiedByOtherCop(nTX, nTY, entity)) {
+                                cost += OCCUPANCY_PENALTY_FOR_COPS;
+                            }
+                            const tileType = currentMazeInstance[nTY][nTX];
+                            if (tileType === 4 || tileType === 5 || tileType === 6) {
+                                cost += JAIL_AVOIDANCE_PENALTY;
+                            }
+                            if (!trumpman.inJail && tX === trumpman.x && tY === trumpman.y) {
+                                if (trumpman.isPoweredUp) {
+                                    cost += FLEE_TRUMPMAN_BONUS / (Math.sqrt(Math.pow(nTX - trumpman.x, 2) + Math.pow(nTY - trumpman.y, 2)) + 1);
+                                } else {
+                                    cost += CHASE_TRUMPMAN_BONUS / (Math.sqrt(Math.pow(nTX - trumpman.x, 2) + Math.pow(nTY - trumpman.y, 2)) + 1);
+                                }
+                            }
+                        }
+                    }
+                    possibleMoves.push({dir:dir, cost:cost});
+                }
+            }
+            if (possibleMoves.length === 0) {
+                 if (oppDir && !isWall(Math.floor(getNextPixelPosition(sX,sY,oppDir,1).px/TILE_SIZE), Math.floor(getNextPixelPosition(sX,sY,oppDir,1).py/TILE_SIZE), entityInJailContextParam, entity)) return oppDir;
+                 return null;
+            }
+
+            possibleMoves.sort((a,b)=>a.cost-b.cost);
+            if (window.detailedCopExitDebug && entity.isInJail && entityInJailContextParam) {
+                 console.log(`  DEBUG_EXIT Cop ${entity.id} (inJail) getDirectionToTarget choices: `, possibleMoves.map(m => `${m.dir}:${m.cost.toFixed(2)}`).join(', '), ` Chosen: ${possibleMoves[0].dir}`);
+            }
+            return possibleMoves[0].dir;
+        }
+
+        function getDirectionToEvade(cop, copInJailContext) { // Simple evasion: try to move away from other cops
+            const sX = Math.floor(cop.dx/TILE_SIZE), sY = Math.floor(cop.dy/TILE_SIZE);
+            let bestDir = null; let maxAvgDist = -1;
+            let shuffledDirections = shuffleArray(['UP', 'DOWN', 'LEFT', 'RIGHT']);
+
+            for (const dir of shuffledDirections) {
+                let next = getNextPixelPosition(sX,sY,dir,1), nTX = Math.floor(next.px/TILE_SIZE), nTY = Math.floor(next.py/TILE_SIZE);
+                if (!isWall(nTX,nTY,copInJailContext, cop) && (copInJailContext || !isTileOccupiedByOtherCop(nTX, nTY, cop))) {
+                    let currentAvgDist = 0; let numOtherCops = 0;
+                    cops.forEach(otherCop => {
+                        if (otherCop !== cop && !otherCop.isInJail && !otherCop.isEaten) {
+                            currentAvgDist += Math.sqrt(Math.pow(nTX - otherCop.x, 2) + Math.pow(nTY - otherCop.y, 2));
+                            numOtherCops++;
+                        }
+                    });
+                    if (numOtherCops > 0) currentAvgDist /= numOtherCops; else currentAvgDist = Infinity; // If no other cops, any move is fine
+
+                    if (currentAvgDist > maxAvgDist) {
+                        maxAvgDist = currentAvgDist;
+                        bestDir = dir;
+                    }
+                }
+            }
+            return bestDir || getRandomValidDirection(cop, copInJailContext); // Fallback if no clear evasion
+        }
+
+
+        function getDirectionToFleeTarget(cop, tX, tY, copInJailContext) { // Flee from a specific target (Trumpman)
+            const sX = Math.floor(cop.dx/TILE_SIZE), sY = Math.floor(cop.dy/TILE_SIZE);
+            const moves = [], dirs = ['UP', 'DOWN', 'LEFT', 'RIGHT'];
+            for (const dir of dirs) {
+                let next = getNextPixelPosition(sX,sY,dir,1), nTX = Math.floor(next.px/TILE_SIZE), nTY = Math.floor(next.py/TILE_SIZE);
+                // Can move if not a wall and (if outside jail) not occupied by another cop
+                if (!isWall(nTX,nTY,copInJailContext, cop) && (copInJailContext || !isTileOccupiedByOtherCop(nTX, nTY, cop))) {
+                    let dist = Math.sqrt(Math.pow(nTX-tX,2)+Math.pow(nTY-tY,2)); // Distance from target
+                    moves.push({dir:dir, dist:dist});
+                }
+            }
+            if (moves.length === 0) return null; // No valid moves
+            moves.sort((a,b)=>b.dist-a.dist); // Choose move that MAXIMIZES distance
+            return moves[0].dir;
+        }
+        function getRandomValidDirection(entity, entityInJailContextParam) {
+            const tX = Math.floor(entity.dx/TILE_SIZE), tY = Math.floor(entity.dy/TILE_SIZE);
+            let shuffledDirections = shuffleArray(['UP', 'DOWN', 'LEFT', 'RIGHT']);
+            let validMoves = [];
+            const oppDir = getOppositeDirection(entity.direction);
+
+            for (const dir of shuffledDirections) {
+                 // For non-TC entities, heavily penalize or disallow immediate reversal unless it's the only option.
+                if (dir === oppDir && !entity.isTaxCollector && shuffledDirections.length > 1) { // Check if other options exist
+                    let canMoveOtherWay = false;
+                    for(const otherD of shuffledDirections) {
+                        if(otherD === oppDir) continue;
+                        let tempN = getNextPixelPosition(tX,tY,otherD,1);
+                        if(!isWall(Math.floor(tempN.px/TILE_SIZE), Math.floor(tempN.py/TILE_SIZE), entityInJailContextParam, entity)) {
+                            canMoveOtherWay = true; break;
+                        }
+                    }
+                    if(canMoveOtherWay) continue;
+                }
+
+
+                let n = getNextPixelPosition(tX,tY,dir,1), nTX = Math.floor(n.px/TILE_SIZE), nTY = Math.floor(n.py/TILE_SIZE);
+                if (!isWall(nTX,nTY,entityInJailContextParam, entity)) {
+                    let cost = Math.random();
+                    if (!entityInJailContextParam && !entity.isTaxCollector && (entity.isFrightened === undefined || !entity.isFrightened)) {
+                        if (copPheromoneMap[nTY] && typeof copPheromoneMap[nTY][nTX] !== 'undefined') {
+                            cost += copPheromoneMap[nTY][nTX] * 0.1;
+                        }
+                        // Occupancy penalty is now very low, so this has minimal effect on random choices unless it's the only factor.
+                        if (isTileOccupiedByOtherCop(nTX, nTY, entity)) {
+                            cost += OCCUPANCY_PENALTY_FOR_COPS / 100; // Very slight penalty
+                        }
+                        const tileType = currentMazeInstance[nTY][nTX];
+                        if (tileType === 4 || tileType === 5 || tileType === 6) {
+                            cost += JAIL_AVOIDANCE_PENALTY / 100;
+                        }
+                    }
+                    validMoves.push({dir: dir, cost: cost });
+                }
+            }
+            if (validMoves.length === 0) {
+                // If truly no valid moves (even reversing), keep current direction or pick first from shuffled (should be rare)
+                 if (oppDir && !isWall(Math.floor(getNextPixelPosition(tX,tY,oppDir,1).px/TILE_SIZE), Math.floor(getNextPixelPosition(tX,tY,oppDir,1).py/TILE_SIZE), entityInJailContextParam, entity)) return oppDir;
+                return entity.direction || shuffledDirections[0];
+            }
+
+            validMoves.sort((a,b) => a.cost - b.cost);
+            return validMoves[0].dir;
+        }
+
+        function isWall(tX, tY, entityInJailContext, entity = null) {
+            // Boundary checks
+            if (tX < 0 || tX >= currentMazeInstance[0].length || tY < 0 || tY >= currentMazeInstance.length) return true;
+            const tile = currentMazeInstance[tY][tX];
+
+            if (entityInJailContext) {
+                return tile === 1;
+            } else {
+                if (entity && entity === trumpman && (tile === 4 || tile === 5 || tile === 6)) return true;
+                // This is the crucial part for cops/TC that have JUST exited jail (isInJail is now false)
+                // or are already outside. They should not be able to re-enter jail tiles unless specifically pathing (e.g., eaten eyes).
+                if (entity && (entity.isTaxCollector || !entity.isTaxCollector /* i.e., a cop */)) {
+                    // If the entity is conceptually "out" (isInJail is false, or will be after this move for an exit check)
+                    // then actual jail structure tiles (4,5,6) should be considered walls if they are trying to enter them from outside.
+                    if (entity.isInJail === false || (entity.isInJail && (tile === 0 || tile === 7))) { // If cop is out, or if cop is in jail but checking an OUTSIDE tile (0 or 7)
+                        if (tile === 4 || tile === 5 || tile === 6) return true; // Jail tiles are walls if you're outside or trying to exit to a jail tile
+                    }
+                }
+                return tile === 1; // Default: only Type 1 is a wall
+            }
+        }
+
+        function isWallInDirection(entity, direction, entityInJailContext) { // Helper to check wall in a specific direction
+            const cTX = Math.floor(entity.dx / TILE_SIZE);
+            const cTY = Math.floor(entity.dy / TILE_SIZE);
+            let next = getNextPixelPosition(cTX, cTY, direction, 1);
+            let nTX = Math.floor(next.px / TILE_SIZE);
+            let nTY = Math.floor(next.py / TILE_SIZE);
+            return isWall(nTX, nTY, entityInJailContext, entity);
+        }
+
+        function getNextPixelPosition(cTX, cTY, dir, steps) { let px = cTX*TILE_SIZE+TILE_SIZE/2, py = cTY*TILE_SIZE+TILE_SIZE/2; if (dir==='LEFT')px-=steps*TILE_SIZE; if (dir==='RIGHT')px+=steps*TILE_SIZE; if (dir==='UP')py-=steps*TILE_SIZE; if (dir==='DOWN')py+=steps*TILE_SIZE; return {px,py}; }
+
+        function checkCollisions() {
+            if (trumpman.inJail || trumpman.isInvulnerable || (gameState !== 'playing' && gameState !== 'trumpmanCaughtAnim' && gameState !== 'trumpmanCaughtByTaxCollector')) return;
+            if (gameState === 'trumpmanCaughtAnim' || gameState === 'trumpmanCaughtByTaxCollector') return; // Collision handled by animation state
+
+            // Cop collisions
+            cops.forEach(cop => {
+                if (cop.isEaten || cop.isInJail) return; // Eaten or jailed cops don't collide for catching
+                const dx = trumpman.dx - cop.dx, dy = trumpman.dy - cop.dy, dist = Math.sqrt(dx*dx+dy*dy);
+                if (dist < trumpman.radius + cop.radius) { // Collision detected
+                    if (trumpman.isPoweredUp) { // Trumpman eats cop
+                        if (cop.releaseTimer <=0) { // Can only eat active cops
+                            score+=200; updateScoreDisplay(); cop.isEaten = true; cop.eatenTimer = COP_EYES_RETREAT_DURATION; cop.isFrightened=false; cop.isEvadingProximity = false; cop.evasionProximityTimer = 0;
+                        }
+                    } else { // Cop catches Trumpman
+                        if (cop.releaseTimer <= 0 ) { // Only active cops can catch
+                           trumpman.catchingCop = cop; gameState = 'trumpmanCaughtAnim'; trumpman.caughtAnimationTimer = TRUMPMAN_CAUGHT_ANIM_DURATION; trumpman.caughtAnimationRotation = 0;
+                        }
+                    }
+                }
+            });
+
+            // Tax Collector collision
+            if (taxCollector && taxCollector.isActive && taxCollector.status !== 'exitingJail' && !trumpman.inJail && !trumpman.isInvulnerable && gameState === 'playing') {
+                const dxTax = trumpman.dx - taxCollector.dx; const dyTax = trumpman.dy - taxCollector.dy; const distTax = Math.sqrt(dxTax * dxTax + dyTax * dyTax);
+                if (distTax < trumpman.radius + taxCollector.radius) { // Collision with Tax Collector
+                    gameState = 'trumpmanCaughtByTaxCollector';
+                    messageBoard.textContent = "TAXED!";
+                    taxCollector.pauseTimer = 1500; // TC pauses briefly
+                    trumpman.caughtAnimationTimer = 1500; // Trumpman caught animation
+                    trumpman.catchingCop = taxCollector; // Store who caught Trumpman
+                }
+            }
+        }
+        function handleLifeLost() {
+            trumpman.lives--; updateLivesDisplay();
+            if (trumpman.lives > 0) { // Still has lives
+                gameState = 'lifeLost'; messageBoard.textContent = "CAUGHT! GET READY...";
+                // Reset Trumpman to original start for the current level
+                let startPosFound = false; const originalLevelMaze = mazeLevels[currentLevelIndex]; // Use pristine level data for start pos
+                 for (let r = 0; r < originalLevelMaze.length; r++) { for (let c = 0; c < originalLevelMaze[r].length; c++) { if (originalLevelMaze[r][c] === 3) { trumpman.x = c; trumpman.y = r; trumpman.dx = c * TILE_SIZE + TILE_SIZE / 2; trumpman.dy = r * TILE_SIZE + TILE_SIZE / 2; startPosFound = true; break; }} if(startPosFound) break; }
+                if(!startPosFound && currentMazeInstance[0] && currentMazeInstance[0].length > 0) { // Fallback if start not found (should not happen with valid maps)
+                    console.warn("Original Trumpman start not found in mazeLevels, using fallback.");
+                    trumpman.x = Math.floor(currentMazeInstance[0].length/2); trumpman.y = Math.floor(currentMazeInstance.length/2); trumpman.dx = trumpman.x * TILE_SIZE + TILE_SIZE / 2; trumpman.dy = trumpman.y * TILE_SIZE + TILE_SIZE / 2;
+                }
+                // Reset Trumpman state
+                trumpman.direction = null; trumpman.nextDirection = null; trumpman.isPoweredUp = false; trumpman.powerUpTimer = 0; trumpman.isInvulnerable = true; trumpman.invulnerableTimer = INVULNERABLE_DURATION; trumpman.mouthOpenAngle = trumpman.mouthMinAngle;
+                trumpman.pheromoneTrail = []; // Clear pheromone trail
+                // Reset cops and tax collector for the life lost
+                initializeCopsForLevel();
+                initializeTaxCollector(); // This will reset its spawn timer etc.
+                initializeCopPheromoneMap(); // Clear cop pheromones
+                setTimeout(() => { messageBoard.textContent = ""; gameState = 'playing'; }, 2000); // Resume play after delay
+            } else { // No lives left
+                gameState = 'gameOver'; trumpman.inJail = true; messageBoard.textContent = "GAME OVER!";
+            }
+        }
+
+        function updateScoreDisplay() { scoreBoard.textContent = `Score: ${score}`; }
+        function updateLivesDisplay() { livesBoard.textContent = `Lives: ${trumpman.lives < 0 ? 0 : trumpman.lives}`; }
+        function updateLevelDisplay() { levelBoard.textContent = `Level: ${currentLevelIndex + 1}`; }
+        function displayEndMessage() { cops.forEach(cop=>cop.speed=0); if(taxCollector) taxCollector.speed = 0; ctx.fillStyle='rgba(0,0,0,0.75)';ctx.fillRect(0,0,canvas.width,canvas.height); ctx.font='bold 32px "Arial Black", Gadget, sans-serif';ctx.fillStyle='white';ctx.textAlign='center'; if(gameState === 'gameWon'){ messageBoard.textContent="YOU WON THE GAME!"; ctx.fillText('YOU WON THE GAME!',canvas.width/2,canvas.height/2-30); } else { messageBoard.textContent="GAME OVER!"; ctx.fillText('GAME OVER!',canvas.width/2,canvas.height/2-30); drawTrumpman(); } ctx.font='20px "Arial Black", Gadget, sans-serif';ctx.fillText('Press R to Restart',canvas.width/2,canvas.height/2+20); }
+
+        let gameLoopId;
+        const FRAME_DURATION = 1000 / 60; // Approx 60 FPS
+
+        function gameLoop() {
+            if (gameState === 'unitTesting') { // If unit testing, don't run game loop
+                // The runMotionUnitTests function will handle its own logic and pausing
+                return;
+            }
+            if(editorMode){ editorGameLoop(); return; } // Switch to editor loop if active
+            if(gameState === 'gameOver' || gameState === 'gameWon'){ displayEndMessage(); return; } // End game states
+
+            decayCopPheromones(); // Decay all cop pheromones each frame
+
+            ctx.clearRect(0,0,canvas.width,canvas.height);
+            drawMaze();
+            drawPheromones(); // Draw before characters so they are on top
+            drawTrumpman();
+            drawCops();
+            drawTaxCollector();
+
+            if (gameState === 'trumpmanCaughtAnim') { // Trumpman caught by regular cop
+                trumpman.caughtAnimationTimer -= FRAME_DURATION;
+                if (trumpman.caughtAnimationTimer <= 0) { handleLifeLost(); }
+            } else if (gameState === 'trumpmanCaughtByTaxCollector') { // Trumpman caught by tax collector
+                trumpman.caughtAnimationTimer -= FRAME_DURATION;
+                if (taxCollector) taxCollector.pauseTimer -= FRAME_DURATION;
+                if (trumpman.caughtAnimationTimer <= 0) {
+                    handleLifeLost();
+                    if (taxCollector) taxCollector.pauseTimer = 0; // Reset TC pause
+                }
+            } else if (gameState === 'lifeLost' || gameState === 'levelClear') {
+                // Game state will transition after timeout in handleLifeLost or loadLevel
+            } else if (gameState === 'playing') {
+                updateTrumpman(); updateCops(); updateTaxCollector(FRAME_DURATION); checkCollisions();
+            }
+            gameLoopId=requestAnimationFrame(gameLoop);
+        }
+
+        function editorGameLoop() { // Simplified loop for editor mode
+            ctx.clearRect(0,0,canvas.width,canvas.height); drawMaze(); updateEditorCursor();
+            requestAnimationFrame(editorGameLoop);
+        }
+
+        function runMotionUnitTests() {
+            if (gameLoopId) cancelAnimationFrame(gameLoopId); // Stop the main game loop
+            gameState = 'unitTesting';
+            console.clear();
+            console.log("%c--- Starting Motion Unit Tests ---", "color: orange; font-weight: bold; font-size: 1.2em;");
+
+            const originalMaze = JSON.parse(JSON.stringify(currentMazeInstance)); // Save original maze
+            const originalCops = JSON.parse(JSON.stringify(cops));
+            const originalTaxCollector = taxCollector ? JSON.parse(JSON.stringify(taxCollector)) : null;
+            const originalTrumpman = JSON.parse(JSON.stringify(trumpman));
+
+            // --- Test Case 1: Cop exiting jail directly to Type 0 ---
+            console.log("\n%cTest 1: Cop exiting jail to Type 0", "color: lightblue; font-weight: bold;");
+            currentMazeInstance = [ // Small test maze
+                [1,1,1,1,1],
+                [1,0,6,0,1], // Cop starts at (2,1) which is Type 6, exit UP to (2,0) which is Type 0
+                [1,1,5,1,1],
+                [1,1,1,1,1]
+            ];
+            findDynamicMazeElements(); // To find jail exits etc. for this temp maze
+            initializeCopPheromoneMap();
+            let testCop1 = { id: 'TestCop1', x: 2, y: 1, dx: 2 * TILE_SIZE + TILE_SIZE/2, dy: 1 * TILE_SIZE + TILE_SIZE/2, speed: 2, direction: 'DOWN', isInJail: true, persistentDirection: null, lastTiles:[], isTaxCollector: false };
+            cops = [testCop1]; // Isolate this cop
+            trumpman.x = 0; trumpman.y = 0; // Place Trumpman out of the way
+
+            // Simulate the decision part of updateCops atCenter
+            let decision1 = null;
+            if (testCop1.isInJail && currentMazeInstance[testCop1.y][testCop1.x] === 6) {
+                for (const dir of shuffleArray(['UP', 'DOWN', 'LEFT', 'RIGHT'])) {
+                    let next = getNextPixelPosition(testCop1.x, testCop1.y, dir, 1);
+                    let nTX = Math.floor(next.px / TILE_SIZE);
+                    let nTY = Math.floor(next.py / TILE_SIZE);
+                    if (nTY >= 0 && nTY < currentMazeInstance.length && nTX >= 0 && nTX < currentMazeInstance[0].length) {
+                        const targetTileIsType = currentMazeInstance[nTY][nTX];
+                        const isTargetWallByIsWallFunc = isWall(nTX, nTY, false, testCop1);
+                        if ((targetTileIsType === 0 || targetTileIsType === 7) && !isTargetWallByIsWallFunc) {
+                            decision1 = dir; break;
+                        }
+                    }
+                }
+            }
+            console.log(`  - Cop at (${testCop1.x},${testCop1.y}), Type 6. Expected exit to (2,0) [UP]. Chosen direction: ${decision1}`);
+            console.assert(decision1 === 'UP', `Test 1 FAILED: Expected UP, got ${decision1}`);
+
+
+            // --- Test Case 2: Cop at T-junction, Trumpman visible ---
+            console.log("\n%cTest 2: Cop at T-junction, Trumpman visible", "color: lightblue; font-weight: bold;");
+            currentMazeInstance = [
+                [1,1,0,1,1], // Trumpman at (2,0)
+                [1,1,0,1,1], // Path
+                [1,0,0,0,1], // Cop at (2,2) (center of T), path left/right/up
+                [1,1,1,1,1]
+            ];
+            findDynamicMazeElements(); initializeCopPheromoneMap();
+            let testCop2 = { id: 'TestCop2', x: 2, y: 2, dx: 2 * TILE_SIZE + TILE_SIZE/2, dy: 2 * TILE_SIZE + TILE_SIZE/2, speed: 2, direction: 'DOWN', isInJail: false, persistentDirection: null, lastTiles:[], isTaxCollector: false, isFrightened: false, isEvadingProximity: false };
+            cops = [testCop2];
+            trumpman.x = 2; trumpman.y = 0; trumpman.dx = 2 * TILE_SIZE + TILE_SIZE/2; trumpman.dy = 0 * TILE_SIZE + TILE_SIZE/2;
+
+            let decision2 = getDirectionToTarget(testCop2, trumpman.x, trumpman.y, false);
+            console.log(`  - Cop at (${testCop2.x},${testCop2.y}), Trumpman at (${trumpman.x},${trumpman.y}). Expected UP. Chosen direction: ${decision2}`);
+            console.assert(decision2 === 'UP', `Test 2 FAILED: Expected UP, got ${decision2}`);
+
+
+            // --- Test Case 3: Taxman at 4-way intersection, no pheromones, should pick a non-reversing random ---
+            console.log("\n%cTest 3: Taxman at 4-way, random, no reverse", "color: lightblue; font-weight: bold;");
+            currentMazeInstance = [
+                [1,0,1],
+                [0,0,0], // Taxman at (1,1), can go any dir
+                [1,0,1]
+            ];
+            findDynamicMazeElements(); initializeCopPheromoneMap(); trumpman.pheromoneTrail = []; // No Trumpman trail
+            let testTaxman1 = { id: 'TestTaxman1', x: 1, y: 1, dx: 1 * TILE_SIZE + TILE_SIZE/2, dy: 1 * TILE_SIZE + TILE_SIZE/2, speed: 2, direction: 'UP', isInJail: false, status: 'active', mode: 'random', persistentDirection: 'UP', lastTiles:[], isTaxCollector: true };
+            taxCollector = testTaxman1; // Set global for getValidMoves if it uses it
+
+            let decision3 = getRandomValidDirection(testTaxman1, false);
+            console.log(`  - Taxman at (${testTaxman1.x},${testTaxman1.y}), prev dir UP. Expected not DOWN. Chosen: ${decision3}`);
+            console.assert(decision3 !== 'DOWN' || getValidMoves(testTaxman1, false).length === 1, `Test 3 FAILED: Expected not DOWN (unless only option), got ${decision3}`);
+
+
+            // --- Test Case 4: Taxman hits a wall, should clear persistentDirection and choose new ---
+            console.log("\n%cTest 4: Taxman hits wall", "color: lightblue; font-weight: bold;");
+            currentMazeInstance = [
+                [1,1,1],
+                [0,0,1], // Taxman at (1,1) moving RIGHT into wall at (2,1)
+                [1,1,1]
+            ];
+            findDynamicMazeElements(); initializeCopPheromoneMap(); trumpman.pheromoneTrail = [];
+            let testTaxman2 = { id: 'TestTaxman2', x: 1, y: 1, dx: 1 * TILE_SIZE + TILE_SIZE/2, dy: 1 * TILE_SIZE + TILE_SIZE/2, speed: 2, direction: 'RIGHT', isInJail: false, status: 'active', mode: 'random', persistentDirection: 'RIGHT', lastTiles:[], isTaxCollector: true };
+            taxCollector = testTaxman2;
+
+            // Simulate hitting wall (movement logic would set persistentDirection to null)
+            const wallHit_intendedDestTX = testTaxman2.x + 1;
+            const wallHit_intendedDestTY = testTaxman2.y;
+            if (isWall(wallHit_intendedDestTX, wallHit_intendedDestTY, false, testTaxman2)) {
+                testTaxman2.persistentDirection = null; // This is what should happen in movement logic
+            }
+            let decision4 = getRandomValidDirection(testTaxman2, false); // Now it should pick a new direction
+            console.log(`  - Taxman at (${testTaxman2.x},${testTaxman2.y}), hit wall RIGHT. persistentDirection: ${testTaxman2.persistentDirection}. Expected new direction (e.g. LEFT or UP/DOWN if possible). Chosen: ${decision4}`);
+            console.assert(decision4 !== 'RIGHT' && testTaxman2.persistentDirection === null, `Test 4 FAILED: Expected new direction and null persistentDirection. Got dir: ${decision4}, persistent: ${testTaxman2.persistentDirection}`);
+
+
+            // Restore original game state
+            currentMazeInstance = originalMaze;
+            cops = originalCops;
+            taxCollector = originalTaxCollector;
+            trumpman = originalTrumpman;
+            findDynamicMazeElements(); // Important to reset dynamic elements for the original maze
+            initializeCopPheromoneMap(); // And pheromones
+
+            console.log("\n%c--- Unit Tests Complete. Press R to restart game. ---", "color: orange; font-weight: bold;");
+            messageBoard.textContent = "Tests Done. Press R to Restart.";
+            // Game remains paused until 'R' is pressed.
+        }
+
+
+        function updateTrumpman() {
+            if (trumpman.inJail || (gameState !== 'playing' && gameState !== 'levelClear' && gameState !== 'lifeLost') ) {
+                 // If caught by tax collector or regular cop, animation handles movement/state
+                 if (gameState === 'trumpmanCaughtByTaxCollector' || gameState === 'trumpmanCaughtAnim') return;
+            }
+
+            const prevTX_for_pheromone = Math.floor(trumpman.dx / TILE_SIZE);
+            const prevTY_for_pheromone = Math.floor(trumpman.dy / TILE_SIZE);
+            let movedToNewTile = false;
+
+            // Mouth animation
+            if (trumpman.direction !== null || trumpman.nextDirection !== null) { trumpman.mouthOpenAngle += trumpman.mouthSpeed; if (trumpman.mouthOpenAngle > trumpman.mouthMaxAngle || trumpman.mouthOpenAngle < trumpman.mouthMinAngle) { trumpman.mouthSpeed *= -1; trumpman.mouthOpenAngle = Math.max(trumpman.mouthMinAngle, Math.min(trumpman.mouthMaxAngle, trumpman.mouthOpenAngle)); } } else { trumpman.mouthOpenAngle = trumpman.mouthMinAngle; } // Keep mouth slightly open if idle
+            // Invulnerability timer
+            if (trumpman.isInvulnerable) { trumpman.invulnerableTimer -= 1000 / 60; if (trumpman.invulnerableTimer <= 0) trumpman.isInvulnerable = false; }
+
+            let pTX = Math.floor(trumpman.dx / TILE_SIZE); // Current tile X
+            let pTY = Math.floor(trumpman.dy / TILE_SIZE); // Current tile Y
+
+            // Handle turning at intersections (nextDirection)
+            if (trumpman.nextDirection) {
+                let potNextTX = pTX, potNextTY = pTY; // Potential next tile based on current position
+                if (trumpman.nextDirection === 'LEFT') potNextTX--; else if (trumpman.nextDirection === 'RIGHT') potNextTX++;
+                else if (trumpman.nextDirection === 'UP') potNextTY--; else if (trumpman.nextDirection === 'DOWN') potNextTY++;
+
+                const targetTileType = (potNextTY >= 0 && potNextTY < currentMazeInstance.length && potNextTX >=0 && potNextTX < currentMazeInstance[0].length) ? currentMazeInstance[potNextTY][potNextTX] : 1; // Default to wall if out of bounds
+                const isTargetJail = targetTileType === 4 || targetTileType === 5 || targetTileType === 6;
+
+                if (!isWall(potNextTX, potNextTY, false, trumpman) && !isTargetJail) { // Can turn if not a wall and not jail
+                    const alignThresh = TILE_SIZE / 2.5; // How close to center to allow turn
+                    if ((trumpman.nextDirection === 'LEFT' || trumpman.nextDirection === 'RIGHT') && Math.abs(trumpman.dy - (pTY * TILE_SIZE + TILE_SIZE / 2)) < alignThresh) { // Horizontal turn
+                        trumpman.direction = trumpman.nextDirection; trumpman.nextDirection = null;
+                        trumpman.dy = pTY * TILE_SIZE + TILE_SIZE / 2; // Snap to center of lane
+                    } else if ((trumpman.nextDirection === 'UP' || trumpman.nextDirection === 'DOWN') && Math.abs(trumpman.dx - (pTX * TILE_SIZE + TILE_SIZE / 2)) < alignThresh) { // Vertical turn
+                        trumpman.direction = trumpman.nextDirection; trumpman.nextDirection = null;
+                        trumpman.dx = pTX * TILE_SIZE + TILE_SIZE / 2; // Snap to center of lane
+                    }
+                }
+            }
+
+            // Movement based on current direction
+            let targetDx = trumpman.dx, targetDy = trumpman.dy;
+            if (trumpman.direction === 'LEFT') targetDx -= trumpman.speed;
+            else if (trumpman.direction === 'RIGHT') targetDx += trumpman.speed;
+            else if (trumpman.direction === 'UP') targetDy -= trumpman.speed;
+            else if (trumpman.direction === 'DOWN') targetDy += trumpman.speed;
+
+            // Collision with walls and maze wrapping
+            let wallTX, wallTY, targetTileTypeForWallCheck;
+
+            if (trumpman.direction === 'LEFT') {
+                wallTX = Math.floor((targetDx - trumpman.radius) / TILE_SIZE);
+                targetTileTypeForWallCheck = (wallTX >= 0 && pTY >=0 && pTY < currentMazeInstance.length && wallTX < currentMazeInstance[0].length) ? currentMazeInstance[pTY][wallTX] : 1;
+                if (wallTX < 0) { // Wrap around left edge
+                    const oppositeEdgeX = currentMazeInstance[0].length - 1;
+                    // Check if both entry and exit of wrap-around are not walls
+                    if (!isWall(0, pTY, false, trumpman) && !isWall(oppositeEdgeX, pTY, false, trumpman)) {
+                        trumpman.dx = oppositeEdgeX * TILE_SIZE + TILE_SIZE / 2; trumpman.dy = pTY * TILE_SIZE + TILE_SIZE / 2;
+                    } else { trumpman.dx = 0 * TILE_SIZE + trumpman.radius + EPSILON; } // Stop at edge if wrap is blocked
+                } else if (!isWall(wallTX, pTY, false, trumpman) && targetTileTypeForWallCheck !== 4 && targetTileTypeForWallCheck !== 5 && targetTileTypeForWallCheck !== 6) { trumpman.dx = targetDx; } else { trumpman.dx = (wallTX + 1) * TILE_SIZE + trumpman.radius + EPSILON; } // Collide with wall
+            } else if (trumpman.direction === 'RIGHT') {
+                wallTX = Math.floor((targetDx + trumpman.radius) / TILE_SIZE);
+                targetTileTypeForWallCheck = (wallTX >= 0 && pTY >=0 && pTY < currentMazeInstance.length && wallTX < currentMazeInstance[0].length) ? currentMazeInstance[pTY][wallTX] : 1;
+                if (wallTX >= currentMazeInstance[0].length) { // Wrap around right edge
+                    const oppositeEdgeX = 0;
+                    if (!isWall(currentMazeInstance[0].length - 1, pTY, false, trumpman) && !isWall(oppositeEdgeX, pTY, false, trumpman)) {
+                        trumpman.dx = oppositeEdgeX * TILE_SIZE + TILE_SIZE / 2; trumpman.dy = pTY * TILE_SIZE + TILE_SIZE / 2;
+                    } else { trumpman.dx = currentMazeInstance[0].length * TILE_SIZE - trumpman.radius - EPSILON; }
+                } else if (!isWall(wallTX, pTY, false, trumpman) && targetTileTypeForWallCheck !== 4 && targetTileTypeForWallCheck !== 5 && targetTileTypeForWallCheck !== 6) { trumpman.dx = targetDx; } else { trumpman.dx = wallTX * TILE_SIZE - trumpman.radius - EPSILON; }
+            }
+            // Update pTX before vertical movement checks, in case horizontal movement changed it (e.g. wrap around)
+            pTX = Math.floor(trumpman.dx / TILE_SIZE);
+            if (trumpman.direction === 'UP') {
+                wallTY = Math.floor((targetDy - trumpman.radius) / TILE_SIZE);
+                targetTileTypeForWallCheck = (pTX >= 0 && wallTY >=0 && wallTY < currentMazeInstance.length && pTX < currentMazeInstance[0].length) ? currentMazeInstance[wallTY][pTX] : 1;
+                if (wallTY < 0) { // Wrap around top edge
+                    const oppositeEdgeY = currentMazeInstance.length - 1;
+                    if (!isWall(pTX, 0, false, trumpman) && !isWall(pTX, oppositeEdgeY, false, trumpman)) {
+                        trumpman.dy = oppositeEdgeY * TILE_SIZE + TILE_SIZE / 2; trumpman.dx = pTX * TILE_SIZE + TILE_SIZE / 2;
+                    } else { trumpman.dy = 0 * TILE_SIZE + trumpman.radius + EPSILON; }
+                } else if (!isWall(pTX, wallTY, false, trumpman) && targetTileTypeForWallCheck !== 4 && targetTileTypeForWallCheck !== 5 && targetTileTypeForWallCheck !== 6) { trumpman.dy = targetDy; } else { trumpman.dy = (wallTY + 1) * TILE_SIZE + trumpman.radius + EPSILON; }
+            } else if (trumpman.direction === 'DOWN') {
+                wallTY = Math.floor((targetDy + trumpman.radius) / TILE_SIZE);
+                targetTileTypeForWallCheck = (pTX >= 0 && wallTY >=0 && wallTY < currentMazeInstance.length && pTX < currentMazeInstance[0].length) ? currentMazeInstance[wallTY][pTX] : 1;
+                if (wallTY >= currentMazeInstance.length) { // Wrap around bottom edge
+                     const oppositeEdgeY = 0;
+                    if (!isWall(pTX, currentMazeInstance.length - 1, false, trumpman) && !isWall(pTX, oppositeEdgeY, false, trumpman)) {
+                        trumpman.dy = oppositeEdgeY * TILE_SIZE + TILE_SIZE / 2; trumpman.dx = pTX * TILE_SIZE + TILE_SIZE / 2;
+                    } else { trumpman.dy = currentMazeInstance.length * TILE_SIZE - trumpman.radius - EPSILON; }
+                } else if (!isWall(pTX, wallTY, false, trumpman) && targetTileTypeForWallCheck !== 4 && targetTileTypeForWallCheck !== 5 && targetTileTypeForWallCheck !== 6) { trumpman.dy = targetDy; } else { trumpman.dy = wallTY * TILE_SIZE - trumpman.radius - EPSILON; }
+            }
+
+            // Update grid position
+            trumpman.x = Math.floor(trumpman.dx / TILE_SIZE);
+            trumpman.y = Math.floor(trumpman.dy / TILE_SIZE);
+
+            // Pheromone trail update
+            if (trumpman.x !== prevTX_for_pheromone || trumpman.y !== prevTY_for_pheromone) {
+                movedToNewTile = true;
+            }
+
+            if (movedToNewTile && trumpman.direction) { // Only drop/decay if actually moved to a new tile and has a direction
+                // Decay existing pheromones
+                trumpman.pheromoneTrail.forEach(point => point.strength -= PHEROMONE_DECAY_PER_MOVE_TRUMPMAN);
+                trumpman.pheromoneTrail = trumpman.pheromoneTrail.filter(point => point.strength > 0); // Remove depleted
+                // Add new pheromone point or refresh existing
+                const existingPoint = trumpman.pheromoneTrail.find(p => p.x === trumpman.x && p.y === trumpman.y);
+                if (existingPoint) { existingPoint.strength = MAX_PHEROMONE_STRENGTH_TRUMPMAN; }
+                else { trumpman.pheromoneTrail.unshift({ x: trumpman.x, y: trumpman.y, strength: MAX_PHEROMONE_STRENGTH_TRUMPMAN }); }
+                // Limit trail length
+                while (trumpman.pheromoneTrail.length > MAX_PHEROMONE_TRAIL_LENGTH_TRUMPMAN) { trumpman.pheromoneTrail.pop(); }
+            }
+
+            // Collect items (cash bags, power-ups)
+            if (currentMazeInstance[trumpman.y] && typeof currentMazeInstance[trumpman.y][trumpman.x] !== 'undefined') {
+                if (currentMazeInstance[trumpman.y][trumpman.x] === 0) { // Cash bag
+                    currentMazeInstance[trumpman.y][trumpman.x] = 7; score += 10; totalCashBags--; updateScoreDisplay();
+                    if (totalCashBags === 0) { gameState = 'levelClear'; messageBoard.textContent = "LEVEL CLEARED!"; setTimeout(() => { currentLevelIndex++; if (currentLevelIndex < mazeLevels.length) { loadLevel(currentLevelIndex); } else { gameState = 'gameWon'; messageBoard.textContent = "YOU WON THE GAME!"; }}, 2000); }
+                } else if (currentMazeInstance[trumpman.y][trumpman.x] === 2) { // Power-up
+                    currentMazeInstance[trumpman.y][trumpman.x] = 7; score += 50; trumpman.isPoweredUp = true; trumpman.powerUpTimer = POWER_UP_DURATION;
+                    cops.forEach(cop => { if (!cop.isInJail && !cop.isEaten && cop.releaseTimer <= 0) { cop.isFrightened = true; cop.speed = FRIGHTENED_COP_SPEED; cop.direction = getOppositeDirection(cop.direction) || getRandomValidDirection(cop, false);}}); // Turn around or pick random if stuck
+                    updateScoreDisplay();
+                }
+            }
+            // Power-up timer
+            if (trumpman.isPoweredUp) { trumpman.powerUpTimer -= 1000/60; if (trumpman.powerUpTimer <= 0) { trumpman.isPoweredUp = false; cops.forEach(cop => {if(!cop.isEaten) {cop.isFrightened = false; cop.speed = BASE_COP_SPEED + (currentLevelIndex * 0.25);}});}}
+        }
+
+        function getOppositeDirection(dir) { if (dir === 'LEFT') return 'RIGHT'; if (dir === 'RIGHT') return 'LEFT'; if (dir === 'UP') return 'DOWN'; if (dir === 'DOWN') return 'UP'; return null; }
+
+        function isTileOccupiedByOtherCop(tX, tY, selfCop) {
+            for (const otherCop of cops) {
+                if (otherCop === selfCop || otherCop.isInJail || otherCop.isEaten || otherCop.isFrightened) continue; // Ignore self, jailed, eaten, or frightened cops
+                const otherTX = Math.floor(otherCop.dx / TILE_SIZE);
+                const otherTY = Math.floor(otherCop.dy / TILE_SIZE);
+                if (otherTX === tX && otherTY === tY) { return true; }
+            }
+            return false;
+        }
+
+        function shuffleArray(array) { // Fisher-Yates shuffle
+            let currentIndex = array.length, randomIndex;
+            while (currentIndex != 0) {
+                randomIndex = Math.floor(Math.random() * currentIndex);
+                currentIndex--;
+                [array[currentIndex], array[randomIndex]] = [array[randomIndex], array[currentIndex]];
+            }
+            return array;
+        }
+
+
+        function updateCops() {
+            if (gameState !== 'playing' && gameState !== 'trumpmanCaughtAnim' && gameState !== 'trumpmanCaughtByTaxCollector') return;
+            if (gameState === 'trumpmanCaughtByTaxCollector' && taxCollector && taxCollector.pauseTimer > 0) return; // Tax collector pauses
+
+            cops.forEach((cop, i) => {
+                if (gameState === 'trumpmanCaughtAnim' && trumpman.catchingCop && cop !== trumpman.catchingCop && !trumpman.catchingCop.isTaxCollector) { return; } // Other cops freeze if Trumpman caught by regular cop
+
+                if (cop.isEaten) { // Logic for eaten cops (eyes returning)
+                    cop.eatenTimer -= 1000 / 60;
+                    if (cop.eatenTimer <= 0) { // Timer up, respawn in jail
+                        cop.isEaten = false; cop.isInJail = true; cop.persistentDirection = null;
+                        let spawnPoint = copSpawnPoints[cops.indexOf(cop) % copSpawnPoints.length] || copSpawnPoints[0]; // Get assigned or first spawn point
+                        if (spawnPoint) { cop.x = spawnPoint.x; cop.y = spawnPoint.y; cop.dx = spawnPoint.x * TILE_SIZE + TILE_SIZE / 2; cop.dy = spawnPoint.y * TILE_SIZE + TILE_SIZE / 2; cop.prevTileX = spawnPoint.x; cop.prevTileY = spawnPoint.y;}
+                        cop.releaseTimer = 2000; cop.direction = 'UP'; cop.lastTiles = []; cop.speed = BASE_COP_SPEED + (currentLevelIndex * 0.25);
+                    } else { // Move eyes towards jail center
+                        const targetX = jailDisplayCenter.x; const targetY = jailDisplayCenter.y;
+                        const angle = Math.atan2(targetY - cop.dy, targetX - cop.dx);
+                        cop.dx += Math.cos(angle) * COP_EYES_SPEED; cop.dy += Math.sin(angle) * COP_EYES_SPEED;
+                        if (Math.abs(cop.dx - targetX) < TILE_SIZE/2 && Math.abs(cop.dy - targetY) < TILE_SIZE/2) cop.eatenTimer = 0; // Reached center, force respawn
+                    }
+                    return;
+                }
+
+                if (cop.releaseTimer <= 0 && !cop.isInJail && !cop.isFrightened) { // Proximity evasion for active cops
+                    if (cop.isEvadingProximity) { cop.evasionProximityTimer -= 1000 / 60; if (cop.evasionProximityTimer <= 0) cop.isEvadingProximity = false;
+                    } else { for (let j = i + 1; j < cops.length; j++) { const otherCop = cops[j]; if (otherCop.releaseTimer > 0 || otherCop.isInJail || otherCop.isFrightened || otherCop.isEvadingProximity || otherCop.isEaten) continue; const dist = Math.sqrt(Math.pow(cop.dx - otherCop.dx, 2) + Math.pow(cop.dy - otherCop.dy, 2)); if (dist < COP_PROXIMITY_THRESHOLD) { cop.isEvadingProximity = true; cop.evasionProximityTimer = PROXIMITY_EVASION_DURATION; otherCop.isEvadingProximity = true; otherCop.evasionProximityTimer = PROXIMITY_EVASION_DURATION; break; } } }
+                }
+                if (cop.releaseTimer > 0) { cop.releaseTimer -= 1000 / 60; return; } // Countdown release timer
+
+                const cTX = Math.floor(cop.dx / TILE_SIZE); const cTY = Math.floor(cop.dy / TILE_SIZE); // Current grid tile
+                const centerThresh = cop.speed * 0.5; const atCenterX = Math.abs(cop.dx - (cTX * TILE_SIZE + TILE_SIZE / 2)) < centerThresh; const atCenterY = Math.abs(cop.dy - (cTY * TILE_SIZE + TILE_SIZE / 2)) < centerThresh; const atCenter = atCenterX && atCenterY;
+                let exitedThisTurnInDecision = false; // Variable to track if exit happened in this decision cycle
+
+                if (atCenter) { // Decision making point: when cop is centered on a tile
+                    cop.dx = cTX * TILE_SIZE + TILE_SIZE / 2; cop.dy = cTY * TILE_SIZE + TILE_SIZE / 2; // Snap to center
+
+                    const movedThisFrame = (cTX !== cop.prevTileX || cTY !== cop.prevTileY);
+                    if (movedThisFrame) { // Update short-term memory and drop pheromones
+                        cop.lastTiles.unshift({x: cop.prevTileX, y: cop.prevTileY});
+                        if (cop.lastTiles.length > MAX_RECENT_TILES_SELF) cop.lastTiles.pop();
+
+                        if (!cop.isInJail && !cop.isFrightened) { // Drop pheromone if active and not scared
+                            if(copPheromoneMap[cTY] && typeof copPheromoneMap[cTY][cTX] !== 'undefined'){
+                                copPheromoneMap[cTY][cTX] = Math.min(MAX_COP_PHEROMONE_STRENGTH, copPheromoneMap[cTY][cTX] + COP_PHEROMONE_DEPOSIT_STRENGTH);
+                            }
+                        }
+                    }
+                    cop.prevTileX = cTX; // Update previous tile
+                    cop.prevTileY = cTY;
+
+                    let newDirection = null;
+                    const currentTileType = currentMazeInstance[cTY][cTX];
+                    let shuffledDirections = shuffleArray(['UP', 'DOWN', 'LEFT', 'RIGHT']);
+
+                    if (cop.isInJail) {
+                        // exitedThisTurnInDecision is already false by default
+                        if (window.detailedCopExitDebug) console.log(`DEBUG_EXIT Cop ${cop.id} at (${cTX},${cTY}), Type: ${currentTileType}, isInJail: ${cop.isInJail}. Evaluating exit.`);
+
+                        if (currentTileType === 6) { // On a jail bar/door tile (type 6)
+                            for (const dir of shuffledDirections) {
+                                let next = getNextPixelPosition(cTX, cTY, dir, 1);
+                                let nTX = Math.floor(next.px / TILE_SIZE);
+                                let nTY = Math.floor(next.py / TILE_SIZE);
+
+                                if (window.detailedCopExitDebug) console.log(`  - Checking dir: ${dir} -> (${nTX},${nTY})`);
+
+                                if (nTY >= 0 && nTY < currentMazeInstance.length && nTX >= 0 && nTX < currentMazeInstance[0].length) { // Bounds check
+                                    const targetTileIsType = currentMazeInstance[nTY][nTX];
+                                    const isTargetWallByIsWallFunc = isWall(nTX, nTY, false, cop); // Use 'false' for entityInJailContext to simulate being "out" for this check
+
+                                    if (window.detailedCopExitDebug) console.log(`    Target tile type: ${targetTileIsType}, isWall() says: ${isTargetWallByIsWallFunc}`);
+
+                                    if ((targetTileIsType === 0 || targetTileIsType === 7) && !isTargetWallByIsWallFunc) { // Target is outside floor (type 0 or 7) AND not a wall
+                                        newDirection = dir;
+                                        cop.isInJail = false; // Cop has exited!
+                                        cop.persistentDirection = null;
+                                        cop.isFrightened = false; // Reset states
+                                        cop.speed = BASE_COP_SPEED + (currentLevelIndex * 0.25);
+                                        exitedThisTurnInDecision = true;
+                                        if (window.detailedCopExitDebug) console.log(`    SUCCESS! Cop ${cop.id} exiting to Type ${targetTileIsType} via ${dir}. cop.isInJail now: ${cop.isInJail}`);
+                                        break;
+                                    } else {
+                                         if (window.detailedCopExitDebug) console.log(`    Primary exit FAILED for dir ${dir}. Target type: ${targetTileIsType}, !isWall: ${!isTargetWallByIsWallFunc}`);
+                                    }
+                                } else {
+                                     if (window.detailedCopExitDebug) console.log(`    Dir ${dir} -> (${nTX},${nTY}) is out of bounds.`);
+                                }
+                            }
+                        } else {
+                             if (window.detailedCopExitDebug) console.log(`  Cop ${cop.id} is in jail but not on Type 6 tile (on Type ${currentTileType}). Will use getDirectionToTarget for jail navigation.`);
+                        }
+
+                        if (!exitedThisTurnInDecision) { // Still in jail, or couldn't exit directly to 0
+                            if (window.detailedCopExitDebug && currentTileType === 6) console.log(`  Cop ${cop.id} FAILED all primary exit checks from Type 6. Falling back to getDirectionToTarget (inJail context).`);
+                            newDirection = getDirectionToTarget(cop, -1, -1, true); // Target any type 6 tile or best jail move
+                            if (window.detailedCopExitDebug) console.log(`  Fallback getDirectionToTarget (inJail) for ${cop.id} chose: ${newDirection}`);
+                        }
+                    } else if (cop.isEvadingProximity && cop.evasionProximityTimer > 0) {
+                        newDirection = getDirectionToEvade(cop, false); // Evade other cops
+                        cop.persistentDirection = null;
+                    } else if (cop.isFrightened) {
+                        newDirection = getDirectionToFleeTarget(cop, trumpman.x, trumpman.y, false); // Flee Trumpman
+                        cop.persistentDirection = null;
+                    } else { // Standard behavior outside jail (chasing)
+                        if (cop.persistentDirection && !isWallInDirection(cop, cop.persistentDirection, false)) {
+                            newDirection = cop.persistentDirection; // Continue in persistent direction if possible
+                        } else {
+                            cop.persistentDirection = null; // Hit a wall or need new direction
+                            newDirection = getDirectionToTarget(cop, trumpman.x, trumpman.y, false); // Target Trumpman
+                            cop.persistentDirection = newDirection; // Set new persistent direction
+                        }
+                    }
+                    if (!newDirection) { // If no direction chosen by logic (e.g. stuck or no clear target)
+                        newDirection = getRandomValidDirection(cop, cop.isInJail);
+                        if (window.detailedCopExitDebug && !cop.isInJail) console.log(`Cop ${cop.id} fell back to random direction: ${newDirection}`);
+                    }
+                    cop.direction = newDirection || cop.direction; // Update direction, or keep current if random also fails (should be rare)
+                }
+
+
+                // Movement execution based on chosen direction
+                if (!cop.direction) {
+                    if (window.detailedCopExitDebug) console.log(`Cop ${cop.id} at (${cTX},${cTY}) has NO DIRECTION and is stopping.`);
+                    return; // Skip movement if no direction
+                }
+                let propDx = cop.dx, propDy = cop.dy; const currentSpeed = cop.isFrightened ? FRIGHTENED_COP_SPEED : cop.speed;
+                if (cop.direction === 'LEFT') propDx -= currentSpeed; else if (cop.direction === 'RIGHT') propDx += currentSpeed; else if (cop.direction === 'UP') propDy -= currentSpeed; else if (cop.direction === 'DOWN') propDy += currentSpeed;
+
+                let newCopDx = cop.dx; let newCopDy = cop.dy; // Start with current positions
+                let intendedDestTX = cTX; let intendedDestTY = cTY; // Tile cop aims for
+
+                if (cop.direction === 'LEFT') intendedDestTX--;
+                else if (cop.direction === 'RIGHT') intendedDestTX++;
+                else if (cop.direction === 'UP') intendedDestTY--;
+                else if (cop.direction === 'DOWN') intendedDestTY++;
+
+                let wallCheckContext = cop.isInJail; // This will be false if cop.isInJail was set to false during exit decision
+
+                if (!isWall(intendedDestTX, intendedDestTY, wallCheckContext, cop)) {
+                    newCopDx = propDx;
+                    newCopDy = propDy;
+                    // Handle wrap-around specifically after confirming no wall at destination
+                    if (cop.direction === 'LEFT' && intendedDestTX < 0) {
+                         newCopDx = (currentMazeInstance[0].length - 0.5) * TILE_SIZE; newCopDy = cTY * TILE_SIZE + TILE_SIZE / 2;
+                    } else if (cop.direction === 'RIGHT' && intendedDestTX >= currentMazeInstance[0].length) {
+                         newCopDx = 0.5 * TILE_SIZE; newCopDy = cTY * TILE_SIZE + TILE_SIZE / 2;
+                    } else if (cop.direction === 'UP' && intendedDestTY < 0) {
+                         newCopDy = (currentMazeInstance.length - 0.5) * TILE_SIZE; newCopDx = cTX * TILE_SIZE + TILE_SIZE / 2;
+                    } else if (cop.direction === 'DOWN' && intendedDestTY >= currentMazeInstance.length) {
+                         newCopDy = 0.5 * TILE_SIZE; newCopDx = cTX * TILE_SIZE + TILE_SIZE / 2;
+                    }
+                } else { // Hit a wall at the intended destination
+                    if (cop.direction === 'LEFT') newCopDx = (intendedDestTX + 1) * TILE_SIZE + cop.radius + EPSILON;
+                    else if (cop.direction === 'RIGHT') newCopDx = intendedDestTX * TILE_SIZE - cop.radius - EPSILON;
+                    else if (cop.direction === 'UP') newCopDy = (intendedDestTY + 1) * TILE_SIZE + cop.radius + EPSILON;
+                    else if (cop.direction === 'DOWN') newCopDy = intendedDestTY * TILE_SIZE - cop.radius - EPSILON;
+                    cop.persistentDirection = null; // Clear persistent direction on collision
+                    if(atCenter) cop.direction = getRandomValidDirection(cop, cop.isInJail) || cop.direction; // Try to pick a new random direction
+                }
+
+                cop.dx = newCopDx;
+                cop.dy = newCopDy;
+                cop.x = Math.floor(cop.dx / TILE_SIZE); cop.y = Math.floor(cop.dy / TILE_SIZE); // Update grid position
+            });
+        }
+        function getValidMoves(entity, entityInJailContextParam) {
+            const tX = Math.floor(entity.dx / TILE_SIZE);
+            const tY = Math.floor(entity.dy / TILE_SIZE);
+            const possibleDirections = ['UP', 'DOWN', 'LEFT', 'RIGHT'];
+            let validMoves = [];
+            const oppositeDir = getOppositeDirection(entity.direction);
+
+            for (const dir of possibleDirections) {
+                // For Tax Collector, allow reversal. For cops, only if it's not the opposite of current persistent, or if no other choice.
+                if (dir === oppositeDir && !entity.isTaxCollector && entity.persistentDirection === oppositeDir) {
+                    let otherOptions = false;
+                    for(const checkDir of possibleDirections) {
+                        if (checkDir === oppositeDir) continue;
+                        let tempNext = getNextPixelPosition(tX,tY,checkDir,1);
+                        if(!isWall(Math.floor(tempNext.px/TILE_SIZE), Math.floor(tempNext.py/TILE_SIZE), entityInJailContextParam, entity)){
+                            otherOptions = true; break;
+                        }
+                    }
+                    if(otherOptions) continue;
+                }
+                let next = getNextPixelPosition(tX, tY, dir, 1);
+                let nTX = Math.floor(next.px / TILE_SIZE);
+                let nTY = Math.floor(next.py / TILE_SIZE);
+                if (!isWall(nTX, nTY, entityInJailContextParam, entity)) {
+                    validMoves.push(dir);
+                }
+            }
+            return validMoves;
+        }
+
+
+        function updateTaxCollector(deltaTime) {
+            if (!taxCollector || gameState === 'gameOver' || gameState === 'gameWon') return;
+            if (gameState === 'trumpmanCaughtByTaxCollector' && taxCollector.pauseTimer > 0) { taxCollector.pauseTimer -= deltaTime; return; }
+            if (gameState === 'trumpmanCaughtAnim' && trumpman.catchingCop && !trumpman.catchingCop.isTaxCollector) return;
+
+            if (taxCollector.status === 'inactive') {
+                taxCollector.spawnCountdown -= deltaTime;
+                if (taxCollector.spawnCountdown <= 0) {
+                    taxCollector.mode = 'random'; taxCollector.status = 'exitingJail';
+                    let spawnPool = copSpawnPoints.length > 0 ? copSpawnPoints : [{x: Math.floor(currentMazeInstance[0].length/2), y: Math.floor(currentMazeInstance.length/2)}];
+                    let spawnPoint = spawnPool[Math.floor(Math.random() * spawnPool.length)];
+                    taxCollector.x = spawnPoint.x; taxCollector.y = spawnPoint.y;
+                    taxCollector.dx = spawnPoint.x * TILE_SIZE + TILE_SIZE / 2; taxCollector.dy = spawnPoint.y * TILE_SIZE + TILE_SIZE / 2;
+                    taxCollector.prevTileX = taxCollector.x; taxCollector.prevTileY = taxCollector.y; // Initialize prevTile
+                    taxCollector.isActive = true; taxCollector.persistentDirection = null;
+                    let closestExit = null; let minDist = Infinity;
+                    if (jailExitTiles.length > 0) {
+                        jailExitTiles.forEach(et => { const d = Math.abs(taxCollector.x - et.x) + Math.abs(taxCollector.y - et.y); if (d < minDist) { minDist = d; closestExit = et; }});
+                        if (closestExit) taxCollector.direction = getDirectionToTarget(taxCollector, closestExit.x, closestExit.y, true);
+                        else taxCollector.direction = getRandomValidDirection(taxCollector, true);
+                    } else { taxCollector.direction = getRandomValidDirection(taxCollector, true); }
+                    messageBoard.textContent = "TAX COLLECTOR HAS ARRIVED!";
+                    setTimeout(()=> { if (messageBoard.textContent === "TAX COLLECTOR HAS ARRIVED!") messageBoard.textContent = "";}, 3000);
+                }
+                return;
+            }
+            if (!taxCollector.isActive) return;
+
+            const tcTX = Math.floor(taxCollector.dx / TILE_SIZE); const tcTY = Math.floor(taxCollector.dy / TILE_SIZE);
+            let entityCurrentlyInJailContext = taxCollector.status === 'exitingJail';
+            let exitedJailThisDecision = false;
+
+
+            if (taxCollector.status === 'exitingJail') {
+                const currentTileTypeOn = currentMazeInstance[tcTY][tcTX];
+                 // Check if on a path tile (0 or 7) and not a wall (type 1)
+                if ((currentTileTypeOn === 0 || currentTileTypeOn === 7) && !isWall(tcTX, tcTY, false, taxCollector) ) {
+                    taxCollector.status = 'active';
+                    taxCollector.mode = 'random';
+                    entityCurrentlyInJailContext = false;
+                    taxCollector.persistentDirection = null; // Reset persistent direction upon exiting
+                    exitedJailThisDecision = true; // Mark that exit happened
+                     if (window.detailedCopExitDebug) console.log(`TAXMAN: Exited jail at (${tcTX},${tcTY}), status: active`);
+                }
+            }
+
+            // Target acquisition for active TC (only if not just exited jail this decision cycle)
+            let newTargetAcquired = false;
+            if (taxCollector.status === 'active' && !exitedJailThisDecision) { // Added !exitedJailThisDecision
+                const oldMode = taxCollector.mode;
+                const oldTargetPheromone = taxCollector.targetPheromone;
+                const oldTargetPlayer = taxCollector.targetPlayer;
+
+                const distToTrumpman = Math.sqrt(Math.pow(trumpman.dx - taxCollector.dx, 2) + Math.pow(trumpman.dy - taxCollector.dy, 2));
+                if (distToTrumpman < TAX_COLLECTOR_DIRECT_SIGHT_RANGE * TILE_SIZE && !trumpman.inJail && gameState === 'playing') {
+                    if (!taxCollector.targetPlayer) newTargetAcquired = true;
+                    taxCollector.mode = 'hunting'; taxCollector.targetPlayer = true; taxCollector.targetPheromone = null;
+                } else {
+                    taxCollector.targetPlayer = false;
+                    let strongestScent = null; let maxStrength = -1;
+                    for (let rOffset = -TAX_COLLECTOR_SNIFF_RADIUS; rOffset <= TAX_COLLECTOR_SNIFF_RADIUS; rOffset++) {
+                        for (let cOffset = -TAX_COLLECTOR_SNIFF_RADIUS; cOffset <= TAX_COLLECTOR_SNIFF_RADIUS; cOffset++) {
+                             if (Math.abs(rOffset) + Math.abs(cOffset) > TAX_COLLECTOR_SNIFF_RADIUS) continue;
+                            const checkX = tcTX + cOffset; const checkY = tcTY + rOffset;
+                            const pheromonePoint = trumpman.pheromoneTrail.find(p => p.x === checkX && p.y === checkY);
+                            if (pheromonePoint && pheromonePoint.strength > maxStrength) { maxStrength = pheromonePoint.strength; strongestScent = pheromonePoint; }
+                        }
+                    }
+                    if (strongestScent) {
+                        if (!taxCollector.targetPheromone || taxCollector.targetPheromone.x !== strongestScent.x || taxCollector.targetPheromone.y !== strongestScent.y) newTargetAcquired = true;
+                        taxCollector.mode = 'hunting'; taxCollector.targetPheromone = strongestScent;
+                    } else {
+                        if (taxCollector.mode === 'hunting') newTargetAcquired = true;
+                        taxCollector.mode = 'random'; taxCollector.targetPheromone = null;
+                    }
+                }
+                if (newTargetAcquired) taxCollector.persistentDirection = null;
+            }
+
+            const centerThresh = taxCollector.speed * 0.5; const atCenterX = Math.abs(taxCollector.dx - (tcTX * TILE_SIZE + TILE_SIZE / 2)) < centerThresh; const atCenterY = Math.abs(taxCollector.dy - (tcTY * TILE_SIZE + TILE_SIZE / 2)) < centerThresh; const atCenter = atCenterX && atCenterY;
+
+            if (atCenter) {
+                taxCollector.dx = tcTX * TILE_SIZE + TILE_SIZE / 2; taxCollector.dy = tcTY * TILE_SIZE + TILE_SIZE / 2;
+                if (tcTX !== taxCollector.prevTileX || tcTY !== taxCollector.prevTileY) {
+                    taxCollector.lastTiles.unshift({x: tcTX, y: tcTY});
+                    if (taxCollector.lastTiles.length > TAX_COLLECTOR_MAX_RECENT_TILES) taxCollector.lastTiles.pop();
+                    taxCollector.prevTileX = tcTX; taxCollector.prevTileY = tcTY;
+                }
+
+                let newDirection = null;
+                const validMoves = getValidMoves(taxCollector, entityCurrentlyInJailContext);
+                const nonReversingValidMoves = validMoves.filter(dir => dir !== getOppositeDirection(taxCollector.direction));
+                const isAtIntersection = nonReversingValidMoves.length > 1;
+
+                if (taxCollector.status === 'exitingJail') {
+                    const currentTileTypeTC = currentMazeInstance[tcTY][tcTX];
+                    if (currentTileTypeTC === 6) { // On a jail bar
+                        for (const dir of shuffleArray(['UP', 'DOWN', 'LEFT', 'RIGHT'])) {
+                            let next = getNextPixelPosition(tcTX, tcTY, dir, 1);
+                            let nTX = Math.floor(next.px / TILE_SIZE);
+                            let nTY = Math.floor(next.py / TILE_SIZE);
+                            if (nTY >= 0 && nTY < currentMazeInstance.length && nTX >= 0 && nTX < currentMazeInstance[0].length) {
+                                const targetTileIsType = currentMazeInstance[nTY][nTX];
+                                if ((targetTileIsType === 0 || targetTileIsType === 7) && !isWall(nTX, nTY, false, taxCollector)) {
+                                    newDirection = dir;
+                                    // Status will be set to 'active' in the next frame's check if it successfully moves to 0/7
+                                    break;
+                                }
+                            }
+                        }
+                        if (!newDirection) {
+                           newDirection = getDirectionToTarget(taxCollector, -1, -1, true);
+                        }
+                    } else { // Not on a type 6 tile, but still in 'exitingJail' status
+                        newDirection = getDirectionToTarget(taxCollector, -1, -1, true);
+                    }
+                } else if (taxCollector.mode === 'hunting') {
+                    if (taxCollector.targetPlayer) { newDirection = getDirectionToTarget(taxCollector, trumpman.x, trumpman.y, false); }
+                    else if (taxCollector.targetPheromone) { newDirection = getDirectionToTarget(taxCollector, taxCollector.targetPheromone.x, taxCollector.targetPheromone.y, false); if (tcTX === taxCollector.targetPheromone.x && tcTY === taxCollector.targetPheromone.y) { taxCollector.targetPheromone = null; taxCollector.mode = 'random'; taxCollector.persistentDirection = null;} }
+                    taxCollector.persistentDirection = newDirection;
+                } else if (taxCollector.mode === 'random') {
+                    if (taxCollector.persistentDirection && !isWallInDirection(taxCollector, taxCollector.persistentDirection, entityCurrentlyInJailContext) && !isAtIntersection) {
+                        newDirection = taxCollector.persistentDirection;
+                    } else {
+                        newDirection = getRandomValidDirection(taxCollector, entityCurrentlyInJailContext);
+                        taxCollector.persistentDirection = newDirection;
+                    }
+                }
+
+                if (!newDirection) {
+                    newDirection = getRandomValidDirection(taxCollector, entityCurrentlyInJailContext);
+                    taxCollector.persistentDirection = newDirection;
+                }
+                taxCollector.direction = newDirection || taxCollector.direction;
+            }
+
+            if (!taxCollector.direction) return;
+            let propDx_tc = taxCollector.dx, propDy_tc = taxCollector.dy;
+            if (taxCollector.direction === 'LEFT') propDx_tc -= taxCollector.speed; else if (taxCollector.direction === 'RIGHT') propDx_tc += taxCollector.speed; else if (taxCollector.direction === 'UP') propDy_tc -= taxCollector.speed; else if (taxCollector.direction === 'DOWN') propDy_tc += taxCollector.speed;
+
+            let tcDestTX = tcTX, tcDestTY = tcTY;
+            if (taxCollector.direction === 'LEFT') tcDestTX--;
+            else if (taxCollector.direction === 'RIGHT') tcDestTX++;
+            else if (taxCollector.direction === 'UP') tcDestTY--;
+            else if (taxCollector.direction === 'DOWN') tcDestTY++;
+
+            if (!isWall(tcDestTX, tcDestTY, entityCurrentlyInJailContext, taxCollector)) {
+                taxCollector.dx = propDx_tc;
+                taxCollector.dy = propDy_tc;
+            } else {
+                if (taxCollector.direction === 'LEFT') taxCollector.dx = (tcDestTX + 1) * TILE_SIZE + taxCollector.radius + EPSILON;
+                else if (taxCollector.direction === 'RIGHT') taxCollector.dx = tcDestTX * TILE_SIZE - taxCollector.radius - EPSILON;
+                else if (taxCollector.direction === 'UP') taxCollector.dy = (tcDestTY + 1) * TILE_SIZE + taxCollector.radius + EPSILON;
+                else if (taxCollector.direction === 'DOWN') taxCollector.dy = tcDestTY * TILE_SIZE - taxCollector.radius - EPSILON;
+                taxCollector.persistentDirection = null;
+                if(atCenter) taxCollector.direction = getRandomValidDirection(taxCollector, entityCurrentlyInJailContext) || taxCollector.direction;
+            }
+
+            taxCollector.x = Math.floor(taxCollector.dx/TILE_SIZE); taxCollector.y = Math.floor(taxCollector.dy/TILE_SIZE);
+
+            if (taxCollector.x !== taxCollector.prevTileX || taxCollector.y !== taxCollector.prevTileY) {
+                 if (currentMazeInstance[taxCollector.y] && currentMazeInstance[taxCollector.y][taxCollector.x] === 0) {
+                    currentMazeInstance[taxCollector.y][taxCollector.x] = 7;
+                    score -= 10; if (score < 0) score = 0;
+                    updateScoreDisplay();
+                }
+            }
+        }
+
+        function getDirectionToTarget(entity, tX, tY, entityInJailContextParam) {
+            const sX = Math.floor(entity.dx/TILE_SIZE), sY = Math.floor(entity.dy/TILE_SIZE); // Entity's current tile
+            let possibleMoves = [];
+            let shuffledDirections = shuffleArray(['UP', 'DOWN', 'LEFT', 'RIGHT']);
+            const oppDir = getOppositeDirection(entity.direction); // Don't immediately reverse unless no other choice
+
+            for (const dir of shuffledDirections) {
+                // Avoid immediate 180 turns if other options exist (unless in jail, where any move might be necessary, or TC)
+                if (dir === oppDir && !entityInJailContextParam && !entity.isTaxCollector) {
+                     let canMoveOtherWay = false;
+                     for(const otherDir of shuffledDirections) { // Check if any other direction is valid
+                         if(otherDir === oppDir) continue;
+                         let tempNext = getNextPixelPosition(sX,sY,otherDir,1);
+                         let tempNTX = Math.floor(tempNext.px/TILE_SIZE);
+                         let tempNTY = Math.floor(tempNext.py/TILE_SIZE);
+                         if(!isWall(tempNTX, tempNTY, entityInJailContextParam, entity)) {
+                             canMoveOtherWay = true; break;
+                         }
+                     }
+                     if(canMoveOtherWay) continue; // If other moves are possible, skip the 180 turn
+                }
+
+                let next = getNextPixelPosition(sX,sY,dir,1), nTX = Math.floor(next.px/TILE_SIZE), nTY = Math.floor(next.py/TILE_SIZE); // Target tile for this direction
+
+                if (!isWall(nTX,nTY,entityInJailContextParam, entity)) { // If target tile is not a wall
+                    let cost = 0;
+                    if (tX !== -1 && tY !== -1) { // If a specific target (tX, tY) is given (e.g., Trumpman, pheromone)
+                        cost = Math.sqrt(Math.pow(nTX-tX,2)+Math.pow(nTY-tY,2)); // Euclidean distance as base cost
+                    }
+
+                    if (entityInJailContextParam) { // In Jail Logic (for Cops or exiting Tax Collector)
+                        if (jailExitTiles.some(et => et.x === nTX && et.y === nTY)) { // Is target an exit tile?
+                            cost += -10000; // Strongest preference for exit tile (type 6)
+                        }
+                        if (copPheromoneMap[nTY] && typeof copPheromoneMap[nTY][nTX] !== 'undefined') {
+                           cost += copPheromoneMap[nTY][nTX] * 10;
+                        }
+                    } else { // Outside Jail Logic
+                        if (entity.lastTiles && entity.lastTiles.some(tile => tile.x === nTX && tile.y === nTY) && !entity.isTaxCollector) { // Tax collector doesn't care as much about its own immediate trail for random moves
+                            cost += 1000;
+                        }
+                        if (!entity.isTaxCollector && !entity.isFrightened && !entity.isEvadingProximity) { // Regular Cop, not frightened, not evading proximity
+                            if (copPheromoneMap[nTY] && typeof copPheromoneMap[nTY][nTX] !== 'undefined') {
+                                cost += copPheromoneMap[nTY][nTX];
+                            }
+                            if (isTileOccupiedByOtherCop(nTX, nTY, entity)) {
+                                cost += OCCUPANCY_PENALTY_FOR_COPS;
+                            }
+                            const tileType = currentMazeInstance[nTY][nTX];
+                            if (tileType === 4 || tileType === 5 || tileType === 6) {
+                                cost += JAIL_AVOIDANCE_PENALTY;
+                            }
+                            if (!trumpman.inJail && tX === trumpman.x && tY === trumpman.y) {
+                                if (trumpman.isPoweredUp) {
+                                    cost += FLEE_TRUMPMAN_BONUS / (Math.sqrt(Math.pow(nTX - trumpman.x, 2) + Math.pow(nTY - trumpman.y, 2)) + 1);
+                                } else {
+                                    cost += CHASE_TRUMPMAN_BONUS / (Math.sqrt(Math.pow(nTX - trumpman.x, 2) + Math.pow(nTY - trumpman.y, 2)) + 1);
+                                }
+                            }
+                        }
+                    }
+                    possibleMoves.push({dir:dir, cost:cost});
+                }
+            }
+            if (possibleMoves.length === 0) {
+                 if (oppDir && !isWall(Math.floor(getNextPixelPosition(sX,sY,oppDir,1).px/TILE_SIZE), Math.floor(getNextPixelPosition(sX,sY,oppDir,1).py/TILE_SIZE), entityInJailContextParam, entity)) return oppDir;
+                 return null;
+            }
+
+            possibleMoves.sort((a,b)=>a.cost-b.cost);
+            if (window.detailedCopExitDebug && entity.isInJail && entityInJailContextParam) {
+                 console.log(`  DEBUG_EXIT Cop ${entity.id} (inJail) getDirectionToTarget choices: `, possibleMoves.map(m => `${m.dir}:${m.cost.toFixed(2)}`).join(', '), ` Chosen: ${possibleMoves[0].dir}`);
+            }
+            return possibleMoves[0].dir;
+        }
+
+        function getDirectionToEvade(cop, copInJailContext) { // Simple evasion: try to move away from other cops
+            const sX = Math.floor(cop.dx/TILE_SIZE), sY = Math.floor(cop.dy/TILE_SIZE);
+            let bestDir = null; let maxAvgDist = -1;
+            let shuffledDirections = shuffleArray(['UP', 'DOWN', 'LEFT', 'RIGHT']);
+
+            for (const dir of shuffledDirections) {
+                let next = getNextPixelPosition(sX,sY,dir,1), nTX = Math.floor(next.px/TILE_SIZE), nTY = Math.floor(next.py/TILE_SIZE);
+                if (!isWall(nTX,nTY,copInJailContext, cop) && (copInJailContext || !isTileOccupiedByOtherCop(nTX, nTY, cop))) {
+                    let currentAvgDist = 0; let numOtherCops = 0;
+                    cops.forEach(otherCop => {
+                        if (otherCop !== cop && !otherCop.isInJail && !otherCop.isEaten) {
+                            currentAvgDist += Math.sqrt(Math.pow(nTX - otherCop.x, 2) + Math.pow(nTY - otherCop.y, 2));
+                            numOtherCops++;
+                        }
+                    });
+                    if (numOtherCops > 0) currentAvgDist /= numOtherCops; else currentAvgDist = Infinity; // If no other cops, any move is fine
+
+                    if (currentAvgDist > maxAvgDist) {
+                        maxAvgDist = currentAvgDist;
+                        bestDir = dir;
+                    }
+                }
+            }
+            return bestDir || getRandomValidDirection(cop, copInJailContext); // Fallback if no clear evasion
+        }
+
+
+        function getDirectionToFleeTarget(cop, tX, tY, copInJailContext) { // Flee from a specific target (Trumpman)
+            const sX = Math.floor(cop.dx/TILE_SIZE), sY = Math.floor(cop.dy/TILE_SIZE);
+            const moves = [], dirs = ['UP', 'DOWN', 'LEFT', 'RIGHT'];
+            for (const dir of dirs) {
+                let next = getNextPixelPosition(sX,sY,dir,1), nTX = Math.floor(next.px/TILE_SIZE), nTY = Math.floor(next.py/TILE_SIZE);
+                // Can move if not a wall and (if outside jail) not occupied by another cop
+                if (!isWall(nTX,nTY,copInJailContext, cop) && (copInJailContext || !isTileOccupiedByOtherCop(nTX, nTY, cop))) {
+                    let dist = Math.sqrt(Math.pow(nTX-tX,2)+Math.pow(nTY-tY,2)); // Distance from target
+                    moves.push({dir:dir, dist:dist});
+                }
+            }
+            if (moves.length === 0) return null; // No valid moves
+            moves.sort((a,b)=>b.dist-a.dist); // Choose move that MAXIMIZES distance
+            return moves[0].dir;
+        }
+        function getRandomValidDirection(entity, entityInJailContextParam) {
+            const tX = Math.floor(entity.dx/TILE_SIZE), tY = Math.floor(entity.dy/TILE_SIZE);
+            let shuffledDirections = shuffleArray(['UP', 'DOWN', 'LEFT', 'RIGHT']);
+            let validMoves = [];
+            const oppDir = getOppositeDirection(entity.direction);
+
+            for (const dir of shuffledDirections) {
+                 // For non-TC entities, heavily penalize or disallow immediate reversal unless it's the only option.
+                if (dir === oppDir && !entity.isTaxCollector && shuffledDirections.length > 1) { // Check if other options exist
+                    let canMoveOtherWay = false;
+                    for(const otherD of shuffledDirections) {
+                        if(otherD === oppDir) continue;
+                        let tempN = getNextPixelPosition(tX,tY,otherD,1);
+                        if(!isWall(Math.floor(tempN.px/TILE_SIZE), Math.floor(tempN.py/TILE_SIZE), entityInJailContextParam, entity)) {
+                            canMoveOtherWay = true; break;
+                        }
+                    }
+                    if(canMoveOtherWay) continue;
+                }
+
+
+                let n = getNextPixelPosition(tX,tY,dir,1), nTX = Math.floor(n.px/TILE_SIZE), nTY = Math.floor(n.py/TILE_SIZE);
+                if (!isWall(nTX,nTY,entityInJailContextParam, entity)) {
+                    let cost = Math.random();
+                    if (!entityInJailContextParam && !entity.isTaxCollector && (entity.isFrightened === undefined || !entity.isFrightened)) {
+                        if (copPheromoneMap[nTY] && typeof copPheromoneMap[nTY][nTX] !== 'undefined') {
+                            cost += copPheromoneMap[nTY][nTX] * 0.1;
+                        }
+                        // Occupancy penalty is now very low, so this has minimal effect on random choices unless it's the only factor.
+                        if (isTileOccupiedByOtherCop(nTX, nTY, entity)) {
+                            cost += OCCUPANCY_PENALTY_FOR_COPS / 100; // Very slight penalty
+                        }
+                        const tileType = currentMazeInstance[nTY][nTX];
+                        if (tileType === 4 || tileType === 5 || tileType === 6) {
+                            cost += JAIL_AVOIDANCE_PENALTY / 100;
+                        }
+                    }
+                    validMoves.push({dir: dir, cost: cost });
+                }
+            }
+            if (validMoves.length === 0) {
+                // If truly no valid moves (even reversing), keep current direction or pick first from shuffled (should be rare)
+                 if (oppDir && !isWall(Math.floor(getNextPixelPosition(tX,tY,oppDir,1).px/TILE_SIZE), Math.floor(getNextPixelPosition(tX,tY,oppDir,1).py/TILE_SIZE), entityInJailContextParam, entity)) return oppDir;
+                return entity.direction || shuffledDirections[0];
+            }
+
+            validMoves.sort((a,b) => a.cost - b.cost);
+            return validMoves[0].dir;
+        }
+
+        function isWall(tX, tY, entityInJailContext, entity = null) {
+            // Boundary checks
+            if (tX < 0 || tX >= currentMazeInstance[0].length || tY < 0 || tY >= currentMazeInstance.length) return true;
+            const tile = currentMazeInstance[tY][tX];
+
+            if (entityInJailContext) { // Entity is moving *within* jail or attempting to reach an exit tile (type 6)
+                return tile === 1; // Only physical walls (Type 1) are obstacles
+            } else { // Entity is considered "outside" jail for this check (or has just exited)
+                if (entity && entity === trumpman && (tile === 4 || tile === 5 || tile === 6)) return true; // Trumpman cannot enter jail tiles
+
+                // For Cops or Tax Collector that are OUTSIDE or have JUST exited.
+                // They should not be able to re-enter jail tiles from an outside path.
+                if (entity && (entity.isTaxCollector || !entity.isTaxCollector /* i.e., a cop */)) {
+                    // If the entity is confirmed to be outside (isInJail is false)
+                    if (entity.isInJail === false || (entity.isTaxCollector && entity.status === 'active')) {
+                        if (tile === 4 || tile === 5 || tile === 6) return true; // Jail tiles are walls if you're outside
+                    }
+                }
+                return tile === 1; // Default: only Type 1 is a wall for entities outside jail
+            }
+        }
+
+
+        function isWallInDirection(entity, direction, entityInJailContext) { // Helper to check wall in a specific direction
+            const cTX = Math.floor(entity.dx / TILE_SIZE);
+            const cTY = Math.floor(entity.dy / TILE_SIZE);
+            let next = getNextPixelPosition(cTX, cTY, direction, 1);
+            let nTX = Math.floor(next.px / TILE_SIZE);
+            let nTY = Math.floor(next.py / TILE_SIZE);
+            return isWall(nTX, nTY, entityInJailContext, entity);
+        }
+
+        function getNextPixelPosition(cTX, cTY, dir, steps) { let px = cTX*TILE_SIZE+TILE_SIZE/2, py = cTY*TILE_SIZE+TILE_SIZE/2; if (dir==='LEFT')px-=steps*TILE_SIZE; if (dir==='RIGHT')px+=steps*TILE_SIZE; if (dir==='UP')py-=steps*TILE_SIZE; if (dir==='DOWN')py+=steps*TILE_SIZE; return {px,py}; }
+
+        function checkCollisions() {
+            if (trumpman.inJail || trumpman.isInvulnerable || (gameState !== 'playing' && gameState !== 'trumpmanCaughtAnim' && gameState !== 'trumpmanCaughtByTaxCollector')) return;
+            if (gameState === 'trumpmanCaughtAnim' || gameState === 'trumpmanCaughtByTaxCollector') return; // Collision handled by animation state
+
+            // Cop collisions
+            cops.forEach(cop => {
+                if (cop.isEaten || cop.isInJail) return; // Eaten or jailed cops don't collide for catching
+                const dx = trumpman.dx - cop.dx, dy = trumpman.dy - cop.dy, dist = Math.sqrt(dx*dx+dy*dy);
+                if (dist < trumpman.radius + cop.radius) { // Collision detected
+                    if (trumpman.isPoweredUp) { // Trumpman eats cop
+                        if (cop.releaseTimer <=0) { // Can only eat active cops
+                            score+=200; updateScoreDisplay(); cop.isEaten = true; cop.eatenTimer = COP_EYES_RETREAT_DURATION; cop.isFrightened=false; cop.isEvadingProximity = false; cop.evasionProximityTimer = 0;
+                        }
+                    } else { // Cop catches Trumpman
+                        if (cop.releaseTimer <= 0 ) { // Only active cops can catch
+                           trumpman.catchingCop = cop; gameState = 'trumpmanCaughtAnim'; trumpman.caughtAnimationTimer = TRUMPMAN_CAUGHT_ANIM_DURATION; trumpman.caughtAnimationRotation = 0;
+                        }
+                    }
+                }
+            });
+
+            // Tax Collector collision
+            if (taxCollector && taxCollector.isActive && taxCollector.status !== 'exitingJail' && !trumpman.inJail && !trumpman.isInvulnerable && gameState === 'playing') {
+                const dxTax = trumpman.dx - taxCollector.dx; const dyTax = trumpman.dy - taxCollector.dy; const distTax = Math.sqrt(dxTax * dxTax + dyTax * dyTax);
+                if (distTax < trumpman.radius + taxCollector.radius) { // Collision with Tax Collector
+                    gameState = 'trumpmanCaughtByTaxCollector';
+                    messageBoard.textContent = "TAXED!";
+                    taxCollector.pauseTimer = 1500; // TC pauses briefly
+                    trumpman.caughtAnimationTimer = 1500; // Trumpman caught animation
+                    trumpman.catchingCop = taxCollector; // Store who caught Trumpman
+                }
+            }
+        }
+        function handleLifeLost() {
+            trumpman.lives--; updateLivesDisplay();
+            if (trumpman.lives > 0) { // Still has lives
+                gameState = 'lifeLost'; messageBoard.textContent = "CAUGHT! GET READY...";
+                // Reset Trumpman to original start for the current level
+                let startPosFound = false; const originalLevelMaze = mazeLevels[currentLevelIndex]; // Use pristine level data for start pos
+                 for (let r = 0; r < originalLevelMaze.length; r++) { for (let c = 0; c < originalLevelMaze[r].length; c++) { if (originalLevelMaze[r][c] === 3) { trumpman.x = c; trumpman.y = r; trumpman.dx = c * TILE_SIZE + TILE_SIZE / 2; trumpman.dy = r * TILE_SIZE + TILE_SIZE / 2; startPosFound = true; break; }} if(startPosFound) break; }
+                if(!startPosFound && currentMazeInstance[0] && currentMazeInstance[0].length > 0) { // Fallback if start not found (should not happen with valid maps)
+                    console.warn("Original Trumpman start not found in mazeLevels, using fallback.");
+                    trumpman.x = Math.floor(currentMazeInstance[0].length/2); trumpman.y = Math.floor(currentMazeInstance.length/2); trumpman.dx = trumpman.x * TILE_SIZE + TILE_SIZE / 2; trumpman.dy = trumpman.y * TILE_SIZE + TILE_SIZE / 2;
+                }
+                // Reset Trumpman state
+                trumpman.direction = null; trumpman.nextDirection = null; trumpman.isPoweredUp = false; trumpman.powerUpTimer = 0; trumpman.isInvulnerable = true; trumpman.invulnerableTimer = INVULNERABLE_DURATION; trumpman.mouthOpenAngle = trumpman.mouthMinAngle;
+                trumpman.pheromoneTrail = []; // Clear pheromone trail
+                // Reset cops and tax collector for the life lost
+                initializeCopsForLevel();
+                initializeTaxCollector(); // This will reset its spawn timer etc.
+                initializeCopPheromoneMap(); // Clear cop pheromones
+                setTimeout(() => { messageBoard.textContent = ""; gameState = 'playing'; }, 2000); // Resume play after delay
+            } else { // No lives left
+                gameState = 'gameOver'; trumpman.inJail = true; messageBoard.textContent = "GAME OVER!";
+            }
+        }
+
+        function updateScoreDisplay() { scoreBoard.textContent = `Score: ${score}`; }
+        function updateLivesDisplay() { livesBoard.textContent = `Lives: ${trumpman.lives < 0 ? 0 : trumpman.lives}`; }
+        function updateLevelDisplay() { levelBoard.textContent = `Level: ${currentLevelIndex + 1}`; }
+        function displayEndMessage() { cops.forEach(cop=>cop.speed=0); if(taxCollector) taxCollector.speed = 0; ctx.fillStyle='rgba(0,0,0,0.75)';ctx.fillRect(0,0,canvas.width,canvas.height); ctx.font='bold 32px "Arial Black", Gadget, sans-serif';ctx.fillStyle='white';ctx.textAlign='center'; if(gameState === 'gameWon'){ messageBoard.textContent="YOU WON THE GAME!"; ctx.fillText('YOU WON THE GAME!',canvas.width/2,canvas.height/2-30); } else { messageBoard.textContent="GAME OVER!"; ctx.fillText('GAME OVER!',canvas.width/2,canvas.height/2-30); drawTrumpman(); } ctx.font='20px "Arial Black", Gadget, sans-serif';ctx.fillText('Press R to Restart',canvas.width/2,canvas.height/2+20); }
+
+        let gameLoopId;
+        const FRAME_DURATION = 1000 / 60; // Approx 60 FPS
+
+        function gameLoop() {
+            if (gameState === 'unitTesting') { // If unit testing, don't run game loop
+                // The runMotionUnitTests function will handle its own logic and pausing
+                return;
+            }
+            if(editorMode){ editorGameLoop(); return; } // Switch to editor loop if active
+            if(gameState === 'gameOver' || gameState === 'gameWon'){ displayEndMessage(); return; } // End game states
+
+            decayCopPheromones(); // Decay all cop pheromones each frame
+
+            ctx.clearRect(0,0,canvas.width,canvas.height);
+            drawMaze();
+            drawPheromones(); // Draw before characters so they are on top
+            drawTrumpman();
+            drawCops();
+            drawTaxCollector();
+
+            if (gameState === 'trumpmanCaughtAnim') { // Trumpman caught by regular cop
+                trumpman.caughtAnimationTimer -= FRAME_DURATION;
+                if (trumpman.caughtAnimationTimer <= 0) { handleLifeLost(); }
+            } else if (gameState === 'trumpmanCaughtByTaxCollector') { // Trumpman caught by tax collector
+                trumpman.caughtAnimationTimer -= FRAME_DURATION;
+                if (taxCollector) taxCollector.pauseTimer -= FRAME_DURATION;
+                if (trumpman.caughtAnimationTimer <= 0) {
+                    handleLifeLost();
+                    if (taxCollector) taxCollector.pauseTimer = 0; // Reset TC pause
+                }
+            } else if (gameState === 'lifeLost' || gameState === 'levelClear') {
+                // Game state will transition after timeout in handleLifeLost or loadLevel
+            } else if (gameState === 'playing') {
+                updateTrumpman(); updateCops(); updateTaxCollector(FRAME_DURATION); checkCollisions();
+            }
+            gameLoopId=requestAnimationFrame(gameLoop);
+        }
+
+        function editorGameLoop() { // Simplified loop for editor mode
+            ctx.clearRect(0,0,canvas.width,canvas.height); drawMaze(); updateEditorCursor();
+            requestAnimationFrame(editorGameLoop);
+        }
+
+        function runMotionUnitTests() {
+            if (gameLoopId) cancelAnimationFrame(gameLoopId); // Stop the main game loop
+            gameState = 'unitTesting';
+            console.clear();
+            console.log("%c--- Starting Motion Unit Tests ---", "color: orange; font-weight: bold; font-size: 1.2em;");
+
+            const originalMaze = JSON.parse(JSON.stringify(currentMazeInstance)); // Save original maze
+            const originalCops = JSON.parse(JSON.stringify(cops));
+            const originalTaxCollector = taxCollector ? JSON.parse(JSON.stringify(taxCollector)) : null;
+            const originalTrumpman = JSON.parse(JSON.stringify(trumpman));
+            const originalJailExits = JSON.parse(JSON.stringify(jailExitTiles));
+            const originalCopSpawns = JSON.parse(JSON.stringify(copSpawnPoints));
+
+
+            // --- Test Case 1: Cop exiting jail directly to Type 0 ---
+            console.log("\n%cTest 1: Cop exiting jail to Type 0", "color: lightblue; font-weight: bold;");
+            currentMazeInstance = [ // Small test maze
+                [1,1,1,1,1],
+                [1,1,0,1,1], // Exit UP to (1,2) which is Type 0
+                [1,1,6,1,1], // Cop starts at (2,2) which is Type 6
+                [1,1,5,1,1],
+                [1,1,1,1,1]
+            ];
+            findDynamicMazeElements(); initializeCopPheromoneMap();
+            let testCop1 = { id: 'TestCop1', x: 2, y: 2, dx: 2 * TILE_SIZE + TILE_SIZE/2, dy: 2 * TILE_SIZE + TILE_SIZE/2, speed: 2, direction: 'DOWN', isInJail: true, persistentDirection: null, lastTiles:[], isTaxCollector: false, color: 'red', radius: COP_SIZE/2 };
+            cops = [testCop1]; trumpman.x = 0; trumpman.y = 0;
+
+            let decision1 = null;
+            if (testCop1.isInJail && currentMazeInstance[testCop1.y][testCop1.x] === 6) {
+                for (const dir of shuffleArray(['UP', 'DOWN', 'LEFT', 'RIGHT'])) {
+                    let next = getNextPixelPosition(testCop1.x, testCop1.y, dir, 1);
+                    let nTX = Math.floor(next.px / TILE_SIZE);
+                    let nTY = Math.floor(next.py / TILE_SIZE);
+                    if (nTY >= 0 && nTY < currentMazeInstance.length && nTX >= 0 && nTX < currentMazeInstance[0].length) {
+                        const targetTileIsType = currentMazeInstance[nTY][nTX];
+                        const isTargetWallByIsWallFunc = isWall(nTX, nTY, false, testCop1);
+                        if ((targetTileIsType === 0 || targetTileIsType === 7) && !isTargetWallByIsWallFunc) {
+                            decision1 = dir; break;
+                        }
+                    }
+                }
+            }
+            console.log(`  - Cop at (${testCop1.x},${testCop1.y}), Type 6. Expected exit to (2,1) [UP]. Chosen direction: ${decision1}`);
+            console.assert(decision1 === 'UP', `Test 1 FAILED: Expected UP, got ${decision1}`);
+
+
+            // --- Test Case 2: Cop at T-junction, Trumpman visible ---
+            console.log("\n%cTest 2: Cop at T-junction, Trumpman visible", "color: lightblue; font-weight: bold;");
+            currentMazeInstance = [
+                [1,1,0,1,1], // Trumpman at (2,0)
+                [1,1,0,1,1], // Path
+                [1,0,0,0,1], // Cop at (2,2) (center of T), path left/right/up
+                [1,1,1,1,1]
+            ];
+            findDynamicMazeElements(); initializeCopPheromoneMap();
+            let testCop2 = { id: 'TestCop2', x: 2, y: 2, dx: 2 * TILE_SIZE + TILE_SIZE/2, dy: 2 * TILE_SIZE + TILE_SIZE/2, speed: 2, direction: 'DOWN', isInJail: false, persistentDirection: null, lastTiles:[], isTaxCollector: false, isFrightened: false, isEvadingProximity: false, color: 'blue', radius: COP_SIZE/2 };
+            cops = [testCop2];
+            trumpman.x = 2; trumpman.y = 0; trumpman.dx = 2 * TILE_SIZE + TILE_SIZE/2; trumpman.dy = 0 * TILE_SIZE + TILE_SIZE/2;
+
+            let decision2 = getDirectionToTarget(testCop2, trumpman.x, trumpman.y, false);
+            console.log(`  - Cop at (${testCop2.x},${testCop2.y}), Trumpman at (${trumpman.x},${trumpman.y}). Expected UP. Chosen direction: ${decision2}`);
+            console.assert(decision2 === 'UP', `Test 2 FAILED: Expected UP, got ${decision2}`);
+
+
+            // --- Test Case 3: Taxman at 4-way intersection, no pheromones, should pick a non-reversing random ---
+            console.log("\n%cTest 3: Taxman at 4-way, random, no reverse", "color: lightblue; font-weight: bold;");
+            currentMazeInstance = [
+                [1,0,1],
+                [0,0,0], // Taxman at (1,1), can go any dir
+                [1,0,1]
+            ];
+            findDynamicMazeElements(); initializeCopPheromoneMap(); trumpman.pheromoneTrail = [];
+            let testTaxman1 = { id: 'TestTaxman1', x: 1, y: 1, dx: 1 * TILE_SIZE + TILE_SIZE/2, dy: 1 * TILE_SIZE + TILE_SIZE/2, speed: 2, direction: 'UP', isInJail: false, status: 'active', mode: 'random', persistentDirection: 'UP', lastTiles:[], isTaxCollector: true, radius: COP_SIZE/1.9 };
+            taxCollector = testTaxman1;
+
+            let decision3 = getRandomValidDirection(testTaxman1, false);
+            console.log(`  - Taxman at (${testTaxman1.x},${testTaxman1.y}), prev dir UP. Expected not DOWN (unless only option). Chosen: ${decision3}`);
+            console.assert(decision3 !== 'DOWN' || getValidMoves(testTaxman1, false).filter(d => d !== 'DOWN').length === 0, `Test 3 FAILED: Expected not DOWN (unless only option), got ${decision3}`);
+
+
+            // --- Test Case 4: Taxman hits a wall, should clear persistentDirection and choose new ---
+            console.log("\n%cTest 4: Taxman hits wall", "color: lightblue; font-weight: bold;");
+            currentMazeInstance = [
+                [1,1,1],
+                [0,0,1], // Taxman at (1,1) moving RIGHT into wall at (2,1)
+                [1,1,1]
+            ];
+            findDynamicMazeElements(); initializeCopPheromoneMap(); trumpman.pheromoneTrail = [];
+            let testTaxman2 = { id: 'TestTaxman2', x: 1, y: 1, dx: 1 * TILE_SIZE + TILE_SIZE/2, dy: 1 * TILE_SIZE + TILE_SIZE/2, speed: 2, direction: 'RIGHT', isInJail: false, status: 'active', mode: 'random', persistentDirection: 'RIGHT', lastTiles:[], isTaxCollector: true, radius: COP_SIZE/1.9 };
+            taxCollector = testTaxman2;
+
+            // Simulate hitting wall (movement logic would set persistentDirection to null)
+            const wallHit_intendedDestTX_tc = testTaxman2.x + 1;
+            const wallHit_intendedDestTY_tc = testTaxman2.y;
+            if (isWall(wallHit_intendedDestTX_tc, wallHit_intendedDestTY_tc, false, testTaxman2)) {
+                testTaxman2.persistentDirection = null; // This is what should happen in movement logic
+            }
+            let decision4 = getRandomValidDirection(testTaxman2, false); // Now it should pick a new direction
+            console.log(`  - Taxman at (${testTaxman2.x},${testTaxman2.y}), hit wall RIGHT. persistentDirection: ${testTaxman2.persistentDirection}. Expected new direction (e.g. LEFT or UP). Chosen: ${decision4}`);
+            console.assert(decision4 !== 'RIGHT' && testTaxman2.persistentDirection === null, `Test 4 FAILED: Expected new direction and null persistentDirection. Got dir: ${decision4}, persistent: ${testTaxman2.persistentDirection}`);
+
+
+            // Restore original game state
+            currentMazeInstance = originalMaze;
+            cops = originalCops;
+            taxCollector = originalTaxCollector;
+            trumpman = originalTrumpman;
+            jailExitTiles = originalJailExits;
+            copSpawnPoints = originalCopSpawns;
+
+            findDynamicMazeElements(); // Important to reset dynamic elements for the original maze
+            initializeCopPheromoneMap(); // And pheromones
+
+            console.log("\n%c--- Unit Tests Complete. Press R to restart game. ---", "color: orange; font-weight: bold;");
+            messageBoard.textContent = "Tests Done. Press R to Restart.";
+            // Game remains paused until 'R' is pressed. The gameLoop will not restart on its own.
+        }
+
+
+        function updateTrumpman() {
+            if (trumpman.inJail || (gameState !== 'playing' && gameState !== 'levelClear' && gameState !== 'lifeLost') ) {
+                 // If caught by tax collector or regular cop, animation handles movement/state
+                 if (gameState === 'trumpmanCaughtByTaxCollector' || gameState === 'trumpmanCaughtAnim') return;
+            }
+
+            const prevTX_for_pheromone = Math.floor(trumpman.dx / TILE_SIZE);
+            const prevTY_for_pheromone = Math.floor(trumpman.dy / TILE_SIZE);
+            let movedToNewTile = false;
+
+            // Mouth animation
+            if (trumpman.direction !== null || trumpman.nextDirection !== null) { trumpman.mouthOpenAngle += trumpman.mouthSpeed; if (trumpman.mouthOpenAngle > trumpman.mouthMaxAngle || trumpman.mouthOpenAngle < trumpman.mouthMinAngle) { trumpman.mouthSpeed *= -1; trumpman.mouthOpenAngle = Math.max(trumpman.mouthMinAngle, Math.min(trumpman.mouthMaxAngle, trumpman.mouthOpenAngle)); } } else { trumpman.mouthOpenAngle = trumpman.mouthMinAngle; } // Keep mouth slightly open if idle
+            // Invulnerability timer
+            if (trumpman.isInvulnerable) { trumpman.invulnerableTimer -= 1000 / 60; if (trumpman.invulnerableTimer <= 0) trumpman.isInvulnerable = false; }
+
+            let pTX = Math.floor(trumpman.dx / TILE_SIZE); // Current tile X
+            let pTY = Math.floor(trumpman.dy / TILE_SIZE); // Current tile Y
+
+            // Handle turning at intersections (nextDirection)
+            if (trumpman.nextDirection) {
+                let potNextTX = pTX, potNextTY = pTY; // Potential next tile based on current position
+                if (trumpman.nextDirection === 'LEFT') potNextTX--; else if (trumpman.nextDirection === 'RIGHT') potNextTX++;
+                else if (trumpman.nextDirection === 'UP') potNextTY--; else if (trumpman.nextDirection === 'DOWN') potNextTY++;
+
+                const targetTileType = (potNextTY >= 0 && potNextTY < currentMazeInstance.length && potNextTX >=0 && potNextTX < currentMazeInstance[0].length) ? currentMazeInstance[potNextTY][potNextTX] : 1; // Default to wall if out of bounds
+                const isTargetJail = targetTileType === 4 || targetTileType === 5 || targetTileType === 6;
+
+                if (!isWall(potNextTX, potNextTY, false, trumpman) && !isTargetJail) { // Can turn if not a wall and not jail
+                    const alignThresh = TILE_SIZE / 2.5; // How close to center to allow turn
+                    if ((trumpman.nextDirection === 'LEFT' || trumpman.nextDirection === 'RIGHT') && Math.abs(trumpman.dy - (pTY * TILE_SIZE + TILE_SIZE / 2)) < alignThresh) { // Horizontal turn
+                        trumpman.direction = trumpman.nextDirection; trumpman.nextDirection = null;
+                        trumpman.dy = pTY * TILE_SIZE + TILE_SIZE / 2; // Snap to center of lane
+                    } else if ((trumpman.nextDirection === 'UP' || trumpman.nextDirection === 'DOWN') && Math.abs(trumpman.dx - (pTX * TILE_SIZE + TILE_SIZE / 2)) < alignThresh) { // Vertical turn
+                        trumpman.direction = trumpman.nextDirection; trumpman.nextDirection = null;
+                        trumpman.dx = pTX * TILE_SIZE + TILE_SIZE / 2; // Snap to center of lane
+                    }
+                }
+            }
+
+            // Movement based on current direction
+            let targetDx = trumpman.dx, targetDy = trumpman.dy;
+            if (trumpman.direction === 'LEFT') targetDx -= trumpman.speed;
+            else if (trumpman.direction === 'RIGHT') targetDx += trumpman.speed;
+            else if (trumpman.direction === 'UP') targetDy -= trumpman.speed;
+            else if (trumpman.direction === 'DOWN') targetDy += trumpman.speed;
+
+            // Collision with walls and maze wrapping
+            let wallTX, wallTY, targetTileTypeForWallCheck;
+
+            if (trumpman.direction === 'LEFT') {
+                wallTX = Math.floor((targetDx - trumpman.radius) / TILE_SIZE);
+                targetTileTypeForWallCheck = (wallTX >= 0 && pTY >=0 && pTY < currentMazeInstance.length && wallTX < currentMazeInstance[0].length) ? currentMazeInstance[pTY][wallTX] : 1;
+                if (wallTX < 0) { // Wrap around left edge
+                    const oppositeEdgeX = currentMazeInstance[0].length - 1;
+                    // Check if both entry and exit of wrap-around are not walls
+                    if (!isWall(0, pTY, false, trumpman) && !isWall(oppositeEdgeX, pTY, false, trumpman)) {
+                        trumpman.dx = oppositeEdgeX * TILE_SIZE + TILE_SIZE / 2; trumpman.dy = pTY * TILE_SIZE + TILE_SIZE / 2;
+                    } else { trumpman.dx = 0 * TILE_SIZE + trumpman.radius + EPSILON; } // Stop at edge if wrap is blocked
+                } else if (!isWall(wallTX, pTY, false, trumpman) && targetTileTypeForWallCheck !== 4 && targetTileTypeForWallCheck !== 5 && targetTileTypeForWallCheck !== 6) { trumpman.dx = targetDx; } else { trumpman.dx = (wallTX + 1) * TILE_SIZE + trumpman.radius + EPSILON; } // Collide with wall
+            } else if (trumpman.direction === 'RIGHT') {
+                wallTX = Math.floor((targetDx + trumpman.radius) / TILE_SIZE);
+                targetTileTypeForWallCheck = (wallTX >= 0 && pTY >=0 && pTY < currentMazeInstance.length && wallTX < currentMazeInstance[0].length) ? curr

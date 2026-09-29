@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Copts and Robbers - Apple II Recreation</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Press Start 2P', cursive;
+            background-color: #111;
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        #gameContainer {
+            background-color: #000;
+            border: 4px solid #555;
+            border-radius: 8px;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.1);
+            padding: 10px;
+            display: flex;
+            flex-direction: row;
+            gap: 20px;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .main-col {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        canvas {
+            display: block;
+            background-color: #000;
+            border: 2px solid #444;
+            image-rendering: pixelated;
+        }
+        .side-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            width: 250px;
+        }
+        .game-ui {
+            padding: 15px;
+            background-color: #222;
+            border-radius: 6px;
+            border: 2px solid #555;
+            text-align: left;
+            width: 100%;
+        }
+        .game-ui p { margin: 8px 0; font-size: 0.75em; line-height: 1.4; }
+        .highlight { color: #FFD700; }
+        
+        #minimap {
+            background-color: #000;
+            border: 2px solid #555;
+            border-radius: 4px;
+            width: 240px;
+            height: 160px;
+        }
+        .minimap-legend { font-size: 0.55em; margin-top: 5px; color: #aaa; text-align: left; line-height: 1.5; }
+        .minimap-legend span { display: inline-block; width: 48%; }
+
+        button {
+            font-family: 'Press Start 2P', cursive;
+            background-color: #4CAF50;
+            border: none;
+            color: white;
+            padding: 12px;
+            font-size: 0.7em;
+            cursor: pointer;
+            border-radius: 4px;
+            width: 100%;
+            transition: background-color 0.2s;
+        }
+        button:hover { background-color: #45a049; }
+        h1 { color: #FFD700; font-size: 1.5em; text-align: center; margin-bottom: 10px;}
+        .instructions {
+            background-color: #222;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            max-width: 820px;
+            text-align: left;
+            font-size: 0.7em;
+            line-height: 1.6;
+            border: 2px solid #444;
+        }
+        .key-bind { background: #444; padding: 2px 6px; border-radius: 4px; color: #fff;}
+    </style>
+</head>
+<body>
+    <h1>COPTS AND ROBBERS</h1>
+
+    <div class="instructions">
+        <p>Explore the 4x4 pyramid maze. Start: Room (2,0). Vault: Room (0,2). Find the <span class="highlight">Key</span> to open <span class="highlight">Coffins</span>.</p>
+        <p>Find 4 <span class="highlight">Stars</span>, drop them on the 4 Receptacles (X) in the Vault. Collect the <span class="highlight">Vase</span> to win!</p>
+        <p><strong>ITEMS:</strong> You hold ONE item. <strong>Stone:</strong> Kill mummies. <strong>Ring:</strong> Repels mummies through walls. <strong>Magnet (U):</strong> Pulls items to you (even out of walls!).</p>
+        <p><strong>GHOSTS:</strong> Zip around rapidly, wrap across rooms, and steal items or mummies (dropping them inside walls!).</p>
+        <p style="margin-top: 10px; text-align: center;">
+            <span class="key-bind">ARROWS</span>: Move &nbsp;|&nbsp; <span class="key-bind">SPACE</span>: Open / Pick Up / Drop
+        </p>
+    </div>
+
+    <div id="gameContainer">
+        <div class="main-col">
+            <canvas id="gameCanvas"></canvas>
+        </div>
+        
+        <div class="side-panel">
+            <canvas id="minimap" width="240" height="160"></canvas>
+            <div class="minimap-legend">
+                <span style="color:#FF0">■ Player</span>
+                <span style="color:#F00">■ Mummy</span>
+                <span style="color:#FFF">■ Ghost/Key</span>
+                <span style="color:#555">■ Walls</span>
+                <span style="color:#A0522D">■ Coffin</span>
+                <span style="color:#FFD700">■ Item</span>
+            </div>
+
+            <div class="game-ui">
+                <p id="message" style="color: #00FFFF; font-size: 0.9em; text-align: center; margin-bottom: 15px; min-height: 30px;">Welcome, Explorer!</p>
+                <p>Holding: <span id="inventory" class="highlight">Empty</span></p>
+                <p>Vault Stars: <span id="jewelsDeposited" class="highlight">0</span>/4</p>
+                <p>Room Coord: (<span id="currentRoomCoords">2, 0</span>)</p>
+            </div>
+            <button id="restartButton">Restart Expedition</button>
+        </div>
+    </div>
+
+    <script>
+        // Audio Synthesizer
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            const now = audioCtx.currentTime;
+
+            if (type === 'pickup') {
+                osc.type = 'square'; osc.frequency.setValueAtTime(440, now); osc.frequency.exponentialRampToValueAtTime(880, now + 0.1);
+                gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0, now + 0.1);
+                osc.start(now); osc.stop(now + 0.1);
+            } else if (type === 'drop') {
+                osc.type = 'square'; osc.frequency.setValueAtTime(300, now); osc.frequency.exponentialRampToValueAtTime(150, now + 0.1);
+                gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0, now + 0.1);
+                osc.start(now); osc.stop(now + 0.1);
+            } else if (type === 'open') {
+                osc.type = 'sawtooth'; osc.frequency.setValueAtTime(100, now); osc.frequency.linearRampToValueAtTime(300, now + 0.2);
+                gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0, now + 0.2);
+                osc.start(now); osc.stop(now + 0.2);
+            } else if (type === 'hit') {
+                osc.type = 'sawtooth'; osc.frequency.setValueAtTime(150, now); osc.frequency.exponentialRampToValueAtTime(40, now + 0.3);
+                gain.gain.setValueAtTime(0.2, now); gain.gain.linearRampToValueAtTime(0, now + 0.3);
+                osc.start(now); osc.stop(now + 0.3);
+            } else if (type === 'win') {
+                osc.type = 'square'; [523.25, 659.25, 783.99, 1046.50].forEach((freq, i) => { osc.frequency.setValueAtTime(freq, now + i * 0.15); });
+                gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0, now + 0.6);
+                osc.start(now); osc.stop(now + 0.6);
+            } else if (type === 'deposit') {
+                osc.type = 'sine'; osc.frequency.setValueAtTime(600, now); osc.frequency.linearRampToValueAtTime(1200, now + 0.2);
+                gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0, now + 0.2);
+                osc.start(now); osc.stop(now + 0.2);
+            }
+        }
+
+        // Constants
+        const TILE_SIZE = 36;
+        const ROOM_COLS = 15;
+        const ROOM_ROWS = 10;
+        const MAZE_COLS = 4; 
+        const MAZE_ROWS = 4; 
+
+        const EMPTY = 0, WALL = 1, DEPOSIT = 2, BARRIER = 3, FILLED_DEPOSIT = 4;
+        const KEY = 'Key', STAR = 'Star', VASE = 'Vase', RING = 'Ring', STONE = 'Stone', MAGNET = 'Magnet';
+
+        let canvas, ctx, miniCanvas, miniCtx;
+        let player, mummies, ghosts, items, coffins;
+        let maze = [], roomColors = [];
+        let currentRoomX = 2, currentRoomY = 0; 
+        let isGameOver = false, hasWon = false;
+        let lastMoveTime = 0, moveDelay = 120;
+        let lastMummyMove = 0, lastGhostMove = 0, lastMagnetTick = 0;
+        let gameMessageEl, inventoryEl, jewelsDepositedEl, currentRoomCoordsEl;
+        let stripePatterns = {};
+
+        function initGame() {
+            canvas = document.getElementById('gameCanvas');
+            ctx = canvas.getContext('2d');
+            canvas.width = ROOM_COLS * TILE_SIZE;
+            canvas.height = ROOM_ROWS * TILE_SIZE;
+
+            miniCanvas = document.getElementById('minimap');
+            miniCtx = miniCanvas.getContext('2d');
+
+            gameMessageEl = document.getElementById('message');
+            inventoryEl = document.getElementById('inventory');
+            jewelsDepositedEl = document.getElementById('jewelsDeposited');
+            currentRoomCoordsEl = document.getElementById('currentRoomCoords');
+            
+            document.getElementById('restartButton').addEventListener('click', setupLevel);
+            document.addEventListener('keydown', handleInput);
+            
+            setupLevel();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function getStripePattern(color) {
+            if (stripePatterns[color]) return stripePatterns[color];
+            const pCanv = document.createElement('canvas');
+            pCanv.width = 4; pCanv.height = 4;
+            const pCtx = pCanv.getContext('2d');
+            pCtx.fillStyle = color; pCtx.fillRect(0,0,2,4);
+            pCtx.fillStyle = '#000'; pCtx.fillRect(2,0,2,4);
+            stripePatterns[color] = ctx.createPattern(pCanv, 'repeat');
+            return stripePatterns[color];
+        }
+
+        function buildMaze() {
+            maze = []; roomColors = [];
+            const retroColors = ['#D02090', '#FF8000', '#00FF00', '#0080FF', '#FFFFFF'];
+
+            for (let y = 0; y < MAZE_ROWS; y++) {
+                maze[y] = []; roomColors[y] = [];
+                for (let x = 0; x < MAZE_COLS; x++) {
+                    let room = [];
+                    let isVault = (x === 0 && y === 2);
+                    roomColors[y][x] = isVault ? '#006600' : retroColors[(x + y) % retroColors.length];
+
+                    for (let r = 0; r < ROOM_ROWS; r++) {
+                        room[r] = [];
+                        for (let c = 0; c < ROOM_COLS; c++) {
+                            let isEdge = (r === 0 || r === ROOM_ROWS - 1 || c === 0 || c === ROOM_COLS - 1);
+                            let isDoor = false;
+                            
+                            // Prevent doors from forming on the absolute outermost border of the 4x4 grid
+                            if (r === 0 && y > 0 && c >= 6 && c <= 8) isDoor = true;
+                            if (r === ROOM_ROWS - 1 && y < MAZE_ROWS - 1 && c >= 6 && c <= 8) isDoor = true;
+                            if (c === 0 && x > 0 && r >= 4 && r <= 5) isDoor = true;
+                            if (c === ROOM_COLS - 1 && x < MAZE_COLS - 1 && r >= 4 && r <= 5) isDoor = true;
+
+                            room[r][c] = (isEdge && !isDoor) ? WALL : EMPTY;
+
+                            if (isVault) {
+                                // Clear inner area for exact cross/diamond pattern
+                                if (r >= 3 && r <= 7 && c >= 5 && c <= 9) room[r][c] = EMPTY;
+                                
+                                // Set walls for the inner chamber cross structure
+                                if (r === 3 && c === 6) room[r][c] = WALL;
+                                if (r === 3 && c === 8) room[r][c] = WALL;
+                                if (r === 4 && c === 5) room[r][c] = WALL;
+                                if (r === 4 && c === 9) room[r][c] = WALL;
+                                if (r === 6 && c === 5) room[r][c] = WALL;
+                                if (r === 6 && c === 9) room[r][c] = WALL;
+                                if (r === 7 && c === 6) room[r][c] = WALL;
+                                if (r === 7 && c === 8) room[r][c] = WALL;
+
+                                // Set Barriers in the center of the walls
+                                if (r === 3 && c === 7) room[r][c] = BARRIER; // Top
+                                if (r === 7 && c === 7) room[r][c] = BARRIER; // Bottom
+                                if (r === 5 && c === 5) room[r][c] = BARRIER; // Left
+                                if (r === 5 && c === 9) room[r][c] = BARRIER; // Right
+                                
+                                // Set Deposit Receptacles in the 4 corners
+                                if (r === 3 && c === 5) room[r][c] = DEPOSIT; // Top-Left
+                                if (r === 3 && c === 9) room[r][c] = DEPOSIT; // Top-Right
+                                if (r === 7 && c === 5) room[r][c] = DEPOSIT; // Bottom-Left
+                                if (r === 7 && c === 9) room[r][c] = DEPOSIT; // Bottom-Right
+                            } else if (!isEdge) {
+                                if ((r%3===0 && c%4===0) || (r===5 && c===7)) {
+                                    room[r][c] = WALL;
+                                }
+                            }
+                        }
+                    }
+                    if (isVault) { room[5][7] = EMPTY; } 
+                    maze[y][x] = room;
+                }
+            }
+        }
+
+        function setupLevel() {
+            buildMaze();
+            isGameOver = false; hasWon = false;
+            currentRoomX = 2; currentRoomY = 0;
+            player = { x: 7, y: 5, inventory: null, deposited: 0, mTouch: false };
+            items = []; coffins = []; mummies = []; ghosts = [];
+
+            // Explicitly clear spawn points so items never spawn in walls
+            const clearTile = (rx, ry, x, y) => { maze[ry][rx][y][x] = EMPTY; };
+
+            items.push({ rx: 3, ry: 0, x: 7, y: 5, type: KEY });
+            clearTile(3, 0, 7, 5);
+            clearTile(2, 0, 7, 5); // Clear player start point
+
+            items.push({ rx: 0, ry: 2, x: 7, y: 5, type: VASE });
+            clearTile(0, 2, 7, 5);
+
+            // Setup Ghosts (they start with a random vector)
+            const addGhost = (rx, ry, x, y) => ghosts.push({rx, ry, x, y, vx: 1, vy: 1, carrying: null});
+            addGhost(2, 0, 5, 5);
+            addGhost(1, 1, 8, 2);
+            addGhost(3, 2, 4, 7);
+
+            const placements = [
+                {rx: 2, ry: 0, x: 3, y: 3, item: STAR},
+                {rx: 1, ry: 1, x: 11, y: 7, item: STAR},
+                {rx: 3, ry: 2, x: 4, y: 6, item: STAR},
+                {rx: 0, ry: 3, x: 8, y: 3, item: STAR},
+                {rx: 3, ry: 3, x: 5, y: 5, item: RING},
+                {rx: 1, ry: 0, x: 7, y: 7, item: STONE}, 
+                {rx: 0, ry: 0, x: 4, y: 4, item: MAGNET}, 
+                {rx: 0, ry: 1, x: 5, y: 5, item: 'Mummy'},
+                {rx: 2, ry: 3, x: 10, y: 4, item: 'Mummy'},
+                {rx: 2, ry: 1, x: 6, y: 4, item: 'Mummy'},
+                {rx: 3, ry: 1, x: 9, y: 2, item: 'Mummy'},
+                {rx: 1, ry: 2, x: 3, y: 8, item: 'Mummy'}
+            ];
+
+            placements.forEach(p => {
+                coffins.push({ rx: p.rx, ry: p.ry, x: p.x, y: p.y, isOpen: false, content: p.item });
+                clearTile(p.rx, p.ry, p.x, p.y); 
+            });
+
+            updateUI();
+            showMessage("Find the Key to the East!", true);
+        }
+
+        function gameLoop(timestamp) {
+            if (!isGameOver && !hasWon) {
+                // Ghost logic (Rapid 8-way movement, wrapping)
+                if (timestamp - lastGhostMove > 90) { // Very fast "zip"
+                    updateGhosts();
+                    lastGhostMove = timestamp;
+                }
+                
+                // Mummy logic (Slower tracking)
+                if (timestamp - lastMummyMove > 450) {
+                    updateMummies();
+                    lastMummyMove = timestamp;
+                }
+
+                // Magnet tick (pulls items periodically out of walls)
+                if (timestamp - lastMagnetTick > 200) {
+                    updateMagnet();
+                    lastMagnetTick = timestamp;
+                }
+            }
+            render();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function updateGhosts() {
+            ghosts.forEach(g => {
+                // 10% chance to pick a new random direction
+                if (Math.random() < 0.1) {
+                    g.vx = Math.floor(Math.random() * 3) - 1; // -1, 0, or 1
+                    g.vy = Math.floor(Math.random() * 3) - 1;
+                }
+                
+                // Move ghost (ignores walls completely)
+                g.x += g.vx;
+                g.y += g.vy;
+
+                // Room wrapping (exits left, enters right of adjacent room)
+                if (g.x < 0) { g.rx--; g.x = ROOM_COLS - 1; }
+                else if (g.x >= ROOM_COLS) { g.rx++; g.x = 0; }
+                
+                if (g.y < 0) { g.ry--; g.y = ROOM_ROWS - 1; }
+                else if (g.y >= ROOM_ROWS) { g.ry++; g.y = 0; }
+
+                // Maze boundary wrapping (Toroidal space)
+                if (g.rx < 0) g.rx = MAZE_COLS - 1;
+                else if (g.rx >= MAZE_COLS) g.rx = 0;
+                
+                if (g.ry < 0) g.ry = MAZE_ROWS - 1;
+                else if (g.ry >= MAZE_ROWS) g.ry = 0;
+
+                // Handle Pickups (Ground items & mummies)
+                if (!g.carrying) {
+                    let itemIdx = items.findIndex(i => i.rx === g.rx && i.ry === g.ry && i.x === g.x && i.y === g.y);
+                    if (itemIdx !== -1) {
+                        g.carrying = items[itemIdx].type;
+                        items.splice(itemIdx, 1);
+                    } else {
+                        let mummyIdx = mummies.findIndex(m => m.rx === g.rx && m.ry === g.ry && m.x === g.x && m.y === g.y);
+                        if (mummyIdx !== -1) {
+                            g.carrying = 'Mummy';
+                            mummies.splice(mummyIdx, 1);
+                        }
+                    }
+                }
+
+                // Handle stealing from player
+                if (!g.carrying && player.inventory && g.rx === currentRoomX && g.ry === currentRoomY && 
+                    Math.abs(g.x - player.x) <= 1 && Math.abs(g.y - player.y) <= 1) {
+                    
+                    g.carrying = player.inventory;
+                    player.inventory = null;
+                    showMessage("A Ghost stole your item!", true);
+                    playSound('hit');
+                    updateUI();
+                }
+
+                // Randomly drop item (can be inside a solid wall)
+                if (g.carrying && Math.random() < 0.05) {
+                    if (g.carrying === 'Mummy') {
+                        mummies.push({ rx: g.rx, ry: g.ry, x: g.x, y: g.y });
+                    } else {
+                        items.push({ rx: g.rx, ry: g.ry, x: g.x, y: g.y, type: g.carrying });
+                    }
+                    g.carrying = null;
+                }
+            });
+        }
+
+        function updateMummies() {
+            mummies.forEach(m => {
+                if (m.rx !== currentRoomX || m.ry !== currentRoomY) return;
+
+                let dx = Math.sign(player.x - m.x);
+                let dy = Math.sign(player.y - m.y);
+
+                if (player.inventory === RING) {
+                    // Ring repels mummies outward through walls and across rooms!
+                    dx = -dx;
+                    dy = -dy;
+                    m.x += dx;
+                    m.y += dy;
+                } else {
+                    // Normal chase tracking with wall collision
+                    if (dx !== 0 && canMove(m.x + dx, m.y, m.rx, m.ry, false)) { m.x += dx; }
+                    else if (dy !== 0 && canMove(m.x, m.y + dy, m.rx, m.ry, false)) { m.y += dy; }
+                }
+
+                // Room wrapping check for mummies
+                if (m.x < 0) { m.rx--; m.x = ROOM_COLS - 1; }
+                else if (m.x >= ROOM_COLS) { m.rx++; m.x = 0; }
+                if (m.y < 0) { m.ry--; m.y = ROOM_ROWS - 1; }
+                else if (m.y >= ROOM_ROWS) { m.ry++; m.y = 0; }
+
+                if (m.rx < 0) m.rx = MAZE_COLS - 1;
+                else if (m.rx >= MAZE_COLS) m.rx = 0;
+                if (m.ry < 0) m.ry = MAZE_ROWS - 1;
+                else if (m.ry >= MAZE_ROWS) m.ry = 0;
+
+                checkMummyCollision(m);
+            });
+        }
+
+        function updateMagnet() {
+            if (player.inventory === MAGNET) {
+                items.forEach(item => {
+                    // Magnet pulls everything except the Ring, straight through walls
+                    if (item.rx === currentRoomX && item.ry === currentRoomY && item.type !== RING) {
+                        if (item.x < player.x) item.x++;
+                        else if (item.x > player.x) item.x--;
+                        
+                        if (item.y < player.y) item.y++;
+                        else if (item.y > player.y) item.y--;
+                    }
+                });
+            }
+        }
+
+        function checkMummyCollision(m) {
+            // Wait, ring repels them so they shouldn't hit, but if they do intersect:
+            if (m.x === player.x && m.y === player.y && m.rx === currentRoomX && m.ry === currentRoomY) {
+                if (player.inventory === RING) {
+                    return; // Player is immune holding ring
+                } else if (player.inventory === STONE) {
+                    mummies = mummies.filter(mu => mu !== m); // Kill mummy
+                    playSound('hit');
+                    showMessage("You smashed a Mummy with the Stone!");
+                } else {
+                    if (!player.mTouch) {
+                        player.mTouch = true;
+                        playSound('hit');
+                        showMessage("Mummy touched you! RUN!", true);
+                    } else {
+                        isGameOver = true;
+                        playSound('hit');
+                        showMessage("A Mummy killed you! GAME OVER.", true);
+                    }
+                }
+            }
+        }
+
+        function canMove(x, y, rx, ry, allowTransition) {
+            // Failsafe: Prevent array out-of-bounds evaluation completely
+            if (rx == null || ry == null || rx < 0 || rx >= MAZE_COLS || ry < 0 || ry >= MAZE_ROWS) return false;
+
+            // Room Edge Handling
+            if (x == null || y == null || x < 0 || x >= ROOM_COLS || y < 0 || y >= ROOM_ROWS) {
+                return allowTransition; 
+            }
+            
+            // Failsafe: Ensure the deep array structures exist before index access
+            if (!maze || !maze[ry] || !maze[ry][rx] || !maze[ry][rx][y]) return false;
+            
+            let tile = maze[ry][rx][y][x];
+            if (tile === WALL || tile === BARRIER) return false;
+            
+            let coffinHit = coffins.find(c => c.rx === rx && c.ry === ry && c.x === x && c.y === y && !c.isOpen);
+            if (coffinHit) return false;
+
+            return true;
+        }
+
+        function handleInput(e) {
+            if (isGameOver || hasWon) return;
+            const now = Date.now();
+            if (e.key !== ' ' && now - lastMoveTime < moveDelay) return;
+            if (e.key !== ' ') lastMoveTime = now;
+
+            let nx = player.x, ny = player.y;
+
+            switch(e.key.toLowerCase()) {
+                case 'arrowup': case 'w': ny--; break;
+                case 'arrowdown': case 's': ny++; break;
+                case 'arrowleft': case 'a': nx--; break;
+                case 'arrowright': case 'd': nx++; break;
+                case ' ': handleAction(); return;
+                default: return;
+            }
+
+            if (canMove(nx, ny, currentRoomX, currentRoomY, true)) {
+                let oldRx = currentRoomX, oldRy = currentRoomY;
+                
+                if (nx < 0) { currentRoomX--; nx = ROOM_COLS - 1; }
+                else if (nx >= ROOM_COLS) { currentRoomX++; nx = 0; }
+                else if (ny < 0) { currentRoomY--; ny = ROOM_ROWS - 1; }
+                else if (ny >= ROOM_ROWS) { currentRoomY++; ny = 0; }
+
+                if (oldRx !== currentRoomX || oldRy !== currentRoomY) {
+                    if (!canMove(nx, ny, currentRoomX, currentRoomY, true)) {
+                        currentRoomX = oldRx; currentRoomY = oldRy;
+                        return; 
+                    }
+                    player.mTouch = false;
+                }
+                
+                player.x = nx; player.y = ny;
+
+                // Deposit Logic
+                let tile = maze[currentRoomY][currentRoomX][player.y][player.x];
+                if (tile === DEPOSIT && player.inventory === STAR) {
+                    player.inventory = null;
+                    maze[currentRoomY][currentRoomX][player.y][player.x] = FILLED_DEPOSIT;
+                    player.deposited++;
+                    playSound('deposit');
+                    
+                    // Determine which barrier to remove based on deposit coordinates
+                    let px = player.x, py = player.y;
+                    let bx = -1, by = -1;
+                    if (py === 3 && px === 5) { by = 5; bx = 5; } // Top-Left -> Left Barrier
+                    else if (py === 3 && px === 9) { by = 3; bx = 7; } // Top-Right -> Top Barrier
+                    else if (py === 7 && px === 5) { by = 7; bx = 7; } // Bottom-Left -> Bottom Barrier
+                    else if (py === 7 && px === 9) { by = 5; bx = 9; } // Bottom-Right -> Right Barrier
+
+                    if (by !== -1 && bx !== -1) {
+                        maze[currentRoomY][currentRoomX][by][bx] = EMPTY;
+                    }
+
+                    if (player.deposited === 4) {
+                        showMessage("Vault barriers cleared! Get the Vase!");
+                    } else {
+                        showMessage(`Star Deposited! (${player.deposited}/4)`);
+                    }
+                }
+
+                let hitMummy = mummies.find(m => m.rx === currentRoomX && m.ry === currentRoomY && m.x === player.x && m.y === player.y);
+                if (hitMummy) checkMummyCollision(hitMummy);
+
+                updateUI();
+            }
+        }
+
+        function handleAction() {
+            // Pick up / Swap
+            let itemOnGroundIndex = items.findIndex(i => i.rx === currentRoomX && i.ry === currentRoomY && i.x === player.x && i.y === player.y);
+            
+            if (itemOnGroundIndex !== -1) {
+                let item = items[itemOnGroundIndex];
+                
+                if (item.type === VASE && player.deposited < 4) {
+                    showMessage("Break all barriers first!");
+                    return;
+                }
+                
+                let oldInv = player.inventory;
+                player.inventory = item.type;
+                items.splice(itemOnGroundIndex, 1);
+                playSound('pickup');
+
+                if (item.type === VASE) {
+                    hasWon = true;
+                    playSound('win');
+                    showMessage("YOU ESCAPED WITH THE VASE! YOU WIN!", true);
+                } else {
+                    showMessage(`Picked up ${item.type}.`);
+                }
+
+                if (oldInv) {
+                    items.push({rx: currentRoomX, ry: currentRoomY, x: player.x, y: player.y, type: oldInv});
+                }
+                updateUI();
+                return;
+            }
+
+            // Open Coffin
+            let isNearCoffin = false;
+            const dirs = [[0,-1], [0,1], [-1,0], [1,0]];
+            for (let [dx, dy] of dirs) {
+                let tx = player.x + dx, ty = player.y + dy;
+                let coffin = coffins.find(c => c.rx === currentRoomX && c.ry === currentRoomY && c.x === tx && c.y === ty && !c.isOpen);
+                
+                if (coffin) {
+                    isNearCoffin = true;
+                    if (player.inventory === KEY) {
+                        coffin.isOpen = true;
+                        playSound('open');
+                        
+                        if (coffin.content === 'Mummy') {
+                            mummies.push({rx: currentRoomX, ry: currentRoomY, x: tx, y: ty});
+                            showMessage("A Mummy awoke!");
+                        } else {
+                            items.push({rx: currentRoomX, ry: currentRoomY, x: tx, y: ty, type: coffin.content});
+                            showMessage(`Opened coffin! Found a ${coffin.content}.`);
+                        }
+                        return;
+                    }
+                }
+            }
+
+            if (isNearCoffin) {
+                showMessage("You need the Key to open Coffins!");
+                return;
+            }
+
+            // Drop
+            if (player.inventory) {
+                items.push({rx: currentRoomX, ry: currentRoomY, x: player.x, y: player.y, type: player.inventory});
+                showMessage(`Dropped ${player.inventory}.`);
+                player.inventory = null;
+                playSound('drop');
+                updateUI();
+                return;
+            }
+
+            showMessage("Nothing to do here.");
+        }
+
+        function updateUI() {
+            inventoryEl.textContent = player.inventory || 'Empty';
+            inventoryEl.style.color = player.inventory ? '#FFD700' : '#aaa';
+            jewelsDepositedEl.textContent = player.deposited;
+            currentRoomCoordsEl.textContent = `${currentRoomX}, ${currentRoomY}`;
+        }
+
+        function showMessage(msg, important = false) {
+            gameMessageEl.textContent = msg;
+            gameMessageEl.style.color = important ? '#FFD700' : '#00FFFF';
+        }
+
+        // --- DRAWING ---
+
+        function drawEntity(ctx, x, y, type, isPlayerHit = false) {
+            const px = x * TILE_SIZE;
+            const py = y * TILE_SIZE;
+            const w = TILE_SIZE;
+            const h = TILE_SIZE;
+
+            ctx.save();
+            ctx.translate(px, py);
+
+            switch(type) {
+                case 'Player':
+                case 'Mummy':
+                    ctx.strokeStyle = (isPlayerHit && Math.floor(Date.now() / 150) % 2 === 0) ? '#FF0000' : (type === 'Mummy' ? '#3399FF' : '#FFFFFF');
+                    ctx.lineWidth = 2;
+                    ctx.beginPath(); ctx.arc(w/2, h*0.25, w*0.15, 0, Math.PI*2); ctx.stroke();
+                    ctx.beginPath();
+                    ctx.moveTo(w*0.3, h*0.5); ctx.lineTo(w*0.7, h*0.5);
+                    ctx.moveTo(w*0.3, h*0.6); ctx.lineTo(w*0.7, h*0.6);
+                    ctx.moveTo(w*0.3, h*0.7); ctx.lineTo(w*0.7, h*0.7);
+                    ctx.stroke();
+                    ctx.beginPath();
+                    ctx.moveTo(w*0.4, h*0.7); ctx.lineTo(w*0.3, h*0.9);
+                    ctx.moveTo(w*0.6, h*0.7); ctx.lineTo(w*0.7, h*0.9);
+                    ctx.stroke();
+                    if (type === 'Mummy') {
+                        ctx.fillStyle = '#FF0000';
+                        ctx.fillRect(w*0.4, h*0.2, 2, 2); ctx.fillRect(w*0.55, h*0.2, 2, 2);
+                    }
+                    break;
+                
+                case 'Ghost':
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.beginPath();
+                    ctx.arc(w*0.5, h*0.4, w*0.3, Math.PI, 0); // Rounded top
+                    ctx.lineTo(w*0.8, h*0.8); ctx.lineTo(w*0.7, h*0.7); ctx.lineTo(w*0.6, h*0.8);
+                    ctx.lineTo(w*0.5, h*0.7); ctx.lineTo(w*0.4, h*0.8); ctx.lineTo(w*0.3, h*0.7);
+                    ctx.lineTo(w*0.2, h*0.8); ctx.closePath();
+                    ctx.fill();
+                    ctx.fillStyle = '#000000'; // Angry Eyes
+                    ctx.beginPath(); ctx.moveTo(w*0.35, h*0.35); ctx.lineTo(w*0.45, h*0.45); ctx.lineTo(w*0.35, h*0.45); ctx.fill();
+                    ctx.beginPath(); ctx.moveTo(w*0.65, h*0.35); ctx.lineTo(w*0.55, h*0.45); ctx.lineTo(w*0.65, h*0.45); ctx.fill();
+                    break;
+
+                case KEY:
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.fillRect(w*0.2, h*0.4, w*0.3, h*0.2); 
+                    ctx.fillRect(w*0.5, h*0.45, w*0.4, h*0.05); 
+                    ctx.fillRect(w*0.7, h*0.5, w*0.05, h*0.15); 
+                    ctx.fillRect(w*0.85, h*0.5, w*0.05, h*0.15); 
+                    break;
+
+                case STAR:
+                    ctx.strokeStyle = '#FF4500'; ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(w/2, h*0.1); ctx.lineTo(w/2, h*0.9); 
+                    ctx.moveTo(w*0.1, h/2); ctx.lineTo(w*0.9, h/2); 
+                    ctx.moveTo(w*0.2, h*0.2); ctx.lineTo(w*0.8, h*0.8); 
+                    ctx.moveTo(w*0.2, h*0.8); ctx.lineTo(w*0.8, h*0.2); 
+                    ctx.stroke();
+                    break;
+
+                case RING:
+                    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2;
+                    ctx.beginPath(); ctx.arc(w/2, h*0.6, w*0.2, 0, Math.PI*2); ctx.stroke();
+                    ctx.fillStyle = '#00FFFF'; 
+                    ctx.beginPath(); ctx.moveTo(w/2, h*0.2); ctx.lineTo(w*0.6, h*0.3); ctx.lineTo(w/2, h*0.4); ctx.lineTo(w*0.4, h*0.3); ctx.fill();
+                    break;
+
+                case MAGNET:
+                    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 4;
+                    ctx.beginPath(); ctx.arc(w/2, h*0.6, w*0.25, Math.PI, 0); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(w*0.25, h*0.6); ctx.lineTo(w*0.25, h*0.2); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(w*0.75, h*0.6); ctx.lineTo(w*0.75, h*0.2); ctx.stroke();
+                    ctx.fillStyle = '#0080FF';
+                    ctx.fillRect(w*0.15, h*0.15, w*0.2, h*0.1); ctx.fillRect(w*0.65, h*0.15, w*0.2, h*0.1);
+                    break;
+
+                case STONE: 
+                    ctx.fillStyle = '#00BFFF';
+                    ctx.beginPath(); ctx.moveTo(w/2, h*0.2); ctx.lineTo(w*0.8, h*0.5); ctx.lineTo(w/2, h*0.8); ctx.lineTo(w*0.2, h*0.5); ctx.fill();
+                    ctx.strokeStyle = '#FFF'; ctx.stroke();
+                    break;
+
+                case VASE:
+                    ctx.fillStyle = '#FFD700'; 
+                    ctx.beginPath(); ctx.moveTo(w*0.2, h*0.2); ctx.lineTo(w*0.8, h*0.2); ctx.lineTo(w*0.6, h*0.6); ctx.lineTo(w*0.4, h*0.6); ctx.fill();
+                    ctx.fillRect(w*0.45, h*0.6, w*0.1, h*0.2); ctx.fillRect(w*0.3, h*0.8, w*0.4, h*0.1);
+                    break;
+
+                case 'CoffinClosed':
+                case 'CoffinOpen':
+                    ctx.strokeStyle = (type === 'CoffinOpen') ? '#555' : '#FFF';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(w*0.3, h*0.1); ctx.lineTo(w*0.7, h*0.1);
+                    ctx.lineTo(w*0.9, h*0.3); ctx.lineTo(w*0.7, h*0.9);
+                    ctx.lineTo(w*0.3, h*0.9); ctx.lineTo(w*0.1, h*0.3);
+                    ctx.closePath(); ctx.stroke();
+                    if (type === 'CoffinClosed') {
+                        ctx.beginPath(); ctx.moveTo(w/2, h*0.1); ctx.lineTo(w/2, h*0.9); ctx.stroke();
+                    }
+                    break;
+            }
+            ctx.restore();
+        }
+
+        function renderMinimap() {
+            miniCtx.fillStyle = '#111';
+            miniCtx.fillRect(0, 0, miniCanvas.width, miniCanvas.height);
+            
+            const ts = 4; // Tile size on the minimap (60x40 grid onto 240x160 canvas)
+
+            // Draw Static Maze (Walls, Receptacles, Barriers)
+            for (let ry = 0; ry < MAZE_ROWS; ry++) {
+                for (let rx = 0; rx < MAZE_COLS; rx++) {
+                    const room = maze[ry][rx];
+                    const offsetX = rx * ROOM_COLS * ts;
+                    const offsetY = ry * ROOM_ROWS * ts;
+
+                    for (let r = 0; r < ROOM_ROWS; r++) {
+                        for (let c = 0; c < ROOM_COLS; c++) {
+                            const tile = room[r][c];
+                            if (tile === WALL) {
+                                miniCtx.fillStyle = '#555';
+                                miniCtx.fillRect(offsetX + c*ts, offsetY + r*ts, ts, ts);
+                            } else if (tile === DEPOSIT) {
+                                miniCtx.fillStyle = '#32CD32';
+                                miniCtx.fillRect(offsetX + c*ts, offsetY + r*ts, ts, ts);
+                            } else if (tile === FILLED_DEPOSIT) {
+                                miniCtx.fillStyle = '#FF4500'; // Draw as a placed star color
+                                miniCtx.fillRect(offsetX + c*ts, offsetY + r*ts, ts, ts);
+                            } else if (tile === BARRIER) {
+                                miniCtx.fillStyle = '#FF00FF';
+                                miniCtx.fillRect(offsetX + c*ts, offsetY + r*ts, ts, ts);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Draw Coffins
+            miniCtx.fillStyle = '#A0522D';
+            coffins.forEach(c => miniCtx.fillRect((c.rx * ROOM_COLS + c.x) * ts, (c.ry * ROOM_ROWS + c.y) * ts, ts, ts));
+
+            // Draw Items
+            items.forEach(i => {
+                if (i.type === MAGNET) miniCtx.fillStyle = '#0080FF';
+                else if (i.type === STONE) miniCtx.fillStyle = '#00BFFF';
+                else if (i.type === RING) miniCtx.fillStyle = '#00FFFF';
+                else if (i.type === VASE) miniCtx.fillStyle = '#FFD700';
+                else if (i.type === KEY) miniCtx.fillStyle = '#FFF';
+                else if (i.type === STAR) miniCtx.fillStyle = '#FF4500';
+                
+                miniCtx.fillRect((i.rx * ROOM_COLS + i.x) * ts, (i.ry * ROOM_ROWS + i.y) * ts, ts, ts);
+            });
+
+            // Draw Mummies
+            miniCtx.fillStyle = '#F00';
+            mummies.forEach(m => miniCtx.fillRect((m.rx * ROOM_COLS + m.x) * ts, (m.ry * ROOM_ROWS + m.y) * ts, ts, ts));
+
+            // Draw Ghosts
+            miniCtx.fillStyle = '#FFF';
+            ghosts.forEach(g => miniCtx.fillRect((g.rx * ROOM_COLS + g.x) * ts, (g.ry * ROOM_ROWS + g.y) * ts, ts, ts));
+
+            // Draw Player
+            miniCtx.fillStyle = '#FF0';
+            miniCtx.fillRect((currentRoomX * ROOM_COLS + player.x) * ts, (currentRoomY * ROOM_ROWS + player.y) * ts, ts, ts);
+
+            // Draw Current Room Highlight (Outline)
+            miniCtx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+            miniCtx.lineWidth = 1;
+            miniCtx.strokeRect(currentRoomX * ROOM_COLS * ts, currentRoomY * ROOM_ROWS * ts, ROOM_COLS * ts, ROOM_ROWS * ts);
+        }
+
+        function render() {
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Safety check to avoid any render crashes during state transition
+            if (!maze || !maze[currentRoomY] || !maze[currentRoomY][currentRoomX]) return;
+
+            const room = maze[currentRoomY][currentRoomX];
+            const wallPattern = getStripePattern(roomColors[currentRoomY][currentRoomX]);
+
+            for (let r = 0; r < ROOM_ROWS; r++) {
+                for (let c = 0; c < ROOM_COLS; c++) {
+                    const tile = room[r][c];
+                    let x = c * TILE_SIZE, y = r * TILE_SIZE;
+                    
+                    if (tile === WALL) {
+                        ctx.fillStyle = wallPattern; ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+                    } else if (tile === BARRIER) {
+                        ctx.fillStyle = '#FF00FF'; ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+                        ctx.fillStyle = '#fff'; ctx.font = `14px 'Press Start 2P'`; ctx.fillText('~', x+10, y+24);
+                    } else if (tile === DEPOSIT) {
+                        ctx.fillStyle = '#113311'; ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE); // Dark green pad
+                        ctx.fillStyle = '#006400'; ctx.font = `18px 'Press Start 2P'`; ctx.fillText('X', x+9, y+26);
+                    } else if (tile === FILLED_DEPOSIT) {
+                        ctx.fillStyle = '#113311'; ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE); // Dark green pad
+                        drawEntity(ctx, c, r, STAR); // Draw the star permanently in the slot
+                    }
+                }
+            }
+
+            coffins.forEach(c => { if (c.rx === currentRoomX && c.ry === currentRoomY) drawEntity(ctx, c.x, c.y, c.isOpen ? 'CoffinOpen' : 'CoffinClosed'); });
+            items.forEach(i => { if (i.rx === currentRoomX && i.ry === currentRoomY) drawEntity(ctx, i.x, i.y, i.type); });
+            
+            // Draw Ghosts and whatever they are carrying
+            ghosts.forEach(g => { 
+                if (g.rx === currentRoomX && g.ry === currentRoomY) {
+                    drawEntity(ctx, g.x, g.y, 'Ghost'); 
+                    if (g.carrying) {
+                        ctx.save();
+                        ctx.translate((g.x + 0.4) * TILE_SIZE, (g.y - 0.4) * TILE_SIZE);
+                        ctx.scale(0.5, 0.5);
+                        drawEntity(ctx, 0, 0, g.carrying);
+                        ctx.restore();
+                    }
+                } 
+            });
+            
+            mummies.forEach(m => { if (m.rx === currentRoomX && m.ry === currentRoomY) drawEntity(ctx, m.x, m.y, 'Mummy'); });
+            
+            drawEntity(ctx, player.x, player.y, 'Player', player.mTouch);
+            
+            // Draw visually attached item directly to player sprite
+            if (player.inventory) {
+                ctx.save();
+                ctx.translate((player.x + 0.4) * TILE_SIZE, (player.y - 0.4) * TILE_SIZE);
+                ctx.scale(0.6, 0.6);
+                drawEntity(ctx, 0, 0, player.inventory);
+                ctx.restore();
+            }
+
+            renderMinimap();
+        }
+
+        window.onload = initGame;
+    </script>
+</body>
+</html>

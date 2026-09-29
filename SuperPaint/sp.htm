@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Sprite Editor</title>
+    <style>
+        body { font-family: sans-serif; display: flex; margin: 0; height: 100vh; background-color: #f0f0f0; }
+        #left-panel { width: 100px; background-color: #c9c9c9; padding: 10px; display: flex; flex-direction: column; align-items: center; border-right: 1px solid #aaa; }
+        .tool-button {
+            width: 80px; height: 50px; margin-bottom: 10px; border: 1px solid #888; background-color: #e0e0e0;
+            cursor: pointer; display: flex; justify-content: center; align-items: center; text-align: center;
+        }
+        .tool-button.active { background-color: #a0c0ff; }
+        #canvas-container { flex-grow: 1; display: flex; justify-content: center; align-items: center; padding: 20px; background-color: #ddd; overflow: auto; }
+        canvas { border: 1px solid black; background-color: white; cursor: crosshair; }
+        #right-panel { width: 220px; background-color: #c9c9c9; padding: 10px; border-left: 1px solid #aaa; }
+        .control-group { margin-bottom: 15px; }
+        .control-group label { display: block; margin-bottom: 5px; font-size: 0.9em; }
+        .control-group input[type="color"], .control-group input[type="range"], .control-group input[type="number"], .control-group button, .control-group input[type="file"] { width: calc(100% - 10px); margin-bottom: 5px; }
+        #zoom-controls { display: flex; align-items: center; }
+        #zoom-controls button { width: 30px; height: 30px; margin: 0 5px; }
+        #zoom-display { min-width: 40px; text-align: center;}
+    </style>
+</head>
+<body>
+    <div id="left-panel">
+        <h3>Tools</h3>
+        <button class="tool-button" id="pencil" title="Pencil">Pencil</button>
+        <button class="tool-button" id="eraser" title="Eraser">Eraser</button>
+        <button class="tool-button" id="bucket" title="Paint Bucket">Bucket</button>
+        <button class="tool-button" id="line" title="Line">Line</button>
+        <button class="tool-button" id="rect" title="Rectangle">Rect</button>
+        <button class="tool-button" id="oval" title="Oval">Oval</button>
+        <button class="tool-button" id="selectRect" title="Select Rectangle">Select</button>
+    </div>
+
+    <div id="canvas-container">
+        <canvas id="spriteCanvas" width="512" height="512"></canvas>
+    </div>
+
+    <div id="right-panel">
+        <h3>Controls</h3>
+        <div class="control-group">
+            <label for="colorPicker">Color:</label>
+            <input type="color" id="colorPicker" value="#000000">
+        </div>
+        <div class="control-group">
+            <label for="lineWidth">Line Width:</label>
+            <input type="range" id="lineWidth" min="1" max="50" value="2">
+        </div>
+        <div class="control-group">
+            <label for="zoom">Zoom:</label>
+            <div id="zoom-controls">
+                <button id="zoomOutBtn">-</button>
+                <span id="zoomDisplay">1x</span>
+                <button id="zoomInBtn">+</button>
+            </div>
+        </div>
+        <div class="control-group">
+            <button id="undo">Undo</button>
+        </div>
+        <hr>
+        <h3>File</h3>
+        <div class="control-group">
+            <label for="fileLoader">Load Image (PNG/GIF):</label>
+            <input type="file" id="fileLoader" accept="image/png,image/gif">
+        </div>
+        <div class="control-group">
+            <button id="exportPNG">Export as PNG</button>
+        </div>
+         <div class="control-group">
+            <label for="canvasWidth">Canvas Width:</label>
+            <input type="number" id="canvasWidth" value="512" min="32">
+             <label for="canvasHeight">Canvas Height:</label>
+            <input type="number" id="canvasHeight" value="512" min="32">
+            <button id="resizeCanvas">Resize</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('spriteCanvas');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true }); // willReadFrequently for undo
+        const colorPicker = document.getElementById('colorPicker');
+        const lineWidthRange = document.getElementById('lineWidth');
+        const fileLoader = document.getElementById('fileLoader');
+        const exportPNGButton = document.getElementById('exportPNG');
+        const undoButton = document.getElementById('undo');
+        const toolButtons = document.querySelectorAll('.tool-button');
+
+        const canvasWidthInput = document.getElementById('canvasWidth');
+        const canvasHeightInput = document.getElementById('canvasHeight');
+        const resizeCanvasButton = document.getElementById('resizeCanvas');
+
+        const zoomInBtn = document.getElementById('zoomInBtn');
+        const zoomOutBtn = document.getElementById('zoomOutBtn');
+        const zoomDisplay = document.getElementById('zoomDisplay');
+
+
+        let currentTool = 'pencil';
+        let isDrawing = false;
+        let startX, startY;
+        let lastX, lastY; // For pencil
+        let snapshot; // For shapes, lines, bucket
+        let undoStack = [];
+        const MAX_UNDO_STACK = 20;
+
+        let scale = 1;
+        const MIN_SCALE = 0.25;
+        const MAX_SCALE = 8;
+        let originX = 0; // Pan origin
+        let originY = 0; // Pan origin
+        let isPanning = false;
+        let panStartX, panStartY;
+
+
+        function setActiveTool(toolId) {
+            currentTool = toolId;
+            toolButtons.forEach(btn => {
+                btn.classList.toggle('active', btn.id === toolId);
+            });
+            if (toolId === 'selectRect') {
+                 canvas.style.cursor = 'crosshair';
+            } else if (toolId === 'pencil' || toolId === 'eraser' || toolId === 'bucket' || toolId === 'line' || toolId === 'rect' || toolId === 'oval' ) {
+                 canvas.style.cursor = `url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='${lineWidthRange.value}' height='${lineWidthRange.value}'><circle cx='${lineWidthRange.value/2}' cy='${lineWidthRange.value/2}' r='${lineWidthRange.value/2}' fill='${encodeURIComponent(colorPicker.value)}' opacity='0.5'/></svg>") ${lineWidthRange.value/2} ${lineWidthRange.value/2}, crosshair`;
+                 if(toolId === 'eraser') canvas.style.cursor = `url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='${lineWidthRange.value}' height='${lineWidthRange.value}'><rect width='${lineWidthRange.value}' height='${lineWidthRange.value}' fill='white' stroke='black' stroke-width='1' opacity='0.7'/></svg>") ${lineWidthRange.value/2} ${lineWidthRange.value/2}, crosshair`;
+            }
+        }
+
+        toolButtons.forEach(button => {
+            button.addEventListener('click', () => setActiveTool(button.id));
+        });
+        setActiveTool('pencil'); // Default tool
+
+        function saveState() {
+            if (undoStack.length >= MAX_UNDO_STACK) {
+                undoStack.shift(); // Remove oldest state
+            }
+            undoStack.push(ctx.getImageData(0, 0, canvas.width, canvas.height));
+        }
+
+        function restoreState() {
+            if (undoStack.length > 0) {
+                const lastState = undoStack.pop();
+                ctx.putImageData(lastState, 0, 0);
+            }
+        }
+        
+        saveState(); // Initial empty state
+
+        function getMousePos(evt) {
+            const rect = canvas.getBoundingClientRect();
+            // Adjust mouse coordinates by the inverse of the current transform
+            const physicalX = (evt.clientX - rect.left);
+            const physicalY = (evt.clientY - rect.top);
+            
+            // Inverse transform:
+            // x' = (x - tx) / scale
+            // y' = (y - ty) / scale
+            // where tx and ty are current translations (originX, originY)
+            // but originX, originY are canvas-space translations, not screen-space.
+            // We need to map screen physicalX to canvas logicalX
+            // logicalX = (physicalX / scale) - (originX / scale) NOT quite.
+            // The originX, originY are the canvas top-left relative to the viewport's top-left *after scaling*.
+            // Simpler: translate back, then scale.
+            // The canvas is drawn at (originX, originY) in the viewport.
+            // The mouse click is (physicalX, physicalY) in the viewport.
+            // So, mouse relative to canvas's drawn top-left is (physicalX - originX, physicalY - originY)
+            // Then scale this back: (physicalX - originX) / scale, (physicalY - originY) / scale
+            return {
+                x: (physicalX - originX) / scale,
+                y: (physicalY - originY) / scale
+            };
+        }
+
+        function drawTransformed() {
+            // Clear physical canvas
+            ctx.save();
+            ctx.setTransform(1, 0, 0, 1, 0, 0); // Reset transform
+            ctx.clearRect(0, 0, canvas.width, canvas.height); // Clear physical canvas
+            
+            // Apply pan and zoom
+            ctx.translate(originX, originY);
+            ctx.scale(scale, scale);
+            
+            // Redraw the actual content from an offscreen canvas or image data stack
+            if (undoStack.length > 0) {
+                 // Use the latest state for drawing, not the one before current op
+                const currentStateForRedraw = (undoStack.length > 1 && isDrawing) ? undoStack[undoStack.length-2] : undoStack[undoStack.length-1];
+                if (currentStateForRedraw) { // if isDrawing, the snapshot is the "current"
+                    const tempCanvas = document.createElement('canvas');
+                    tempCanvas.width = canvas.width;
+                    tempCanvas.height = canvas.height;
+                    const tempCtx = tempCanvas.getContext('2d');
+                    tempCtx.putImageData(isDrawing && snapshot ? snapshot : currentStateForRedraw, 0, 0);
+                    ctx.drawImage(tempCanvas, 0, 0);
+                }
+            }
+            // If drawing a shape, draw the current shape on top
+            if (isDrawing && (currentTool === 'line' || currentTool === 'rect' || currentTool === 'oval')) {
+                const tempCanvas = document.createElement('canvas');
+                tempCanvas.width = canvas.width;
+                tempCanvas.height = canvas.height;
+                const tempCtx = tempCanvas.getContext('2d');
+                tempCtx.putImageData(snapshot, 0, 0); // Draw the saved state
+                
+                // Draw the current shape on this temp context
+                tempCtx.strokeStyle = colorPicker.value;
+                tempCtx.fillStyle = colorPicker.value; // For filled shapes
+                tempCtx.lineWidth = lineWidthRange.value;
+                tempCtx.lineCap = 'round';
+                tempCtx.lineJoin = 'round';
+
+                if (currentTool === 'line') {
+                    tempCtx.beginPath();
+                    tempCtx.moveTo(startX, startY);
+                    tempCtx.lineTo(lastX, lastY); // Use lastX, lastY as current mouse
+                    tempCtx.stroke();
+                } else if (currentTool === 'rect') {
+                    tempCtx.strokeRect(startX, startY, lastX - startX, lastY - startY);
+                } else if (currentTool === 'oval') {
+                    tempCtx.beginPath();
+                    tempCtx.ellipse(startX + (lastX - startX) / 2, startY + (lastY - startY) / 2, Math.abs((lastX - startX) / 2), Math.abs((lastY - startY) / 2), 0, 0, 2 * Math.PI);
+                    tempCtx.stroke();
+                }
+                ctx.drawImage(tempCanvas, 0, 0); // Draw the temp canvas with the shape
+            }
+
+
+            ctx.restore(); // Restore to default transform for next clear
+        }
+
+
+        function updateZoomDisplay() {
+            zoomDisplay.textContent = `${Math.round(scale * 100) / 100}x`;
+            drawTransformed();
+        }
+
+        zoomInBtn.addEventListener('click', () => {
+            if (scale * 1.25 <= MAX_SCALE) {
+                constb canvasCenter = { x: canvas.width / 2, y: canvas.height / 2 }; // Logical center
+                const newScale = scale * 1.25;
+                originX = canvas.width/2 - (canvas.width/2 - originX/scale) * newScale;
+                originY = canvas.height/2 - (canvas.height/2 - originY/scale) * newScale;
+                scale = newScale;
+                updateZoomDisplay();
+            }
+        });
+
+        zoomOutBtn.addEventListener('click', () => {
+            if (scale / 1.25 >= MIN_SCALE) {
+                const canvasCenter = { x: canvas.width / 2, y: canvas.height / 2 }; // Logical center
+                const newScale = scale / 1.25;
+                 originX = canvas.width/2 - (canvas.width/2 - originX/scale) * newScale;
+                originY = canvas.height/2 - (canvas.height/2 - originY/scale) * newScale;
+                scale = newScale;
+                updateZoomDisplay();
+            }
+        });
+        
+        // Canvas container for panning events
+        const canvasContainer = document.getElementById('canvas-container');
+
+        canvasContainer.addEventListener('mousedown', (e) => {
+            if (e.button === 1 || (e.button === 0 && e.altKey)) { // Middle mouse or Alt+Left
+                isPanning = true;
+                panStartX = e.clientX - originX;
+                panStartY = e.clientY - originY;
+                canvasContainer.style.cursor = 'grabbing';
+                e.preventDefault();
+            }
+        });
+        
+        canvasContainer.addEventListener('mousemove', (e) => {
+            if (isPanning) {
+                originX = e.clientX - panStartX;
+                originY = e.clientY - panStartY;
+                drawTransformed();
+                e.preventDefault();
+            }
+        });
+
+        canvasContainer.addEventListener('mouseup', (e) => {
+            if (isPanning) {
+                isPanning = false;
+                canvasContainer.style.cursor = 'grab';
+                 e.preventDefault();
+            }
+        });
+        
+        canvasContainer.addEventListener('mouseleave', () => {
+            if (isPanning) {
+                isPanning = false;
+                canvasContainer.style.cursor = 'grab';
+            }
+        });
+
+        canvasContainer.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            const mouseXInCanvas = e.clientX - rect.left; // Mouse X relative to canvas element viewport
+            const mouseYInCanvas = e.clientY - rect.top; // Mouse Y relative to canvas element viewport
+
+            const zoomFactor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+            const newScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, scale * zoomFactor));
+
+            // Calculate mouse position in logical canvas coordinates before zoom
+            const mouseLogicalX_before = (mouseXInCanvas - originX) / scale;
+            const mouseLogicalY_before = (mouseYInCanvas - originY) / scale;
+
+            scale = newScale;
+
+            // Adjust origin so the point under the mouse stays the same
+            originX = mouseXInCanvas - mouseLogicalX_before * scale;
+            originY = mouseYInCanvas - mouseLogicalY_before * scale;
+            
+            updateZoomDisplay();
+        });
+
+
+        canvas.addEventListener('mousedown', (e) => {
+            if (e.button !== 0) return; // Only left click for drawing
+            if (isPanning) return;
+
+            saveState(); // Save state before drawing operation
+            isDrawing = true;
+            const pos = getMousePos(e);
+            startX = pos.x;
+            startY = pos.y;
+            lastX = pos.x; // For pencil
+            lastY = pos.y;
+
+            ctx.beginPath(); // Start new path for pencil/line
+            ctx.moveTo(startX, startY);
+
+            if (currentTool === 'pencil' || currentTool === 'eraser' || currentTool === 'line' || currentTool === 'rect' || currentTool === 'oval') {
+                 snapshot = ctx.getImageData(0, 0, canvas.width, canvas.height); // For live preview of shapes
+            }
+
+            if (currentTool === 'bucket') {
+                floodFill(Math.round(startX), Math.round(startY), hexToRgba(colorPicker.value));
+                isDrawing = false; // Bucket is instant
+                drawTransformed();
+            }
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            if (!isDrawing || isPanning) return;
+            const pos = getMousePos(e);
+            
+            ctx.strokeStyle = colorPicker.value;
+            ctx.fillStyle = colorPicker.value; // For filled shapes
+            ctx.lineWidth = lineWidthRange.value / scale; // Adjust line width by zoom
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            if (currentTool === 'pencil') {
+                ctx.beginPath(); // Ensure path starts from lastX, lastY for each segment
+                ctx.moveTo(lastX, lastY);
+                ctx.lineTo(pos.x, pos.y);
+                ctx.stroke();
+            } else if (currentTool === 'eraser') {
+                // Erase by drawing with globalCompositeOperation
+                ctx.save();
+                ctx.globalCompositeOperation = 'destination-out';
+                ctx.beginPath();
+                ctx.moveTo(lastX, lastY);
+                ctx.lineTo(pos.x, pos.y);
+                ctx.stroke();
+                ctx.restore();
+            } else if (currentTool === 'line' || currentTool === 'rect' || currentTool === 'oval') {
+                // For shapes, clear the canvas and redraw snapshot + current shape
+                ctx.putImageData(snapshot, 0, 0); // Restore snapshot
+                if (currentTool === 'line') {
+                    ctx.beginPath();
+                    ctx.moveTo(startX, startY);
+                    ctx.lineTo(pos.x, pos.y);
+                    ctx.stroke();
+                } else if (currentTool === 'rect') {
+                    ctx.strokeRect(startX, startY, pos.x - startX, pos.y - startY);
+                } else if (currentTool === 'oval') {
+                    ctx.beginPath();
+                    ctx.ellipse(startX + (pos.x - startX) / 2, startY + (pos.y - startY) / 2, Math.abs((pos.x - startX) / 2), Math.abs((pos.y - startY) / 2), 0, 0, 2 * Math.PI);
+                    ctx.stroke();
+                }
+            }
+            lastX = pos.x;
+            lastY = pos.y;
+            // No drawTransformed() here; direct drawing for performance.
+            // It will be called on mouseup or zoom/pan.
+        });
+
+        canvas.addEventListener('mouseup', (e) => {
+            if (!isDrawing || isPanning) return;
+            isDrawing = false;
+            const pos = getMousePos(e);
+
+            ctx.strokeStyle = colorPicker.value;
+            ctx.fillStyle = colorPicker.value;
+            ctx.lineWidth = lineWidthRange.value / scale;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            if (currentTool === 'line') {
+                ctx.putImageData(snapshot, 0, 0); // Restore snapshot before final draw
+                ctx.beginPath();
+                ctx.moveTo(startX, startY);
+                ctx.lineTo(pos.x, pos.y);
+                ctx.stroke();
+            } else if (currentTool === 'rect') {
+                ctx.putImageData(snapshot, 0, 0);
+                ctx.strokeRect(startX, startY, pos.x - startX, pos.y - startY);
+                // To fill: ctx.fillRect(startX, startY, pos.x - startX, pos.y - startY);
+            } else if (currentTool === 'oval') {
+                ctx.putImageData(snapshot, 0, 0);
+                ctx.beginPath();
+                ctx.ellipse(startX + (pos.x - startX) / 2, startY + (pos.y - startY) / 2, Math.abs((pos.x - startX) / 2), Math.abs((pos.y - startY) / 2), 0, 0, 2 * Math.PI);
+                ctx.stroke();
+                // To fill: ctx.fill();
+            }
+            // For pencil and eraser, drawing is already done on mousemove
+            snapshot = null; // Clear snapshot
+            drawTransformed(); // Final redraw with transformation
+        });
+
+        canvas.addEventListener('mouseleave', () => {
+            if (isDrawing) {
+                isDrawing = false; // Stop drawing if mouse leaves canvas
+                snapshot = null;
+                drawTransformed();
+            }
+        });
+
+        undoButton.addEventListener('click', restoreState);
+
+        fileLoader.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        saveState(); // Save current state before loading new image
+                        // Resize canvas to image size if desired, or clear and draw
+                        canvas.width = img.width;
+                        canvas.height = img.height;
+                        canvasWidthInput.value = img.width;
+                        canvasHeightInput.value = img.height;
+                        ctx.clearRect(0,0,canvas.width, canvas.height); // Clear for new image
+                        ctx.drawImage(img, 0, 0);
+                        undoStack = []; // Reset undo stack for new image
+                        saveState(); // Save the loaded image as first state
+                        originX = 0; originY = 0; scale = 1; // Reset view
+                        updateZoomDisplay();
+                    }
+                    img.src = event.target.result;
+                }
+                reader.readAsDataURL(file);
+                fileLoader.value = null; // Reset file input
+            }
+        });
+
+        exportPNGButton.addEventListener('click', () => {
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = canvas.width;
+            tempCanvas.height = canvas.height;
+            const tempCtx = tempCanvas.getContext('2d');
+            if (undoStack.length > 0) {
+                tempCtx.putImageData(undoStack[undoStack.length-1], 0, 0);
+            } else { // Should not happen if saveState() is called initially
+                tempCtx.drawImage(canvas,0,0); // Fallback
+            }
+
+            const dataURL = tempCanvas.toDataURL('image/png');
+            const link = document.createElement('a');
+            link.download = 'sprite.png';
+            link.href = dataURL;
+            link.click();
+        });
+
+        resizeCanvasButton.addEventListener('click', () => {
+            const newWidth = parseInt(canvasWidthInput.value);
+            const newHeight = parseInt(canvasHeightInput.value);
+
+            if (newWidth > 0 && newHeight > 0) {
+                saveState(); // Save current content before resize
+                const currentContent = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                
+                canvas.width = newWidth;
+                canvas.height = newHeight;
+                
+                // Clear new canvas (important if new size is larger)
+                ctx.clearRect(0, 0, newWidth, newHeight); 
+                
+                // Redraw old content onto new canvas (top-left aligned)
+                ctx.putImageData(currentContent, 0, 0);
+                
+                // Consider how to handle undo stack after resize.
+                // Simple approach: clear undo stack as content mapping is complex.
+                undoStack = []; 
+                saveState(); // Save resized state
+                originX = 0; originY = 0; scale = 1; // Reset view
+                updateZoomDisplay();
+            } else {
+                alert("Please enter valid dimensions.");
+            }
+        });
+
+
+        // --- Flood Fill ---
+        function hexToRgba(hex) {
+            let r = 0, g = 0, b = 0, a = 255;
+            if (hex.length == 4) { // #RGB
+                r = parseInt(hex[1] + hex[1], 16);
+                g = parseInt(hex[2] + hex[2], 16);
+                b = parseInt(hex[3] + hex[3], 16);
+            } else if (hex.length == 7) { // #RRGGBB
+                r = parseInt(hex[1] + hex[2], 16);
+                g = parseInt(hex[3] + hex[4], 16);
+                b = parseInt(hex[5] + hex[6], 16);
+            }
+            // For this example, alpha is always 255 (opaque) for fill color
+            return { r, g, b, a };
+        }
+
+        function getPixel(imageData, x, y) {
+            if (x < 0 || y < 0 || x >= imageData.width || y >= imageData.height) {
+                return [-1, -1, -1, -1]; // Invalid
+            }
+            const offset = (y * imageData.width + x) * 4;
+            return [
+                imageData.data[offset],
+                imageData.data[offset + 1],
+                imageData.data[offset + 2],
+                imageData.data[offset + 3]
+            ];
+        }
+
+        function setPixel(imageData, x, y, color) {
+            const offset = (y * imageData.width + x) * 4;
+            imageData.data[offset] = color.r;
+            imageData.data[offset + 1] = color.g;
+            imageData.data[offset + 2] = color.b;
+            imageData.data[offset + 3] = color.a;
+        }
+
+        function colorsMatch(a, b) {
+            return a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3];
+        }
+
+        function floodFill(startX, startY, fillColor) {
+            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const targetColor = getPixel(imageData, startX, startY);
+
+            if (colorsMatch(targetColor, [fillColor.r, fillColor.g, fillColor.b, fillColor.a])) {
+                return; // Clicked on an area already of the fill color
+            }
+             if (targetColor[0] === -1) return; // Clicked outside bounds somehow
+
+            const q = [[startX, startY]];
+            while (q.length > 0) {
+                const [x, y] = q.shift();
+                const currentColor = getPixel(imageData, x, y);
+
+                if (colorsMatch(currentColor, targetColor)) {
+                    setPixel(imageData, x, y, fillColor);
+                    if (x + 1 < canvas.width) q.push([x + 1, y]);
+                    if (x - 1 >= 0) q.push([x - 1, y]);
+                    if (y + 1 < canvas.height) q.push([x, y + 1]);
+                    if (y - 1 >= 0) q.push([x, y - 1]);
+                }
+            }
+            ctx.putImageData(imageData, 0, 0);
+        }
+        
+        // Initial setup
+        ctx.fillStyle = 'white';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        saveState();
+        updateZoomDisplay(); // Initial draw with transform
+        canvasContainer.style.cursor = 'grab';
+
+
+    </script>
+</body>
+</html>

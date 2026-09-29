@@ -1,0 +1,3018 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SVG Editor - Combined</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Content of spstyle.css */
+        body {
+            font-family: 'Inter', sans-serif;
+            overscroll-behavior: none; /* Prevents pull-to-refresh or other overscroll behaviors */
+            display: flex;
+            flex-direction: column;
+            height: 100vh; /* Full viewport height */
+            margin: 0; /* Reset default margin */
+        }
+
+        #mainContainer {
+            display: flex;
+            flex-direction: column;
+            flex-grow: 1; /* Allows this container to take up remaining space */
+            overflow: hidden; /* Prevents scrollbars on this container itself */
+        }
+
+        #svgCanvasContainer {
+            flex-grow: 1; /* Takes up available vertical space */
+            overflow: auto; /* Allows scrolling for the SVG canvas if it's larger than the container */
+            position: relative; /* For absolute positioning of selectionRect and tempDrawShape */
+            background-color: #e5e7eb; /* Tailwind gray-200 */
+        }
+
+        #svgCanvas {
+            border: 1px solid #ccc;
+            cursor: default;
+            touch-action: none; /* Disables browser default touch actions like pinch-zoom on the canvas */
+            background-color: #f0f0f0; /* Light gray background for the canvas itself */
+            transform-origin: 0 0; /* Zoom from top-left corner */
+        }
+
+        /* Styling for selected shapes (rect, circle, ellipse, group) */
+        .selected > :first-child, g.group.selected {
+            stroke: #007bff !important; /* Bright blue stroke for selected elements */
+            stroke-width: 2px !important;
+            stroke-dasharray: 4, 4 !important; /* Dashed line for selection */
+        }
+
+        /* Specific styling for selected text shapes */
+        text.selected.text-shape {
+            stroke: #007bff !important;
+            stroke-width: 0.5px !important; /* Thinner stroke for text selection */
+            paint-order: stroke fill; /* Ensures stroke is visible around the fill */
+        }
+
+        /* Styling for selected lines */
+        .line.selected, path.selected.line {
+            stroke: #007bff !important;
+            stroke-width: 3px !important; /* Thicker stroke for selected lines */
+            stroke-dasharray: 5, 5 !important;
+        }
+
+        /* Connection points on shapes */
+        .connection-point {
+            fill: #007bff;
+            stroke: white;
+            stroke-width: 1px;
+            cursor: crosshair;
+            visibility: hidden;
+        }
+
+        /* Show connection points when a shape is selected or line tool is active */
+        g.shape:not(.group).selected .connection-point,
+        body.line-tool-active g.shape:not(.group) .connection-point,
+        body.dragging-line-end g.shape:not(.group) .connection-point {
+            visibility: visible;
+        }
+
+        /* Resize handles for shapes */
+        .resize-handle {
+            fill: #007bff;
+            stroke: white;
+            stroke-width: 1px;
+            cursor: grab;
+            visibility: hidden;
+        }
+
+        g.shape.selected .resize-handle { /* Applies to groups and individual shapes */
+            visibility: visible;
+        }
+        /* Hide resize handles for non-group shapes if they are not selected directly, but part of a selected group */
+        g.group.selected > g.shape:not(.selected) .resize-handle {
+            visibility: hidden;
+        }
+
+
+        /* Common base for line handles (endpoints and center) */
+        .line-handle, .line-center-handle {
+            fill: #007bff;
+            stroke: white;
+            stroke-width: 1px;
+            visibility: hidden;
+        }
+
+        .line-handle {
+            cursor: grab;
+        }
+
+        /* Endpoint handles */
+        .line-center-handle {
+            cursor: move;
+            fill: #28a745;
+        }
+
+        /* Center move handle - distinct color */
+
+        /* Toolbar styling */
+        .toolbar button, .toolbar select, .toolbar input, .toolbar label, .toolbar div > button, .toolbar div > input[type="checkbox"] {
+            padding: 0.5rem 0.75rem;
+            margin: 0.25rem;
+            border-radius: 0.375rem;
+            font-size: 0.875rem;
+        }
+
+        .toolbar input[type="checkbox"] { /* Specific styling for checkbox in toolbar */
+            padding: 0;
+            margin-left: 0.5rem;
+            height: 1.25rem;
+            width: 1.25rem;
+        }
+
+        .toolbar button:disabled, .toolbar div > button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        #textControls {
+            display: flex;
+            align-items: center;
+        }
+
+        /* SVG Inspector panel */
+        #svgInspector {
+            min-height: 100px;
+            max-height: 50vh;
+            border-top: 2px solid #ccc;
+            display: flex;
+            flex-direction: column;
+            background-color: #f9fafb;
+            position: relative;
+        }
+
+        #inspectorResizeHandle {
+            width: 100%;
+            height: 8px;
+            background-color: #d1d5db;
+            cursor: ns-resize;
+            position: absolute;
+            top: -4px;
+            left: 0;
+            z-index: 10;
+        }
+
+        #svgInspector textarea {
+            flex-grow: 1;
+            font-family: monospace;
+            border: 1px solid #ddd;
+            padding: 5px;
+            box-sizing: border-box;
+            resize: none;
+        }
+
+        /* Temporary visual elements for marquee selection and shape drawing */
+        #selectionRect, #tempDrawShape {
+            position: absolute;
+            border: 1px dashed #007bff;
+            background-color: rgba(0, 123, 255, 0.1);
+            pointer-events: none;
+            display: none;
+        }
+
+        /* Text input overlay for editing text on canvas */
+        #textInputOverlay {
+            position: absolute;
+            z-index: 1000;
+            background-color: white;
+            border: 1px solid #ccc;
+            padding: 5px;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+        }
+
+        #textInputOverlay textarea {
+            border: 1px solid #ddd;
+            width: 100%;
+            padding: 2px;
+            box-sizing: border-box;
+            min-height: 60px;
+        }
+
+        #textInputOverlayCloseBtn {
+            position: absolute;
+            top: 2px;
+            right: 2px;
+            background: #eee;
+            border: 1px solid #ccc;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            font-size: 12px;
+            line-height: 18px;
+            text-align: center;
+            cursor: pointer;
+        }
+
+        /* Default styling for text labels within shapes and standalone text shapes */
+        .svg-text-label, .text-shape {
+            font-family: 'Inter', sans-serif;
+            font-size: 12px;
+            fill: #1f2937; /* Tailwind gray-800 */
+            text-anchor: middle;
+            dominant-baseline: middle;
+            white-space: pre-wrap;
+        }
+
+        .text-shape {
+            cursor: move;
+        }
+
+        /* Standalone text shapes are draggable */
+        .hidden-text {
+            visibility: hidden !important;
+        }
+
+        /* For toggling text visibility */
+
+        /* Dropdown menus in the toolbar */
+        .dropdown {
+            position: relative;
+            display: inline-block;
+        }
+
+        .dropdown-content {
+            display: none;
+            position: absolute;
+            background-color: #f9f9f9;
+            min-width: 160px;
+            box-shadow: 0px 8px 16px 0px rgba(0, 0, 0, 0.2);
+            z-index: 1001;
+            border-radius: 0.375rem;
+            padding: 0.5rem 0;
+        }
+
+        .dropdown-content button {
+            color: black;
+            padding: 0.5rem 1rem;
+            text-decoration: none;
+            display: block;
+            width: 100%;
+            text-align: left;
+            background: none;
+            border: none;
+        }
+
+        .dropdown-content button:hover {
+            background-color: #f1f1f1;
+        }
+
+        /* Modal dialog styling */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(0, 0, 0, 0.6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+        }
+
+        .modal-content {
+            background-color: white;
+            padding: 25px;
+            border-radius: 8px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+            text-align: center;
+            min-width: 320px;
+        }
+
+        .modal-content p {
+            margin-bottom: 20px;
+            font-size: 1.1em;
+        }
+
+        .modal-content button {
+            padding: 10px 18px;
+            margin: 0 8px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 500;
+        }
+
+        .modal-confirm-btn {
+            background-color: #28a745;
+            color: white;
+            border: none;
+        }
+
+        /* Green for confirm */
+        .modal-cancel-btn {
+            background-color: #dc3545;
+            color: white;
+            border: none;
+        }
+        /* Red for cancel */
+    </style>
+</head>
+<body class="bg-gray-100">
+
+<div id="toolbar" class="p-1 bg-gray-200 shadow-md flex flex-wrap items-center gap-1 md:gap-2">
+    <button id="selectTool" title="Select (V)" class="bg-blue-500 text-white hover:bg-blue-600">Select</button>
+    <button id="textTool" title="Text Tool (T)" class="bg-orange-500 text-white hover:bg-orange-600">Text</button>
+    <button id="rectTool" title="Draw Rectangle (R)" class="bg-green-500 text-white hover:bg-green-600">Rect</button>
+    <button id="circleTool" title="Draw Circle (C)" class="bg-yellow-500 text-black hover:bg-yellow-600">Circle</button>
+    <button id="ovalTool" title="Draw Oval (E)" class="bg-pink-500 text-white hover:bg-pink-600">Oval</button>
+    <button id="lineTool" title="Draw Line (L)" class="bg-purple-500 text-white hover:bg-purple-600">Line</button>
+    <div class="flex items-center"><label for="lineColorCtrl" class="text-sm font-medium text-gray-700 mr-1">Line/Border:</label><input
+            type="color" id="lineColorCtrl" value="#000000" class="h-8 w-8 p-0 border-gray-300 rounded"></div>
+    <div class="flex items-center"><label for="fillColorCtrl"
+                                          class="text-sm font-medium text-gray-700 mr-1">Fill:</label><input
+            type="color" id="fillColorCtrl" value="#e0f2fe" class="h-8 w-8 p-0 border-gray-300 rounded"></div>
+    <div class="flex items-center"><label for="lineStyle"
+                                          class="text-sm font-medium text-gray-700 mr-1">Style:</label><select
+            id="lineStyle" class="py-1 text-sm border-gray-300 rounded-md">
+        <option value="solid">Solid</option>
+        <option value="dashed">Dashed</option>
+        <option value="dotted">Dotted</option>
+    </select></div>
+    <div class="flex items-center"><label for="arrowStyle" class="text-sm font-medium text-gray-700 mr-1">Arrow:</label><select
+            id="arrowStyle" class="py-1 text-sm border-gray-300 rounded-md">
+        <option value="none">None</option>
+        <option value="end">End</option>
+    </select></div>
+    <div class="dropdown">
+        <button title="Alignment Tools" class="bg-gray-400 text-black hover:bg-gray-500">Align</button>
+        <div class="dropdown-content">
+            <button id="alignLeft">Align Left</button>
+            <button id="alignCenterHorizontal">Align Center (Horiz)</button>
+            <button id="alignRight">Align Right</button>
+            <button id="alignTop">Align Top</button>
+            <button id="alignMiddleVertical">Align Middle (Vert)</button>
+            <button id="alignBottom">Align Bottom</button>
+            <hr class="my-1">
+            <button id="distributeHorizontal">Distribute Horizontally</button>
+            <button id="distributeVertical">Distribute Vertically</button>
+        </div>
+    </div>
+    <div class="dropdown">
+        <button title="Extras" class="bg-gray-400 text-black hover:bg-gray-500">Extras</button>
+        <div class="dropdown-content">
+            <button id="groupElements" title="Group Selected (Ctrl+G)">Group</button>
+            <button id="ungroupElements" title="Ungroup Selected (Ctrl+Shift+G)">Ungroup</button>
+            <hr class="my-1">
+            <button id="joinTool" title="Join Line to Shape (J)">Join</button> <button id="unjoinTool" title="Unjoin Line (U)">Unjoin</button> <hr class="my-1">
+            <button id="bringForward" title="Bring Forward">Bring Forward</button>
+            <button id="sendBackward" title="Send Backward">Send Backward</button>
+            <hr class="my-1">
+            <button id="undoAction" title="Undo (Ctrl+Z)">Undo</button>
+            <button id="redoAction" title="Redo (Ctrl+Y)">Redo</button>
+        </div>
+    </div>
+    <div class="flex items-center ml-auto"><label for="toggleTextVisibility"
+                                                  class="text-sm font-medium text-gray-700 mr-1">Hide Text:</label>
+        <input type="checkbox" id="toggleTextVisibility" class="form-checkbox text-blue-600 rounded">
+    </div>
+    <label for="zoomSlider" class="text-sm ml-2 mr-1">Zoom:</label> <input type="range" id="zoomSlider" min="0.2"
+                                                                           max="3" step="0.1" value="1" class="w-32">
+    <span id="zoomValue" class="text-sm w-10 text-right">100%</span>
+    <button id="deleteSelected" title="Delete (Del)" class="bg-red-500 text-white hover:bg-red-600 ml-2">Delete</button>
+</div>
+
+<div id="textControls" class="p-1 bg-gray-300 shadow-md items-center gap-1 md:gap-2">
+    <label class="text-sm">Text:</label>
+    <select id="fontFamily" class="py-1 text-sm border-gray-300 rounded-md">
+        <option value="Inter, sans-serif">Inter</option>
+        <option value="Arial, sans-serif">Arial</option>
+        <option value="Helvetica, sans-serif">Helvetica</option>
+        <option value="Times New Roman, serif">Times New Roman</option>
+        <option value="Courier New, monospace">Courier New</option>
+        <option value="Verdana, sans-serif">Verdana</option>
+    </select>
+    <input type="number" id="fontSize" value="12" min="6" max="72" class="w-16 py-1 text-sm border-gray-300 rounded-md"
+           title="Font Size">
+    <button id="fontBold" class="px-2 py-1 text-sm font-bold hover:bg-gray-400 rounded" title="Bold">B</button>
+    <button id="fontItalic" class="px-2 py-1 text-sm italic hover:bg-gray-400 rounded" title="Italic">I</button>
+    <input type="color" id="fontColor" value="#1f2937" class="h-8 w-8 p-0 border-gray-300 rounded" title="Font Color">
+</div>
+
+<div id="mainContainer">
+    <div id="svgCanvasContainer">
+        <svg id="svgCanvas" width="2000" height="1500" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+                <marker id="arrowEnd" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6"
+                        orient="auto-start-reverse">
+                    <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor"/>
+                </marker>
+            </defs>
+        </svg>
+        <div id="selectionRect"></div>
+        <div id="tempDrawShape"></div>
+        <div id="textInputOverlay" class="hidden">
+            <button id="textInputOverlayCloseBtn" title="Close (Esc)">X</button>
+            <textarea id="textEditorInput" rows="3" class="w-full p-1 border border-gray-400"></textarea>
+            <button id="textEditorSave" class="bg-blue-500 text-white px-2 py-1 rounded text-xs mt-1">Save Text</button>
+        </div>
+    </div>
+    <div id="svgInspector" style="height: 180px;">
+        <div id="inspectorResizeHandle"></div>
+        <textarea id="svgCodeEditor" placeholder="Select an element to see its SVG code..."></textarea>
+        <button id="applySvgChanges"
+                class="mt-1 px-3 py-1 bg-indigo-500 text-white rounded hover:bg-indigo-600 text-sm w-full" disabled>
+            Apply SVG Changes
+        </button>
+        <p class="text-xs text-red-500 mt-1">Caution: Modifying SVG directly can break the element if not valid. ID and
+            essential classes should be preserved.</p>
+    </div>
+</div>
+
+<div class="p-1 bg-gray-200 shadow-md flex flex-wrap items-center gap-1 md:gap-2">
+    <button id="exportSVG" class="bg-blue-500 text-white hover:bg-blue-600">Export SVG</button>
+    <button id="exportJSON" class="bg-green-500 text-white hover:bg-green-600">Export JSON</button>
+    <label class="bg-purple-500 text-white hover:bg-purple-600 cursor-pointer px-3 py-2 rounded text-sm">
+        Import SVG <input type="file" id="importSVGFile" accept=".svg" class="hidden">
+    </label>
+    <label class="bg-yellow-500 text-black hover:bg-yellow-600 cursor-pointer px-3 py-2 rounded text-sm">
+        Import JSON <input type="file" id="importJSONFile" accept=".json" class="hidden">
+    </label>
+    <div class="flex items-center ml-auto"><label for="diagramExamples" class="text-sm font-medium text-gray-700 mr-1">Load
+        Example:</label>
+        <select id="diagramExamples" class="py-1 text-sm border-gray-300 rounded-md">
+            <option value="">-- Select Diagram --</option>
+            <option value="neuralNetwork">Simplified Neural Network</option>
+            <option value="mazeAnalogy">Maze Analogy (Hidden Layers)</option>
+            <option value="ragFlow">RAG Flow</option>
+            <option value="aiAgentFlow">AI Agent Flow</option>
+            <option value="moeArchitecture">MoE Architecture</option>
+            <option value="thinkingStep">"Thinking Step" Flow</option>
+        </select>
+    </div>
+</div>
+
+<div id="confirmationModal" class="modal-overlay hidden">
+    <div class="modal-content">
+        <p id="modalMessage">Are you sure?</p>
+        <button id="modalConfirmBtn" class="modal-confirm-btn">Confirm</button>
+        <button id="modalCancelBtn" class="modal-cancel-btn">Cancel</button>
+    </div>
+</div>
+
+<script type="module">
+    // Content of state.js
+    const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+    const HISTORY_LIMIT = 30;
+
+    let currentZoom = 1;
+    let currentTool = 'select';
+    let selectedElements = [];
+    let activeElement = null;
+
+    let isDragging = false;
+    let isResizing = false;
+    let isDrawingShape = false;
+    let shapeDrawStartPos = {svgX: 0, svgY: 0, containerX: 0, containerY: 0};
+    let isDraggingLineEnd = null;
+    let isDraggingLineCenter = null;
+    let isMarqueeSelecting = false;
+    let marqueeStartPos = {x: 0, y: 0};
+    let resizeHandleType = null;
+    let dragOffsetX = 0, dragOffsetY = 0;
+    let lineDragStartCoords = {x1: 0, y1: 0, x2: 0, y2: 0};
+    let multiDragInitialPositions = [];
+    let tempLine = null;
+    let lineStartPoint = null;
+    let textEditingElementData = null;
+    let currentModalActionObject = {action: null};
+    let isResizingInspector = false;
+    let inspectorResizeStartY = 0;
+    let inspectorStartHeight = 0;
+
+    let nextLineColor = '#000000';
+    let nextFillColor = '#e0f2fe';
+    let nextLineStyle = 'solid';
+    let nextArrowStyle = 'none';
+    let nextFontFamily = 'Inter, sans-serif';
+    let nextFontSize = 12;
+    let nextFontColor = '#1f2937';
+    let nextFontBold = false;
+    let nextFontItalic = false;
+
+    let shapes = [];
+    let lines = [];
+    let historyStack = [];
+    let redoStack = [];
+    
+    let initialGroupGlobalBBox = null;
+    let initialGroupTransformMatrix = null;
+
+    function setCurrentToolState(tool) { currentTool = tool; }
+    function setSelectedElementsState(elements) { selectedElements = elements; }
+    function setActiveElementState(element) { activeElement = element; }
+    function addShapeToState(shape) { shapes.push(shape); }
+    function addLineToState(line) { lines.push(line); }
+    function setShapesState(newShapes) { shapes = newShapes; }
+    function setLinesState(newLines) { lines = newLines; }
+    function setTempLine(line) { tempLine = line; }
+    function setLineStartPoint(point) { lineStartPoint = point; }
+    function setIsDragging(val) { isDragging = val; }
+    function setIsResizing(val) { isResizing = val; }
+    function setIsDrawingShape(val) { isDrawingShape = val; }
+    function setIsDraggingLineEnd(val) { isDraggingLineEnd = val; }
+    function setIsDraggingLineCenter(val) { isDraggingLineCenter = val; }
+    function setIsMarqueeSelecting(val) { isMarqueeSelecting = val; }
+    function setDragOffsetX(val) { dragOffsetX = val; }
+    function setDragOffsetY(val) { dragOffsetY = val; }
+    function setResizeHandleType(val) { resizeHandleType = val; }
+    function setLineDragStartCoords(val) { lineDragStartCoords = val; }
+    function setShapeDrawStartPos(val) { shapeDrawStartPos = val; }
+    function setMarqueeStartPos(val) { marqueeStartPos = val; }
+    function setMultiDragInitialPositions(val) { multiDragInitialPositions = val; }
+    function setTextEditingElementData(data) { textEditingElementData = data; }
+    function setIsResizingInspector(val) { isResizingInspector = val; }
+    function setInspectorResizeStartY(val) { inspectorResizeStartY = val; }
+    function setInspectorStartHeight(val) { inspectorStartHeight = val; }
+    function setNextStyle(style, value) {
+        switch (style) {
+            case 'lineColor': nextLineColor = value; break;
+            case 'fillColor': nextFillColor = value; break;
+            case 'lineStyle': nextLineStyle = value; break;
+            case 'arrowStyle': nextArrowStyle = value; break;
+            case 'fontFamily': nextFontFamily = value; break;
+            case 'fontSize': nextFontSize = value; break;
+            case 'fontColor': nextFontColor = value; break;
+            case 'fontBold': nextFontBold = value; break;
+            case 'fontItalic': nextFontItalic = value; break;
+        }
+    }
+    function setCurrentZoom(zoom) { currentZoom = zoom; }
+    function setInitialGroupGlobalBBox(bbox) { initialGroupGlobalBBox = bbox; }
+    function setInitialGroupTransformMatrix(matrix) { initialGroupTransformMatrix = matrix; }
+
+    // Content of dom.js
+    let svgCanvasContainer, svgCanvas, selectionRectElement, tempDrawShapeElement,
+        svgInspectorPane, inspectorResizeHandle, svgCodeEditor, textInputOverlay,
+        textEditorInput, textEditorSave, textInputOverlayCloseBtn, fontFamilyInput,
+        fontSizeInput, fontBoldBtn, fontItalicBtn, fontColorInput,
+        toggleTextVisibilityCheckbox, zoomSlider, zoomValueDisplay, selectToolBtn,
+        textToolBtn, rectToolBtn, circleToolBtn, ovalToolBtn, lineToolBtn,
+        lineColorCtrl, fillColorCtrl, lineStyleCtrl, arrowStyleCtrl, groupElementsBtn,
+        ungroupElementsBtn, joinToolBtn, unjoinToolBtn, bringForwardBtn, sendBackwardBtn,
+        undoBtn, redoBtn, alignLeftBtn, alignCenterHorizontalBtn, alignRightBtn,
+        alignTopBtn, alignMiddleVerticalBtn, alignBottomBtn, distributeHorizontalBtn,
+        distributeVerticalBtn, deleteBtn, applySvgChangesBtn, exportSVGBtn,
+        exportJSONBtn, importSVGFileBtn, importJSONFileBtn, diagramExamplesSelect,
+        confirmationModal, modalMessage, modalConfirmBtn, modalCancelBtn;
+
+    function initDomElements() {
+        svgCanvasContainer = document.getElementById('svgCanvasContainer');
+        svgCanvas = document.getElementById('svgCanvas');
+        selectionRectElement = document.getElementById('selectionRect');
+        tempDrawShapeElement = document.getElementById('tempDrawShape');
+        svgInspectorPane = document.getElementById('svgInspector');
+        inspectorResizeHandle = document.getElementById('inspectorResizeHandle');
+        svgCodeEditor = document.getElementById('svgCodeEditor');
+        textInputOverlay = document.getElementById('textInputOverlay');
+        textEditorInput = document.getElementById('textEditorInput');
+        textEditorSave = document.getElementById('textEditorSave');
+        textInputOverlayCloseBtn = document.getElementById('textInputOverlayCloseBtn');
+        fontFamilyInput = document.getElementById('fontFamily');
+        fontSizeInput = document.getElementById('fontSize');
+        fontBoldBtn = document.getElementById('fontBold');
+        fontItalicBtn = document.getElementById('fontItalic');
+        fontColorInput = document.getElementById('fontColor');
+        toggleTextVisibilityCheckbox = document.getElementById('toggleTextVisibility');
+        zoomSlider = document.getElementById('zoomSlider');
+        zoomValueDisplay = document.getElementById('zoomValue');
+        selectToolBtn = document.getElementById('selectTool');
+        textToolBtn = document.getElementById('textTool');
+        rectToolBtn = document.getElementById('rectTool');
+        circleToolBtn = document.getElementById('circleTool');
+        ovalToolBtn = document.getElementById('ovalTool');
+        lineToolBtn = document.getElementById('lineTool');
+        lineColorCtrl = document.getElementById('lineColorCtrl');
+        fillColorCtrl = document.getElementById('fillColorCtrl');
+        lineStyleCtrl = document.getElementById('lineStyle');
+        arrowStyleCtrl = document.getElementById('arrowStyle');
+        groupElementsBtn = document.getElementById('groupElements');
+        ungroupElementsBtn = document.getElementById('ungroupElements');
+        joinToolBtn = document.getElementById('joinTool');
+        unjoinToolBtn = document.getElementById('unjoinTool');
+        bringForwardBtn = document.getElementById('bringForward');
+        sendBackwardBtn = document.getElementById('sendBackward');
+        undoBtn = document.getElementById('undoAction');
+        redoBtn = document.getElementById('redoAction');
+        alignLeftBtn = document.getElementById('alignLeft');
+        alignCenterHorizontalBtn = document.getElementById('alignCenterHorizontal');
+        alignRightBtn = document.getElementById('alignRight');
+        alignTopBtn = document.getElementById('alignTop');
+        alignMiddleVerticalBtn = document.getElementById('alignMiddleVertical');
+        alignBottomBtn = document.getElementById('alignBottom');
+        distributeHorizontalBtn = document.getElementById('distributeHorizontal');
+        distributeVerticalBtn = document.getElementById('distributeVertical');
+        deleteBtn = document.getElementById('deleteSelected');
+        applySvgChangesBtn = document.getElementById('applySvgChanges');
+        exportSVGBtn = document.getElementById('exportSVG');
+        exportJSONBtn = document.getElementById('exportJSON');
+        importSVGFileBtn = document.getElementById('importSVGFile');
+        importJSONFileBtn = document.getElementById('importJSONFile');
+        diagramExamplesSelect = document.getElementById('diagramExamples');
+        confirmationModal = document.getElementById('confirmationModal');
+        modalMessage = document.getElementById('modalMessage');
+        modalConfirmBtn = document.getElementById('modalConfirmBtn');
+        modalCancelBtn = document.getElementById('modalCancelBtn');
+    }
+
+    // Content of utils.js (using user-provided version)
+    function generateId(prefix = 'item') {
+        return prefix + '_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+    }
+
+    function getSvgCoordinates(evt, svgCanvasElement) {
+        const CTM = svgCanvasElement.getScreenCTM();
+        if (!CTM) return {x: 0, y: 0};
+        const iCTM = CTM.inverse();
+        const cX = evt.touches ? evt.touches[0].clientX : evt.clientX;
+        const cY = evt.touches ? evt.touches[0].clientY : evt.clientY;
+        let pt = svgCanvasElement.createSVGPoint();
+        pt.x = cX;
+        pt.y = cY;
+        return pt.matrixTransform(iCTM);
+    }
+
+    function getContainerCoordinates(evt, contEl) {
+        const r = contEl.getBoundingClientRect();
+        const cX = evt.touches ? evt.touches[0].clientX : evt.clientX;
+        const cY = evt.touches ? evt.touches[0].clientY : evt.clientY;
+        return {x: cX - r.left + contEl.scrollLeft, y: cY - r.top + contEl.scrollTop};
+    }
+
+    function rectsIntersect(r1, r2) {
+        return !(r2.x > r1.x + r1.width || r2.x + r2.width < r1.x || r2.y > r1.y + r1.height || r2.y + r2.height < r1.y);
+    }
+
+    function getGlobalBBox(el, svgCanvasElement) {
+        if (!el || typeof el.getBBox !== 'function') {
+            // console.warn("getGlobalBBox: Element is null or not an SVGLocatable", el);
+            return null;
+        }
+
+        let bbox;
+        try {
+            bbox = el.getBBox();
+        } catch (e) {
+            // console.warn(`getGlobalBBox: getBBox() failed for element #${el.id}. Fallback to zero-size bbox at transformed origin.`, e);
+            let transformMatrix = el.getCTM();
+            if (!transformMatrix) {
+                const ownTransform = el.transform.baseVal.consolidate();
+                transformMatrix = ownTransform ? ownTransform.matrix : svgCanvasElement.createSVGMatrix();
+            }
+            let originPoint = svgCanvasElement.createSVGPoint();
+            originPoint.x = 0;
+            originPoint.y = 0;
+            const globalOrigin = originPoint.matrixTransform(transformMatrix);
+            return {
+                x: globalOrigin.x, y: globalOrigin.y,
+                width: 0, height: 0,
+                right: globalOrigin.x, bottom: globalOrigin.y
+            };
+        }
+        
+        let ctm = el.getCTM();
+        if (!ctm) {
+            const t = el.transform.baseVal.consolidate();
+            ctm = t ? t.matrix : svgCanvasElement.createSVGMatrix(); 
+        }
+
+        const p1 = svgCanvasElement.createSVGPoint(); p1.x = bbox.x; p1.y = bbox.y;
+        const p2 = svgCanvasElement.createSVGPoint(); p2.x = bbox.x + bbox.width; p2.y = bbox.y;
+        const p3 = svgCanvasElement.createSVGPoint(); p3.x = bbox.x; p3.y = bbox.y + bbox.height;
+        const p4 = svgCanvasElement.createSVGPoint(); p4.x = bbox.x + bbox.width; p4.y = bbox.y + bbox.height;
+
+        const P1 = p1.matrixTransform(ctm);
+        const P2 = p2.matrixTransform(ctm);
+        const P3 = p3.matrixTransform(ctm);
+        const P4 = p4.matrixTransform(ctm);
+
+        const mX = Math.min(P1.x, P2.x, P3.x, P4.x);
+        const mY = Math.min(P1.y, P2.y, P3.y, P4.y);
+        const maX = Math.max(P1.x, P2.x, P3.x, P4.x);
+        const maY = Math.max(P1.y, P2.y, P3.y, P4.y);
+
+        return {x: mX, y: mY, width: maX - mX, height: maY - mY, right: maX, bottom: maY};
+    }
+
+    function formatSVG(svgStr) {
+        try {
+            const p = new DOMParser();
+            const x = p.parseFromString(svgStr, "image/svg+xml");
+            if (x.getElementsByTagName("parsererror").length) {
+                console.error("SVG parsing error in formatSVG:", x.getElementsByTagName("parsererror")[0].textContent);
+                return svgStr;
+            }
+            const s = new XMLSerializer();
+            let f = s.serializeToString(x.documentElement);
+            f = f.replace(/>\s*</g, '>\n<').replace(/></g, '>\n<');
+            const ls = f.split('\n');
+            let iL = 0;
+            const iS = "  ";
+            return ls.map(l => {
+                let cI = iL;
+                if (l.match(/^<\/\w/) && iL > 0) { iL--; cI = iL; }
+                const iLn = iS.repeat(cI) + l.trim();
+                if (l.match(/^<\w/) && !l.match(/\/>$/) && !l.match(/^<\/\w/)) { iL++; }
+                return iLn;
+            }).join('\n');
+        } catch (e) { console.error("Error in formatSVG:", e); return svgStr; }
+    }
+
+    function showConfirmationModal(modalMessageEl, confirmationModalEl, currentModalActionRef, message, onConfirm) {
+        if (modalMessageEl) modalMessageEl.textContent = message;
+        if (confirmationModalEl) confirmationModalEl.classList.remove('hidden');
+        if (currentModalActionRef) currentModalActionRef.action = onConfirm;
+    }
+    
+    function rgbToHex(rgb) {
+        if (!rgb || rgb.startsWith('#')) return rgb;
+        if (!rgb.startsWith('rgb')) return rgb;
+        let sep = rgb.indexOf(",") > -1 ? "," : " ";
+        let parts = rgb.substr(rgb.indexOf("(") + 1).split(")")[0].split(sep);
+        if (parts.length < 3) return rgb; 
+        let r = (+parts[0]).toString(16), g = (+parts[1]).toString(16), b = (+parts[2]).toString(16);
+        if (r.length == 1) r = "0" + r;
+        if (g.length == 1) g = "0" + g;
+        if (b.length == 1) b = "0" + b;
+        return "#" + r + g + b;
+    }
+
+    // Content of shapes.js
+    const connectionPointRadius = 5; 
+    const resizeHandleRadius = 4;   
+
+    function getGlobalBBoxOfChildren(groupData, svgCanvasParam) { // Renamed svgCanvas to svgCanvasParam
+        if (!groupData || !groupData.children || groupData.children.length === 0) {
+            if (groupData.element) return getGlobalBBox(groupData.element, svgCanvasParam);
+            return null;
+        }
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        let hasValidChildBBox = false;
+        groupData.children.forEach(childId => {
+            const childElement = document.getElementById(childId); 
+            if (childElement) {
+                const childBBox = getGlobalBBox(childElement, svgCanvasParam);
+                if (childBBox) {
+                    minX = Math.min(minX, childBBox.x);
+                    minY = Math.min(minY, childBBox.y);
+                    maxX = Math.max(maxX, childBBox.right);
+                    maxY = Math.max(maxY, childBBox.bottom);
+                    hasValidChildBBox = true;
+                }
+            }
+        });
+        if (!hasValidChildBBox) {
+            if (groupData.element) return getGlobalBBox(groupData.element, svgCanvasParam);
+            return null;
+        }
+        return { x: minX, y: minY, width: maxX - minX, height: maxY - minY, right: maxX, bottom: maxY };
+    }
+
+    function addShapeData(gEl, sEl, type, txt = "") {
+        const tEl = (type === 'textShape') ? gEl : gEl.querySelector('text.svg-text-label');
+        const sD = {
+            id: gEl.id, type, element: gEl, shapeEl: (type === 'textShape' ? null : sEl),
+            textEl: tEl, connections: [], textContent: txt,
+            children: (type === 'group' ? [] : undefined) 
+        };
+        if (type === 'group') {
+            sD.children = Array.from(gEl.children)
+                .map(childNode => childNode.id)
+                .filter(id => id && (document.getElementById(id)?.classList.contains('shape') || document.getElementById(id)?.classList.contains('line') || document.getElementById(id)?.classList.contains('text-shape')));
+        }
+        addShapeToState(sD);
+        if (type !== 'textShape') { 
+            addConnectionPoints(sD); 
+            addResizeHandles(sD);    
+        }
+        return sD;
+    }
+
+    function createShape(type,x,y,w,h,txt=""){
+        const gId=generateId('group_'+type);
+        const gEl=document.createElementNS(SVG_NAMESPACE,'g');
+        gEl.id=gId;gEl.classList.add('shape','draggable');
+        let sEl,gX=x,gY=y; 
+        if(type==='rect'){
+            sEl=document.createElementNS(SVG_NAMESPACE,'rect');
+            sEl.setAttribute('x', String(-w/2)); sEl.setAttribute('y', String(-h/2)); 
+            sEl.setAttribute('width',String(w)); sEl.setAttribute('height',String(h));
+            sEl.setAttribute('rx','5'); sEl.setAttribute('ry','5');
+            gX=x+w/2; gY=y+h/2; 
+        } else if(type==='circle'){
+            sEl=document.createElementNS(SVG_NAMESPACE,'circle');
+            const r=Math.min(w,h)/2;
+            sEl.setAttribute('cx','0'); sEl.setAttribute('cy','0'); 
+            sEl.setAttribute('r',String(r));
+            gX=x+r; gY=y+r; 
+        } else if(type==='ellipse'){
+            sEl=document.createElementNS(SVG_NAMESPACE,'ellipse');
+            sEl.setAttribute('cx','0'); sEl.setAttribute('cy','0'); 
+            sEl.setAttribute('rx',String(w/2)); sEl.setAttribute('ry',String(h/2));
+            gX=x+w/2; gY=y+h/2; 
+        }
+        sEl.setAttribute('fill',nextFillColor);
+        sEl.setAttribute('stroke',nextLineColor);
+        sEl.setAttribute('stroke-width','1.5');
+        gEl.appendChild(sEl);
+        gEl.setAttribute('transform',`translate(${gX},${gY})`);
+        const tEl=createTextLabel(txt,0,0); 
+        gEl.appendChild(tEl);
+        svgCanvas.appendChild(gEl);
+        return addShapeData(gEl,sEl,type,txt);
+    }
+
+    function createTextShape(x,y,iTxt="Text"){
+        const id=generateId('textshape');
+        const el=document.createElementNS(SVG_NAMESPACE,'text');
+        el.id=id;el.setAttribute('x',String(x));el.setAttribute('y',String(y));
+        el.classList.add('text-shape','draggable');
+        el.style.fontFamily=nextFontFamily;
+        el.style.fontSize=nextFontSize+'px';
+        el.style.fill=nextFontColor;
+        if(nextFontBold)el.style.fontWeight='bold';
+        if(nextFontItalic)el.style.fontStyle='italic';
+        const lArr=iTxt.split('\n');
+        if(lArr.length>1){
+            lArr.forEach((l,i)=>{
+                const ts=document.createElementNS(SVG_NAMESPACE,"tspan");
+                ts.setAttribute("x",String(x));ts.setAttribute("dy",i===0?"0":"1.2em");
+                ts.textContent=l;el.appendChild(ts);
+            });
+        } else { el.textContent=iTxt; }
+        svgCanvas.appendChild(el);
+        return addShapeData(el,null,'textShape',iTxt);
+    }
+
+    function addConnectionPoints(sD){
+        const gEl=sD.element;
+        gEl.querySelectorAll('.connection-point').forEach(cp=>cp.remove());
+        if (sD.type === 'group') return; 
+        const sEl=sD.shapeEl;
+        if(!sEl || typeof sEl.getBBox !== 'function') return;
+        const bbox=sEl.getBBox();
+        const pD=[
+            {type:'top',cx:bbox.x+bbox.width/2,cy:bbox.y},
+            {type:'bottom',cx:bbox.x+bbox.width/2,cy:bbox.y+bbox.height},
+            {type:'left',cx:bbox.x,cy:bbox.y+bbox.height/2},
+            {type:'right',cx:bbox.x+bbox.width,cy:bbox.y+bbox.height/2}
+        ];
+        pD.forEach(p=>{
+            const pt=document.createElementNS(SVG_NAMESPACE,'circle');
+            pt.setAttribute('cx',String(p.cx));pt.setAttribute('cy',String(p.cy));
+            pt.setAttribute('r',String(connectionPointRadius));
+            pt.classList.add('connection-point');
+            pt.dataset.anchorType=p.type;
+            pt.dataset.parentId=sD.id;
+            gEl.appendChild(pt);
+        });
+    }
+    function updateConnectionPoints(sD){
+        if (sD.type === 'group') return;
+        const gEl=sD.element;const sEl=sD.shapeEl;
+        if(!sEl || typeof sEl.getBBox !== 'function')return;
+        const bbox=sEl.getBBox();
+        const pts=gEl.querySelectorAll('.connection-point');
+        pts.forEach(pt=>{
+            const type=pt.dataset.anchorType;
+            if(type==='top'){pt.setAttribute('cx',String(bbox.x+bbox.width/2));pt.setAttribute('cy',String(bbox.y));}
+            else if(type==='bottom'){pt.setAttribute('cx',String(bbox.x+bbox.width/2));pt.setAttribute('cy',String(bbox.y+bbox.height));}
+            else if(type==='left'){pt.setAttribute('cx',String(bbox.x));pt.setAttribute('cy',String(bbox.y+bbox.height/2));}
+            else if(type==='right'){pt.setAttribute('cx',String(bbox.x+bbox.width));pt.setAttribute('cy',String(bbox.y+bbox.height/2));}
+        });
+    }
+
+    function addResizeHandles(sD){
+        const gEl=sD.element;
+        gEl.querySelectorAll('.resize-handle').forEach(h=>h.remove());
+        let handleTypes;
+        if (sD.type === 'group') { handleTypes = ['nw', 'ne', 'se', 'sw']; } 
+        else if (sD.type === 'rect') { handleTypes = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']; } 
+        else if (sD.type === 'circle' || sD.type === 'ellipse') { handleTypes = ['n', 'e', 's', 'w']; } 
+        else { return; }
+        handleTypes.forEach(type=>{
+            const h=document.createElementNS(SVG_NAMESPACE,'circle');
+            h.classList.add('resize-handle');
+            h.dataset.handleType=type;
+            h.setAttribute('r',String(resizeHandleRadius));
+            gEl.appendChild(h);
+        });
+        updateResizeHandles(sD);
+    }
+
+    function updateResizeHandles(sD){
+        const gEl=sD.element;
+        const handles = gEl.querySelectorAll('.resize-handle');
+        if (handles.length === 0) return;
+        if (sD.type === 'group') {
+            const childrenGlobalBBox = getGlobalBBoxOfChildren(sD, svgCanvas);
+            if (!childrenGlobalBBox) {
+                handles.forEach(h => h.style.visibility = 'hidden'); 
+                return;
+            }
+            const groupMatrix = gEl.transform.baseVal.consolidate()?.matrix || svgCanvas.createSVGMatrix();
+            const invGroupMatrix = groupMatrix.inverse();
+            handles.forEach(h => {
+                const type = h.dataset.handleType;
+                let globalPt = svgCanvas.createSVGPoint();
+                if (type === 'nw') { globalPt.x = childrenGlobalBBox.x; globalPt.y = childrenGlobalBBox.y; }
+                else if (type === 'ne') { globalPt.x = childrenGlobalBBox.right; globalPt.y = childrenGlobalBBox.y; }
+                else if (type === 'se') { globalPt.x = childrenGlobalBBox.right; globalPt.y = childrenGlobalBBox.bottom; }
+                else if (type === 'sw') { globalPt.x = childrenGlobalBBox.x; globalPt.y = childrenGlobalBBox.bottom; }
+                else { return; } 
+                const localPt = globalPt.matrixTransform(invGroupMatrix);
+                h.setAttribute('cx', String(localPt.x));
+                h.setAttribute('cy', String(localPt.y));
+                h.style.visibility = 'visible';
+            });
+        } else { 
+            const sEl=sD.shapeEl;
+            if(!sEl || typeof sEl.getBBox !== 'function') return;
+            const bbox=sEl.getBBox(); 
+            handles.forEach(h=>{
+                const type=h.dataset.handleType;
+                let cx,cy;
+                if(sD.type==='rect'){
+                    if(type.includes('n'))cy=bbox.y; else if(type.includes('s'))cy=bbox.y+bbox.height; else cy=bbox.y+bbox.height/2;
+                    if(type.includes('w'))cx=bbox.x; else if(type.includes('e'))cx=bbox.x+bbox.width; else cx=bbox.x+bbox.width/2;
+                } else { 
+                    const scx=parseFloat(sEl.getAttribute('cx')||0);
+                    const scy=parseFloat(sEl.getAttribute('cy')||0);
+                    const rx=(sD.type==='circle')?parseFloat(sEl.getAttribute('r')):parseFloat(sEl.getAttribute('rx'));
+                    const ry=(sD.type==='circle')?parseFloat(sEl.getAttribute('r')):parseFloat(sEl.getAttribute('ry'));
+                    if(type==='n'){cx=scx;cy=scy-ry;} else if(type==='s'){cx=scx;cy=scy+ry;}
+                    else if(type==='w'){cx=scx-rx;cy=scy;} else if(type==='e'){cx=scx+rx;cy=scy;}
+                }
+                h.setAttribute('cx',String(cx)); h.setAttribute('cy',String(cy));
+                h.style.visibility = 'visible';
+            });
+        }
+    }
+
+    function createTextLabel(txt,x,y,lId=null){
+        const el=document.createElementNS(SVG_NAMESPACE,"text");
+        el.setAttribute("x",String(x));el.setAttribute("y",String(y));
+        el.classList.add("svg-text-label");
+        if(txt&&typeof txt==='string'){
+            const ls=txt.split('\n');
+            if(ls.length>1){
+                ls.forEach((l,i)=>{
+                    const ts=document.createElementNS(SVG_NAMESPACE,"tspan");
+                    ts.setAttribute("x",String(x));ts.setAttribute("dy",i===0?"0":"1.2em");
+                    ts.textContent=l;el.appendChild(ts);
+                });
+            }else{el.textContent=txt;}
+        }else{el.textContent=txt||"";}
+        if(lId)el.dataset.lineId=lId;
+        return el;
+    }
+
+    function updateTextLabelPosition(elD){ // This is updateShapeTextLabelPosition
+        if(!elD||!elD.textEl)return;
+        const tEl=elD.textEl;
+        if(elD.type==='textShape'){
+            const tX=tEl.getAttribute('x');
+            Array.from(tEl.querySelectorAll('tspan')).forEach(ts=>ts.setAttribute('x',tX));
+        } else if(elD.type==='rect'||elD.type==='circle'||elD.type==='ellipse'||elD.type==='group'){
+            tEl.setAttribute("x","0");tEl.setAttribute("y","0");
+            Array.from(tEl.children).forEach(ts=>{if(ts.tagName.toLowerCase()==='tspan')ts.setAttribute("x","0");});
+        } else if(elD.element?.classList.contains('line')){ // This part is for lines, handled by lines.js's own updateTextLabelPosition
+            const vEl=elD.element;
+            const x1=parseFloat(vEl.getAttribute("x1")),y1=parseFloat(vEl.getAttribute("y1"));
+            const x2=parseFloat(vEl.getAttribute("x2")),y2=parseFloat(vEl.getAttribute("y2"));
+            const mX=(x1+x2)/2,mY=(y1+y2)/2-5; 
+            tEl.setAttribute("x",String(mX));tEl.setAttribute("y",String(mY));
+            Array.from(tEl.children).forEach(ts=>{if(ts.tagName.toLowerCase()==='tspan')ts.setAttribute("x",String(mX));});
+        }
+    }
+    
+    function groupSelectedElements() {
+        const elementsToGroup = selectedElements.filter(el =>
+            el.classList.contains('shape') || el.classList.contains('text-shape') || el.classList.contains('line')
+        ).filter(el => !el.classList.contains('group')); 
+        if (elementsToGroup.length < 2) { 
+             showConfirmationModal(modalMessage, confirmationModal, currentModalActionObject, "Select at least two ungrouped items to group.", () => { confirmationModal.classList.add('hidden'); });
+             modalConfirmBtn.textContent = 'OK'; modalCancelBtn.classList.add('hidden');
+             return; 
+        }
+        const groupId = generateId('group_abstract');
+        const groupElement = document.createElementNS(SVG_NAMESPACE, 'g');
+        groupElement.setAttribute('id', groupId);
+        groupElement.classList.add('shape', 'group', 'draggable');
+        let collectiveMinX = Infinity, collectiveMinY = Infinity;
+        elementsToGroup.forEach(el => {
+            const bbox = getGlobalBBox(el, svgCanvas);
+            if (bbox) {
+                collectiveMinX = Math.min(collectiveMinX, bbox.x);
+                collectiveMinY = Math.min(collectiveMinY, bbox.y);
+            }
+        });
+        if (collectiveMinX === Infinity) collectiveMinX = 0; 
+        if (collectiveMinY === Infinity) collectiveMinY = 0;
+        groupElement.setAttribute('transform', `translate(${collectiveMinX}, ${collectiveMinY})`);
+        svgCanvas.appendChild(groupElement); 
+        const groupTransformMatrix = groupElement.transform.baseVal.consolidate().matrix;
+        const invGroupTransformMatrix = groupTransformMatrix.inverse();
+        const childElementIds = [];
+        elementsToGroup.forEach(el => {
+            childElementIds.push(el.id);
+            const originalGlobalMatrix = el.getCTM() || svgCanvas.createSVGMatrix(); 
+            if (el.classList.contains('line')) {
+                const lineData = lines.find(l => l.id === el.id);
+                let p1 = svgCanvas.createSVGPoint(); p1.x = parseFloat(el.getAttribute('x1')); p1.y = parseFloat(el.getAttribute('y1'));
+                let p2 = svgCanvas.createSVGPoint(); p2.x = parseFloat(el.getAttribute('x2')); p2.y = parseFloat(el.getAttribute('y2'));
+                const localP1 = p1.matrixTransform(invGroupTransformMatrix);
+                const localP2 = p2.matrixTransform(invGroupTransformMatrix);
+                el.setAttribute('x1', String(localP1.x)); el.setAttribute('y1', String(localP1.y));
+                el.setAttribute('x2', String(localP2.x)); el.setAttribute('y2', String(localP2.y));
+                el.removeAttribute('transform'); 
+            } else { 
+                const newLocalMatrix = invGroupTransformMatrix.multiply(originalGlobalMatrix);
+                if (el.classList.contains('text-shape')) {
+                    el.setAttribute('x', String(newLocalMatrix.e));
+                    el.setAttribute('y', String(newLocalMatrix.f));
+                    Array.from(el.querySelectorAll('tspan')).forEach(ts => ts.setAttribute('x', String(newLocalMatrix.e)));
+                    el.removeAttribute('transform'); 
+                } else { 
+                    el.setAttribute('transform', `matrix(${newLocalMatrix.a} ${newLocalMatrix.b} ${newLocalMatrix.c} ${newLocalMatrix.d} ${newLocalMatrix.e} ${newLocalMatrix.f})`);
+                }
+            }
+            groupElement.appendChild(el); 
+            if (el.classList.contains('line')) {
+                const lineData = lines.find(l => l.id === el.id);
+                if (lineData?.centerHandleElement) groupElement.appendChild(lineData.centerHandleElement);
+                svgCanvas.querySelectorAll(`.line-handle[data-parent-id="${el.id}"]`).forEach(h => groupElement.appendChild(h));
+            }
+        });
+        const groupData = addShapeData(groupElement, null, 'group', "");
+        groupData.children = childElementIds;
+        elementsToGroup.forEach(el => {
+            let idx = shapes.findIndex(s => s.id === el.id);
+            if (idx > -1) shapes.splice(idx, 1);
+            else {
+                idx = lines.findIndex(l => l.id === el.id);
+                if (idx > -1) lines.splice(idx, 1);
+            }
+        });
+        setSelectedElementsState([groupElement]); 
+        saveState("group elements");
+        updateResizeHandles(groupData); 
+    }
+
+    function ungroupSelectedElements() {
+        const groupsToUngroup = selectedElements.filter(el => el.classList.contains('group'));
+        if (groupsToUngroup.length === 0) { 
+            showConfirmationModal(modalMessage, confirmationModal, currentModalActionObject, "Select a group to ungroup.", () => { confirmationModal.classList.add('hidden'); });
+            modalConfirmBtn.textContent = 'OK'; modalCancelBtn.classList.add('hidden');
+            return; 
+        }
+        const newSelections = [];
+        groupsToUngroup.forEach(groupEl => {
+            const groupData = shapes.find(s => s.element === groupEl && s.type === 'group');
+            if (!groupData) return;
+            const groupTransformMatrix = groupEl.transform.baseVal.consolidate()?.matrix || svgCanvas.createSVGMatrix();
+            const childrenToMove = [...groupEl.children]; 
+            childrenToMove.forEach(childEl => {
+                if (!groupData.children.includes(childEl.id)) return;
+                const childOriginalLocalMatrix = childEl.transform.baseVal.length > 0 ?
+                    childEl.transform.baseVal.consolidate().matrix :
+                    svgCanvas.createSVGMatrix();
+                if (childEl.classList.contains('line')) {
+                    let p1 = svgCanvas.createSVGPoint(); p1.x = parseFloat(childEl.getAttribute('x1')); p1.y = parseFloat(childEl.getAttribute('y1'));
+                    let p2 = svgCanvas.createSVGPoint(); p2.x = parseFloat(childEl.getAttribute('x2')); p2.y = parseFloat(childEl.getAttribute('y2'));
+                    const globalP1 = p1.matrixTransform(groupTransformMatrix);
+                    const globalP2 = p2.matrixTransform(groupTransformMatrix);
+                    childEl.setAttribute('x1', String(globalP1.x)); childEl.setAttribute('y1', String(globalP1.y));
+                    childEl.setAttribute('x2', String(globalP2.x)); childEl.setAttribute('y2', String(globalP2.y));
+                    childEl.removeAttribute('transform');
+                } else if (childEl.classList.contains('text-shape')) {
+                    let localPos = svgCanvas.createSVGPoint();
+                    localPos.x = parseFloat(childEl.getAttribute('x') || 0);
+                    localPos.y = parseFloat(childEl.getAttribute('y') || 0);
+                    const globalPos = localPos.matrixTransform(groupTransformMatrix);
+                    childEl.setAttribute('x', String(globalPos.x));
+                    childEl.setAttribute('y', String(globalPos.y));
+                    Array.from(childEl.querySelectorAll('tspan')).forEach(ts => ts.setAttribute('x', String(globalPos.x)));
+                    childEl.removeAttribute('transform');
+                } else { 
+                    const newGlobalMatrix = groupTransformMatrix.multiply(childOriginalLocalMatrix);
+                    childEl.setAttribute('transform', `matrix(${newGlobalMatrix.a} ${newGlobalMatrix.b} ${newGlobalMatrix.c} ${newGlobalMatrix.d} ${newGlobalMatrix.e} ${newGlobalMatrix.f})`);
+                }
+                const defs = svgCanvas.querySelector('defs');
+                const insertBeforeTarget = (defs && defs.nextSibling) ? defs.nextSibling : svgCanvas.firstChild;
+                svgCanvas.insertBefore(childEl, insertBeforeTarget);
+                newSelections.push(childEl);
+                if (childEl.classList.contains('line')) {
+                    let lineData = lines.find(l => l.id === childEl.id);
+                    if (!lineData) { 
+                        lineData = addLineData(childEl, childEl.textContent || ""); 
+                        setLinesState([...lines, lineData]);
+                    }
+                    if (lineData.centerHandleElement) svgCanvas.insertBefore(lineData.centerHandleElement, insertBeforeTarget);
+                    svgCanvas.querySelectorAll(`.line-handle[data-parent-id="${childEl.id}"]`).forEach(h => svgCanvas.insertBefore(h, insertBeforeTarget));
+                    recreateLineHandles(lineData); 
+                    updateTextLabelPosition(lineData); // Use the shape's version for lines too, for consistency here
+                } else {
+                    let shapeData = shapes.find(s => s.id === childEl.id);
+                    if(!shapeData) {
+                        const type = childEl.classList.contains('text-shape')?'textShape':(childEl.querySelector('rect,circle,ellipse')?.tagName.toLowerCase()||'unknown');
+                        const vis = childEl.querySelector('rect,circle,ellipse');
+                        shapeData = addShapeData(childEl,vis,type,childEl.textContent || "");
+                        setShapesState([...shapes, shapeData]);
+                    }
+                    if(shapeData.type !== 'group' && shapeData.type !== 'textShape') { 
+                        addConnectionPoints(shapeData);
+                        addResizeHandles(shapeData);
+                        updateLineConnections(shapeData.id); // This is updateConnectedLinesToShape
+                    } else if (shapeData.type === 'textShape') {
+                        // Text shapes do not have connection points or standard resize handles
+                    }
+                    updateTextLabelPosition(shapeData);
+                }
+            });
+            const groupIndex = shapes.findIndex(s => s.id === groupEl.id);
+            if (groupIndex > -1) shapes.splice(groupIndex, 1);
+            groupEl.remove(); 
+        });
+        setSelectedElementsState(newSelections);
+        saveState("ungroup elements");
+    }
+    
+    function alignElements(type) {
+        if (selectedElements.length < 2) { 
+            showConfirmationModal(modalMessage, confirmationModal, currentModalActionObject, "Select at least two elements to align.", () => { confirmationModal.classList.add('hidden'); });
+            modalConfirmBtn.textContent = 'OK'; modalCancelBtn.classList.add('hidden');
+            return; 
+        }
+        const bboxes = selectedElements.map(elRef => {
+            let el = elRef;
+            if (elRef.classList.contains('line-center-handle') || elRef.classList.contains('line-handle')) {
+                el = document.getElementById(elRef.dataset.parentId);
+            }
+            return getGlobalBBox(el, svgCanvas);
+        }).filter(b => b);
+        if (bboxes.length < 2) { console.warn("Not enough valid elements for alignment."); return; }
+        let targetPos;
+        switch (type) {
+            case 'left': targetPos = Math.min(...bboxes.map(b => b.x)); break;
+            case 'center': targetPos = bboxes.reduce((sum, b) => sum + b.x + b.width / 2, 0) / bboxes.length; break;
+            case 'right': targetPos = Math.max(...bboxes.map(b => b.right)); break;
+            case 'top': targetPos = Math.min(...bboxes.map(b => b.y)); break;
+            case 'middle': targetPos = bboxes.reduce((sum, b) => sum + b.y + b.height / 2, 0) / bboxes.length; break;
+            case 'bottom': targetPos = Math.max(...bboxes.map(b => b.bottom)); break;
+            default: return;
+        }
+        selectedElements.forEach((elRef, idx) => {
+            let el = elRef;
+            if (elRef.classList.contains('line-center-handle') || elRef.classList.contains('line-handle')) {
+                el = document.getElementById(elRef.dataset.parentId);
+            }
+            if (!el) return;
+            const currentBBox = bboxes[idx]; 
+            if (!currentBBox) return;
+            let dx = 0, dy = 0;
+            if (type === 'left') dx = targetPos - currentBBox.x;
+            else if (type === 'center') dx = targetPos - (currentBBox.x + currentBBox.width / 2);
+            else if (type === 'right') dx = targetPos - currentBBox.right;
+            else if (type === 'top') dy = targetPos - currentBBox.y;
+            else if (type === 'middle') dy = targetPos - (currentBBox.y + currentBBox.height / 2);
+            else if (type === 'bottom') dy = targetPos - currentBBox.bottom;
+            if (el.classList.contains('text-shape')) {
+                const currentX = parseFloat(el.getAttribute('x') || 0);
+                const currentY = parseFloat(el.getAttribute('y') || 0);
+                el.setAttribute('x', String(currentX + dx));
+                el.setAttribute('y', String(currentY + dy));
+                Array.from(el.querySelectorAll('tspan')).forEach(ts => ts.setAttribute('x', String(currentX + dx)));
+            } else if (el.classList.contains('shape') || el.classList.contains('group')) { 
+                const transform = el.transform.baseVal.consolidate();
+                const currentMatrix = transform ? transform.matrix : svgCanvas.createSVGMatrix();
+                const translateMatrix = svgCanvas.createSVGMatrix().translate(dx, dy);
+                const newMatrix = translateMatrix.multiply(currentMatrix);
+                el.setAttribute('transform', `matrix(${newMatrix.a} ${newMatrix.b} ${newMatrix.c} ${newMatrix.d} ${newMatrix.e} ${newMatrix.f})`);
+                const shapeData = shapes.find(s => s.element === el);
+                if (shapeData) updateLineConnections(shapeData.id); // updateConnectedLinesToShape
+            } else if (el.classList.contains('line')) {
+                const lineData = lines.find(l => l.element === el);
+                if (lineData) {
+                    const x1 = parseFloat(el.getAttribute('x1')) + dx, y1 = parseFloat(el.getAttribute('y1')) + dy;
+                    const x2 = parseFloat(el.getAttribute('x2')) + dx, y2 = parseFloat(el.getAttribute('y2')) + dy;
+                    lineData.element.setAttribute('x1', String(x1)); lineData.element.setAttribute('y1', String(y1));
+                    lineData.element.setAttribute('x2', String(x2)); lineData.element.setAttribute('y2', String(y2));
+                    updateAllLineHandles(lineData);
+                    updateTextLabelPosition(lineData); // shape's version
+                    if (lineData.startShapeId) { const sS = shapes.find(s=>s.id === lineData.startShapeId); if(sS)sS.connections = sS.connections.filter(c=>!(c.lineId === lineData.id && c.end === 'start')); lineData.startShapeId = null; lineData.startAnchor = null; }
+                    if (lineData.endShapeId) { const eS = shapes.find(s=>s.id === lineData.endShapeId); if(eS)eS.connections = eS.connections.filter(c=>!(c.lineId === lineData.id && c.end === 'end')); lineData.endShapeId = null; lineData.endAnchor = null; }
+                }
+            }
+        });
+        saveState(`align ${type}`);
+    }
+
+    function distributeElements(axis) {
+        if (selectedElements.length < 3) { 
+            showConfirmationModal(modalMessage, confirmationModal, currentModalActionObject, "Select at least three elements to distribute.", () => { confirmationModal.classList.add('hidden'); });
+            modalConfirmBtn.textContent = 'OK'; modalCancelBtn.classList.add('hidden');
+            return; 
+        }
+        const elementsWithBBoxes = selectedElements.map(elRef => {
+            let el = elRef;
+            if (elRef.classList.contains('line-center-handle') || elRef.classList.contains('line-handle')) {
+                el = document.getElementById(elRef.dataset.parentId);
+            }
+            return { element: el, bbox: getGlobalBBox(el, svgCanvas) };
+        }).filter(item => item.bbox);
+        if (elementsWithBBoxes.length < 3) { console.warn("Not enough valid elements for distribution."); return; }
+        if (axis === 'horizontal') elementsWithBBoxes.sort((a, b) => a.bbox.x - b.bbox.x);
+        else elementsWithBBoxes.sort((a, b) => a.bbox.y - b.bbox.y);
+        const first = elementsWithBBoxes[0];
+        const last = elementsWithBBoxes[elementsWithBBoxes.length - 1];
+        let totalSpaceToDistributeIn, totalSizeOfInnerElements = 0;
+        if (axis === 'horizontal') {
+            totalSpaceToDistributeIn = last.bbox.x - (first.bbox.x + first.bbox.width);
+            for (let i = 1; i < elementsWithBBoxes.length - 1; i++) totalSizeOfInnerElements += elementsWithBBoxes[i].bbox.width;
+        } else {
+            totalSpaceToDistributeIn = last.bbox.y - (first.bbox.y + first.bbox.height);
+            for (let i = 1; i < elementsWithBBoxes.length - 1; i++) totalSizeOfInnerElements += elementsWithBBoxes[i].bbox.height;
+        }
+        const numberOfGaps = elementsWithBBoxes.length - 1;
+        if (numberOfGaps <= 0) return; 
+        const spacing = (totalSpaceToDistributeIn - totalSizeOfInnerElements) / numberOfGaps;
+        let currentPos;
+        if (axis === 'horizontal') currentPos = first.bbox.x + first.bbox.width;
+        else currentPos = first.bbox.y + first.bbox.height;
+        for (let i = 1; i < elementsWithBBoxes.length - 1; i++) { 
+            const item = elementsWithBBoxes[i];
+            const el = item.element;
+            const currentBBox = item.bbox;
+            let dx = 0, dy = 0;
+            if (axis === 'horizontal') {
+                dx = (currentPos + spacing) - currentBBox.x;
+                currentPos += spacing + currentBBox.width;
+            } else {
+                dy = (currentPos + spacing) - currentBBox.y;
+                currentPos += spacing + currentBBox.height;
+            }
+            if (el.classList.contains('text-shape')) {
+                const currentX = parseFloat(el.getAttribute('x') || 0), currentY = parseFloat(el.getAttribute('y') || 0);
+                el.setAttribute('x', String(currentX + dx)); el.setAttribute('y', String(currentY + dy));
+                Array.from(el.querySelectorAll('tspan')).forEach(ts => ts.setAttribute('x', String(currentX + dx)));
+            } else if (el.classList.contains('shape') || el.classList.contains('group')) {
+                const transform = el.transform.baseVal.consolidate();
+                const currentMatrix = transform ? transform.matrix : svgCanvas.createSVGMatrix();
+                const translateMatrix = svgCanvas.createSVGMatrix().translate(dx, dy);
+                const newMatrix = translateMatrix.multiply(currentMatrix);
+                el.setAttribute('transform', `matrix(${newMatrix.a} ${newMatrix.b} ${newMatrix.c} ${newMatrix.d} ${newMatrix.e} ${newMatrix.f})`);
+                const shapeData = shapes.find(s => s.element === el);
+                if (shapeData) updateLineConnections(shapeData.id); // updateConnectedLinesToShape
+            } else if (el.classList.contains('line')) {
+                const lineData = lines.find(l => l.element === el);
+                if (lineData) {
+                    const x1 = parseFloat(el.getAttribute('x1')) + dx, y1 = parseFloat(el.getAttribute('y1')) + dy;
+                    const x2 = parseFloat(el.getAttribute('x2')) + dx, y2 = parseFloat(el.getAttribute('y2')) + dy;
+                    lineData.element.setAttribute('x1', String(x1)); lineData.element.setAttribute('y1', String(y1));
+                    lineData.element.setAttribute('x2', String(x2)); lineData.element.setAttribute('y2', String(y2));
+                    updateAllLineHandles(lineData);
+                    updateTextLabelPosition(lineData); // shape's version
+                    if (lineData.startShapeId) { const sS = shapes.find(s=>s.id === lineData.startShapeId); if(sS)sS.connections = sS.connections.filter(c=>!(c.lineId === lineData.id && c.end === 'start')); lineData.startShapeId = null; lineData.startAnchor = null; }
+                    if (lineData.endShapeId) { const eS = shapes.find(s=>s.id === lineData.endShapeId); if(eS)eS.connections = eS.connections.filter(c=>!(c.lineId === lineData.id && c.end === 'end')); lineData.endShapeId = null; lineData.endAnchor = null; }
+                }
+            }
+        }
+        saveState(`distribute ${axis}`);
+    }
+
+
+    // Content of lines.js
+    const lineHandleRadius = 5; // from AppState, default value
+    const lineCenterHandleRadius = 4; // from AppState, default value
+
+    function addLineData(lEl, txt = "", startInfo = null, endInfo = null) {
+        const tEl = svgCanvas.querySelector(`text.svg-text-label[data-line-id="${lEl.id}"]`);
+        const lD = {
+            id: lEl.id, element: lEl, textEl: tEl, centerHandleElement: null,
+            startShapeId: startInfo?.elementId, endShapeId: endInfo?.elementId,
+            startAnchor: startInfo?.anchorType, endAnchor: endInfo?.anchorType,
+            textContent: txt
+        };
+        lines.push(lD); 
+        recreateLineHandles(lD);
+        if (startInfo?.elementId) {
+            const s = shapes.find(sh => sh.id === startInfo.elementId);
+            if (s) s.connections.push({lineId: lD.id, end: 'start'});
+        }
+        if (endInfo?.elementId) {
+            const e = shapes.find(sh => sh.id === endInfo.elementId);
+            if (e) e.connections.push({lineId: lD.id, end: 'end'});
+        }
+        return lD;
+    }
+
+    function updateAllLineHandles(lD) {
+        if (!lD?.element) return;
+        updateLineEndHandles(lD);
+        updateLineCenterHandlePosition(lD);
+    }
+
+    function addLineEndHandles(lD) {
+        svgCanvas.querySelectorAll(`.line-handle[data-parent-id="${lD.id}"]`).forEach(h => h.remove());
+        ['start', 'end'].forEach(type => {
+            const h = document.createElementNS(SVG_NAMESPACE, 'circle');
+            h.classList.add('line-handle');
+            h.dataset.handleType = type;
+            h.dataset.parentId = lD.id;
+            h.setAttribute('r', String(lineHandleRadius));
+            h.style.visibility = 'hidden';
+            // Append to the same parent as the line itself, or svgCanvas if line is top-level
+            (lD.element.parentNode || svgCanvas).appendChild(h);
+        });
+    }
+    
+    function updateLineEndHandles(lD) {
+        const lEl = lD.element;
+        if (!lEl) return;
+        const parentOrSvg = lD.element.parentNode || svgCanvas;
+        const hs = Array.from(parentOrSvg.querySelectorAll(`.line-handle[data-parent-id="${lD.id}"]`));
+        let p1x, p1y, p2x, p2y;
+        if (lEl.tagName.toLowerCase() === 'line') {
+            p1x = parseFloat(lEl.getAttribute('x1')); p1y = parseFloat(lEl.getAttribute('y1'));
+            p2x = parseFloat(lEl.getAttribute('x2')); p2y = parseFloat(lEl.getAttribute('y2'));
+        } else if (lEl.tagName.toLowerCase() === 'path') {
+            try {
+                const bbox = lEl.getBBox();
+                p1x = bbox.x; p1y = bbox.y + bbox.height / 2; 
+                p2x = bbox.x + bbox.width; p2y = bbox.y + bbox.height / 2; 
+            } catch (e) { console.warn("Could not get BBox for path element (end handles):", lEl.id, e); p1x=0;p1y=0;p2x=0;p2y=0; }
+        } else { console.warn("Unsupported element type for line end handles:", lEl.tagName); p1x=0;p1y=0;p2x=0;p2y=0; }
+        const finalP1x = isNaN(p1x) ? 0 : p1x; const finalP1y = isNaN(p1y) ? 0 : p1y;
+        const finalP2x = isNaN(p2x) ? 0 : p2x; const finalP2y = isNaN(p2y) ? 0 : p2y;
+        hs.forEach(h => {
+            if (h.dataset.handleType === 'start') { h.setAttribute('cx', String(finalP1x)); h.setAttribute('cy', String(finalP1y)); } 
+            else if (h.dataset.handleType === 'end') { h.setAttribute('cx', String(finalP2x)); h.setAttribute('cy', String(finalP2y)); }
+        });
+    }
+
+    function addLineCenterHandle(lD) {
+        if (lD.centerHandleElement?.parentNode) lD.centerHandleElement.remove();
+        const cH = document.createElementNS(SVG_NAMESPACE, 'circle');
+        cH.classList.add('line-center-handle');
+        cH.dataset.parentId = lD.id;
+        cH.setAttribute('r', String(lineCenterHandleRadius));
+        cH.style.visibility = 'hidden';
+        (lD.element.parentNode || svgCanvas).appendChild(cH);
+        lD.centerHandleElement = cH;
+    }
+
+    function updateLineCenterHandlePosition(lD) {
+        if (!lD?.element || !lD.centerHandleElement) return;
+        const lEl = lD.element;
+        let mX, mY;
+        if (lEl.tagName.toLowerCase() === 'line') {
+            const x1 = parseFloat(lEl.getAttribute('x1')); const y1 = parseFloat(lEl.getAttribute('y1'));
+            const x2 = parseFloat(lEl.getAttribute('x2')); const y2 = parseFloat(lEl.getAttribute('y2'));
+            mX = (x1 + x2) / 2; mY = (y1 + y2) / 2;
+        } else if (lEl.tagName.toLowerCase() === 'path') {
+            try { const bbox = lEl.getBBox(); mX = bbox.x + bbox.width / 2; mY = bbox.y + bbox.height / 2; } 
+            catch (e) { console.warn("Could not get BBox for path element (center handle):", lEl.id, e); mX=0;mY=0; }
+        } else { console.warn("Unsupported element type for line center handle:", lEl.tagName); mX=0;mY=0; }
+        const finalMX = isNaN(mX) ? 0 : mX; const finalMY = isNaN(mY) ? 0 : mY;
+        lD.centerHandleElement.setAttribute('cx', String(finalMX));
+        lD.centerHandleElement.setAttribute('cy', String(finalMY));
+    }
+
+    function recreateLineHandles(lD) {
+        addLineEndHandles(lD);
+        addLineCenterHandle(lD);
+        updateAllLineHandles(lD);
+    }
+
+    function createLineElement(x1, y1, x2, y2) {
+        const id = generateId('line');
+        const el = document.createElementNS(SVG_NAMESPACE, 'line');
+        el.id = id;
+        el.setAttribute('x1', String(isNaN(x1) ? 0 : x1)); el.setAttribute('y1', String(isNaN(y1) ? 0 : y1));
+        el.setAttribute('x2', String(isNaN(x2) ? 0 : x2)); el.setAttribute('y2', String(isNaN(y2) ? 0 : y2));
+        el.setAttribute('stroke', nextLineColor);
+        el.setAttribute('stroke-width', '2');
+        applyLineStyle(el, nextLineStyle);
+        applyArrowStyle(el, nextArrowStyle);
+        el.classList.add('line', 'connectable');
+        const defs = svgCanvas.querySelector('defs');
+        const iBT = (defs && defs.nextSibling) ? defs.nextSibling : svgCanvas.firstChild;
+        svgCanvas.insertBefore(el, iBT);
+        return el;
+    }
+
+    function applyLineStyle(el, style) {
+        if (style === 'dashed') el.setAttribute('stroke-dasharray', '5,5');
+        else if (style === 'dotted') el.setAttribute('stroke-dasharray', '2,2');
+        else el.removeAttribute('stroke-dasharray');
+    }
+
+    function applyArrowStyle(el, style) {
+        const mId = "arrowEnd";
+        if (style === 'end') {
+            el.setAttribute('marker-end', `url(#${mId})`);
+            const mP = svgCanvas.querySelector(`#${mId}>path`);
+            if (mP) mP.setAttribute('fill', el.getAttribute('stroke') || 'currentColor');
+        } else { el.removeAttribute('marker-end'); }
+    }
+
+    function updateLineConnections(sId) { // sId is shapeId, this is updateConnectedLinesToShape
+        if (!sId) return;
+        const sD = shapes.find(s => s.id === sId);
+        if (!sD || sD.type === 'textShape' || sD.type === 'group' || !sD.shapeEl) return; 
+        sD.connections.forEach(conn => {
+            const lD = lines.find(l => l.id === conn.lineId);
+            if (!lD || !lD.element) return;
+            const lEl = lD.element;
+            if (!sD.shapeEl || typeof sD.shapeEl.getBBox !== 'function') return;
+            const gT = sD.element.transform.baseVal.consolidate();
+            const gM = gT ? gT.matrix : svgCanvas.createSVGMatrix();
+            let cX1 = parseFloat(lEl.getAttribute('x1')); let cY1 = parseFloat(lEl.getAttribute('y1'));
+            let cX2 = parseFloat(lEl.getAttribute('x2')); let cY2 = parseFloat(lEl.getAttribute('y2'));
+            if (isNaN(cX1)) cX1 = 0; if (isNaN(cY1)) cY1 = 0;
+            if (isNaN(cX2)) cX2 = 0; if (isNaN(cY2)) cY2 = 0;
+            const currentGetAnchorCoords = getAnchorCoords;
+            if (conn.end === 'start' && lD.startAnchor) { 
+                const lAC = currentGetAnchorCoords(sD.shapeEl, lD.startAnchor);
+                let pt = svgCanvas.createSVGPoint(); pt.x = lAC.x; pt.y = lAC.y;
+                let gAC = pt.matrixTransform(gM);
+                cX1 = isNaN(gAC.x) ? 0 : gAC.x; cY1 = isNaN(gAC.y) ? 0 : gAC.y;
+            } else if (conn.end === 'end' && lD.endAnchor) { 
+                const lAC = currentGetAnchorCoords(sD.shapeEl, lD.endAnchor);
+                let pt = svgCanvas.createSVGPoint(); pt.x = lAC.x; pt.y = lAC.y;
+                let gAC = pt.matrixTransform(gM);
+                cX2 = isNaN(gAC.x) ? 0 : gAC.x; cY2 = isNaN(gAC.y) ? 0 : gAC.y;
+            }
+            lEl.setAttribute('x1', String(cX1)); lEl.setAttribute('y1', String(cY1));
+            lEl.setAttribute('x2', String(cX2)); lEl.setAttribute('y2', String(cY2));
+            updateAllLineHandles(lD);
+            updateTextLabelPosition(lD); // Using shape's updateTextLabelPosition
+        });
+    }
+
+    function getAnchorCoords(sEl, type) {
+        if (!sEl || typeof sEl.getBBox !== 'function') return {x: 0, y: 0}; 
+        let bbox;
+        try { bbox = sEl.getBBox(); } 
+        catch (e) { console.warn("Could not get BBox for anchor calculation:", sEl.id, e); return {x: 0, y: 0}; }
+        let x = bbox.x + bbox.width / 2; let y = bbox.y + bbox.height / 2; 
+        if (type === 'top') { y = bbox.y; } 
+        else if (type === 'bottom') { y = bbox.y + bbox.height; } 
+        else if (type === 'left') { x = bbox.x; } 
+        else if (type === 'right') { x = bbox.x + bbox.width; }
+        return {x: isNaN(x) ? 0 : x, y: isNaN(y) ? 0 : y};
+    }
+
+    function getClosestPointOnShapeForLine(sElToAttachTo, gX, gY) { // Renamed from getClosestPointOnShape
+        const sD = shapes.find(s => s.element === sElToAttachTo);
+        if (!sD || sD.type === 'textShape' || sD.type === 'group' || !sD.shapeEl || typeof sD.shapeEl.getBBox !== 'function') { 
+            return {x: isNaN(gX) ? 0 : gX, y: isNaN(gY) ? 0 : gY, anchorType: null};
+        }
+        const vS = sD.shapeEl; 
+        const gT = sD.element.transform.baseVal.consolidate(); 
+        const gM = gT ? gT.matrix : svgCanvas.createSVGMatrix();
+        const iGM = gM.inverse();
+        let pt = svgCanvas.createSVGPoint(); pt.x = gX; pt.y = gY;
+        const lPt = pt.matrixTransform(iGM); 
+        let cX, cY; 
+        let type = 'edge'; 
+        try {
+            const bbox = vS.getBBox(); 
+            if (vS.tagName.toLowerCase() === 'circle' || vS.tagName.toLowerCase() === 'ellipse') {
+                const shapeCx = parseFloat(vS.getAttribute('cx') || 0);
+                const shapeCy = parseFloat(vS.getAttribute('cy') || 0);
+                const rx = parseFloat(vS.getAttribute(vS.tagName === 'circle' ? 'r' : 'rx') || 0);
+                const ry = parseFloat(vS.getAttribute(vS.tagName === 'circle' ? 'r' : 'ry') || 0);
+                const ang = Math.atan2(lPt.y - shapeCy, lPt.x - shapeCx);
+                cX = shapeCx + rx * Math.cos(ang); cY = shapeCy + ry * Math.sin(ang);
+                const PI4 = Math.PI / 4;
+                if (ang > -PI4 && ang <= PI4) type = 'right';
+                else if (ang > PI4 && ang <= 3 * PI4) type = 'bottom';
+                else if (ang > 3 * PI4 || ang <= -3 * PI4) type = 'left';
+                else type = 'top';
+            } else { 
+                cX = Math.max(bbox.x, Math.min(lPt.x, bbox.x + bbox.width));
+                cY = Math.max(bbox.y, Math.min(lPt.y, bbox.y + bbox.height));
+                const dTop = Math.abs(lPt.y - bbox.y);
+                const dBottom = Math.abs(lPt.y - (bbox.y + bbox.height));
+                const dLeft = Math.abs(lPt.x - bbox.x);
+                const dRight = Math.abs(lPt.x - (bbox.x + bbox.width));
+                const minDist = Math.min(dTop, dBottom, dLeft, dRight);
+                if (minDist === dTop) { cY = bbox.y; type = 'top'; } 
+                else if (minDist === dBottom) { cY = bbox.y + bbox.height; type = 'bottom'; } 
+                else if (minDist === dLeft) { cX = bbox.x; type = 'left'; } 
+                else { cX = bbox.x + bbox.width; type = 'right'; }
+            }
+        } catch (e) { console.warn("Error in getClosestPointOnShapeForLine:", e); cX = lPt.x; cY = lPt.y; }
+        let globalCPt = svgCanvas.createSVGPoint(); globalCPt.x = cX; globalCPt.y = cY;
+        globalCPt = globalCPt.matrixTransform(gM); 
+        return { x: isNaN(globalCPt.x) ? 0 : globalCPt.x, y: isNaN(globalCPt.y) ? 0 : globalCPt.y, anchorType: type };
+    }
+
+    // Core functions from main-setup.js needed by history.js
+    // These are defined here so history.js can access them.
+    // The full main-setup.js logic (event listeners etc.) comes later.
+
+    function updateTextControlsForSelected() {
+        if (!fontFamilyInput) return;
+        let dis = true;
+        let cur = { fontFamily: nextFontFamily, fontSize: nextFontSize, fontWeightBold: nextFontBold, fontStyleItalic: nextFontItalic, fill: nextFontColor };
+        if (selectedElements.length === 1) {
+            const sel = selectedElements[0];
+            let elD; let txtElToInsp = null;
+            if (sel.classList.contains('text-shape')) { elD = shapes.find(s => s.element === sel && s.type === 'textShape'); txtElToInsp = elD ? elD.element : null; }
+            else if (sel.classList.contains('shape')) { elD = shapes.find(s => s.element === sel); txtElToInsp = elD ? elD.textEl : null; }
+            else if (sel.classList.contains('line')) { elD = lines.find(l => l.element === sel); txtElToInsp = elD ? elD.textEl : null; }
+            if (txtElToInsp) {
+                dis = false;
+                const comp = getComputedStyle(txtElToInsp);
+                cur.fontFamily = txtElToInsp.style.fontFamily || comp.fontFamily || nextFontFamily;
+                cur.fontSize = parseInt(txtElToInsp.style.fontSize || comp.fontSize) || nextFontSize;
+                cur.fontWeightBold = (txtElToInsp.style.fontWeight || comp.fontWeight) === 'bold';
+                cur.fontStyleItalic = (txtElToInsp.style.fontStyle || comp.fontStyle) === 'italic';
+                let computedFill = txtElToInsp.style.fill || comp.fill || nextFontColor;
+                cur.fill = rgbToHex(computedFill);
+            }
+        }
+        fontFamilyInput.value = cur.fontFamily;
+        fontSizeInput.value = cur.fontSize;
+        fontBoldBtn.classList.toggle('bg-blue-200', cur.fontWeightBold);
+        fontItalicBtn.classList.toggle('bg-blue-200', cur.fontStyleItalic);
+        fontColorInput.value = cur.fill;
+        [fontFamilyInput, fontSizeInput, fontBoldBtn, fontItalicBtn, fontColorInput].forEach(el => { if (el) el.disabled = dis; });
+    }
+
+    function updateInspector() {
+        if (!svgInspectorPane || !svgCodeEditor || !applySvgChangesBtn) return;
+        svgInspectorPane.classList.remove('hidden');
+        if (selectedElements.length === 1) {
+            let elToInsp = selectedElements[0];
+            svgCodeEditor.value = formatSVG(elToInsp.outerHTML);
+            svgCodeEditor.disabled = false;
+            applySvgChangesBtn.disabled = false;
+        } else if (selectedElements.length > 1) {
+            svgCodeEditor.value = "Multiple elements selected.";
+            svgCodeEditor.disabled = true;
+            applySvgChangesBtn.disabled = true;
+        } else {
+            svgCodeEditor.value = "Select an element...";
+            svgCodeEditor.disabled = true;
+            applySvgChangesBtn.disabled = true;
+        }
+    }
+
+    function clearSelectionsInternal(saveHistory = true) { // Renamed from clearSelections
+        selectedElements.forEach(el => {
+            el.classList.remove('selected');
+            const lD = lines.find(l => l.id === el.id);
+            if (lD) {
+                if (lD.centerHandleElement) lD.centerHandleElement.style.visibility = 'hidden';
+                if (svgCanvas) svgCanvas.querySelectorAll(`.line-handle[data-parent-id="${lD.id}"]`).forEach(h => h.style.visibility = 'hidden');
+            }
+        });
+        setSelectedElementsState([]);
+        updateInspector();
+        updateTextControlsForSelected();
+    }
+    
+    function toggleSelectionInternal(el) { // Renamed from toggleSelection
+        if (!el) return;
+        let actualElToSel = el;
+        let lDForHandles = null;
+        const parentGroup = actualElToSel.closest('g.shape.group');
+        if (parentGroup && actualElToSel !== parentGroup &&
+            !actualElToSel.classList.contains('resize-handle') &&
+            !actualElToSel.classList.contains('connection-point') &&
+            !actualElToSel.classList.contains('line-handle') &&
+            !actualElToSel.classList.contains('line-center-handle')) {
+            actualElToSel = parentGroup;
+        }
+        if (actualElToSel.classList.contains('line-center-handle') || actualElToSel.classList.contains('line-handle')) {
+            const pId = actualElToSel.dataset.parentId;
+            const lineElement = document.getElementById(pId);
+            if (!lineElement) return; 
+            actualElToSel = lineElement;
+        }
+        lDForHandles = lines.find(l => l.id === actualElToSel.id); 
+        const currentSelection = [...selectedElements];
+        const idx = currentSelection.indexOf(actualElToSel);
+        if (idx > -1) {
+            currentSelection.splice(idx, 1);
+            actualElToSel.classList.remove('selected');
+            if (lDForHandles) {
+                if (lDForHandles.centerHandleElement) lDForHandles.centerHandleElement.style.visibility = 'hidden';
+                if (svgCanvas) svgCanvas.querySelectorAll(`.line-handle[data-parent-id="${lDForHandles.id}"]`).forEach(h => h.style.visibility = 'hidden');
+            }
+        } else {
+            currentSelection.push(actualElToSel);
+            actualElToSel.classList.add('selected');
+            if (lDForHandles) {
+                if (lDForHandles.centerHandleElement) lDForHandles.centerHandleElement.style.visibility = 'visible';
+                if (svgCanvas) svgCanvas.querySelectorAll(`.line-handle[data-parent-id="${lDForHandles.id}"]`).forEach(h => h.style.visibility = 'visible');
+            }
+            if (actualElToSel.classList.contains('line')) {
+                if(lineColorCtrl) lineColorCtrl.value = actualElToSel.getAttribute('stroke') || nextLineColor;
+                const dA = actualElToSel.getAttribute('stroke-dasharray');
+                if(lineStyleCtrl) {
+                    if (dA === '5,5') lineStyleCtrl.value = 'dashed';
+                    else if (dA === '2,2') lineStyleCtrl.value = 'dotted';
+                    else lineStyleCtrl.value = 'solid';
+                }
+                if(arrowStyleCtrl) arrowStyleCtrl.value = actualElToSel.hasAttribute('marker-end') ? 'end' : 'none';
+            } else if (actualElToSel.classList.contains('shape') && !actualElToSel.classList.contains('text-shape') && !actualElToSel.classList.contains('group')) {
+                const sV = actualElToSel.querySelector('rect,circle,ellipse');
+                if (sV) {
+                    if(lineColorCtrl) lineColorCtrl.value = sV.getAttribute('stroke') || nextLineColor;
+                    if(fillColorCtrl) fillColorCtrl.value = sV.getAttribute('fill') || nextFillColor;
+                }
+            }
+        }
+        setSelectedElementsState(currentSelection);
+        updateInspector();
+        updateTextControlsForSelected();
+    }
+
+    function clearCanvasAndStateInternal(saveHistory = true) { // Renamed from clearCanvasAndState
+        const elsToRemove = [];
+        if (svgCanvas) {
+            for (let i = 0; i < svgCanvas.children.length; i++) {
+                const child = svgCanvas.children[i];
+                if (child.tagName !== 'defs') elsToRemove.push(child);
+            }
+        }
+        elsToRemove.forEach(el => el.remove());
+        setShapesState([]);
+        setLinesState([]);
+        clearSelectionsInternal(false); // Use the internal version
+        if (saveHistory) saveState("clear canvas"); // saveState is from history.js, will be defined next
+        updateUndoRedoButtons(); // from history.js
+    }
+
+
+    // Content of history.js
+    // Aliases for functions that were previously imported from main-setup.js
+    const clearCanvasAndState = clearCanvasAndStateInternal;
+    const clearSelections = clearSelectionsInternal;
+    const toggleSelection = toggleSelectionInternal;
+    // updateInspector and updateTextControlsForSelected are already defined globally in this script
+
+    function saveState(actionDescription = "action") {
+        const handlesToRemoveTemporarily = [];
+        if (svgCanvas) {
+            svgCanvas.querySelectorAll('.line-handle, .line-center-handle').forEach(h => {
+                handlesToRemoveTemporarily.push({el: h, parent: h.parentNode, nextSibling: h.nextSibling});
+                h.remove();
+            });
+        }
+        const svgString = svgCanvas ? svgCanvas.innerHTML : '';
+        handlesToRemoveTemporarily.forEach(hInfo => {
+            if (hInfo.parent) {
+                if (hInfo.nextSibling && hInfo.nextSibling.parentNode === hInfo.parent) {
+                    hInfo.parent.insertBefore(hInfo.el, hInfo.nextSibling);
+                } else { hInfo.parent.appendChild(hInfo.el); }
+            }
+        });
+        const shapesDataClone = shapes.map(s => ({
+            ...s, element: null, shapeEl: null, textEl: null,
+            connections: [...s.connections], ...(s.type === 'group' && {children: [...(s.children || [])]})
+        }));
+        const linesDataClone = lines.map(l => ({...l, element: null, textEl: null, centerHandleElement: null}));
+        historyStack.push({
+            svgString, shapesDataClone, linesDataClone,
+            selectionIds: selectedElements.map(el => el.id)
+        });
+        if (historyStack.length > HISTORY_LIMIT) historyStack.shift();
+        redoStack.length = 0;
+        updateUndoRedoButtons();
+    }
+
+    function restoreState(stateToRestore) {
+        if (!stateToRestore) return;
+        clearCanvasAndState(false);
+        if (svgCanvas) svgCanvas.innerHTML = stateToRestore.svgString;
+        setShapesState([]); 
+        setLinesState([]); 
+        const allRestoredElements = {};
+        if (svgCanvas) svgCanvas.querySelectorAll('[id]').forEach(el => { allRestoredElements[el.id] = el; });
+        stateToRestore.shapesDataClone.forEach(sData => {
+            const gEl = allRestoredElements[sData.id];
+            if (gEl) {
+                const sEl = (sData.type !== 'textShape' && sData.type !== 'group') ? gEl.querySelector('rect, circle, ellipse') : null;
+                const tEl = gEl.querySelector('text.svg-text-label') || (sData.type === 'textShape' ? gEl : null);
+                addShapeToState({...sData, element: gEl, shapeEl: sEl, textEl: tEl}); // Use addShapeToState to repopulate AppState.shapes
+            }
+        });
+        stateToRestore.linesDataClone.forEach(lData => {
+            const lEl = allRestoredElements[lData.id];
+            if (lEl) {
+                const tEl = svgCanvas.querySelector(`text.svg-text-label[data-line-id="${lData.id}"]`);
+                const nLD = {...lData, element: lEl, textEl: tEl, centerHandleElement: null};
+                addLineToState(nLD); // Use addLineToState
+                recreateLineHandles(nLD);
+            }
+        });
+        shapes.forEach(s => { // Iterate over newly restored shapes in AppState.shapes
+            s.connections = [];
+            const oSD = stateToRestore.shapesDataClone.find(sd => sd.id === s.id);
+            if (oSD?.connections) oSD.connections.forEach(conn => { s.connections.push({...conn}); });
+            if (s.type !== 'textShape' && s.type !== 'group') {
+                addConnectionPoints(s); addResizeHandles(s);
+            } else if (s.type === 'group') { // Ensure handles are added for groups too
+                 addResizeHandles(s);
+            }
+        });
+        clearSelections(false);
+        if (stateToRestore.selectionIds) {
+            setSelectedElementsState([]);
+            stateToRestore.selectionIds.forEach(id => {
+                const elS = allRestoredElements[id];
+                if (elS) toggleSelection(elS);
+            });
+        }
+        updateInspector();
+        updateUndoRedoButtons();
+        updateTextControlsForSelected();
+    }
+
+    function undo() {
+        if (historyStack.length > 0) {
+            const cS = historyStack.pop();
+            redoStack.push(cS);
+            if (historyStack.length > 0) restoreState(historyStack[historyStack.length - 1]);
+            else clearCanvasAndState(false);
+        }
+        updateUndoRedoButtons();
+    }
+
+    function redo() {
+        if (redoStack.length > 0) {
+            const nS = redoStack.pop();
+            historyStack.push(nS);
+            restoreState(nS);
+        }
+        updateUndoRedoButtons();
+    }
+
+    function updateUndoRedoButtons() {
+        if (undoBtn && redoBtn) {
+            undoBtn.disabled = historyStack.length === 0;
+            redoBtn.disabled = redoStack.length === 0;
+        }
+    }
+
+    // Content of tools.js
+    function setTool(newToolName) {
+        setCurrentToolState(newToolName); 
+        if (!svgCanvas || !selectToolBtn) { /* console.warn("DOM elements not ready for setTool"); */ }
+        document.body.classList.toggle('line-tool-active', newToolName === 'line' || newToolName === 'join');
+        document.body.classList.toggle('join-tool-active', newToolName === 'join');
+        if (svgCanvas) { 
+            if (newToolName === 'text') {
+                svgCanvas.style.cursor = 'text';
+                svgCanvas.querySelectorAll('.svg-text-label,.text-shape').forEach(l => l.style.pointerEvents = 'auto');
+            } else {
+                svgCanvas.style.cursor = (newToolName === 'select') ? 'default' :
+                    (newToolName === 'line' || newToolName === 'rect' || newToolName === 'circle' || newToolName === 'ellipse' ? 'crosshair' : 'default');
+                svgCanvas.querySelectorAll('.svg-text-label,.text-shape').forEach(l => l.style.pointerEvents = 'none');
+            }
+        }
+        const allToolButtons = [ selectToolBtn, textToolBtn, rectToolBtn, circleToolBtn, ovalToolBtn, lineToolBtn, joinToolBtn, unjoinToolBtn ];
+        allToolButtons.forEach(btn => { if (btn) btn.classList.remove('ring-2', 'ring-offset-2', 'ring-blue-500'); });
+        const toolButtonMap = {
+            'select': selectToolBtn, 'text': textToolBtn, 'rect': rectToolBtn,
+            'circle': circleToolBtn, 'ellipse': ovalToolBtn, 'line': lineToolBtn,
+            'join': joinToolBtn, 'unjoin': unjoinToolBtn
+        };
+        if (toolButtonMap[newToolName] && toolButtonMap[newToolName]) {
+            toolButtonMap[newToolName].classList.add('ring-2', 'ring-offset-2', 'ring-blue-500');
+        }
+    }
+
+    // Remaining content of main-setup.js
+    function applyTextStylesToElement(tEl, styles) {
+        if (!tEl) return;
+        if (styles.fontFamily !== undefined) tEl.style.fontFamily = styles.fontFamily;
+        if (styles.fontSize !== undefined) tEl.style.fontSize = styles.fontSize;
+        if (styles.fontWeight !== undefined) tEl.style.fontWeight = styles.fontWeight;
+        if (styles.fontStyle !== undefined) tEl.style.fontStyle = styles.fontStyle;
+        if (styles.fill !== undefined) tEl.style.fill = styles.fill;
+    }
+
+    function applyTextStyles(styles) {
+        selectedElements.forEach(sel => {
+            let elD; let tEl = null;
+            if (sel.classList.contains('text-shape')) { elD = shapes.find(s => s.element === sel && s.type === 'textShape'); tEl = elD ? elD.element : null; }
+            else if (sel.classList.contains('shape')) { elD = shapes.find(s => s.element === sel); tEl = elD ? elD.textEl : null; }
+            else if (sel.classList.contains('line')) { elD = lines.find(l => l.element === sel); tEl = elD ? elD.textEl : null; }
+            if (tEl) { applyTextStylesToElement(tEl, styles); if (elD && tEl.textContent !== elD.textContent) elD.textContent = tEl.textContent; }
+        });
+        if (selectedElements.length > 0) saveState("apply text styles");
+        if (selectedElements.length === 1) updateInspector();
+    }
+    
+    function showTextEditor(elD, bboxEl) {
+        setTextEditingElementData(elD);
+        const bbox = bboxEl.getBBox(); 
+        const CTM = svgCanvas.getScreenCTM();
+        if (!CTM) return;
+        let oX, oY, oW = 150, oH = 80;
+        if (elD.type === 'group') {
+            const groupBBoxGlobal = getGlobalBBox(elD.element, svgCanvas); 
+            if (groupBBoxGlobal) {
+                oW = Math.max(120, groupBBoxGlobal.width * 0.5, 150); 
+                oH = Math.max(60, groupBBoxGlobal.height * 0.3, 80);
+                oX = groupBBoxGlobal.x + (groupBBoxGlobal.width / 2) - (oW / 2);
+                oY = groupBBoxGlobal.y + (groupBBoxGlobal.height / 2) - (oH / 2);
+            } else { oX = 200; oY = 100; }
+        } else if (elD.type === 'textShape') {
+            let pt = svgCanvas.createSVGPoint(); pt.x = parseFloat(bboxEl.getAttribute('x')); pt.y = parseFloat(bboxEl.getAttribute('y'));
+            let screenPt = pt.matrixTransform(CTM);
+            oW = Math.max(120, bbox.width * CTM.a + 30);
+            oH = Math.max(60, bbox.height * CTM.d + 40);
+            oX = screenPt.x - oW / 2; 
+            oY = screenPt.y - bbox.height * CTM.d / 2 - oH / 2; 
+        } else if (elD.element.classList.contains('shape')) { 
+            const gT = elD.element.transform.baseVal.consolidate();
+            const m = gT ? gT.matrix : svgCanvas.createSVGMatrix();
+            let pt = svgCanvas.createSVGPoint(); pt.x = 0; pt.y = 0; 
+            let screenPt = pt.matrixTransform(m.multiply(CTM)); 
+            oW = Math.max(120, bbox.width * CTM.a * .8);
+            oH = Math.max(60, bbox.height * CTM.d * .5, 60);
+            oX = screenPt.x - oW / 2;
+            oY = screenPt.y - oH / 2;
+        } else { 
+            const vEl = elD.element;
+            const x1 = parseFloat(vEl.getAttribute("x1")), y1 = parseFloat(vEl.getAttribute("y1"));
+            const x2 = parseFloat(vEl.getAttribute("x2")), y2 = parseFloat(vEl.getAttribute("y2"));
+            let pS = svgCanvas.createSVGPoint(); pS.x = x1; pS.y = y1; let sPS = pS.matrixTransform(CTM);
+            let pE = svgCanvas.createSVGPoint(); pE.x = x2; pE.y = y2; let sPE = pE.matrixTransform(CTM);
+            let sPM = svgCanvas.createSVGPoint(); sPM.x = (sPS.x + sPE.x) / 2; sPM.y = (sPS.y + sPE.y) / 2;
+            oW = Math.max(120, Math.abs(sPE.x - sPS.x) * .5, 100); oH = 60;
+            oX = sPM.x - oW / 2; oY = sPM.y - oH / 2 - 10; 
+        }
+        const cR = svgCanvasContainer.getBoundingClientRect();
+        textInputOverlay.style.left = Math.max(0, oX - cR.left + svgCanvasContainer.scrollLeft) + 'px';
+        textInputOverlay.style.top = Math.max(0, oY - cR.top + svgCanvasContainer.scrollTop) + 'px';
+        textInputOverlay.style.width = oW + 'px'; textInputOverlay.style.height = oH + 'px';
+        textEditorInput.value = elD.textContent || "";
+        textInputOverlay.classList.remove('hidden');
+        textEditorInput.focus(); textEditorInput.select();
+        updateTextControlsForSelected(); 
+    }
+
+    function saveTextEditInternal() {
+        if (textEditingElementData) {
+            const nT = textEditorInput.value;
+            textEditingElementData.textContent = nT;
+            const tEl = textEditingElementData.textEl || (textEditingElementData.type === 'textShape' ? textEditingElementData.element : null);
+            if (!tEl) { hideTextEditorInternal(); return; }
+            while (tEl.firstChild) tEl.removeChild(tEl.firstChild);
+            const lArr = nT.split('\n');
+            const bX = (textEditingElementData.type === 'textShape' || textEditingElementData.element.classList.contains('line')) ? parseFloat(tEl.getAttribute('x')) : 0;
+            if (lArr.length > 1) { lArr.forEach((l, i) => { const ts = document.createElementNS(SVG_NAMESPACE, "tspan"); ts.setAttribute("x", String(bX)); ts.setAttribute("dy", i === 0 ? "0" : "1.2em"); ts.textContent = l; tEl.appendChild(ts); }); }
+            else { tEl.textContent = nT; }
+            updateTextLabelPosition(textEditingElementData); // shape's version
+            applyTextStylesToElement(tEl, { fontFamily: fontFamilyInput.value, fontSize: fontSizeInput.value + 'px', fontWeight: fontBoldBtn.classList.contains('bg-blue-200') ? 'bold' : 'normal', fontStyle: fontItalicBtn.classList.contains('bg-blue-200') ? 'italic' : 'normal', fill: fontColorInput.value });
+            if (selectedElements.length === 1) updateInspector();
+            saveState("save text edit");
+        }
+        hideTextEditorInternal();
+    }
+
+    function hideTextEditorInternal() { textInputOverlay.classList.add('hidden'); setTextEditingElementData(null); }
+
+    function removeElementDataInternal(el) {
+        const id = el.id;
+        const shapeIndex = shapes.findIndex(s => s.id === id);
+        if (shapeIndex > -1) {
+            const shapeData = shapes.splice(shapeIndex, 1)[0];
+            if (shapeData.type !== 'textShape' && shapeData.type !== 'group') {
+                [...shapeData.connections].forEach(conn => {
+                    const lineDataIndex = lines.findIndex(l => l.id === conn.lineId);
+                    if (lineDataIndex > -1) {
+                        const lineDataToRemove = lines.splice(lineDataIndex, 1)[0];
+                        if (lineDataToRemove.element.parentNode) lineDataToRemove.element.remove();
+                        if (lineDataToRemove.centerHandleElement?.parentNode) lineDataToRemove.centerHandleElement.remove();
+                        svgCanvas.querySelectorAll(`.line-handle[data-parent-id="${lineDataToRemove.id}"]`).forEach(h => h.remove());
+                        if (lineDataToRemove.textEl?.parentNode) lineDataToRemove.textEl.remove();
+                    }
+                });
+            } 
+            setShapesState([...shapes]);
+        } else {
+            const lineIndex = lines.findIndex(l => l.id === id);
+            if (lineIndex > -1) {
+                const lineDataToRemove = lines.splice(lineIndex, 1)[0];
+                svgCanvas.querySelectorAll(`.line-handle[data-parent-id="${id}"], .line-center-handle[data-parent-id="${id}"]`).forEach(h => h.remove());
+                if (lineDataToRemove.textEl?.parentNode) lineDataToRemove.textEl.remove();
+                shapes.forEach(s => { s.connections = s.connections.filter(conn => conn.lineId !== id); });
+                setLinesState([...lines]);
+            }
+        }
+    }
+    
+    window.addEventListener('DOMContentLoaded', () => {
+        initDomElements(); // Initialize DOM elements
+
+        const dropdowns = document.querySelectorAll('.dropdown');
+        dropdowns.forEach(dropdownContainer => {
+            const triggerButton = dropdownContainer.querySelector('button:first-child');
+            const dropdownContent = dropdownContainer.querySelector('.dropdown-content');
+            if (triggerButton && dropdownContent) {
+                triggerButton.addEventListener('click', (event) => {
+                    event.stopPropagation();
+                    const isOpen = dropdownContent.style.display === 'block';
+                    document.querySelectorAll('.dropdown-content').forEach(otherContent => {
+                        if (otherContent !== dropdownContent) otherContent.style.display = 'none';
+                    });
+                    dropdownContent.style.display = isOpen ? 'none' : 'block';
+                });
+            }
+        });
+        document.addEventListener('click', (event) => {
+            if (!event.target.closest('.dropdown')) {
+                document.querySelectorAll('.dropdown-content').forEach(content => content.style.display = 'none');
+            }
+        });
+
+        const diagramExamplesData = {
+            neuralNetwork: `<text id="text_nn_title_input" x="70" y="30" class="svg-text-label text-shape draggable" font-weight="bold">Input Layer</text><g id="group_nn_input1" class="shape draggable" transform="translate(70,80)"><circle cx="0" cy="0" r="15" fill="#fef3c7" stroke="#f59e0b"></circle><text x="0" y="0" class="svg-text-label">I1</text></g><g id="group_nn_input2" class="shape draggable" transform="translate(70,130)"><circle cx="0" cy="0" r="15" fill="#fef3c7" stroke="#f59e0b"></circle><text x="0" y="0" class="svg-text-label">I2</text></g><g id="group_nn_input3" class="shape draggable" transform="translate(70,180)"><circle cx="0" cy="0" r="15" fill="#fef3c7" stroke="#f59e0b"></circle><text x="0" y="0" class="svg-text-label">I3</text></g><text id="text_nn_title_hidden1" x="250" y="30" class="svg-text-label text-shape draggable" font-weight="bold">Hidden Layer 1</text><g id="group_nn_hiddenA" class="shape draggable" transform="translate(250,60)"><circle cx="0" cy="0" r="15" fill="#e0f2fe" stroke="#38bdf8"></circle><text x="0" y="0" class="svg-text-label">H1A</text></g><g id="group_nn_hiddenB" class="shape draggable" transform="translate(250,105)"><circle cx="0" cy="0" r="15" fill="#e0f2fe" stroke="#38bdf8"></circle><text x="0" y="0" class="svg-text-label">H1B</text></g><g id="group_nn_hiddenC" class="shape draggable" transform="translate(250,150)"><circle cx="0" cy="0" r="15" fill="#e0f2fe" stroke="#38bdf8"></circle><text x="0" y="0" class="svg-text-label">H1C</text></g><g id="group_nn_hiddenD" class="shape draggable" transform="translate(250,195)"><circle cx="0" cy="0" r="15" fill="#e0f2fe" stroke="#38bdf8"></circle><text x="0" y="0" class="svg-text-label">H1D</text></g><text id="text_nn_title_hidden2" x="400" y="30" class="svg-text-label text-shape draggable" font-weight="bold">Hidden Layer 2</text><g id="group_nn_hiddenE" class="shape draggable" transform="translate(400,80)"><circle cx="0" cy="0" r="15" fill="#e0f2fe" stroke="#38bdf8"></circle><text x="0" y="0" class="svg-text-label">H2E</text></g><g id="group_nn_hiddenF" class="shape draggable" transform="translate(400,130)"><circle cx="0" cy="0" r="15" fill="#e0f2fe" stroke="#38bdf8"></circle><text x="0" y="0" class="svg-text-label">H2F</text></g><g id="group_nn_hiddenG" class="shape draggable" transform="translate(400,180)"><circle cx="0" cy="0" r="15" fill="#e0f2fe" stroke="#38bdf8"></circle><text x="0" y="0" class="svg-text-label">H2G</text></g><text id="text_nn_title_output" x="530" y="30" class="svg-text-label text-shape draggable" font-weight="bold">Output Layer</text><g id="group_nn_outputX" class="shape draggable" transform="translate(530,105)"><circle cx="0" cy="0" r="15" fill="#fef3c7" stroke="#f59e0b"></circle><text x="0" y="0" class="svg-text-label">O1</text></g><g id="group_nn_outputY" class="shape draggable" transform="translate(530,155)"><circle cx="0" cy="0" r="15" fill="#fef3c7" stroke="#f59e0b"></circle><text x="0" y="0" class="svg-text-label">O2</text></g><line id="line_nn_i1h1a" x1="85" y1="80" x2="235" y2="60" stroke="#6b7280" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="line_nn_i2h1b" x1="85" y1="130" x2="235" y2="105" stroke="#6b7280" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="line_nn_i3h1c" x1="85" y1="180" x2="235" y2="150" stroke="#6b7280" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="line_nn_i2h1d" x1="85" y1="130" x2="235" y2="195" stroke="#6b7280" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="line_nn_h1ah2e" x1="265" y1="60" x2="385" y2="80" stroke="#6b7280" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="line_nn_h1bh2f" x1="265" y1="105" x2="385" y2="130" stroke="#6b7280" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="line_nn_h1ch2g" x1="265" y1="150" x2="385" y2="180" stroke="#6b7280" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="line_nn_h1dh2f" x1="265" y1="195" x2="385" y2="130" stroke="#6b7280" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="line_nn_h2eo1" x1="415" y1="80" x2="515" y2="105" stroke="#6b7280" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="line_nn_h2fo2" x1="415" y1="130" x2="515" y2="155" stroke="#6b7280" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="line_nn_h2go1" x1="415" y1="180" x2="515" y2="105" stroke="#6b7280" class="svg-line line connectable" marker-end="url(#arrowEnd)"/>`,
+            mazeAnalogy: `<rect id="rect_maze_bg" x="50" y="50" width="300" height="200" fill="#f3f4f6" stroke="#d1d5db" stroke-width="2" rx="10" class="shape draggable"/><text id="text_maze_input" x="70" y="155" class="svg-text-label text-shape draggable" font-weight="bold">INPUT</text><line id="line_maze_in" x1="120" y1="150" x2="150" y2="150" class="svg-line line connectable" stroke="#6b7280" marker-end="url(#arrowEnd)"/><path id="path_maze_1" d="M 150 150 C 180 120, 200 180, 230 150 C 260 120, 280 180, 310 150" stroke="#9ca3af" stroke-width="2" fill="none" stroke-dasharray="5,5" class="line connectable"/><path id="path_maze_2" d="M 150 150 Q 190 190, 230 150 T 310 150" stroke="#9ca3af" stroke-width="2" fill="none" class="line connectable"/><text id="text_maze_hidden" x="200" y="40" class="svg-text-label text-shape draggable" font-weight="bold">Hidden Layers (The "Maze")</text><text id="text_maze_output" x="320" y="155" class="svg-text-label text-shape draggable" font-weight="bold">OUTPUT</text><line id="line_maze_out" x1="310" y1="150" x2="280" y2="150" class="svg-line line connectable" stroke="#6b7280" marker-start="url(#arrowEnd)"/><text id="text_maze_caption" x="200" y="270" text-anchor="middle" class="svg-text-label text-shape draggable" style="font-size:10px;">Information transforms through complex pathways.</text>`,
+            ragFlow: `<g id="g_rag_user" class="shape draggable" transform="translate(80,180)"><rect x="-60" y="-30" width="120" height="60" fill="#e0f2fe" stroke="#38bdf8"></rect><text x="0" y="0" class="svg-text-label">User Prompt</text></g><g id="g_rag_retriever" class="shape draggable" transform="translate(270,100)"><rect x="-60" y="-30" width="120" height="60" fill="#a5f3fc" stroke="#0891b2"></rect><text x="0" y="0" class="svg-text-label">Retriever</text></g><g id="g_rag_knowledge" class="shape draggable" transform="translate(270,260)"><rect x="-75" y="-30" width="150" height="60" fill="#a7f3d0" stroke="#047857"></rect><text x="0" y="0" class="svg-text-label">External Knowledge</text></g><g id="g_rag_augmented" class="shape draggable" transform="translate(470,180)"><rect x="-75" y="-30" width="150" height="60" fill="#e0f2fe" stroke="#38bdf8"></rect><text x="0" y="-5" class="svg-text-label">Augmented Prompt</text><text x="0" y="10" class="svg-text-label" style="font-size:10px;">(Prompt + Retrieved Info)</text></g><g id="g_rag_llm" class="shape draggable" transform="translate(680,180)"><rect x="-40" y="-30" width="80" height="60" fill="#fef3c7" stroke="#f59e0b"></rect><text x="0" y="0" class="svg-text-label">LLM</text></g><line id="l_rag_1" x1="140" y1="180" x2="210" y2="100" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_rag_2" x1="270" y1="130" x2="270" y2="230" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_rag_3" x1="345" y1="260" x2="395" y2="180" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_rag_4" x1="140" y1="180" x2="395" y2="180" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_rag_5" x1="545" y1="180" x2="640" y2="180" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><text id="text_rag_response" x="730" y="180" text-anchor="start" class="svg-text-label text-shape draggable">Grounded Response</text>`,
+            aiAgentFlow: `<g id="g_agent_goal" class="shape draggable" transform="translate(300,50)"><rect x="-50" y="-25" width="100" height="50" fill="#e0f2fe" stroke="#38bdf8"></rect><text x="0" y="0" class="svg-text-label">User Goal</text></g><g id="g_agent_agent" class="shape draggable" transform="translate(300,160)"><rect x="-75" y="-40" width="150" height="80" fill="#d8b4fe" stroke="#7e22ce"></rect><text x="0" y="-5" class="svg-text-label">Agent</text><text x="0" y="15" class="svg-text-label" style="font-size:12px;">(LLM Brain)</text></g><g id="g_agent_tools" class="shape draggable" transform="translate(100,280)"><rect x="-60" y="-25" width="120" height="50" fill="#a7f3d0" stroke="#047857"></rect><text x="0" y="-5" class="svg-text-label">Tools</text><text x="0" y="10" class="svg-text-label" style="font-size:10px;">(API, Search, DB)</text></g><g id="g_agent_action" class="shape draggable" transform="translate(300,280)"><rect x="-50" y="-25" width="100" height="50" fill="#e0f2fe" stroke="#38bdf8"></rect><text x="0" y="0" class="svg-text-label">Action</text></g><g id="g_agent_result" class="shape draggable" transform="translate(500,280)"><rect x="-50" y="-25" width="100" height="50" fill="#e0f2fe" stroke="#38bdf8"></rect><text x="0" y="0" class="svg-text-label">Result</text></g><line id="l_agent_1" x1="300" y1="75" x2="300" y2="120" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_agent_2" x1="225" y1="160" x2="160" y2="255" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_agent_3" x1="160" y1="280" x2="250" y2="280" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_agent_4" x1="350" y1="280" x2="450" y2="280" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><path id="path_agent_loop" d="M 500 255 Q 550 160 375 160" class="svg-line line connectable" stroke="#6b7280" stroke-dasharray="5,5" fill="none" marker-end="url(#arrowEnd)"/> <text id="text_agent_process" x="450" y="140" class="svg-text-label text-shape draggable" style="font-size:10px;">Processes Result / Refines Plan</text>`,
+            moeArchitecture: `<g id="g_moe_input" class="shape draggable" transform="translate(70,175)"><rect x="-50" y="-25" width="100" height="50" fill="#e0f2fe" stroke="#38bdf8"></rect><text x="0" y="0" class="svg-text-label">Input Token</text></g><g id="g_moe_router" class="shape draggable" transform="translate(200,175)"><rect x="-50" y="-25" width="100" height="50" fill="#c4b5fd" stroke="#6d28d9"></rect><text x="0" y="0" class="svg-text-label">Router</text></g><text id="text_moe_pool" x="320" y="15" class="svg-text-label text-shape draggable" font-weight="bold">Pool of Experts</text><g id="g_moe_exp1" class="shape draggable" transform="translate(320,50)"><rect x="-40" y="-20" width="80" height="40" fill="#a7f3d0" stroke="#047857"></rect><text x="0" y="0" class="svg-text-label" style="font-size:10px;">Expert 1</text></g><g id="g_moe_exp2" class="shape draggable" transform="translate(320,130)"><rect x="-40" y="-20" width="80" height="40" fill="#a7f3d0" stroke="#047857"></rect><text x="0" y="0" class="svg-text-label" style="font-size:10px;">Expert 2</text></g><text id="text_moe_more_experts" x="320" y="200" class="svg-text-label text-shape draggable" style="font-size:10px;">... (N Experts)</text><g id="g_moe_output" class="shape draggable" transform="translate(500,175)"><rect x="-60" y="-25" width="120" height="50" fill="#e0f2fe" stroke="#38bdf8"></rect><text x="0" y="0" class="svg-text-label">Combined Output</text></g><line id="l_moe_1" x1="120" y1="175" x2="150" y2="175" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_moe_2" x1="250" y1="175" x2="280" y2="50" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)" stroke-dasharray="4,4"/><line id="l_moe_3" x1="250" y1="175" x2="280" y2="130" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)" stroke-dasharray="4,4"/><line id="l_moe_4" x1="360" y1="50" x2="440" y2="150" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_moe_5" x1="360" y1="130" x2="440" y2="170" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><text id="text_moe_router_selects" x="265" y="100" class="svg-text-label text-shape draggable" style="font-size:10px; writing-mode: tb;" transform="rotate(90 260 100)">Router selects e.g. 2 experts</text>`,
+            thinkingStep: `<g id="g_think_prompt" class="shape draggable" transform="translate(100,150)"><rect x="-65" y="-25" width="130" height="50" fill="#e0f2fe" stroke="#38bdf8"></rect><text x="0" y="0" class="svg-text-label">Complex Prompt</text></g><g id="g_think_llmplan" class="shape draggable" transform="translate(290,150)"><rect x="-65" y="-25" width="130" height="50" fill="#a5f3fc" stroke="#0891b2"></rect><text x="0" y="-5" class="svg-text-label">LLM</text><text x="0" y="10" class="svg-text-label" style="font-size:10px;">(Decomposition/Plan)</text></g><g id="g_think_sub1" class="shape draggable" transform="translate(460,50)"><rect x="-50" y="-25" width="100" height="50" fill="#fde68a" stroke="#f59e0b"></rect><text x="0" y="-5" class="svg-text-label" style="font-size:10px;">Sub-Task 1</text><text x="0" y="10" class="svg-text-label" style="font-size:9px;">(e.g., LLM call)</text></g><g id="g_think_sub2" class="shape draggable" transform="translate(460,150)"><rect x="-50" y="-25" width="100" height="50" fill="#fde68a" stroke="#f59e0b"></rect><text x="0" y="-5" class="svg-text-label" style="font-size:10px;">Sub-Task 2</text><text x="0" y="10" class="svg-text-label" style="font-size:9px;">(e.g., Tool Use)</text></g><g id="g_think_subN" class="shape draggable" transform="translate(460,250)"><rect x="-50" y="-25" width="100" height="50" fill="#fde68a" stroke="#f59e0b"></rect><text x="0" y="-5" class="svg-text-label" style="font-size:10px;">Sub-Task N</text><text x="0" y="10" class="svg-text-label" style="font-size:9px;">(e.g., LLM call)</text></g><g id="g_think_llmsynth" class="shape draggable" transform="translate(630,150)"><rect x="-65" y="-25" width="130" height="50" fill="#a5f3fc" stroke="#0891b2"></rect><text x="0" y="-5" class="svg-text-label">LLM</text><text x="0" y="10" class="svg-text-label" style="font-size:10px;">(Synthesis)</text></g><g id="g_think_answer" class="shape draggable" transform="translate(830,150)"><rect x="-75" y="-25" width="150" height="50" fill="#e0f2fe" stroke="#38bdf8"></rect><text x="0" y="0" class="svg-text-label">Coherent Answer</text></g><line id="l_think_1" x1="165" y1="150" x2="225" y2="150" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_think_2" x1="355" y1="140" x2="410" y2="65" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_think_3" x1="355" y1="150" x2="410" y2="150" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_think_4" x1="355" y1="160" x2="410" y2="235" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_think_5" x1="510" y1="65" x2="565" y2="135" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_think_6" x1="510" y1="150" x2="565" y2="150" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_think_7" x1="510" y1="235" x2="565" y2="165" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_think_8" x1="695" y1="150" x2="755" y2="150" class="svg-line line connectable" marker-end="url(#arrowEnd)"/>`
+        };
+
+        svgCanvasContainer.addEventListener('pointerdown', (evt) => {
+            const sPos = getSvgCoordinates(evt, svgCanvas);
+            const cPos = getContainerCoordinates(evt, svgCanvasContainer);
+            const target = evt.target;
+            let closestIntEl = target.closest('.shape,.line,.text-shape,.resize-handle,.connection-point,.line-handle,.line-center-handle');
+    
+            if (closestIntEl && !closestIntEl.classList.contains('resize-handle') &&
+                !closestIntEl.classList.contains('connection-point') &&
+                !closestIntEl.classList.contains('line-handle') &&
+                !closestIntEl.classList.contains('line-center-handle')) {
+                const parentGroup = closestIntEl.closest('g.shape.group');
+                if (parentGroup && closestIntEl !== parentGroup) {
+                    closestIntEl = parentGroup;
+                }
+            }
+    
+            setIsDragging(false); setIsResizing(false); setIsDraggingLineEnd(null); setIsDraggingLineCenter(null);
+    
+            if (currentTool === 'text') {
+                evt.preventDefault();
+                const textLabelTarget = target.closest('.svg-text-label, .text-shape');
+                let elementToEdit = null; let svgElementForBBox = null;
+                if (textLabelTarget) {
+                    const groupParent = textLabelTarget.closest('g.shape.group');
+                    if (groupParent) {
+                        elementToEdit = shapes.find(s => s.element === groupParent);
+                        if(elementToEdit) svgElementForBBox = elementToEdit.element;
+                    } else if (textLabelTarget.classList.contains('text-shape')) {
+                        elementToEdit = shapes.find(s => s.element === textLabelTarget && s.type === 'textShape');
+                        if(elementToEdit) svgElementForBBox = elementToEdit.element;
+                    } else {
+                        const parentShapeOrLine = textLabelTarget.closest('g.shape:not(.group), line.line'); 
+                        if(parentShapeOrLine) {
+                            elementToEdit = shapes.find(s => s.element === parentShapeOrLine) || lines.find(l => l.element === parentShapeOrLine);
+                            if(elementToEdit) svgElementForBBox = (elementToEdit.type === 'line' || elementToEdit.element?.classList.contains('line')) ? elementToEdit.element : (elementToEdit.shapeEl || elementToEdit.element);
+                        }
+                    }
+                }
+                if (elementToEdit && svgElementForBBox) { showTextEditor(elementToEdit, svgElementForBBox); }
+                else if (target === svgCanvas || target === svgCanvasContainer) { if (selectedElements.length > 0) clearSelections(false); const newTextData = createTextShape(sPos.x, sPos.y, "New Text"); clearSelections(false); toggleSelection(newTextData.element); showTextEditor(newTextData, newTextData.element); saveState("create text");  }
+                else { clearSelections(false); }
+                return;
+            }
+            if (currentTool === 'rect' || currentTool === 'circle' || currentTool === 'ellipse') {
+                evt.preventDefault(); setIsDrawingShape(true); setShapeDrawStartPos({ svgX: sPos.x, svgY: sPos.y, containerX: cPos.x, containerY: cPos.y });
+                tempDrawShapeElement.style.left = cPos.x + 'px'; tempDrawShapeElement.style.top = cPos.y + 'px'; tempDrawShapeElement.style.width = '0px'; tempDrawShapeElement.style.height = '0px'; tempDrawShapeElement.style.display = 'block';
+                return;
+            }
+            if (currentTool === 'select') {
+                evt.preventDefault();
+                if (closestIntEl?.classList.contains('resize-handle')) {
+                    const pSG = closestIntEl.closest('.shape'); // Can be group or individual shape
+                    setActiveElementState(pSG);
+                    if (activeElement && selectedElements.includes(activeElement)) {
+                        setIsResizing(true);
+                        setResizeHandleType(closestIntEl.dataset.handleType);
+                        setDragOffsetX(sPos.x); 
+                        setDragOffsetY(sPos.y);
+                        const sD = shapes.find(s => s.element === activeElement);
+                        if (sD && sD.type === 'group') {
+                            setInitialGroupGlobalBBox(getGlobalBBoxOfChildren(sD, svgCanvas));
+                            setInitialGroupTransformMatrix(sD.element.transform.baseVal.consolidate()?.matrix || svgCanvas.createSVGMatrix());
+                        }
+                    }
+                } else if (closestIntEl?.classList.contains('line-handle')) {
+                    const pLEl = document.getElementById(closestIntEl.dataset.parentId); setActiveElementState(pLEl);
+                    if (activeElement && selectedElements.includes(activeElement)) { setIsDraggingLineEnd({ lineData: lines.find(l => l.element === activeElement), endType: closestIntEl.dataset.handleType }); document.body.classList.add('dragging-line-end'); }
+                } else if (closestIntEl?.classList.contains('line-center-handle')) {
+                    const pLId = closestIntEl.dataset.parentId; setActiveElementState(document.getElementById(pLId));
+                    if (activeElement && selectedElements.includes(activeElement)) { setIsDraggingLineCenter({ lineData: lines.find(l => l.element === activeElement) }); setLineDragStartCoords({ x1: parseFloat(activeElement.getAttribute('x1')), y1: parseFloat(activeElement.getAttribute('y1')), x2: parseFloat(activeElement.getAttribute('x2')), y2: parseFloat(activeElement.getAttribute('y2')) }); setDragOffsetX(sPos.x); setDragOffsetY(sPos.y); document.body.style.cursor = 'grabbing'; }
+                } else if (target === svgCanvas || target === svgCanvasContainer) {
+                    setIsMarqueeSelecting(true); setMarqueeStartPos(cPos); selectionRectElement.style.left = marqueeStartPos.x + 'px'; selectionRectElement.style.top = marqueeStartPos.y + 'px'; selectionRectElement.style.width = '0px'; selectionRectElement.style.height = '0px'; selectionRectElement.style.display = 'block';
+                    if (!evt.shiftKey) clearSelections(false);
+                } else if (closestIntEl) {
+                    const mainEl = closestIntEl; 
+                    if (mainEl) {
+                        if (!selectedElements.includes(mainEl) && !evt.shiftKey) { clearSelections(false); toggleSelection(mainEl); }
+                        else if (evt.shiftKey) { toggleSelection(mainEl); }
+                        setActiveElementState(mainEl);
+                        if (selectedElements.includes(activeElement) && !mainEl.classList.contains('line')) {
+                            setIsDragging(true); setMultiDragInitialPositions([]);
+                            if (selectedElements.length > 1) {
+                                selectedElements.forEach(el => {
+                                    if (el.classList.contains('text-shape')) { multiDragInitialPositions.push({ el: el, x: parseFloat(el.getAttribute('x')), y: parseFloat(el.getAttribute('y')) }); }
+                                    else if (el.classList.contains('shape')) { // Includes groups
+                                        const t = el.transform.baseVal.consolidate(); multiDragInitialPositions.push({ el: el, tx: t ? t.matrix.e : 0, ty: t ? t.matrix.f : 0 });
+                                    }
+                                });
+                                setDragOffsetX(sPos.x); setDragOffsetY(sPos.y);
+                            } else {
+                                if (activeElement.classList.contains('text-shape')) { setDragOffsetX(sPos.x - parseFloat(activeElement.getAttribute('x'))); setDragOffsetY(sPos.y - parseFloat(activeElement.getAttribute('y'))); }
+                                else if (activeElement.classList.contains('shape')) { // Includes groups
+                                    const t = activeElement.transform.baseVal.consolidate(); const cT = t ? t.matrix : { e: 0, f: 0 }; setDragOffsetX(sPos.x - cT.e); setDragOffsetY(sPos.y - cT.f);
+                                }
+                            }
+                        }
+                    }
+                } else if (!evt.shiftKey) { clearSelections(false); }
+                return;
+            }
+            if (currentTool === 'line') {
+                evt.preventDefault();
+                const aTSG = target.closest('.shape:not(.text-shape)'); // Can be group or individual shape
+                const aCP = target.classList.contains('connection-point') ? target : null;
+                if (aCP && aTSG) {
+                    const pSD = shapes.find(s => s.id === aTSG.id);
+                    if (pSD && pSD.type !== 'group') { // Lines connect to visual shapes, not abstract groups directly via these points
+                        const gT = pSD.element.transform.baseVal.consolidate();
+                        const gM = gT ? gT.matrix : svgCanvas.createSVGMatrix();
+                        let pt = svgCanvas.createSVGPoint();
+                        pt.x = parseFloat(aCP.getAttribute('cx')); pt.y = parseFloat(aCP.getAttribute('cy'));
+                        const gAP = pt.matrixTransform(gM);
+                        setLineStartPoint({ x: gAP.x, y: gAP.y, elementId: pSD.id, anchorType: aCP.dataset.anchorType });
+                        const lineEl = createLineElement(lineStartPoint.x, lineStartPoint.y, sPos.x, sPos.y);
+                        setTempLine(addLineData(lineEl, "", lineStartPoint)); // No text for temp line
+                    } else { // Clicked on a group or something without connection points
+                        setLineStartPoint({ x: sPos.x, y: sPos.y, elementId: null, anchorType: null });
+                        const lineEl = createLineElement(sPos.x, sPos.y, sPos.x, sPos.y);
+                        setTempLine(addLineData(lineEl, "", lineStartPoint));
+                    }
+                } else {
+                    setLineStartPoint({ x: sPos.x, y: sPos.y, elementId: null, anchorType: null });
+                    const lineEl = createLineElement(sPos.x, sPos.y, sPos.x, sPos.y);
+                    setTempLine(addLineData(lineEl, "", lineStartPoint));
+                }
+                return;
+            }
+        });
+
+        svgCanvasContainer.addEventListener('pointermove',(evt)=>{
+            const sPos=getSvgCoordinates(evt, svgCanvas);
+            const cPos=getContainerCoordinates(evt, svgCanvasContainer);
+            if(isDrawingShape){ 
+                evt.preventDefault();
+                const w = Math.abs(cPos.x - shapeDrawStartPos.containerX);
+                const h = Math.abs(cPos.y - shapeDrawStartPos.containerY);
+                const l = Math.min(cPos.x, shapeDrawStartPos.containerX);
+                const t = Math.min(cPos.y, shapeDrawStartPos.containerY);
+                tempDrawShapeElement.style.left = l + 'px';
+                tempDrawShapeElement.style.top = t + 'px';
+                tempDrawShapeElement.style.width = w + 'px';
+                tempDrawShapeElement.style.height = h + 'px';
+                if (currentTool === 'circle') {
+                    const r = Math.min(w,h);
+                    tempDrawShapeElement.style.width = r + 'px';
+                    tempDrawShapeElement.style.height = r + 'px';
+                    tempDrawShapeElement.style.borderRadius = '50%';
+                } else {
+                     tempDrawShapeElement.style.borderRadius = (currentTool === 'rect') ? '0px' : '50%';
+                }
+                return;
+            }
+            if(isMarqueeSelecting){ 
+                evt.preventDefault();
+                const w = Math.abs(cPos.x - marqueeStartPos.x);
+                const h = Math.abs(cPos.y - marqueeStartPos.y);
+                const l = Math.min(cPos.x, marqueeStartPos.x);
+                const t = Math.min(cPos.y, marqueeStartPos.y);
+                selectionRectElement.style.left = l + 'px';
+                selectionRectElement.style.top = t + 'px';
+                selectionRectElement.style.width = w + 'px';
+                selectionRectElement.style.height = h + 'px';
+                return;
+            }
+    
+            if(isResizing && activeElement){
+                evt.preventDefault();
+                const sD = shapes.find(s=>s.element===activeElement);
+                if (!sD) return;
+    
+                if (sD.type === 'group') {
+                    const initialPointerSVG = { x: dragOffsetX, y: dragOffsetY }; // dragOffset stores initial pointer for groups
+                    const currentPointerSVG = sPos;
+                    const handleTypeLocal = resizeHandleType; // Use local copy
+    
+                    const initialGlobalChildrenBBox = initialGroupGlobalBBox;
+                    const initialGroupMatrix = initialGroupTransformMatrix;
+    
+                    if (!initialGlobalChildrenBBox || !initialGroupMatrix || initialGlobalChildrenBBox.width === undefined) return; 
+    
+                    let targetGlobalX = initialGlobalChildrenBBox.x;
+                    let targetGlobalY = initialGlobalChildrenBBox.y;
+                    let targetGlobalWidth = initialGlobalChildrenBBox.width;
+                    let targetGlobalHeight = initialGlobalChildrenBBox.height;
+    
+                    const deltaX = currentPointerSVG.x - initialPointerSVG.x;
+                    const deltaY = currentPointerSVG.y - initialPointerSVG.y;
+    
+                    if (handleTypeLocal.includes('e')) targetGlobalWidth += deltaX;
+                    if (handleTypeLocal.includes('w')) { targetGlobalWidth -= deltaX; targetGlobalX += deltaX; }
+                    if (handleTypeLocal.includes('s')) targetGlobalHeight += deltaY;
+                    if (handleTypeLocal.includes('n')) { targetGlobalHeight -= deltaY; targetGlobalY += deltaY; }
+    
+                    targetGlobalWidth = Math.max(10, targetGlobalWidth);
+                    targetGlobalHeight = Math.max(10, targetGlobalHeight);
+    
+                    const scaleX = (initialGlobalChildrenBBox.width === 0 || targetGlobalWidth === 0) ? 1 : targetGlobalWidth / initialGlobalChildrenBBox.width;
+                    const scaleY = (initialGlobalChildrenBBox.height === 0 || targetGlobalHeight === 0) ? 1 : targetGlobalHeight / initialGlobalChildrenBBox.height;
+    
+                    const M = svgCanvas.createSVGMatrix()
+                        .translate(targetGlobalX, targetGlobalY)
+                        .scaleNonUniform(scaleX, scaleY)
+                        .translate(-initialGlobalChildrenBBox.x, -initialGlobalChildrenBBox.y);
+    
+                    const newGroupMatrix = M.multiply(initialGroupMatrix);
+                    sD.element.setAttribute('transform', `matrix(${newGroupMatrix.a} ${newGroupMatrix.b} ${newGroupMatrix.c} ${newGroupMatrix.d} ${newGroupMatrix.e} ${newGroupMatrix.f})`);
+    
+                    updateResizeHandles(sD); // Update handles based on new children bbox
+                    // updateLineConnections for children or lines connected to the group might be needed here
+                    // For now, assume connections are primarily to children, which maintain their relative positions.
+                    // If lines are connected TO THE GROUP ITSELF, their endpoints need to be recalculated based on the group's new bbox.
+                    // This is complex. For now, we only update connections if a child shape moves.
+                    sD.children.forEach(childId => {
+                        const childShapeData = shapes.find(sh => sh.id === childId);
+                        if (childShapeData) updateLineConnections(childShapeData.id);
+                        const childLineData = lines.find(ln => ln.id === childId);
+                        if (childLineData) updateAllLineHandles(childLineData); // update its handles if a line is a child
+                    });
+
+                    if(selectedElements.length===1) updateInspector();
+    
+                } else { 
+                    const vSEl=sD.shapeEl;
+                    if (!vSEl) return; 
+                    const gT=activeElement.transform.baseVal.consolidate();
+                    const gM=gT?gT.matrix:svgCanvas.createSVGMatrix();
+                    const iGM=gM.inverse();
+                    let lMPt=svgCanvas.createSVGPoint();lMPt.x=sPos.x;lMPt.y=sPos.y;lMPt=lMPt.matrixTransform(iGM);
+                    let lDOPt=svgCanvas.createSVGPoint();lDOPt.x=dragOffsetX;lDOPt.y=dragOffsetY;lDOPt=lDOPt.matrixTransform(iGM);
+                    const lDX = lMPt.x - lDOPt.x;
+                    const lDY = lMPt.y - lDOPt.y;
+    
+                    if(sD.type==='rect'){
+                        let x=parseFloat(vSEl.getAttribute('x')),y=parseFloat(vSEl.getAttribute('y')),w=parseFloat(vSEl.getAttribute('width')),h=parseFloat(vSEl.getAttribute('height'));
+                        if(resizeHandleType.includes('e'))w+=lDX;
+                        if(resizeHandleType.includes('w')){x+=lDX;w-=lDX;}
+                        if(resizeHandleType.includes('s'))h+=lDY;
+                        if(resizeHandleType.includes('n')){y+=lDY;h-=lDY;}
+                        if(w>10){vSEl.setAttribute('x',String(x));vSEl.setAttribute('width',String(w));}
+                        if(h>10){vSEl.setAttribute('y',String(y));vSEl.setAttribute('height',String(h));}
+                    }else if(sD.type==='circle'){
+                        const cx=parseFloat(vSEl.getAttribute('cx')||0),cy=parseFloat(vSEl.getAttribute('cy')||0); 
+                        const dist=Math.hypot(lMPt.x-cx,lMPt.y-cy);
+                        if(dist>5)vSEl.setAttribute('r',String(dist));
+                    }else if(sD.type==='ellipse'){
+                        let rx=parseFloat(vSEl.getAttribute('rx')||0),ry=parseFloat(vSEl.getAttribute('ry')||0); 
+                        const shapeCx = parseFloat(vSEl.getAttribute('cx') || 0);
+                        const shapeCy = parseFloat(vSEl.getAttribute('cy') || 0);
+                        if(resizeHandleType==='n'||resizeHandleType==='s') ry=Math.abs(lMPt.y-shapeCy);
+                        if(resizeHandleType==='w'||resizeHandleType==='e') rx=Math.abs(lMPt.x-shapeCx);
+                        if(rx>5)vSEl.setAttribute('rx',String(rx));
+                        if(ry>5)vSEl.setAttribute('ry',String(ry));
+                    }
+                    setDragOffsetX(sPos.x); 
+                    setDragOffsetY(sPos.y);
+                    updateConnectionPoints(sD); updateResizeHandles(sD); updateLineConnections(sD.id); updateTextLabelPosition(sD); if(selectedElements.length===1)updateInspector();
+                }
+            }
+            else if(isDraggingLineEnd && isDraggingLineEnd.lineData){ 
+                evt.preventDefault();
+                const lD = isDraggingLineEnd.lineData;
+                const lEl = lD.element;
+                let sToAttach = null;
+                let cPt = {x: sPos.x, y: sPos.y, anchorType: null};
+                const potentialTargets = Array.from(svgCanvas.querySelectorAll('.shape:not(.text-shape)')); // Groups and shapes
+                for(const pT of potentialTargets){
+                    const pTSD = shapes.find(s => s.element === pT);
+                    if(pTSD && pTSD.type !== 'group' && pTSD.shapeEl) { // Only connect to non-group visual shapes
+                        const pTGlobalBBox = getGlobalBBox(pTSD.shapeEl, svgCanvas);
+                        if(pTGlobalBBox && sPos.x >= pTGlobalBBox.x && sPos.x <= pTGlobalBBox.right && sPos.y >= pTGlobalBBox.y && sPos.y <= pTGlobalBBox.bottom){
+                            sToAttach = pT; break;
+                        }
+                    }
+                }
+                if(sToAttach){
+                    cPt = getClosestPointOnShapeForLine(sToAttach, sPos.x, sPos.y);
+                    const sDToAttach = shapes.find(s => s.element === sToAttach);
+                    if(isDraggingLineEnd.endType === 'start'){ lD.startShapeId = sDToAttach.id; lD.startAnchor = cPt.anchorType; }
+                    else { lD.endShapeId = sDToAttach.id; lD.endAnchor = cPt.anchorType; }
+                } else {
+                    if(isDraggingLineEnd.endType === 'start'){ lD.startShapeId = null; lD.startAnchor = null; }
+                    else { lD.endShapeId = null; lD.endAnchor = null; }
+                }
+                if(isDraggingLineEnd.endType === 'start') { lEl.setAttribute('x1', String(cPt.x)); lEl.setAttribute('y1', String(cPt.y)); }
+                else { lEl.setAttribute('x2', String(cPt.x)); lEl.setAttribute('y2', String(cPt.y)); }
+                updateAllLineHandles(lD); updateTextLabelPosition(lD); if(selectedElements.length===1)updateInspector();
+            }
+            else if(isDraggingLineCenter && isDraggingLineCenter.lineData){ 
+                evt.preventDefault();
+                const lD = isDraggingLineCenter.lineData;
+                const lEl = lD.element;
+                const dx = sPos.x - dragOffsetX; const dy = sPos.y - dragOffsetY;
+                lEl.setAttribute('x1', String(lineDragStartCoords.x1 + dx)); lEl.setAttribute('y1', String(lineDragStartCoords.y1 + dy));
+                lEl.setAttribute('x2', String(lineDragStartCoords.x2 + dx)); lEl.setAttribute('y2', String(lineDragStartCoords.y2 + dy));
+                updateAllLineHandles(lD); updateTextLabelPosition(lD); if(selectedElements.length===1)updateInspector();
+            }
+            else if(isDragging && (activeElement || selectedElements.length > 0)){
+                evt.preventDefault();
+                if(selectedElements.length > 1 && multiDragInitialPositions.length > 0){
+                    const dx=sPos.x-dragOffsetX; const dy=sPos.y-dragOffsetY;
+                    multiDragInitialPositions.forEach(item=>{
+                        const el=item.el;
+                        if(el.classList.contains('text-shape')){const nX=item.x+dx,nY=item.y+dy;el.setAttribute('x',String(nX));el.setAttribute('y',String(nY));Array.from(el.querySelectorAll('tspan')).forEach(ts=>ts.setAttribute('x',String(nX)));}
+                        else if(el.classList.contains('shape')){ // Includes groups
+                            const nTX=item.tx+dx,nTY=item.ty+dy;el.setAttribute('transform',`translate(${nTX},${nTY})`);
+                            const shapeData = shapes.find(sh => sh.element === el);
+                            if(shapeData) {
+                                updateLineConnections(shapeData.id); // For shapes
+                                if (shapeData.type === 'group') { // For groups, update connections of children
+                                    shapeData.children.forEach(childId => {
+                                        const childShape = shapes.find(s => s.id === childId);
+                                        if (childShape) updateLineConnections(childShape.id);
+                                        const childLine = lines.find(l => l.id === childId);
+                                        if (childLine) updateAllLineHandles(childLine); // If a line is a child, update its handles
+                                    });
+                                }
+                            }
+                        }
+                    });
+                    if(selectedElements.length>1)updateInspector();
+                }else if(activeElement && !activeElement.classList.contains('line')){
+                    if(activeElement.classList.contains('text-shape')){const nX=sPos.x-dragOffsetX,nY=sPos.y-dragOffsetY;activeElement.setAttribute('x',String(nX));activeElement.setAttribute('y',String(nY));Array.from(activeElement.querySelectorAll('tspan')).forEach(ts=>ts.setAttribute('x',String(nX)));}
+                    else if(activeElement.classList.contains('shape')){ // Includes groups
+                        const sD_drag=shapes.find(s=>s.element===activeElement);
+                        if(sD_drag){const nX=sPos.x-dragOffsetX,nY=sPos.y-dragOffsetY;activeElement.setAttribute('transform',`translate(${nX},${nY})`);
+                            updateLineConnections(sD_drag.id);
+                            if (sD_drag.type === 'group') {
+                                sD_drag.children.forEach(childId => {
+                                    const childShape = shapes.find(s => s.id === childId);
+                                    if (childShape) updateLineConnections(childShape.id);
+                                     const childLine = lines.find(l => l.id === childId);
+                                    if (childLine) updateAllLineHandles(childLine);
+                                });
+                            }
+                        }
+                    }
+                    if(selectedElements.length===1)updateInspector();
+                }
+            }
+            else if(tempLine?.element){ 
+                evt.preventDefault();
+                const lEl = tempLine.element;
+                let sToAttach = null;
+                let cPt = {x: sPos.x, y: sPos.y, anchorType: null};
+                const potentialTargets = Array.from(svgCanvas.querySelectorAll('.shape:not(.text-shape)'));
+                 for(const pT of potentialTargets){
+                    const pTSD = shapes.find(s => s.element === pT);
+                     if(pTSD && pTSD.type !== 'group' && pTSD.shapeEl) {
+                        const pTGlobalBBox = getGlobalBBox(pTSD.shapeEl, svgCanvas);
+                        if(pTGlobalBBox && sPos.x >= pTGlobalBBox.x && sPos.x <= pTGlobalBBox.right && sPos.y >= pTGlobalBBox.y && sPos.y <= pTGlobalBBox.bottom){
+                             sToAttach = pT; break;
+                        }
+                    }
+                }
+                if(sToAttach){
+                    cPt = getClosestPointOnShapeForLine(sToAttach, sPos.x, sPos.y);
+                }
+                lEl.setAttribute('x2', String(cPt.x));
+                lEl.setAttribute('y2', String(cPt.y));
+                updateAllLineHandles(tempLine);
+            }
+        });
+
+        document.addEventListener('pointerup',(evt)=>{
+            let actionTakenForSaveState=null;
+            if(isDrawingShape){ 
+                tempDrawShapeElement.style.display = 'none';
+                const startX = Math.min(shapeDrawStartPos.svgX, getSvgCoordinates(evt, svgCanvas).x);
+                const startY = Math.min(shapeDrawStartPos.svgY, getSvgCoordinates(evt, svgCanvas).y);
+                const endX = Math.max(shapeDrawStartPos.svgX, getSvgCoordinates(evt, svgCanvas).x);
+                const endY = Math.max(shapeDrawStartPos.svgY, getSvgCoordinates(evt, svgCanvas).y);
+                const width = endX - startX;
+                const height = endY - startY;
+                if(width > 5 || height > 5){ // Minimum size
+                    const newShapeData = createShape(currentTool, startX, startY, width, height, currentTool);
+                    clearSelections(false);
+                    toggleSelection(newShapeData.element);
+                    actionTakenForSaveState = `create ${currentTool}`;
+                }
+                setIsDrawingShape(false); setTool('select');
+            }
+            if(isMarqueeSelecting){ 
+                selectionRectElement.style.display = 'none';
+                const selRectBBox = selectionRectElement.getBoundingClientRect();
+                const svgRect = svgCanvas.getBoundingClientRect();
+                const marqueeSVGBox = {
+                    x: (selRectBBox.left - svgRect.left) / currentZoom,
+                    y: (selRectBBox.top - svgRect.top) / currentZoom,
+                    width: selRectBBox.width / currentZoom,
+                    height: selRectBBox.height / currentZoom
+                };
+                const elementsToSelect = [];
+                svgCanvas.querySelectorAll('.shape, .line, .text-shape').forEach(el => {
+                    if(el.closest('defs')) return; // Ignore elements in defs
+                    const elBBox = getGlobalBBox(el, svgCanvas);
+                    if(elBBox && rectsIntersect(marqueeSVGBox, elBBox)){
+                        let actualElementToConsider = el;
+                        // If element is part of a group, consider the group for selection
+                        const parentGroup = el.closest('g.shape.group');
+                        if (parentGroup && !parentGroup.classList.contains('selected')) { // If group not already selected
+                           actualElementToConsider = parentGroup;
+                        }
+                        if (!elementsToSelect.includes(actualElementToConsider)) {
+                            elementsToSelect.push(actualElementToConsider);
+                        }
+                    }
+                });
+                elementsToSelect.forEach(el => {
+                    if(!selectedElements.includes(el)) toggleSelection(el);
+                });
+                setIsMarqueeSelecting(false);
+            }
+            if(isDragging){actionTakenForSaveState="drag element(s)";setIsDragging(false);setMultiDragInitialPositions([]);}
+            if(isResizing){
+                const sD = shapes.find(s=>s.element===activeElement);
+                if (sD && sD.type === 'group') {
+                    updateResizeHandles(sD); 
+                    setInitialGroupGlobalBBox(null); 
+                    setInitialGroupTransformMatrix(null);
+                }
+                actionTakenForSaveState="resize element";setIsResizing(false);setResizeHandleType(null);
+            }
+            if(isDraggingLineCenter){ 
+                document.body.style.cursor = 'default'; 
+                setIsDraggingLineCenter(null); 
+                actionTakenForSaveState="move line"; 
+            }
+            if(isDraggingLineEnd?.lineData){ 
+                document.body.classList.remove('dragging-line-end');
+                const lD = isDraggingLineEnd.lineData;
+                const sPos = getSvgCoordinates(evt, svgCanvas);
+                let sToAttach = null;
+                const potentialTargets = Array.from(svgCanvas.querySelectorAll('.shape:not(.text-shape)'));
+                 for(const pT of potentialTargets){
+                    const pTSD = shapes.find(s => s.element === pT);
+                     if(pTSD && pTSD.type !== 'group' && pTSD.shapeEl) {
+                        const pTGlobalBBox = getGlobalBBox(pTSD.shapeEl, svgCanvas);
+                         if(pTGlobalBBox && sPos.x >= pTGlobalBBox.x && sPos.x <= pTGlobalBBox.right && sPos.y >= pTGlobalBBox.y && sPos.y <= pTGlobalBBox.bottom){
+                             sToAttach = pT; break;
+                        }
+                    }
+                }
+                if(sToAttach){
+                    const sDToAttach = shapes.find(s => s.element === sToAttach);
+                    if(isDraggingLineEnd.endType === 'start'){
+                        if(lD.startShapeId && lD.startShapeId !== sDToAttach.id){ const oS = shapes.find(s=>s.id===lD.startShapeId); if(oS)oS.connections=oS.connections.filter(c=>c.lineId!==lD.id);}
+                        lD.startShapeId = sDToAttach.id; lD.startAnchor = getClosestPointOnShapeForLine(sToAttach, sPos.x, sPos.y).anchorType;
+                        if(!sDToAttach.connections.find(c=>c.lineId===lD.id && c.end==='start')) sDToAttach.connections.push({lineId:lD.id, end:'start'});
+                    } else {
+                        if(lD.endShapeId && lD.endShapeId !== sDToAttach.id){ const oS = shapes.find(s=>s.id===lD.endShapeId); if(oS)oS.connections=oS.connections.filter(c=>c.lineId!==lD.id);}
+                        lD.endShapeId = sDToAttach.id; lD.endAnchor = getClosestPointOnShapeForLine(sToAttach, sPos.x, sPos.y).anchorType;
+                         if(!sDToAttach.connections.find(c=>c.lineId===lD.id && c.end==='end')) sDToAttach.connections.push({lineId:lD.id, end:'end'});
+                    }
+                    updateLineConnections(sDToAttach.id);
+                } else { // Detach
+                     if(isDraggingLineEnd.endType === 'start' && lD.startShapeId){ const oS = shapes.find(s=>s.id===lD.startShapeId); if(oS)oS.connections=oS.connections.filter(c=>c.lineId!==lD.id); lD.startShapeId=null; lD.startAnchor=null;}
+                     if(isDraggingLineEnd.endType === 'end' && lD.endShapeId){ const oS = shapes.find(s=>s.id===lD.endShapeId); if(oS)oS.connections=oS.connections.filter(c=>c.lineId!==lD.id); lD.endShapeId=null; lD.endAnchor=null;}
+                }
+                setIsDraggingLineEnd(null); 
+                actionTakenForSaveState="resize line"; 
+            }
+            if(tempLine){ 
+                const lEl = tempLine.element;
+                const x1 = parseFloat(lEl.getAttribute('x1')), y1 = parseFloat(lEl.getAttribute('y1'));
+                const x2 = parseFloat(lEl.getAttribute('x2')), y2 = parseFloat(lEl.getAttribute('y2'));
+                if(Math.hypot(x2-x1, y2-y1) > 5){ // Minimum line length
+                    const sPosUp = getSvgCoordinates(evt, svgCanvas); // Get final pointer up
+                    let endShapeToAttach = null;
+                    let endPt = {x: sPosUp.x, y: sPosUp.y, anchorType: null};
+                    const potentialTargets = Array.from(svgCanvas.querySelectorAll('.shape:not(.text-shape)'));
+                    for(const pT of potentialTargets){
+                        const pTSD = shapes.find(s => s.element === pT);
+                        if(pTSD && pTSD.type !== 'group' && pTSD.shapeEl) {
+                            const pTGlobalBBox = getGlobalBBox(pTSD.shapeEl, svgCanvas);
+                            if(pTGlobalBBox && sPosUp.x >= pTGlobalBBox.x && sPosUp.x <= pTGlobalBBox.right && sPosUp.y >= pTGlobalBBox.y && sPosUp.y <= pTGlobalBBox.bottom){
+                                endShapeToAttach = pT; break;
+                            }
+                        }
+                    }
+                    if(endShapeToAttach){
+                        endPt = getClosestPointOnShapeForLine(endShapeToAttach, sPosUp.x, sPosUp.y);
+                        const endShapeData = shapes.find(s => s.element === endShapeToAttach);
+                        tempLine.endShapeId = endShapeData.id;
+                        tempLine.endAnchor = endPt.anchorType;
+                        if(!endShapeData.connections.find(c=>c.lineId===tempLine.id && c.end==='end')) endShapeData.connections.push({lineId:tempLine.id,end:'end'});
+                        lEl.setAttribute('x2', String(endPt.x)); lEl.setAttribute('y2', String(endPt.y));
+                    }
+                    
+                    clearSelections(false); toggleSelection(lEl);
+                    const labelText = prompt("Enter label for the line (optional):", "");
+                    if (labelText !== null) {
+                        tempLine.textContent = labelText;
+                        if (!tempLine.textEl) {
+                            tempLine.textEl = createTextLabel(labelText, (x1+x2)/2, (y1+y2)/2 - 5, tempLine.id);
+                            (lEl.parentNode || svgCanvas).appendChild(tempLine.textEl);
+                        } else {
+                            tempLine.textEl.textContent = labelText;
+                        }
+                        updateTextLabelPosition(tempLine); // shape's version
+                    }
+                    actionTakenForSaveState="create line";
+                } else { // Line too short, remove it
+                    lEl.remove();
+                    if(tempLine.textEl) tempLine.textEl.remove();
+                    lines.splice(lines.indexOf(tempLine), 1); // Remove from state
+                }
+                setTempLine(null); setTool('select');
+            }
+    
+            if(isResizingInspector){setIsResizingInspector(false);document.body.style.cursor='default';}
+            if(actionTakenForSaveState)saveState(actionTakenForSaveState);setActiveElementState(null);
+        });
+
+        svgCanvas.addEventListener('dblclick',(evt)=>{
+            const target = evt.target;
+            const sPos = getSvgCoordinates(evt, svgCanvas);
+            let elementToEdit = null;
+            let svgElementForBBox = null;
+        
+            const shapeOrLineOrText = target.closest('.shape, .line, .text-shape, .svg-text-label');
+        
+            if (shapeOrLineOrText) {
+                if (shapeOrLineOrText.classList.contains('text-shape')) {
+                    elementToEdit = shapes.find(s => s.element === shapeOrLineOrText && s.type === 'textShape');
+                    if (elementToEdit) svgElementForBBox = elementToEdit.element;
+                } else if (shapeOrLineOrText.classList.contains('svg-text-label')) {
+                    const parentEl = shapeOrLineOrText.closest('.shape, .line'); // Group, shape, or line
+                    if (parentEl) {
+                        elementToEdit = shapes.find(s => s.element === parentEl) || lines.find(l => l.element === parentEl);
+                        if (elementToEdit) {
+                           svgElementForBBox = (elementToEdit.type === 'line' || elementToEdit.element?.classList.contains('line')) ? elementToEdit.element : (elementToEdit.shapeEl || elementToEdit.element);
+                           if (elementToEdit.type === 'group' && !elementToEdit.textEl) { // Create text for group if none
+                                elementToEdit.textEl = createTextLabel("", 0, 0);
+                                elementToEdit.element.appendChild(elementToEdit.textEl);
+                           }
+                        }
+                    }
+                } else if (shapeOrLineOrText.classList.contains('shape') || shapeOrLineOrText.classList.contains('line')) {
+                    elementToEdit = shapes.find(s => s.element === shapeOrLineOrText) || lines.find(l => l.element === shapeOrLineOrText);
+                     if (elementToEdit) {
+                        svgElementForBBox = (elementToEdit.type === 'line' || elementToEdit.element?.classList.contains('line')) ? elementToEdit.element : (elementToEdit.shapeEl || elementToEdit.element);
+                        if (!elementToEdit.textEl) { // Create text if none
+                            const newText = (elementToEdit.type === 'group') ? "Group Text" : "Label";
+                            const textX = (elementToEdit.type === 'line') ? (parseFloat(elementToEdit.element.getAttribute('x1')) + parseFloat(elementToEdit.element.getAttribute('x2')))/2 : 0;
+                            const textY = (elementToEdit.type === 'line') ? (parseFloat(elementToEdit.element.getAttribute('y1')) + parseFloat(elementToEdit.element.getAttribute('y2')))/2 - 5 : 0;
+                            elementToEdit.textEl = createTextLabel(newText, textX, textY, elementToEdit.element.classList.contains('line') ? elementToEdit.id : null);
+                            if (elementToEdit.type !== 'line') elementToEdit.element.appendChild(elementToEdit.textEl);
+                            else (elementToEdit.element.parentNode || svgCanvas).appendChild(elementToEdit.textEl);
+                            elementToEdit.textContent = newText;
+                        }
+                    }
+                }
+            }
+        
+            if (elementToEdit && svgElementForBBox) {
+                showTextEditor(elementToEdit, svgElementForBBox);
+            } else if (currentTool !== 'text' && (target === svgCanvas || target === svgCanvasContainer)) { 
+                // Create new text if dblclick on empty canvas and not in text tool
+                const newTextData = createTextShape(sPos.x, sPos.y, "New Text");
+                clearSelections(false);
+                toggleSelection(newTextData.element);
+                showTextEditor(newTextData, newTextData.element);
+                saveState("create text on dblclick");
+            }
+        });
+
+        const closeParentDropdown = (buttonEl) => {
+            if (buttonEl) {
+                const parentDropdownContent = buttonEl.closest('.dropdown-content');
+                if (parentDropdownContent) parentDropdownContent.style.display = 'none';
+            }
+        };
+    
+        if(selectToolBtn) selectToolBtn.addEventListener('click',()=>setTool('select'));
+        if(textToolBtn) textToolBtn.addEventListener('click',()=>setTool('text'));
+        if(rectToolBtn) rectToolBtn.addEventListener('click',()=>setTool('rect'));
+        if(circleToolBtn) circleToolBtn.addEventListener('click',()=>setTool('circle'));
+        if(ovalToolBtn) ovalToolBtn.addEventListener('click',()=>setTool('ellipse'));
+        if(lineToolBtn) lineToolBtn.addEventListener('click',()=>setTool('line'));
+    
+        // Placeholder for Join/Unjoin - not fully implemented in provided snippets
+        if(joinToolBtn)joinToolBtn.addEventListener('click',()=>{ 
+            showConfirmationModal(modalMessage, confirmationModal, currentModalActionObject, "Join tool not fully implemented.", () => { confirmationModal.classList.add('hidden'); });
+            modalConfirmBtn.textContent = 'OK'; modalCancelBtn.classList.add('hidden');
+            setTool('select'); closeParentDropdown(joinToolBtn);
+        });
+        if(unjoinToolBtn)unjoinToolBtn.addEventListener('click',()=>{ 
+            showConfirmationModal(modalMessage, confirmationModal, currentModalActionObject, "Unjoin tool not fully implemented.", () => { confirmationModal.classList.add('hidden'); });
+            modalConfirmBtn.textContent = 'OK'; modalCancelBtn.classList.add('hidden');
+            setTool('select'); closeParentDropdown(unjoinToolBtn);
+        });
+    
+        lineColorCtrl.addEventListener('input',(e)=>{ 
+            setNextStyle('lineColor', e.target.value);
+            selectedElements.forEach(sel => {
+                if(sel.classList.contains('line')) sel.setAttribute('stroke', e.target.value);
+                else if(sel.classList.contains('shape') && !sel.classList.contains('text-shape')){
+                    const sVis = sel.querySelector('rect,circle,ellipse');
+                    if(sVis) sVis.setAttribute('stroke', e.target.value);
+                }
+            });
+            if(selectedElements.length > 0) saveState("change line color");
+        });
+        fillColorCtrl.addEventListener('input',(e)=>{ 
+            setNextStyle('fillColor', e.target.value);
+            selectedElements.forEach(sel => {
+                if(sel.classList.contains('shape') && !sel.classList.contains('text-shape')){
+                     const sVis = sel.querySelector('rect,circle,ellipse');
+                    if(sVis) sVis.setAttribute('fill', e.target.value);
+                }
+            });
+             if(selectedElements.length > 0) saveState("change fill color");
+        });
+        lineStyleCtrl.addEventListener('change',(e)=>{ 
+            setNextStyle('lineStyle', e.target.value);
+            selectedElements.forEach(sel => {
+                if(sel.classList.contains('line')) applyLineStyle(sel, e.target.value);
+            });
+            if(selectedElements.length > 0) saveState("change line style");
+        });
+        arrowStyleCtrl.addEventListener('change',(e)=>{ 
+            setNextStyle('arrowStyle', e.target.value);
+            selectedElements.forEach(sel => {
+                if(sel.classList.contains('line')) applyArrowStyle(sel, e.target.value);
+            });
+            if(selectedElements.length > 0) saveState("change arrow style");
+        });
+
+        if(textEditorSave)textEditorSave.addEventListener('click',saveTextEditInternal);
+        if(textInputOverlayCloseBtn)textInputOverlayCloseBtn.addEventListener('click',hideTextEditorInternal);
+        if(textEditorInput){ 
+            textEditorInput.addEventListener('keydown', (e) => { if(e.key === 'Escape') hideTextEditorInternal(); });
+            textEditorInput.addEventListener('blur', (e) => { if(textInputOverlay.style.display === 'block' && !e.relatedTarget?.closest('#textInputOverlay')) saveTextEditInternal(); });
+        }
+        fontFamilyInput.addEventListener('change',(e)=>{ setNextStyle('fontFamily', e.target.value); applyTextStyles({fontFamily: e.target.value}); });
+        fontSizeInput.addEventListener('change',(e)=>{ const val = parseInt(e.target.value); setNextStyle('fontSize', val); applyTextStyles({fontSize: val+'px'}); });
+        fontBoldBtn.addEventListener('click',()=>{ const isBold = !fontBoldBtn.classList.contains('bg-blue-200'); fontBoldBtn.classList.toggle('bg-blue-200', isBold); setNextStyle('fontBold', isBold); applyTextStyles({fontWeight: isBold ? 'bold' : 'normal'}); });
+        fontItalicBtn.addEventListener('click',()=>{ const isItalic = !fontItalicBtn.classList.contains('bg-blue-200'); fontItalicBtn.classList.toggle('bg-blue-200', isItalic); setNextStyle('fontItalic', isItalic); applyTextStyles({fontStyle: isItalic ? 'italic' : 'normal'}); });
+        fontColorInput.addEventListener('input',(e)=>{ setNextStyle('fontColor', e.target.value); applyTextStyles({fill: e.target.value}); });
+        
+        zoomSlider.addEventListener('input',(e)=>{ 
+            const newZoom = parseFloat(e.target.value);
+            setCurrentZoom(newZoom);
+            svgCanvas.style.transform = `scale(${newZoom})`;
+            zoomValueDisplay.textContent = `${Math.round(newZoom * 100)}%`;
+        });
+        toggleTextVisibilityCheckbox.addEventListener('change',(e)=>{ 
+            const hide = e.target.checked;
+            svgCanvas.querySelectorAll('.svg-text-label').forEach(txtEl => {
+                txtEl.classList.toggle('hidden-text', hide);
+            });
+        });
+    
+        if(bringForwardBtn)bringForwardBtn.addEventListener('click',()=>{ 
+            selectedElements.forEach(el => { if(el.parentNode) el.parentNode.appendChild(el); }); 
+            saveState("bring forward"); closeParentDropdown(bringForwardBtn);
+        });
+        if(sendBackwardBtn)sendBackwardBtn.addEventListener('click',()=>{ 
+            selectedElements.slice().reverse().forEach(el => { 
+                if(el.parentNode){
+                    const defs = el.parentNode.querySelector('defs');
+                    const firstChildNotDefs = defs ? defs.nextSibling : el.parentNode.firstChild;
+                    el.parentNode.insertBefore(el, firstChildNotDefs);
+                }
+            }); 
+            saveState("send backward"); closeParentDropdown(sendBackwardBtn);
+        });
+        if(deleteBtn)deleteBtn.addEventListener('click',()=>{ 
+            if(selectedElements.length > 0){
+                showConfirmationModal(modalMessage, confirmationModal, currentModalActionObject, 
+                    `Delete ${selectedElements.length} element(s)?`, 
+                    () => {
+                        selectedElements.forEach(el => {
+                            removeElementDataInternal(el); // Remove from state arrays
+                            el.remove(); // Remove from DOM
+                        });
+                        setSelectedElementsState([]);
+                        updateInspector();
+                        saveState("delete elements");
+                        confirmationModal.classList.add('hidden');
+                        modalConfirmBtn.textContent = 'Confirm'; modalCancelBtn.classList.remove('hidden'); // Reset modal
+                    }
+                );
+            }
+        });
+    
+        document.addEventListener('keydown',(e)=>{ 
+            if(textInputOverlay.style.display === 'block' || document.activeElement === svgCodeEditor) return; // Don't process shortcuts if editing text or code
+            if(e.key === 'Delete' || e.key === 'Backspace'){ e.preventDefault(); if(deleteBtn) deleteBtn.click(); }
+            else if((e.ctrlKey||e.metaKey) && e.key.toLowerCase() === 'z'){ e.preventDefault(); if(undoBtn) undoBtn.click(); }
+            else if((e.ctrlKey||e.metaKey) && e.key.toLowerCase() === 'y'){ e.preventDefault(); if(redoBtn) redoBtn.click(); }
+            else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='g'&&!e.shiftKey){e.preventDefault();if(groupElementsBtn)groupElementsBtn.click();}
+            else if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='g'){e.preventDefault();if(ungroupElementsBtn)ungroupElementsBtn.click();}
+            else if(e.key.toLowerCase() === 'v'){ e.preventDefault(); if(selectToolBtn) selectToolBtn.click(); }
+            else if(e.key.toLowerCase() === 't'){ e.preventDefault(); if(textToolBtn) textToolBtn.click(); }
+            else if(e.key.toLowerCase() === 'r'){ e.preventDefault(); if(rectToolBtn) rectToolBtn.click(); }
+            else if(e.key.toLowerCase() === 'c'){ e.preventDefault(); if(circleToolBtn) circleToolBtn.click(); }
+            else if(e.key.toLowerCase() === 'e'){ e.preventDefault(); if(ovalToolBtn) ovalToolBtn.click(); }
+            else if(e.key.toLowerCase() === 'l'){ e.preventDefault(); if(lineToolBtn) lineToolBtn.click(); }
+            else if(e.key === 'Escape'){ hideTextEditorInternal(); clearSelections(false); }
+        });
+    
+        if(undoBtn)undoBtn.addEventListener('click',()=>{ undo(); closeParentDropdown(undoBtn);});
+        if(redoBtn)redoBtn.addEventListener('click',()=>{ redo(); closeParentDropdown(redoBtn);});
+    
+        if(modalConfirmBtn) modalConfirmBtn.addEventListener('click', () => { 
+            if(currentModalActionObject.action) currentModalActionObject.action();
+            // Reset modal for next use
+            confirmationModal.classList.add('hidden');
+            modalConfirmBtn.textContent = 'Confirm';
+            modalCancelBtn.classList.remove('hidden');
+            currentModalActionObject.action = null;
+        });
+        if(modalCancelBtn) modalCancelBtn.addEventListener('click', () => { 
+            confirmationModal.classList.add('hidden');
+            modalConfirmBtn.textContent = 'Confirm';
+            modalCancelBtn.classList.remove('hidden');
+            currentModalActionObject.action = null;
+        });
+
+        if(applySvgChangesBtn)applySvgChangesBtn.addEventListener('click',()=>{ 
+            if(selectedElements.length === 1){
+                const sel = selectedElements[0];
+                const newSvgString = svgCodeEditor.value;
+                try {
+                    const parser = new DOMParser();
+                    const newDoc = parser.parseFromString(newSvgString, "image/svg+xml");
+                    const newElement = newDoc.documentElement;
+                    if (newDoc.getElementsByTagName("parsererror").length > 0 || !newElement) {
+                        throw new Error("Invalid SVG markup.");
+                    }
+                    // Preserve ID and essential classes
+                    newElement.id = sel.id;
+                    sel.classList.forEach(cls => { if(!newElement.classList.contains(cls)) newElement.classList.add(cls) });
+
+                    // Replace element in DOM
+                    sel.parentNode.replaceChild(newElement, sel);
+                    
+                    // Update internal state
+                    setSelectedElementsState([newElement]); // Reselect the new element
+                    
+                    // Remove old data and add new data for the modified element
+                    removeElementDataInternal(sel); // Based on old ID, effectively
+                    
+                    let newElementData;
+                    if (newElement.classList.contains('line')) {
+                        newElementData = addLineData(newElement, newElement.querySelector('text.svg-text-label')?.textContent || "");
+                        recreateLineHandles(newElementData);
+                    } else if (newElement.classList.contains('text-shape')) {
+                        newElementData = addShapeData(newElement, null, 'textShape', newElement.textContent);
+                    } else if (newElement.classList.contains('shape')) { // rect, circle, ellipse, group
+                        const visualEl = newElement.querySelector('rect, circle, ellipse');
+                        const type = newElement.classList.contains('group') ? 'group' : visualEl?.tagName.toLowerCase() || 'rect'; // Default to rect if unknown
+                        newElementData = addShapeData(newElement, visualEl, type, newElement.querySelector('text.svg-text-label')?.textContent || "");
+                        if (type !== 'textShape') { addConnectionPoints(newElementData); addResizeHandles(newElementData); }
+                        if (type === 'group') { // Re-scan children for group
+                            newElementData.children = Array.from(newElement.children)
+                                .map(childNode => childNode.id)
+                                .filter(id => id && (document.getElementById(id)?.classList.contains('shape') || document.getElementById(id)?.classList.contains('line') || document.getElementById(id)?.classList.contains('text-shape')));
+                        }
+                    }
+                    
+                    updateInspector();
+                    updateTextControlsForSelected();
+                    saveState("apply SVG changes");
+
+                } catch (err) {
+                    console.error("Error applying SVG changes:", err);
+                    showConfirmationModal(modalMessage, confirmationModal, currentModalActionObject, `Error applying SVG: ${err.message}. Reverting.`, () => {
+                        confirmationModal.classList.add('hidden');
+                        modalConfirmBtn.textContent = 'Confirm'; modalCancelBtn.classList.remove('hidden');
+                        svgCodeEditor.value = formatSVG(sel.outerHTML); // Revert editor
+                    });
+                    modalConfirmBtn.textContent = 'OK'; modalCancelBtn.classList.add('hidden');
+                }
+            }
+        });
+        inspectorResizeHandle.addEventListener('pointerdown',(e)=>{ 
+            setIsResizingInspector(true);
+            setInspectorResizeStartY(e.clientY);
+            setInspectorStartHeight(svgInspectorPane.offsetHeight);
+            document.body.style.cursor = 'ns-resize';
+        });
+        document.addEventListener('pointermove', (e) => {
+            if (!isResizingInspector) return;
+            const dy = e.clientY - inspectorResizeStartY;
+            let newHeight = inspectorStartHeight - dy;
+            newHeight = Math.max(50, Math.min(newHeight, window.innerHeight * 0.7)); // Min 50px, Max 70% of window
+            svgInspectorPane.style.height = newHeight + 'px';
+        });
+        document.addEventListener('pointerup', () => { // Global pointer up for inspector resize
+            if (isResizingInspector) {
+                setIsResizingInspector(false);
+                document.body.style.cursor = 'default';
+            }
+        });
+
+        function initializeElementsFromSVG(isImportOrRestore = false) {
+            if (!isImportOrRestore) clearCanvasAndState(false); // Don't clear if importing or restoring history
+            const allElements = svgCanvas.querySelectorAll('.shape, .line, .text-shape');
+            allElements.forEach(el => {
+                if(el.closest('defs')) return; // Skip elements in defs
+                if (el.classList.contains('line')) {
+                    if (!lines.find(l => l.id === el.id)) { // Avoid re-adding if already processed (e.g. part of group)
+                        const lineData = addLineData(el, el.querySelector(`text.svg-text-label[data-line-id="${el.id}"]`)?.textContent || "");
+                        // Attempt to find connected shapes by proximity/overlap if not explicitly defined (complex for general SVG)
+                        // For now, connections are established by user actions or specific JSON import.
+                    }
+                } else if (el.classList.contains('text-shape')) {
+                     if (!shapes.find(s => s.id === el.id)) {
+                        addShapeData(el, null, 'textShape', el.textContent);
+                    }
+                } else if (el.classList.contains('shape')) { // rect, circle, ellipse, group
+                     if (!shapes.find(s => s.id === el.id)) {
+                        const visualEl = el.querySelector('rect, circle, ellipse');
+                        const type = el.classList.contains('group') ? 'group' : visualEl?.tagName.toLowerCase() || 'rect';
+                        const shapeData = addShapeData(el, visualEl, type, el.querySelector('text.svg-text-label')?.textContent || "");
+                        if (type === 'group') { // If it's a group, its children might have already been processed.
+                                               // Ensure children are correctly linked if they exist in shapes/lines arrays.
+                            shapeData.children = Array.from(el.children)
+                                .map(childNode => childNode.id)
+                                .filter(id => id && (shapes.find(s=>s.id===id) || lines.find(l=>l.id===id)));
+                        }
+                    }
+                }
+            });
+             // After all elements are initially processed, update connections for shapes
+            shapes.forEach(s => {
+                if (s.type !== 'textShape' && s.type !== 'group') {
+                    updateLineConnections(s.id); // updateConnectedLinesToShape
+                } else if (s.type === 'group') {
+                    updateResizeHandles(s); // Ensure group handles are correct based on children
+                    s.children.forEach(childId => { // Update connections for children of groups
+                        const childShape = shapes.find(cs => cs.id === childId);
+                        if (childShape && childShape.type !== 'textShape' && childShape.type !== 'group') {
+                            updateLineConnections(childShape.id);
+                        }
+                    });
+                }
+            });
+            lines.forEach(l => recreateLineHandles(l)); // Ensure all line handles are created/updated
+            if (!isImportOrRestore) saveState("initial load"); // Save initial state if not an import/restore
+        }
+
+        function loadDiagramExample(key){
+            if(diagramExamplesData[key]){
+                clearCanvasAndState(false); // Clear before loading new
+                // Temporarily append to a disconnected element to parse
+                const tempContainer = document.createElement('div');
+                tempContainer.innerHTML = `<svg>${diagramExamplesData[key]}</svg>`;
+                const newElements = Array.from(tempContainer.firstChild.childNodes);
+                const defs = svgCanvas.querySelector('defs');
+                const insertBeforeTarget = (defs && defs.nextSibling) ? defs.nextSibling : svgCanvas.firstChild;
+                newElements.forEach(elNode => {
+                    if (elNode.nodeType === 1) { // Element node
+                         svgCanvas.insertBefore(elNode.cloneNode(true), insertBeforeTarget);
+                    }
+                });
+                initializeElementsFromSVG(true); // Process newly added elements, treat as import
+                saveState(`load example: ${key}`);
+                updateInspector();
+                updateTextControlsForSelected();
+            }
+        }
+        if(diagramExamplesSelect)diagramExamplesSelect.addEventListener('change',(e)=>{ 
+            if(e.target.value) loadDiagramExample(e.target.value);
+            closeParentDropdown(diagramExamplesSelect); // Assuming it might be in a dropdown
+        });
+
+        if(exportSVGBtn)exportSVGBtn.addEventListener('click',()=>{ 
+            const defs = svgCanvas.querySelector('defs').outerHTML;
+            const elementsToExport = [];
+            svgCanvas.childNodes.forEach(node => {
+                if(node.nodeType === 1 && node.tagName.toLowerCase() !== 'defs' && 
+                   (node.classList.contains('shape') || node.classList.contains('line') || node.classList.contains('text-shape'))){
+                    elementsToExport.push(node.outerHTML);
+                }
+            });
+            const svgContent = `<svg width="${svgCanvas.getAttribute('width')}" height="${svgCanvas.getAttribute('height')}" xmlns="${SVG_NAMESPACE}">${defs}${elementsToExport.join('')}</svg>`;
+            const formatted = formatSVG(svgContent);
+            const blob = new Blob([formatted], {type: 'image/svg+xml;charset=utf-8'});
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = 'diagram.svg'; document.body.appendChild(a); a.click();
+            document.body.removeChild(a); URL.revokeObjectURL(url);
+            closeParentDropdown(exportSVGBtn);
+        });
+        if(exportJSONBtn)exportJSONBtn.addEventListener('click',()=>{ 
+            const dataToExport = {
+                shapes: shapes.map(s => ({...s, element: null, shapeEl: null, textEl: null})), // Don't export DOM elements
+                lines: lines.map(l => ({...l, element: null, textEl: null, centerHandleElement: null})),
+                svgWidth: svgCanvas.getAttribute('width'),
+                svgHeight: svgCanvas.getAttribute('height')
+            };
+            const jsonString = JSON.stringify(dataToExport, null, 2);
+            const blob = new Blob([jsonString], {type: 'application/json;charset=utf-8'});
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = 'diagram_data.json'; document.body.appendChild(a); a.click();
+            document.body.removeChild(a); URL.revokeObjectURL(url);
+            closeParentDropdown(exportJSONBtn);
+        });
+
+        if(importSVGFileBtn)importSVGFileBtn.addEventListener('change',function(evt){ 
+            const file = evt.target.files[0];
+            if(file){
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    clearCanvasAndState(false); // Clear before import
+                    const parser = new DOMParser();
+                    const doc = parser.parseFromString(e.target.result, "image/svg+xml");
+                    const importedSvgRoot = doc.documentElement;
+                    // Import defs
+                    const importedDefs = importedSvgRoot.querySelector('defs');
+                    if (importedDefs) {
+                        const currentDefs = svgCanvas.querySelector('defs');
+                        if (currentDefs) currentDefs.innerHTML = importedDefs.innerHTML; // Replace existing defs content
+                        else svgCanvas.insertBefore(importedDefs.cloneNode(true), svgCanvas.firstChild);
+                    }
+                    // Import elements
+                    const defs = svgCanvas.querySelector('defs');
+                    const insertBeforeTarget = (defs && defs.nextSibling) ? defs.nextSibling : svgCanvas.firstChild;
+                    Array.from(importedSvgRoot.childNodes).forEach(node => {
+                        if (node.nodeType === 1 && node.tagName.toLowerCase() !== 'defs') {
+                            svgCanvas.insertBefore(node.cloneNode(true), insertBeforeTarget);
+                        }
+                    });
+                    initializeElementsFromSVG(true); // Process as import
+                    saveState("import SVG");
+                    updateInspector(); updateTextControlsForSelected();
+                };
+                reader.readAsText(file);
+                evt.target.value = ''; // Reset file input
+            }
+            closeParentDropdown(importSVGFileBtn.closest('label'));
+        });
+        if(importJSONFileBtn)importJSONFileBtn.addEventListener('change',function(evt){ 
+            const file = evt.target.files[0];
+            if(file){
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    try {
+                        const importedData = JSON.parse(e.target.result);
+                        clearCanvasAndState(false);
+                        if(importedData.svgWidth) svgCanvas.setAttribute('width', importedData.svgWidth);
+                        if(importedData.svgHeight) svgCanvas.setAttribute('height', importedData.svgHeight);
+                        
+                        // Create a map for quick ID lookup
+                        const elementMap = {};
+
+                        // First pass: create all elements and add to DOM, populate shapes and lines arrays partially
+                        if(importedData.shapes) {
+                            importedData.shapes.forEach(sData => {
+                                let gEl;
+                                if (sData.type === 'textShape') {
+                                    gEl = createTextShape(parseFloat(sData.element?.getAttribute('x') || sData.x || 0), parseFloat(sData.element?.getAttribute('y') || sData.y || 0), sData.textContent).element;
+                                } else if (sData.type === 'group') {
+                                    gEl = document.createElementNS(SVG_NAMESPACE, 'g');
+                                    gEl.id = sData.id;
+                                    gEl.classList.add('shape', 'group', 'draggable');
+                                    if(sData.transform) gEl.setAttribute('transform', sData.transform); // Assuming transform string is stored
+                                    svgCanvas.appendChild(gEl); // Add to DOM early for children
+                                } else { // rect, circle, ellipse
+                                    // Simplified creation - assumes x,y,w,h are for top-left of bounding box for createShape
+                                    // For JSON, it's better if it stores attributes directly
+                                    const tempW = parseFloat(sData.shapeEl?.getAttribute('width') || sData.width || 50);
+                                    const tempH = parseFloat(sData.shapeEl?.getAttribute('height') || sData.height || 50);
+                                    gEl = createShape(sData.type, 0, 0, tempW, tempH, sData.textContent).element;
+                                    if(sData.transform) gEl.setAttribute('transform', sData.transform);
+                                    // Apply specific attributes from JSON if they exist (e.g. cx, cy, r for circle)
+                                    const visualEl = gEl.querySelector('rect, circle, ellipse');
+                                    if(visualEl && sData.shapeElAttributes) {
+                                        for(const attr in sData.shapeElAttributes) {
+                                            visualEl.setAttribute(attr, sData.shapeElAttributes[attr]);
+                                        }
+                                    }
+                                }
+                                gEl.id = sData.id; // Ensure ID is set
+                                elementMap[sData.id] = gEl;
+                                addShapeData(gEl, gEl.querySelector('rect,circle,ellipse'), sData.type, sData.textContent);
+                                const currentShape = shapes.find(sh=>sh.id === sData.id);
+                                if(currentShape) {
+                                    currentShape.connections = sData.connections || [];
+                                    if(sData.type === 'group') currentShape.children = sData.children || [];
+                                }
+                            });
+                        }
+                        // Second pass for groups: append children
+                        shapes.filter(s => s.type === 'group').forEach(groupShape => {
+                            groupShape.children.forEach(childId => {
+                                const childEl = elementMap[childId];
+                                if (childEl && childEl.parentNode !== groupShape.element) { // Avoid re-appending if already parented
+                                    groupShape.element.appendChild(childEl);
+                                }
+                            });
+                        });
+
+                        if(importedData.lines) {
+                             importedData.lines.forEach(lData => {
+                                const lineEl = createLineElement(
+                                    parseFloat(lData.element?.getAttribute('x1') || lData.x1 || 0), 
+                                    parseFloat(lData.element?.getAttribute('y1') || lData.y1 || 0),
+                                    parseFloat(lData.element?.getAttribute('x2') || lData.x2 || 0),
+                                    parseFloat(lData.element?.getAttribute('y2') || lData.y2 || 0)
+                                );
+                                lineEl.id = lData.id;
+                                if(lData.stroke) lineEl.setAttribute('stroke', lData.stroke);
+                                if(lData.strokeWidth) lineEl.setAttribute('stroke-width', lData.strokeWidth);
+                                applyLineStyle(lineEl, lData.lineStyle || 'solid');
+                                applyArrowStyle(lineEl, lData.arrowStyle || 'none');
+                                
+                                const newLineData = addLineData(lineEl, lData.textContent);
+                                newLineData.startShapeId = lData.startShapeId;
+                                newLineData.endShapeId = lData.endShapeId;
+                                newLineData.startAnchor = lData.startAnchor;
+                                newLineData.endAnchor = lData.endAnchor;
+                                elementMap[lData.id] = lineEl;
+                            });
+                        }
+                        
+                        initializeElementsFromSVG(true); // Final pass to set up handles, connections, etc.
+                        saveState("import JSON");
+                        updateInspector(); updateTextControlsForSelected();
+
+                    } catch (err) {
+                        console.error("Error importing JSON:", err);
+                        showConfirmationModal(modalMessage, confirmationModal, currentModalActionObject, `Error importing JSON: ${err.message}`, () => { confirmationModal.classList.add('hidden'); });
+                        modalConfirmBtn.textContent = 'OK'; modalCancelBtn.classList.add('hidden');
+                    }
+                };
+                reader.readAsText(file);
+                evt.target.value = ''; // Reset file input
+            }
+            closeParentDropdown(importJSONFileBtn.closest('label'));
+        });
+    
+        if(groupElementsBtn)groupElementsBtn.addEventListener('click',()=>{ groupSelectedElements(); closeParentDropdown(groupElementsBtn);});
+        if(ungroupElementsBtn)ungroupElementsBtn.addEventListener('click',()=>{ ungroupSelectedElements(); closeParentDropdown(ungroupElementsBtn);});
+        if(alignLeftBtn)alignLeftBtn.addEventListener('click',()=>{ alignElements('left'); closeParentDropdown(alignLeftBtn);});
+        if(alignCenterHorizontalBtn)alignCenterHorizontalBtn.addEventListener('click',()=>{ alignElements('center'); closeParentDropdown(alignCenterHorizontalBtn);});
+        if(alignRightBtn)alignRightBtn.addEventListener('click',()=>{ alignElements('right'); closeParentDropdown(alignRightBtn);});
+        if(alignTopBtn)alignTopBtn.addEventListener('click',()=>{ alignElements('top'); closeParentDropdown(alignTopBtn);});
+        if(alignMiddleVerticalBtn)alignMiddleVerticalBtn.addEventListener('click',()=>{ alignElements('middle'); closeParentDropdown(alignMiddleVerticalBtn);});
+        if(alignBottomBtn)alignBottomBtn.addEventListener('click',()=>{ alignElements('bottom'); closeParentDropdown(alignBottomBtn);});
+        if(distributeHorizontalBtn)distributeHorizontalBtn.addEventListener('click',()=>{ distributeElements('horizontal'); closeParentDropdown(distributeHorizontalBtn);});
+        if(distributeVerticalBtn)distributeVerticalBtn.addEventListener('click',()=>{ distributeElements('vertical'); closeParentDropdown(distributeVerticalBtn);});
+    
+        setTool('select');
+        try { 
+            initializeElementsFromSVG(); 
+        } catch (error) { 
+            console.error("Error during initial diagram loading:", error); 
+            showConfirmationModal(modalMessage, confirmationModal, currentModalActionObject, 
+                "Error initializing application. Please refresh.", 
+                () => { confirmationModal.classList.add('hidden'); }
+            );
+            modalConfirmBtn.textContent = 'OK'; modalCancelBtn.classList.add('hidden');
+        }
+        updateInspector(); updateTextControlsForSelected(); updateUndoRedoButtons();
+    });
+
+</script>
+</body>
+</html>

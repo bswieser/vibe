@@ -1,0 +1,1184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vector Sabotage - Drawing Diagnostics</title>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            background-color: #000010;
+            color: #00ff00;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding-top: 10px;
+            overflow-x: hidden;
+        }
+        .game-container, #debugContainer {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        #gameCanvas {
+            border: 2px solid #00ff00;
+            background-color: #000000;
+            border-radius: 8px;
+            box-shadow: 0 0 15px #00ff00;
+            cursor: crosshair;
+        }
+        .game-info {
+            display: flex;
+            justify-content: space-between;
+            width: 800px;
+            margin-bottom: 10px;
+            font-size: 1.5em;
+        }
+        #score, #waveDisplay, #landedDisplay {
+            padding: 5px 10px;
+            background-color: rgba(0, 50, 0, 0.5);
+            border-radius: 5px;
+        }
+        #messageOverlay, #waveNoticeOverlay, #pauseOverlay { /* Added pauseOverlay style */
+            position: absolute;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(0, 20, 0, 0.85);
+            color: #00ff00;
+            padding: 30px;
+            border-radius: 10px;
+            border: 2px solid #00ff00;
+            text-align: center;
+            font-size: 2em;
+            z-index: 100;
+            display: none;
+            box-shadow: 0 0 20px #00ff00;
+        }
+        #messageOverlay { top: 50%; }
+        #waveNoticeOverlay { top: 40%; font-size: 1.8em; border-color: #00dd00; box-shadow: 0 0 15px #00dd00; }
+        #pauseOverlay { top: 50%; font-size: 2.5em; padding: 40px; } /* Style for pause message */
+        #messageOverlay button {
+            background-color: #003300; color: #00ff00; border: 1px solid #00ff00;
+            padding: 10px 20px; font-size: 0.8em; border-radius: 5px; cursor: pointer; margin-top: 20px;
+            transition: background-color 0.3s, color 0.3s;
+        }
+        #messageOverlay button:hover { background-color: #00ff00; color: #000010; }
+        .controls-info { margin-top: 15px; font-size: 0.9em; color: #aaa; text-align: center; width: 800px; }
+        .game-debug-controls { margin-top: 10px; color: #0f0;}
+
+        /* Debug Mode Styles */
+        #debugOverlay {
+            position: absolute;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background-color: rgba(10, 20, 10, 0.98);
+            color: #0f0;
+            padding: 20px;
+            box-sizing: border-box;
+            overflow-y: auto;
+            z-index: 200; /* Above everything */
+            display: none; /* Hidden by default */
+        }
+        .debug-section {
+            margin-bottom: 20px;
+            padding: 15px;
+            border: 1px solid #00cc00;
+            border-radius: 8px;
+            background-color: rgba(0, 0, 0, 0.3);
+        }
+        .debug-section h3 { margin-top: 0; color: #00ffaa; }
+        .debug-canvas-container { display: flex; gap: 10px; margin-bottom: 10px; align-items: flex-start;}
+        .debug-canvas { border: 1px dashed #008800; background-color: #111; }
+        .debug-textarea {
+            width: 100%;
+            min-height: 150px;
+            background-color: #001100;
+            color: #00ff00;
+            border: 1px solid #00aa00;
+            font-family: monospace;
+            font-size: 0.9em;
+            white-space: pre;
+            overflow-wrap: normal;
+            overflow-x: scroll;
+            border-radius: 4px;
+            margin-top: 10px; /* Space below sliders */
+        }
+        .debug-controls button {
+            background-color: #005500; color: #00ff00; border: 1px solid #00ff00;
+            padding: 8px 15px; margin-right: 10px; margin-bottom: 5px; border-radius: 5px; cursor: pointer;
+        }
+        .debug-controls button:hover { background-color: #008800; }
+        .debug-error { color: red; font-weight: bold; margin-top: 5px;}
+        .debug-slider-controls {
+            display: grid;
+            grid-template-columns: auto 1fr auto; /* Label, Slider, Value */
+            gap: 5px 10px; /* row-gap column-gap */
+            align-items: center;
+            margin-bottom: 8px; /* Space between slider groups */
+            font-size: 0.9em;
+        }
+        .debug-slider-controls label { white-space: nowrap; }
+        .debug-slider-controls input[type="range"] {
+            width: 100%;
+            cursor: pointer;
+        }
+        .debug-slider-controls span { min-width: 35px; text-align: right; }
+
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <div class="game-info">
+            <div id="score">Score: 0</div>
+            <div id="waveDisplay">Wave: 1</div>
+            <div id="landedDisplay">Landed (L/R): 0/0</div>
+        </div>
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        <div class="controls-info">
+            Controls: Left/Right Arrows = Rotate Turret | Space/Up Arrow = Fire | Click = Aim & Fire | 'D' = Debug | 'J' = Spawn Jet | '`' = Pause
+        </div>
+        <div class="game-debug-controls">
+            <label for="simpleDrawCheckbox">Simple Draw (Rectangles): </label>
+            <input type="checkbox" id="simpleDrawCheckbox">
+        </div>
+    </div>
+
+    <div id="messageOverlay"> 
+        <p id="messageText">Game Over!</p>
+        <button id="restartButton">Restart Game</button>
+    </div>
+    <div id="waveNoticeOverlay"> 
+        <p id="waveNoticeText"></p>
+    </div>
+    <div id="pauseOverlay"> 
+        <p>Paused</p>
+    </div>
+
+
+    <div id="debugOverlay">
+        <h2>Asset Debugger</h2>
+        <div class="debug-controls">
+            <button id="submitAssetChanges">Apply JSON Changes</button>
+            <button id="animateDebugAssets">Toggle Animation</button>
+            <button id="randomizeParaAnglesBtn">Randomize Paratrooper Angles</button> 
+            <button id="copyDebugDataBtn">Copy All Debug Data</button>
+            <button id="exitDebugMode">Exit Debug Mode</button>
+        </div>
+        <div id="debugContentContainer">
+            </div>
+    </div>
+
+    <script>
+        // Game Canvas and Context
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const gameContainer = document.querySelector('.game-container');
+
+        // DOM Elements
+        const scoreDisplay = document.getElementById('score');
+        const waveDisplay = document.getElementById('waveDisplay');
+        const landedDisplay = document.getElementById('landedDisplay');
+        const gameOverMessageOverlay = document.getElementById('messageOverlay');
+        const gameOverMessageText = document.getElementById('messageText');
+        const restartButton = document.getElementById('restartButton');
+        const waveNoticeOverlay = document.getElementById('waveNoticeOverlay');
+        const waveNoticeText = document.getElementById('waveNoticeText');
+        const pauseOverlay = document.getElementById('pauseOverlay'); 
+        const simpleDrawCheckbox = document.getElementById('simpleDrawCheckbox');
+
+        // Debug Mode DOM
+        const debugOverlay = document.getElementById('debugOverlay');
+        const debugContentContainer = document.getElementById('debugContentContainer'); 
+        const submitAssetChangesBtn = document.getElementById('submitAssetChanges'); 
+        const animateDebugAssetsBtn = document.getElementById('animateDebugAssets'); 
+        const randomizeParaAnglesBtn = document.getElementById('randomizeParaAnglesBtn'); 
+        const copyDebugDataBtn = document.getElementById('copyDebugDataBtn');
+        const exitDebugModeBtn = document.getElementById('exitDebugMode');
+
+        // Game State
+        let score = 0; let wave = 1; let gameOver = false; let gameRunning = true; 
+        let waveNoticeActive = false; let gameStartTime = 0; 
+        let debugModeActive = false;
+        let debugAnimationActive = false;
+        let debugCycleFrame = 0;
+        let simpleDrawMode = false;
+        let gamePaused = false; 
+        let gameOverAnimationActive = false; 
+        let gameOverAnimationEndTime = 0; 
+        const GAME_OVER_ANIMATION_DURATION = 3000; 
+
+        // Game Parameters
+        const TURRET_ROTATION_SPEED = 0.05; const BULLET_SPEED = 7;
+        const PARATROOPER_FALL_SPEED = 1; const PARATROOPER_DRIFT_SPEED = 0.2;
+        const PARATROOPER_RUN_SPEED = 0.35; const BOMB_FALL_SPEED = 4;
+        const HELICOPTER_SPEED = 1.5; const PLANE_SPEED = 2.5;    
+        const FIRE_COST = 1; const PARATROOPER_SCORE = 10; const HELICOPTER_SCORE = 25; 
+        const PLANE_SCORE = 50; const BOMB_SCORE = 5;       
+        const MAX_LANDED_SIDE_TROOPERS = 5; 
+        const GROUND_LINE_THICKNESS = 10;
+        const GROUND_SURFACE_Y = canvas.height - GROUND_LINE_THICKNESS; 
+
+        // Colors
+        const PLAYER_COLOR = '#00ffff'; const BULLET_COLOR = '#ffffff'; const HELICOPTER_COLOR = '#00cc00'; 
+        const PARATROOPER_COLOR = '#ffff00'; const PARACHUTE_COLOR = '#cccccc'; const PLANE_COLOR = '#ff8800'; 
+        const BOMB_COLOR = '#ff4444'; const GROUND_COLOR = '#008800'; const BLOOD_COLOR = '#ff0000'; 
+        const EXPLOSION_COLORS = ['#FFA500', '#FF8C00', '#FFD700', '#FF6347', '#FF4500', '#FF0000']; 
+        const SPLAT_COLORS = ['#8B4513', '#A0522D', '#D2691E', '#CD853F'];
+        const FALLING_SPLAT_COLORS = ['#B22222', '#DC143C', '#FF0000', '#CD5C5C'];
+        const POW_COLORS = ['#FFFFFF', '#FFFF00', '#FFD700'];
+        const JET_TRAIL_COLOR = 'rgba(200, 200, 255, 0.5)';
+        const MUSHROOM_CLOUD_COLORS = ['#FFDEAD', '#F5DEB3', '#DEB887', '#D2B48C', '#BC8F8F', '#A0522D', '#8B4513'];
+        const TURRET_FLAME_COLORS = ['rgba(255,0,0,0.6)', 'rgba(255,100,0,0.7)', 'rgba(255,165,0,0.6)', 'rgba(255,220,0,0.5)'];
+
+
+        let keys = { ArrowLeft: false, ArrowRight: false, Space: false, ArrowUp: false, KeyD: false, KeyJ: false, Backquote: false }; 
+        let lastFireTime = 0; const fireRate = 150; 
+
+        let turret; let bullets = []; let helicopters = []; let paratroopers = [];
+        let planes = []; let bombs = []; let particles = []; 
+        let landedCounts = { left: 0, platform: 0, right: 0 };
+
+        let paratrooperPoses = {
+            default: { torsoLean: 0, arm1: { angle: 0.63, bend: 0.5 }, arm2: { angle: -0.63, bend: 0.5 }, leg1: { angle: 1.87, bend: -0.2 }, leg2: { angle: 1.27, bend: -0.2 } },
+            falling_parachute_0: { torsoLean: 0.05, arm1: { angle: 1.26, bend: 0.2 }, arm2: { angle: -0.94, bend: 0.3 }, leg1: { angle: 1.67, bend: -0.1 }, leg2: { angle: 1.37, bend: -0.15 } },
+            falling_parachute_1: { torsoLean: -0.05, arm1: { angle: 0.94, bend: 0.3 }, arm2: { angle: -1.26, bend: 0.2 }, leg1: { angle: 1.77, bend: -0.15 }, leg2: { angle: 1.57, bend: -0.1 } },
+            falling_no_parachute: { torsoLean: 0.2, arm1: { angle: 4.08, bend: 0.8 }, arm2: { angle: -0.63, bend: 0.6 }, leg1: { angle: 1.88, bend: 0.7 }, leg2: { angle: -1.26, bend: 0.9 } },
+            running_0: { torsoLean: -0.15, arm1: { angle: 2.50, bend: 0.80 }, arm2: { angle: -0.80, bend: 0.60 }, leg1: { angle: 0.70, bend: 0.70 }, leg2: { angle: 2.00, bend: -0.40 } },
+            running_1: { torsoLean: -0.15, arm1: { angle: -0.80, bend: 0.60 }, arm2: { angle: 2.50, bend: 0.80 }, leg1: { angle: 2.00, bend: -0.40 }, leg2: { angle: 0.70, bend: 0.70 } },
+            attacking_idle: { torsoLean: -0.05, arm1: { angle: 0.20, bend: 1.00 }, arm2: { angle: 2.83, bend: 0.80 }, leg1: { angle: 1.77, bend: -0.40 }, leg2: { angle: 1.27, bend: -0.50 } },
+            attacking_punch: { torsoLean: -0.15, arm1: { angle: 0.00, bend: 0.20 }, arm2: { angle: 2.67, bend: 1.00 }, leg1: { angle: 1.67, bend: -0.50 }, leg2: { angle: 1.41, bend: -0.60 } },
+            attacking_kick: { torsoLean: 0.05, arm1: { angle: 0.94, bend: 0.70 }, arm2: { angle: -0.94, bend: 0.70 }, leg1: { angle: 0.10, bend: 0.10 }, leg2: { angle: 1.47, bend: -0.70 } }
+        };
+        
+        let helicopterShapeData = { 
+            mainRotorAngle: 0, tailRotorAngle: 0,
+            parts: [ 
+                { type: 'polygon', id: 'fuselage', x:0, y:0, points: [{x: -45, y:0}, {x: -35, y:-8}, {x: 30, y:-10}, {x: 48, y:-3}, {x:48, y:3}, {x:30,y:10}, {x:-35,y:8}], color: HELICOPTER_COLOR },
+                { type: 'polygon', id: 'cockpitGlass', x:0, y:0, points: [{x:25,y:-9},{x:45,y:-3},{x:45,y:0},{x:30,y:0}, {x:22, y:-4}], color: '#ADD8E6'},
+                { type: 'ellipse', id: 'engineHousing1', x: 0, y: -12, rx: 10, ry: 6, color: '#556B2F' }, 
+                { type: 'ellipse', id: 'engineHousing2', x: -15, y: -11, rx: 8, ry: 5, color: '#556B2F' },
+                { type: 'polygon', id: 'tailBoom', x:0, y:0, points: [{x: -45, y:0}, {x: -75, y:-2}, {x:-80, y: -8}, {x:-82, y:-7}, {x:-75, y:2}, {x:-45,y:4}], color: HELICOPTER_COLOR},
+                { type: 'polygon', id: 'tailFinVertical', x:0, y:0, points: [{x:-80,y:-8},{x:-85,y:-15},{x:-78,y:-7}], color: HELICOPTER_COLOR},
+                { type: 'ellipse', id: 'tailRotorHousing', x: -81, y: -11, rx: 6, ry: 6, color: '#A0A0A0' }, // Made housing slightly larger
+                { type: 'line', id: 'tailRotorBlade1', x1: -10, y1: 0, x2: 10, y2: 0, parentX: -81, parentY: -11, rotationGroup: 'tailRotor', color: '#333333', lineWidth: 3 }, // Blades defined relative to (0,0) for rotation
+                { type: 'line', id: 'tailRotorBlade2', x1: 0, y1: -10, x2: 0, y2: 10, parentX: -81, parentY: -11, rotationGroup: 'tailRotor', color: '#333333', lineWidth: 3 }, 
+                { type: 'ellipse', id: 'mainRotorHub', x: -5, y: -15, rx: 6, ry: 6, color: '#404040'}, 
+                { type: 'line', id: 'mainRotorBlade1', x1: -40, y1: 0, x2: 40, y2: 0, parentX: -5, parentY: -15, rotationGroup: 'mainRotor', color: '#333333', lineWidth: 5 },
+                { type: 'line', id: 'mainRotorBlade2', x1: 0, y1: -40, x2: 0, y2: 40, parentX: -5, parentY: -15, rotationGroup: 'mainRotor', color: '#333333', lineWidth: 5 },
+                { type: 'line', id: 'mainRotorBlade3', x1: -28, y1: -28, x2: 28, y2: 28, parentX: -5, parentY: -15, rotationGroup: 'mainRotor', color: '#333333', lineWidth: 5 }, 
+                { type: 'line', id: 'mainRotorBlade4', x1: -28, y1: 28, x2: 28, y2: -28, parentX: -5, parentY: -15, rotationGroup: 'mainRotor', color: '#333333', lineWidth: 5 },
+                { type: 'polygon', id: 'skidSupportFront', x:0, y:0, points: [{x:15,y:8},{x:18,y:15},{x:12,y:15}], color: '#666666'},
+                { type: 'polygon', id: 'skidSupportRear', x:0, y:0, points: [{x:-10,y:8},{x:-7,y:15},{x:-13,y:15}], color: '#666666'},
+                { type: 'line', id: 'skidBar', x:0, y:0, x1:-20, y1:15, x2:25, y2:15, color: '#505050', lineWidth: 3}, // Added x,y for consistency, though 0,0
+            ]
+        };
+        let planeShapeData = { 
+            parts: [ 
+                { type: 'polygon', id: 'fuselage', x:0, y:0, points: [{x: -50, y:0}, {x:30, y:-5}, {x:50, y:0}, {x:30, y:5}], color: PLANE_COLOR },
+                { type: 'polygon', id: 'wing', x:0, y:0, points: [{x:0,y:-2}, {x:-20,y:-15}, {x:10,y:-15}, {x:20,y:-2}], color: PLANE_COLOR },
+                { type: 'polygon', id: 'tailFin', x:0, y:0, points: [{x:-45,y:0}, {x:-55,y:-10}, {x:-50,y:0}], color: PLANE_COLOR },
+            ]
+        };
+
+        const debugElements = {}; 
+
+        function formatPoseForDisplay(poseObject) {
+            const formattedPose = JSON.parse(JSON.stringify(poseObject)); 
+            if (typeof formattedPose.torsoLean === 'number' && !isNaN(formattedPose.torsoLean)) {
+                formattedPose.torsoLean = parseFloat(formattedPose.torsoLean.toFixed(2));
+            } else if (formattedPose.torsoLean !== undefined) { 
+                formattedPose.torsoLean = 0; 
+            }
+            ['arm1', 'arm2', 'leg1', 'leg2'].forEach(limbKey => {
+                if (formattedPose[limbKey]) { 
+                    if (typeof formattedPose[limbKey].angle === 'number' && !isNaN(formattedPose[limbKey].angle)) {
+                        formattedPose[limbKey].angle = parseFloat(formattedPose[limbKey].angle.toFixed(2));
+                    } else if (formattedPose[limbKey].angle !== undefined) {
+                         formattedPose[limbKey].angle = 0;
+                    }
+                    if (typeof formattedPose[limbKey].bend === 'number' && !isNaN(formattedPose[limbKey].bend)) {
+                        formattedPose[limbKey].bend = parseFloat(formattedPose[limbKey].bend.toFixed(2));
+                    } else if (formattedPose[limbKey].bend !== undefined) {
+                        formattedPose[limbKey].bend = 0;
+                    }
+                }
+            });
+            return formattedPose;
+        } 
+
+        function drawStickMan(x, centerY, color, options = {}, targetCtx = ctx, customScale = 1) { 
+            const { state, cycleFrame, attackType, direction } = options;
+            targetCtx.strokeStyle = color; targetCtx.lineWidth = 2 * customScale;
+            let poseKeyToUse = state; 
+            if (state === 'falling_parachute') { poseKeyToUse = `falling_parachute_${Math.floor(cycleFrame / 15) % 2}`; } 
+            else if (state === 'landed_running') { poseKeyToUse = `running_${Math.floor(cycleFrame / 10) % 2}`; } 
+            else if (state === 'landed_attacking') { if (attackType === 'punch') poseKeyToUse = 'attacking_punch'; else if (attackType === 'kick') poseKeyToUse = 'attacking_kick'; else poseKeyToUse = 'attacking_idle';}
+            
+            if (options.debugAnimateFromIdle && debugAnimationActive) { 
+                if (debugCycleFrame % 60 < 30) { 
+                    poseKeyToUse = 'attacking_idle';
+                } else { 
+                    poseKeyToUse = state; 
+                }
+            }
+
+            const pose = paratrooperPoses[poseKeyToUse] || paratrooperPoses.default;
+            if (!pose) {
+                console.error("Pose not found for key:", poseKeyToUse, "Using default.");
+                const defaultPose = paratrooperPoses.default;
+                const stickHeight_def = 30 * customScale; const headRadius_def = stickHeight_def*0.15; const torsoLength_def = stickHeight_def*0.35; const armLength_def = stickHeight_def*0.30; const legLength_def = stickHeight_def*0.40;
+                const shoulderY_def = centerY - torsoLength_def/2*Math.cos(defaultPose.torsoLean); const hipY_def = centerY + torsoLength_def/2*Math.cos(defaultPose.torsoLean); const headCenterY_def = shoulderY_def - headRadius_def - (2 * customScale); 
+                targetCtx.save(); targetCtx.translate(x,0); if(direction==='left')targetCtx.scale(-1,1);
+                const torsoStartX_def = Math.sin(defaultPose.torsoLean)*(torsoLength_def/2); const torsoEndX_def = -Math.sin(defaultPose.torsoLean)*(torsoLength_def/2); 
+                targetCtx.beginPath(); targetCtx.moveTo(torsoStartX_def,hipY_def); targetCtx.lineTo(torsoEndX_def,shoulderY_def); targetCtx.stroke();
+                targetCtx.beginPath(); targetCtx.arc(torsoEndX_def,headCenterY_def,headRadius_def,0,Math.PI*2); targetCtx.stroke();
+                const drawLimb_def=(sX,sY,len,ang,bnd,segRatio=0.5)=>{const L1=len*segRatio;const L2=len*(1-segRatio);const jX=sX+Math.cos(ang)*L1;const jY=sY+Math.sin(ang)*L1;const eAng=ang+bnd;const eX=jX+Math.cos(eAng)*L2;const eY=jY+Math.sin(eAng)*L2;targetCtx.beginPath();targetCtx.moveTo(sX,sY);targetCtx.lineTo(jX,jY);targetCtx.lineTo(eX,eY);targetCtx.stroke();};
+                drawLimb_def(torsoEndX_def,shoulderY_def,armLength_def,defaultPose.arm1.angle,defaultPose.arm1.bend); drawLimb_def(torsoEndX_def,shoulderY_def,armLength_def,defaultPose.arm2.angle,defaultPose.arm2.bend);
+                drawLimb_def(torsoStartX_def,hipY_def,legLength_def,defaultPose.leg1.angle,defaultPose.leg1.bend); drawLimb_def(torsoStartX_def,hipY_def,legLength_def,defaultPose.leg2.angle,defaultPose.leg2.bend);
+                targetCtx.restore();
+                return;
+            }
+
+            const stickHeight = 30 * customScale; const headRadius = stickHeight*0.15; const torsoLength = stickHeight*0.35; const armLength = stickHeight*0.30; const legLength = stickHeight*0.40;
+            const shoulderY = centerY - torsoLength/2*Math.cos(pose.torsoLean); const hipY = centerY + torsoLength/2*Math.cos(pose.torsoLean); const headCenterY = shoulderY - headRadius - (2 * customScale); 
+            
+            targetCtx.save(); targetCtx.translate(x,0); if(direction==='left')targetCtx.scale(-1,1);
+            const torsoStartX = Math.sin(pose.torsoLean)*(torsoLength/2); const torsoEndX = -Math.sin(pose.torsoLean)*(torsoLength/2); 
+            targetCtx.beginPath(); targetCtx.moveTo(torsoStartX,hipY); targetCtx.lineTo(torsoEndX,shoulderY); targetCtx.stroke();
+            targetCtx.beginPath(); targetCtx.arc(torsoEndX,headCenterY,headRadius,0,Math.PI*2); targetCtx.stroke();
+            const drawLimb=(sX,sY,len,ang,bnd,segRatio=0.5)=>{const L1=len*segRatio;const L2=len*(1-segRatio);const jX=sX+Math.cos(ang)*L1;const jY=sY+Math.sin(ang)*L1;const eAng=ang+bnd;const eX=jX+Math.cos(eAng)*L2;const eY=jY+Math.sin(eAng)*L2;targetCtx.beginPath();targetCtx.moveTo(sX,sY);targetCtx.lineTo(jX,jY);targetCtx.lineTo(eX,eY);targetCtx.stroke();};
+            drawLimb(torsoEndX,shoulderY,armLength,pose.arm1.angle,pose.arm1.bend); drawLimb(torsoEndX,shoulderY,armLength,pose.arm2.angle,pose.arm2.bend);
+            drawLimb(torsoStartX,hipY,legLength,pose.leg1.angle,pose.leg1.bend); drawLimb(torsoStartX,hipY,legLength,pose.leg2.angle,pose.leg2.bend);
+            targetCtx.restore();
+        }
+
+        function drawParachute(x,paratrooperCenterY,color, targetCtx = ctx, customScale = 1){
+            targetCtx.strokeStyle=color;targetCtx.lineWidth=2*customScale;const sH=30*customScale;const hR=sH*0.15;const tL=sH*0.35;const hTY=paratrooperCenterY-tL/2-hR*2;const cCY=hTY-(5*customScale);const cR=18*customScale;targetCtx.beginPath();targetCtx.arc(x,cCY,cR,Math.PI,0);targetCtx.stroke();const sY=paratrooperCenterY-tL/2;targetCtx.beginPath();targetCtx.moveTo(x-cR*0.8,cCY);targetCtx.lineTo(x-(5*customScale),sY);targetCtx.stroke();targetCtx.beginPath();targetCtx.moveTo(x+cR*0.8,cCY);targetCtx.lineTo(x+(5*customScale),sY);targetCtx.stroke();targetCtx.beginPath();targetCtx.moveTo(x,cCY-cR);targetCtx.lineTo(x,sY);targetCtx.stroke();
+        }
+        
+        function drawShapeFromData(targetCtx, centerX, centerY, shapeDataToDraw, direction = 'right', customScale = 1) {
+            targetCtx.save(); // Save initial context state (before helicopter-level translate/scale)
+            targetCtx.translate(centerX, centerY); // Move to the object's main center on the canvas
+            if (direction === 'left') {
+                targetCtx.scale(-1, 1); // Apply overall direction flip if needed
+            }
+
+            const currentShapeData = shapeDataToDraw; 
+
+            currentShapeData.parts.forEach(part => {
+                targetCtx.save(); // Save context state for this specific part (relative to helicopter center)
+
+                targetCtx.fillStyle = part.color || '#CCCCCC';
+                targetCtx.strokeStyle = part.strokeColor || part.color || '#CCCCCC';
+                targetCtx.lineWidth = (part.lineWidth || 2) * customScale;
+
+                // Determine the translation point for this part.
+                // If parentX/Y are defined, this part's origin is relative to that parent's location (which is itself relative to helicopter center).
+                // This is primarily for rotating elements like blades, where parentX/Y is the hub.
+                // Otherwise, the part's own x/y are used (relative to helicopter center).
+                let translateX = (part.parentX !== undefined ? part.parentX : (part.x || 0)) * customScale;
+                let translateY = (part.parentY !== undefined ? part.parentY : (part.y || 0)) * customScale;
+                
+                targetCtx.translate(translateX, translateY); // Move to the part's effective origin/pivot
+
+                // Apply rotation if this part belongs to a rotation group
+                if (part.rotationGroup) {
+                    let rotationAngle = 0;
+                    if (part.rotationGroup === 'mainRotor') {
+                        rotationAngle = currentShapeData.mainRotorAngle || 0;
+                    } else if (part.rotationGroup === 'tailRotor') {
+                        rotationAngle = currentShapeData.tailRotorAngle || 0;
+                    }
+                    targetCtx.rotate(rotationAngle); // Rotate around the new origin (the pivot)
+                }
+
+                // Draw the part's geometry.
+                // All geometric definitions (points, x1/y1, rx/ry) are now relative to the current transformed origin.
+                // For rotor blades, their x/y in shapeData should be 0 (or undefined), so they are drawn centered on the pivot.
+                // For non-rotating parts like fuselage, if their x/y in shapeData is 0, their points are drawn around helicopter center.
+                
+                if (part.type === 'ellipse') {
+                    targetCtx.beginPath();
+                    // Ellipses are drawn centered at the current origin (0,0)
+                    targetCtx.ellipse(0, 0, (part.rx || 10) * customScale, (part.ry || 10) * customScale, 0, 0, Math.PI * 2);
+                    targetCtx.fill();
+                } else if (part.type === 'polygon' && part.points && part.points.length > 0) {
+                    targetCtx.beginPath();
+                    // Polygon points are relative to the current origin (0,0)
+                    targetCtx.moveTo(part.points[0].x * customScale, part.points[0].y * customScale);
+                    for (let i = 1; i < part.points.length; i++) {
+                        targetCtx.lineTo(part.points[i].x * customScale, part.points[i].y * customScale);
+                    }
+                    targetCtx.closePath();
+                    targetCtx.fill();
+                } else if (part.type === 'line') {
+                    targetCtx.beginPath();
+                    // Line coordinates are relative to the current origin (0,0)
+                    targetCtx.moveTo(part.x1 * customScale, part.y1 * customScale);
+                    targetCtx.lineTo(part.x2 * customScale, part.y2 * customScale);
+                    targetCtx.stroke();
+                }
+                
+                targetCtx.restore(); // Restore context to before this part's transformations (i.e., back to helicopter's center, possibly scaled)
+            });
+
+            targetCtx.restore(); // Restore to initial context state (before helicopter-level translate/scale)
+        }
+
+
+        class Turret {
+            constructor() {
+                this.width = 60; this.height = 20; this.platformRaise = 30; 
+                this.x = canvas.width / 2;
+                this.y = canvas.height - this.height / 2 - 5 - this.platformRaise; 
+                this.barrelLength = 40; this.barrelWidth = 8;
+                this.angle = -Math.PI / 2; 
+                this.platformWidth = 80; this.platformHeight = 10;
+                this.isTracking = false; this.targetAngle = -Math.PI / 2;
+                this.shattered = false; 
+                this.shatterPieces = []; 
+                this.isOnFire = false;
+                this.flameShapes = [];
+                this.flameAnimationTime = 0;
+            }
+            draw() {
+                if (this.shattered) {
+                    ctx.fillStyle = PLAYER_COLOR; // Rubble color
+                    this.shatterPieces.forEach(p => {
+                        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.angle);
+                        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+                        ctx.restore();
+                    });
+                    // Draw platform rubble
+                    ctx.fillStyle = GROUND_COLOR;
+                    ctx.fillRect(this.x - this.platformWidth / 2 + 5, this.y + this.height / 2 - this.platformHeight / 2 + 5, this.platformWidth-10, this.platformHeight + this.platformRaise -10); 
+
+                    if (this.isOnFire) {
+                        this.flameAnimationTime += 0.1; // Increment time for animation
+                        this.flameShapes.forEach(flame => {
+                            ctx.save();
+                            ctx.globalAlpha = flame.alpha;
+                            ctx.fillStyle = flame.color;
+                            ctx.beginPath();
+                            // Calculate dynamic peak Y based on sine wave for bleeding effect
+                            const currentFlameHeight = flame.baseHeight + Math.sin(this.flameAnimationTime + flame.offset) * flame.bleedAmount;
+                            // Platform top Y for flame base
+                            const platformTopEdgeY = this.y + this.height / 2 - this.platformHeight / 2; 
+                            
+                            ctx.moveTo(flame.baseX - flame.baseWidth / 2, platformTopEdgeY); 
+                            ctx.lineTo(flame.baseX + flame.baseWidth / 2, platformTopEdgeY); 
+                            ctx.lineTo(flame.baseX, platformTopEdgeY - currentFlameHeight); 
+                            ctx.closePath();
+                            ctx.fill();
+                            ctx.restore();
+                        });
+                    }
+                    return;
+                }
+                if (simpleDrawMode) {ctx.fillStyle = PLAYER_COLOR; ctx.fillRect(this.x - this.width / 2, this.y - this.height / 2, this.width, this.height); return;}
+                ctx.fillStyle = GROUND_COLOR; 
+                ctx.fillRect(this.x - this.platformWidth / 2, this.y + this.height / 2 - this.platformHeight / 2, this.platformWidth, this.platformHeight + this.platformRaise); 
+                ctx.fillStyle = PLAYER_COLOR; 
+                ctx.beginPath(); 
+                ctx.moveTo(this.x - this.width / 2, this.y + this.height / 2); ctx.lineTo(this.x + this.width / 2, this.y + this.height / 2); 
+                ctx.lineTo(this.x + this.width / 3, this.y - this.height / 2); ctx.lineTo(this.x - this.width / 3, this.y - this.height / 2); 
+                ctx.closePath(); ctx.fill(); 
+                ctx.save(); ctx.translate(this.x, this.y); ctx.rotate(this.angle); 
+                ctx.fillStyle = PLAYER_COLOR; ctx.fillRect(0, -this.barrelWidth / 2, this.barrelLength, this.barrelWidth); 
+                ctx.restore();
+            }
+            update() {
+                if (this.shattered || gameOverAnimationActive) {
+                     if (this.isOnFire) this.flameAnimationTime += 0.1; // Keep fire animating
+                    return;
+                }
+                if(this.isTracking){const aD=this.targetAngle-this.angle;let nD=(aD+Math.PI)%(2*Math.PI)-Math.PI;if(nD<-Math.PI)nD+=2*Math.PI;if(Math.abs(nD)<TURRET_ROTATION_SPEED*1.1){this.angle=this.targetAngle;this.isTracking=false;if(Date.now()-lastFireTime>fireRate){this.shoot();lastFireTime=Date.now();}}else{this.angle+=Math.sign(nD)*TURRET_ROTATION_SPEED;}} 
+                else {if(keys.ArrowLeft)this.angle-=TURRET_ROTATION_SPEED;if(keys.ArrowRight)this.angle+=TURRET_ROTATION_SPEED;}
+                this.angle=Math.max(-Math.PI,Math.min(0,this.angle));
+            }
+            shoot() {
+                if (this.shattered || gameOverAnimationActive) return;
+                if(score>=FIRE_COST||bullets.length===0){const bulletX = this.x + Math.cos(this.angle) * this.barrelLength;const bulletY = this.y + Math.sin(this.angle) * this.barrelLength;bullets.push(new Bullet(bulletX,bulletY,this.angle));if(score>=FIRE_COST)score-=FIRE_COST;}
+            }
+            aimAndShootAt(tX,tY){
+                if (this.shattered || gameOverAnimationActive) return;
+                let nTA=Math.atan2(tY-this.y,tX-this.x); nTA=Math.max(-Math.PI,Math.min(0,nTA)); this.targetAngle=nTA; this.isTracking=true;
+            }
+            shatter() {
+                this.shattered = true; this.shatterPieces = [];
+                const baseX = this.x; const baseY = this.y + this.height / 4; 
+                for (let i = 0; i < 10; i++) { this.shatterPieces.push({ x: baseX + (Math.random() - 0.5) * this.width, y: baseY + (Math.random() - 0.5) * this.height, w: Math.random() * 15 + 5, h: Math.random() * 10 + 5, angle: Math.random() * Math.PI * 2 }); }
+            }
+            activateFireEffect() {
+                this.isOnFire = true;
+                this.flameShapes = [];
+                this.flameAnimationTime = 0; // Reset animation time for fire
+                const numFlames = 5 + Math.floor(Math.random() * 3); 
+                for (let i = 0; i < numFlames; i++) {
+                    this.flameShapes.push({
+                        color: TURRET_FLAME_COLORS[Math.floor(Math.random() * TURRET_FLAME_COLORS.length)],
+                        baseX: this.x + (Math.random() - 0.5) * (this.platformWidth * 0.7), 
+                        baseWidth: 8 + Math.random() * 8, 
+                        baseHeight: 12 + Math.random() * 12, 
+                        bleedAmount: 4 + Math.random() * 4,  
+                        alpha: 0.4 + Math.random() * 0.3,    
+                        offset: Math.random() * Math.PI * 2 
+                    });
+                }
+            }
+        }
+
+        class Bullet {
+            constructor(x,y,a){this.x=x;this.y=y;this.angle=a;this.radius=4;this.speed=BULLET_SPEED;this.active=true;}
+            draw(){if(simpleDrawMode){ctx.fillStyle=BULLET_COLOR;ctx.fillRect(this.x-this.radius,this.y-this.radius,this.radius*2,this.radius*2);return;}ctx.fillStyle=BULLET_COLOR;ctx.beginPath();ctx.arc(this.x,this.y,this.radius,0,Math.PI*2);ctx.fill();}
+            update(){this.x+=Math.cos(this.angle)*this.speed;this.y+=Math.sin(this.angle)*this.speed;if(this.x<0||this.x>canvas.width||this.y<0||this.y>canvas.height)this.active=false;}
+        }
+        
+        class Helicopter { 
+            constructor(){this.width = 80; this.height = 30; this.speed = HELICOPTER_SPEED + (wave * 0.1) + Math.random() * 0.5 - 0.25;this.direction = Math.random() < 0.5 ? 1 : -1; this.x = this.direction === 1 ? canvas.width + this.width : -this.width; this.y = 50 + Math.random() * 100;this.active = true; this.dropCooldownBase = 120;if (wave === 1) { this.timeToDrop = 45 + Math.random() * 30; } else { this.timeToDrop = Math.max(30, this.dropCooldownBase - wave * 5) + Math.random() * 30; }this.mainRotorAngle = 0; this.tailRotorAngle = 0;}
+            draw() {
+                if (simpleDrawMode) {ctx.fillStyle = HELICOPTER_COLOR;ctx.fillRect(this.x - this.width / 2, this.y - this.height / 2, this.width, this.height);return;}
+                const currentInstanceShapeData = JSON.parse(JSON.stringify(helicopterShapeData)); 
+                currentInstanceShapeData.mainRotorAngle = this.mainRotorAngle;
+                currentInstanceShapeData.tailRotorAngle = this.tailRotorAngle;
+                drawShapeFromData(ctx, this.x, this.y, currentInstanceShapeData, (this.direction === 1 ? 'left' : 'right'), 1);
+            }
+            update(){
+                if (gameOverAnimationActive && this.active) { 
+                    if (this.direction === 1) { this.x -= this.speed; } else { this.x += this.speed; }
+                    if ((this.direction === 1 && this.x < -this.width * 2) || (this.direction === -1 && this.x > canvas.width + this.width * 2)) { this.active = false; } 
+                    this.mainRotorAngle += 0.6; this.tailRotorAngle += 0.8;
+                    return; 
+                }
+                if (!this.active) return;
+
+                if (this.direction === 1) { this.x -= this.speed; } else { this.x += this.speed; }
+                if ((this.direction === 1 && this.x < -this.width - 50) || (this.direction === -1 && this.x > canvas.width + this.width + 50)) {this.active = false;}
+                this.timeToDrop--;
+                if(this.timeToDrop <= 0 && this.y < canvas.height / 2 && this.x > 0 && this.x < canvas.width){this.dropParatrooper();this.timeToDrop = Math.max(30, this.dropCooldownBase - wave * 5) + Math.random() * 30;} 
+                this.mainRotorAngle += 0.6; this.tailRotorAngle += 0.8;
+            }
+            dropParatrooper(){const fuselagePart = helicopterShapeData.parts.find(p=>p.id==='fuselage'); let dropOffsetY = 15; if (fuselagePart && fuselagePart.points) { dropOffsetY = fuselagePart.points.reduce((max, pVal) => Math.max(max, pVal.y), -Infinity); if(dropOffsetY === -Infinity) dropOffsetY = 15;} paratroopers.push(new Paratrooper(this.x,this.y + dropOffsetY ));} 
+            hit(){this.active=false;score+=HELICOPTER_SCORE;createExplosion(this.x,this.y,'large');}
+        }
+
+        class Paratrooper { 
+            constructor(x,y){this.x=x;this.y=y;this.width=10;this.height=30;this.parachuteRadius=20;this.active=true;this.fallSpeed=PARATROOPER_FALL_SPEED;this.drift=(Math.random()-0.5)*PARATROOPER_DRIFT_SPEED*2;this.state='falling_parachute';this.runTargetX=0;this.cycleFrame=0;this.isFallingFastFromShotChute=false;this.originalLandingSide=null;this.attackTimer=0;this.attackType='idle';this.attackActionFrame=0;this.direction=(this.drift>0)?'right':'left';}
+            draw(){if(simpleDrawMode){ctx.fillStyle=PARATROOPER_COLOR;ctx.fillRect(this.x-this.width/2,this.y-this.height/2,this.width,this.height);if(this.state==='falling_parachute'){ctx.fillStyle=PARACHUTE_COLOR;ctx.fillRect(this.x-this.parachuteRadius,this.y-this.height/2-this.parachuteRadius*1.5,this.parachuteRadius*2,this.parachuteRadius);}return;}if(this.state==='landed_squashed_on_platform'||this.state==='shot_dead')return;if(this.state==='falling_parachute'){drawParachute(this.x,this.y,PARACHUTE_COLOR);}let cDD=this.direction;if(this.state==='landed_running'||this.state==='landed_attacking'){cDD=(this.runTargetX>turret.x)?'left':'right';}drawStickMan(this.x,this.y,PARATROOPER_COLOR,{state:this.state,cycleFrame:this.cycleFrame,attackType:this.attackType,direction:cDD});}
+            update(){
+                if (gameOverAnimationActive && this.active) { 
+                     this.cycleFrame++;
+                     if(this.state==='falling_parachute'||this.state==='falling_no_parachute'){
+                        this.y+=this.fallSpeed;
+                        if(this.state==='falling_parachute')this.x+=this.drift; else this.y+=this.fallSpeed*3; 
+                        if (this.y > canvas.height + this.height) this.active = false; 
+                     } else if (this.state === 'landed_running') {
+                        const mD=Math.sign(this.runTargetX-this.x);
+                        if (mD !== 0) this.x+=PARATROOPER_RUN_SPEED*mD;
+                        if (this.x < -this.width || this.x > canvas.width + this.width) this.active = false; 
+                     } else if (this.state === 'landed_attacking') {
+                        // Attackers just freeze visually
+                     }
+                     return;
+                }
+                if(!this.active)return; 
+                this.cycleFrame++;if(this.state==='falling_parachute'||this.state==='falling_no_parachute'){this.y+=this.fallSpeed;if(this.state==='falling_parachute')this.x+=this.drift;else this.y+=this.fallSpeed*3;this.direction=(this.drift>0)?'right':'left';if(this.x<this.width/2)this.x=this.width/2;if(this.x>canvas.width-this.width/2)this.x=canvas.width-this.width/2;if(this.y+this.height/2>=GROUND_SURFACE_Y){this.y=GROUND_SURFACE_Y-this.height/2;const pBL=turret.x-turret.platformWidth/2;const pBR=turret.x+turret.platformWidth/2;const pTY=turret.y-turret.height/2;if(this.x>=pBL&&this.x<=pBR&&this.y+this.height/2>pTY-5){this.state='landed_squashed_on_platform';this.active=false;createSplat(this.x,this.y+this.height/2,'platform_squash');}else{if(this.isFallingFastFromShotChute){createSplat(this.x,this.y+this.height/2,'chute_shot_ground');this.active=false;this.state='shot_dead';return;}this.state='landed_running';if(this.x<pBL){landedCounts.left++;this.originalLandingSide='left';this.runTargetX=pBL-5;this.direction='right';}else{landedCounts.right++;this.originalLandingSide='right';this.runTargetX=pBR+5;this.direction='left';}checkGameOverConditions();}}}else if(this.state==='landed_running'){const mD=Math.sign(this.runTargetX-this.x);this.direction=(mD>0)?'right':'left';if(mD===0||Math.abs(this.x-this.runTargetX)<PARATROOPER_RUN_SPEED*1.5){this.x=this.runTargetX+(this.originalLandingSide==='left'?2:-2);this.state='landed_attacking';this.attackTimer=500+Math.random()*500;}else{this.x+=PARATROOPER_RUN_SPEED*mD;}}else if(this.state==='landed_attacking'){this.attackActionFrame++;if(this.attackTimer<=0){this.attackType=Math.random()<0.6?'punch':'kick';this.attackTimer=700+Math.random()*600;let pXO=(this.direction==='right')?10:-10;createPowEffect(this.x+pXO,this.y);this.x+=(Math.random()-0.5)*8;const pEX=(this.originalLandingSide==='left')?(turret.x-turret.platformWidth/2-5):(turret.x+turret.platformWidth/2+5);if(this.originalLandingSide==='left'&&this.x>pEX+8)this.x=pEX+(Math.random()*8);if(this.originalLandingSide==='right'&&this.x<pEX-8)this.x=pEX-(Math.random()*8);}else{this.attackTimer-=1000/60;if(this.attackActionFrame>25){this.attackType='attacking_idle';this.attackActionFrame=0;}}}}
+            hitParachute(){if(this.state==='falling_parachute'){this.state='falling_no_parachute';this.isFallingFastFromShotChute=true;}}
+            hitMan(){this.active=false;this.state='shot_dead';score+=PARATROOPER_SCORE;createBloodBurst(this.x,this.y);if(this.originalLandingSide==='left'&&landedCounts.left>0)landedCounts.left--;else if(this.originalLandingSide==='right'&&landedCounts.right>0)landedCounts.right--;}
+        }
+        
+        class Plane {  
+            constructor(){let minX = 0, maxX = 0, minY = 0, maxY = 0;if (planeShapeData && planeShapeData.parts) {planeShapeData.parts.forEach(part => {if (part.type === 'polygon' && part.points) {part.points.forEach(p => {const pointX = p.x + (part.x || 0); const pointY = p.y + (part.y || 0);if (pointX < minX) minX = pointX; if (pointX > maxX) maxX = pointX;if (pointY < minY) minY = pointY; if (pointY > maxY) maxY = pointY;});} else if (part.type === 'ellipse') {if ((part.x||0) - (part.rx||0) < minX) minX = (part.x||0) - (part.rx||0);if ((part.x||0) + (part.rx||0) > maxX) maxX = (part.x||0) + (part.rx||0);if ((part.y||0) - (part.ry||0) < minY) minY = (part.y||0) - (part.ry||0);if ((part.y||0) + (part.ry||0) > maxY) maxY = (part.y||0) + (part.ry||0);}});}this.width = Math.abs(maxX - minX) || 100; this.height = Math.abs(maxY - minY) || 30;this.speed = PLANE_SPEED + (wave * 0.05) + Math.random() * 0.5 - 0.25;this.direction = Math.random() < 0.5 ? 1 : -1; this.x = this.direction === 1 ? canvas.width + this.width : -this.width; this.y = 30 + Math.random() * 50;this.active = true; this.dropCooldownBase = 150;this.dropCooldown = Math.max(60, this.dropCooldownBase - wave * 7) + Math.random() * 40;this.timeToDrop = this.dropCooldown; this.jetTrailParticles = []; }
+            draw() {if (simpleDrawMode) {ctx.fillStyle = PLANE_COLOR;ctx.fillRect(this.x - this.width / 2, this.y - this.height / 2, this.width, this.height);return;}drawShapeFromData(ctx, this.x, this.y, planeShapeData, (this.direction === 1 ? 'left' : 'right'), 1);this.jetTrailParticles.forEach(p => p.draw(ctx));}
+            update(){
+                if (gameOverAnimationActive && this.active) { 
+                    if (this.direction === 1) { this.x -= this.speed; } else { this.x += this.speed; }
+                     if ((this.direction === 1 && this.x < -this.width * 2) || (this.direction === -1 && this.x > canvas.width + this.width * 2)) { this.active = false; } 
+                    if (this.active && Math.random() < 0.5) { 
+                        let trailOffsetX = 0; const fuselage = planeShapeData.parts.find(p => p.id === 'fuselage');
+                        if (fuselage && fuselage.points) { const minX = Math.min(...fuselage.points.map(p => p.x + (fuselage.x || 0) )); trailOffsetX = minX; } 
+                        else { trailOffsetX = -this.width / 2; }
+                        const actualTrailX = this.x + (trailOffsetX * (this.direction === 1 ? -1 : 1));
+                        this.jetTrailParticles.push(new Particle(actualTrailX, this.y, JET_TRAIL_COLOR, 3, 'jet_trail'));
+                    }
+                    this.jetTrailParticles.forEach(p => p.update()); 
+                    this.jetTrailParticles = this.jetTrailParticles.filter(p => p.active);
+                    return; 
+                }
+                if (!this.active) return;
+
+                if (this.direction === 1) { this.x -= this.speed; } else { this.x += this.speed; }
+                if ((this.direction === 1 && this.x < -this.width - 50) || (this.direction === -1 && this.x > canvas.width + this.width + 50)) { this.active = false; }
+                this.timeToDrop--;
+                if(this.timeToDrop <= 0 && this.x > 0 && this.x < canvas.width){ this.dropBomb(); this.timeToDrop = Math.max(60, this.dropCooldownBase - wave * 7) + Math.random() * 40; }
+                if (this.active && Math.random() < 0.5) { 
+                    let trailOffsetX = 0; const fuselage = planeShapeData.parts.find(p => p.id === 'fuselage');
+                    if (fuselage && fuselage.points) { const minX = Math.min(...fuselage.points.map(p => p.x + (fuselage.x || 0) )); trailOffsetX = minX; } 
+                    else { trailOffsetX = -this.width / 2; }
+                    const actualTrailX = this.x + (trailOffsetX * (this.direction === 1 ? -1 : 1));
+                    this.jetTrailParticles.push(new Particle(actualTrailX, this.y, JET_TRAIL_COLOR, 3, 'jet_trail'));
+                }
+                this.jetTrailParticles.forEach(p => p.update()); this.jetTrailParticles = this.jetTrailParticles.filter(p => p.active);
+            }
+            dropBomb(){bombs.push(new Bomb(this.x,this.y + this.height/2));}
+            hit(){this.active=false;score+=PLANE_SCORE;createExplosion(this.x,this.y,'large');}
+        }
+
+        class Bomb { 
+            constructor(x,y){this.x=x;this.y=y;this.radius=8;this.active=true;this.fallSpeed=BOMB_FALL_SPEED;} 
+            draw(){if(simpleDrawMode){ctx.fillStyle=BOMB_COLOR;ctx.fillRect(this.x-this.radius,this.y-this.radius,this.radius*2,this.radius*2);return;}ctx.fillStyle=BOMB_COLOR;ctx.beginPath();ctx.ellipse(this.x,this.y,this.radius*0.7,this.radius,0,0,Math.PI*2);ctx.fill();ctx.strokeStyle=BOMB_COLOR;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(this.x,this.y-this.radius);ctx.lineTo(this.x-this.radius*0.5,this.y-this.radius*1.3);ctx.moveTo(this.x,this.y-this.radius);ctx.lineTo(this.x+this.radius*0.5,this.y-this.radius*1.3);ctx.stroke();} 
+            update(){
+                if (gameOverAnimationActive && !this.active) return; 
+                this.y+=this.fallSpeed;
+                if(this.y>=GROUND_SURFACE_Y - this.radius){ 
+                    this.y=GROUND_SURFACE_Y - this.radius;
+                    this.active=false;
+                    if (!gameOver) { 
+                        createMushroomCloud(this.x, GROUND_SURFACE_Y);
+                        turret.shatter();
+                        gameOverMessageText.textContent="Bomb Hit The Ground! Base Destroyed!"; 
+                        startGameOverAnimation(); 
+                    }
+                }
+            } 
+            hit(){this.active=false;score+=BOMB_SCORE;createExplosion(this.x,this.y,'small');}
+        }
+        class Particle { 
+            constructor(x,y,c,s,t){
+                this.x=x;this.y=y;this.size=Math.random()*s+s/2;this.color=c;this.type=t;
+                this.life=(t.includes('splat'))?80+Math.random()*40:(t==='pow'?10+Math.random()*10 : (t === 'jet_trail' ? 20 + Math.random()*10 : (t === 'mushroom' ? 100 + Math.random()*50 : 30+Math.random()*30 ) ) );
+                this.active=true; this.alpha = 1;
+                if(t==='explosion'){this.vx=(Math.random()-0.5)*(Math.random()*6+2);this.vy=(Math.random()-0.5)*(Math.random()*6+2);}
+                else if(t==='blood'){this.vx=(Math.random()-0.5)*3;this.vy=(Math.random()-0.5)*3-1;}
+                else if(t==='pow'){this.vx=(Math.random()-0.5)*4;this.vy=(Math.random()-0.5)*4;this.size=Math.random()*2+1;}
+                else if(t==='jet_trail'){this.vx=(Math.random()-0.5)*0.5; this.vy=(Math.random()-0.5)*0.5; this.size = Math.random()*2 + 1;}
+                else if(t==='mushroom'){this.vx=(Math.random()-0.5)*1.5; this.vy=-(Math.random()*1+0.5); this.initialSize = this.size;this.maxSize = this.size * (2 + Math.random()*2); this.growthRate = 0.1 + Math.random() * 0.1;}
+                else{this.vx=(Math.random()-0.5)*(t==='splat_platform_squash'?2.5:1.5);this.vy=(Math.random()-0.5)*(t==='splat_platform_squash'?1:0.5);this.size+=(t==='splat_platform_squash'?2:1);}
+            } 
+            draw(targetCtx = ctx){
+                targetCtx.save();
+                targetCtx.globalAlpha = this.alpha;
+                targetCtx.fillStyle=this.color;
+                targetCtx.beginPath();
+                targetCtx.arc(this.x,this.y,this.size,0,Math.PI*2); 
+                targetCtx.fill();
+                targetCtx.restore();
+            } 
+            update(){
+                this.x+=this.vx;this.y+=this.vy;
+                if(this.type==='explosion'||this.type==='blood')this.vy+=0.1;
+                else if(this.type.includes('splat')){this.size*=0.99;if(this.size<0.5)this.active=false;}
+                else if(this.type==='pow'){this.size*=0.90;if(this.size<0.2)this.active=false;}
+                else if(this.type==='jet_trail'){this.size*=0.95; if(this.size < 0.1) this.active = false;}
+                else if(this.type==='mushroom'){if(this.size < this.maxSize) this.size += this.growthRate;this.vy *= 0.97; if (this.vy > -0.1 && this.vy < 0.1 && this.life < 50) this.vy += 0.02; this.alpha = Math.max(0, this.life / (100 + Math.random()*50)); }
+                this.life--;if(this.life<=0)this.active=false;
+            }
+        }
+        function createExplosion(x,y,sT){let c,pS;switch(sT){case 'small':c=10+Math.floor(Math.random()*5);pS=3;break;case 'medium':c=20+Math.floor(Math.random()*10);pS=4;break;case 'large':c=30+Math.floor(Math.random()*15);pS=5;break;default:c=15;pS=3;}for(let i=0;i<c;i++)particles.push(new Particle(x,y,EXPLOSION_COLORS[Math.floor(Math.random()*EXPLOSION_COLORS.length)],pS,'explosion'));}
+        function createBloodBurst(x,y){const c=8+Math.floor(Math.random()*5);for(let i=0;i<c;i++)particles.push(new Particle(x,y,BLOOD_COLOR,2,'blood'));}
+        function createSplat(x,y,type){let c=12+Math.floor(Math.random()*6); let pS=4; let colorsToUse = SPLAT_COLORS; if(type==='platform_squash'){c=20+Math.floor(Math.random()*10);pS=6;} else if (type === 'chute_shot_ground') {colorsToUse = FALLING_SPLAT_COLORS;}for(let i=0;i<c;i++){particles.push(new Particle(x,y,colorsToUse[Math.floor(Math.random()*colorsToUse.length)],pS,type==='platform_squash' ? 'splat_platform_squash' : 'splat_chute_shot_ground'));}}
+        function createPowEffect(x,y){const c=3+Math.floor(Math.random()*3);for(let i=0;i<c;i++)particles.push(new Particle(x,y,POW_COLORS[Math.floor(Math.random()*POW_COLORS.length)],1.5,'pow'));}
+        function createMushroomCloud(x, y) {const baseParticles = 30 + Math.floor(Math.random() * 15);const stemHeight = 50 + Math.random() * 30;for (let i = 0; i < baseParticles / 2; i++) {particles.push(new Particle(x + (Math.random() - 0.5) * 15, y - Math.random() * stemHeight, MUSHROOM_CLOUD_COLORS[Math.floor(Math.random() * MUSHROOM_CLOUD_COLORS.length)],10 + Math.random() * 10, 'mushroom'));}for (let i = 0; i < baseParticles; i++) {particles.push(new Particle(x + (Math.random() - 0.5) * 50, y - stemHeight - Math.random() * 30, MUSHROOM_CLOUD_COLORS[Math.floor(Math.random() * MUSHROOM_CLOUD_COLORS.length)],15 + Math.random() * 15, 'mushroom'));}}
+        
+        function initGame() { 
+            if (animationFrameId) { cancelAnimationFrame(animationFrameId); animationFrameId = null; }
+            score = 0; wave = 1; gameOver = false; gameRunning = true; 
+            waveNoticeActive = false; gameStartTime = Date.now();
+            gameOverAnimationActive = false; gameOverAnimationEndTime = 0; 
+            gamePaused = false; pauseOverlay.style.display = 'none'; 
+            turret = new Turret(); 
+            bullets = []; helicopters = []; paratroopers = []; planes = []; bombs = []; particles = [];
+            landedCounts = { left: 0, platform: 0, right: 0 };
+            gameOverMessageOverlay.style.display = 'none';
+            waveNoticeOverlay.style.display = 'none';
+            spawnEnemiesForWave(); updateUI();
+            if (!debugModeActive && gameRunning && !gameOver) {
+                animationFrameId = requestAnimationFrame(gameLoop);
+            }
+        }
+        function handleInput(){
+            if (gamePaused || gameOverAnimationActive) return; 
+            if(!turret.isTracking && (keys.Space||keys.ArrowUp)&&Date.now()-lastFireTime>fireRate){turret.shoot();lastFireTime=Date.now();}
+        }
+        
+        function updateObjects() { 
+            if (!turret || typeof turret.update !== 'function') { gameRunning = false; if (animationFrameId) { cancelAnimationFrame(animationFrameId); animationFrameId = null; } return; }
+            
+            if (gamePaused && !gameOverAnimationActive) { 
+                if (turret.isOnFire) turret.flameAnimationTime += 0.1; 
+                return;
+            }
+
+            turret.update(); 
+            
+            helicopters.forEach(h => h.update()); 
+            paratroopers.forEach(p => p.update()); 
+            planes.forEach(pl => pl.update()); 
+            bombs.forEach(b => b.update()); 
+            
+            bullets.forEach(b=>b.update()); 
+            particles.forEach(p=>p.update()); 
+            
+            bullets=bullets.filter(b=>b.active); 
+            
+            helicopters=helicopters.filter(h=>h.active); 
+            paratroopers=paratroopers.filter(p=>p.active); 
+            planes=planes.filter(pl=>pl.active);
+            bombs=bombs.filter(b=>b.active); 
+            
+            particles=particles.filter(p=>p.active); 
+        }
+
+        function checkCollisions() { 
+            if (gamePaused || gameOverAnimationActive) return; 
+            bullets.forEach(b=>{helicopters.forEach(h=>{if(b.active&&h.active&&Math.hypot(b.x-h.x,b.y-h.y)<(h.width/2||20)+b.radius){b.active=false;h.hit();}});}); bullets.forEach(b=>{paratroopers.forEach(pt=>{if(b.active&&pt.active&&pt.state!=='landed_squashed_on_platform'&&pt.state!=='shot_dead'){const manTop=pt.y-pt.height/2;const manBottom=pt.y+pt.height/2;if(b.x>pt.x-pt.width/2&&b.x<pt.x+pt.width/2&&b.y>manTop&&b.y<manBottom){b.active=false;pt.hitMan();return;}if(pt.state==='falling_parachute'){const stickHeight=pt.height;const headRadius=stickHeight*0.15;const torsoLength=stickHeight*0.35;const headTopY=pt.y-torsoLength/2-headRadius*2;const canopyCenterYCalc=headTopY-5;const canopyRadius=18;const distToParachute=Math.hypot(b.x-pt.x,b.y-canopyCenterYCalc);if(distToParachute<canopyRadius+b.radius){b.active=false;pt.hitParachute();}}}});}); bullets.forEach(b=>{planes.forEach(p=>{if(b.active&&p.active){const pL=p.x-p.width/2;const pR=p.x+p.width/2;const pT=p.y-p.height/2;const pB=p.y+p.height/2;if(b.x>Math.min(pL,pR)&&b.x<Math.max(pL,pR)&&b.y>pT&&b.y<pB){b.active=false;p.hit();}}});}); bullets.forEach(b=>{bombs.forEach(bo=>{if(b.active&&bo.active&&Math.hypot(b.x-bo.x,b.y-bo.y)<bo.radius+b.radius){b.active=false;bo.hit();}});});
+        }
+        function drawObjects() { 
+            ctx.strokeStyle=GROUND_COLOR;ctx.lineWidth=GROUND_LINE_THICKNESS;ctx.beginPath();ctx.moveTo(0,GROUND_SURFACE_Y + GROUND_LINE_THICKNESS/2);ctx.lineTo(canvas.width,GROUND_SURFACE_Y + GROUND_LINE_THICKNESS/2);ctx.stroke(); 
+            if (turret && typeof turret.draw === 'function') { turret.draw(); } 
+            bullets.forEach(b=>b.draw());helicopters.forEach(h=>h.draw());paratroopers.forEach(p=>p.draw());planes.forEach(pl=>pl.draw());bombs.forEach(b=>b.draw());particles.forEach(p=>p.draw());
+        }
+        function updateUI(){scoreDisplay.textContent=`Score: ${score}`;waveDisplay.textContent=`Wave: ${wave}`;landedDisplay.textContent=`Landed (L/R): ${landedCounts.left}/${landedCounts.right}`;}
+        function spawnEnemiesForWave(){
+            if (gamePaused || gameOverAnimationActive || gameOver) return; 
+            let nH=(wave===1)?3:2+Math.floor(wave*1.2);const bHSI=2500;const hSID=100;for(let i=0;i<nH;i++)setTimeout(()=>{if(gameRunning&&!gameOver&&!gameOverAnimationActive)helicopters.push(new Helicopter());},i*Math.max(800,bHSI-wave*hSID)+(wave===1?500:0));if(wave>=5){const nP=1+Math.floor((wave-4)/2);const bPSI=4000;const pSID=150;for(let i=0;i<nP;i++)setTimeout(()=>{if(gameRunning&&!gameOver&&!gameOverAnimationActive)planes.push(new Plane());},i*Math.max(1500,bPSI-(wave-4)*pSID)+(nH*500));}
+        }
+        
+        function checkWaveCompletion() {
+            if (gamePaused || gameOverAnimationActive || gameOver) return;
+            if (wave === 1 && score < HELICOPTER_SCORE && !paratroopers.some(p => p.active && !p.state.includes('landed')) && Date.now() - gameStartTime < 4000) { return; }
+            if (helicopters.length === 0 && planes.length === 0 && !waveNoticeActive && !gameOver) {
+                let activeFallingObjects = paratroopers.some(p => p.state === 'falling_parachute' || p.state === 'falling_no_parachute') || bombs.some(b => b.active);
+                if (!activeFallingObjects) {
+                    waveNoticeActive = true; waveNoticeText.textContent = `Wave ${wave + 1} Incoming!`; waveNoticeOverlay.style.display = 'block';
+                    setTimeout(() => {
+                        if (gameOver || gameOverAnimationActive) { waveNoticeActive = false; waveNoticeOverlay.style.display = 'none'; return; }
+                        waveNoticeOverlay.style.display = 'none'; wave++; spawnEnemiesForWave(); score += wave * 10; waveNoticeActive = false; updateUI(); 
+                    }, 2000); 
+                }
+            }
+        }
+        function checkGameOverConditions(){
+            if(gamePaused || gameOver || gameOverAnimationActive)return;
+            if(landedCounts.left>=MAX_LANDED_SIDE_TROOPERS||landedCounts.right>=MAX_LANDED_SIDE_TROOPERS){
+                let s=landedCounts.left>=MAX_LANDED_SIDE_TROOPERS?'Left':'Right';
+                gameOverMessageText.textContent=`Turret Overrun! ${MAX_LANDED_SIDE_TROOPERS} Paratroopers on the ${s} Side! Game Over!`;
+                turret.shatter(); 
+                turret.activateFireEffect(); 
+                startGameOverAnimation(); 
+            }
+        }
+        function startGameOverAnimation() {
+            if (gameOver) return; 
+            gameOverAnimationActive = true;
+            gameRunning = false; 
+            gameOverAnimationEndTime = Date.now() + GAME_OVER_ANIMATION_DURATION;
+        }
+
+        function endGame(){
+            if(gameOver)return; 
+            gameOver=true;
+            gameRunning=false;
+            gameOverAnimationActive = false; 
+            let fM=gameOverMessageText.textContent;
+            if(!fM.toLowerCase().includes("game over") && !fM.toLowerCase().includes("base destroyed") && !fM.toLowerCase().includes("turret overrun"))fM="Game Over!"; 
+            gameOverMessageText.innerHTML=`${fM}<br>Final Score: ${score}<br>Wave Reached: ${wave}`;
+            gameOverMessageOverlay.style.display='block';
+        }
+        
+        const debugPoseKeys = ['default', 'falling_parachute_0', 'falling_parachute_1', 'falling_no_parachute', 'running_0', 'running_1', 'attacking_idle', 'attacking_punch', 'attacking_kick'];
+        const DEBUG_CANVAS_WIDTH = 100; const DEBUG_CANVAS_HEIGHT = 120;
+        const DEBUG_AIRCRAFT_CANVAS_WIDTH = 150; const DEBUG_AIRCRAFT_CANVAS_HEIGHT = 100; 
+        const DEBUG_SCALE = 2.5; 
+        const DEBUG_AIRCRAFT_SCALE_HELI = 0.6; 
+        const DEBUG_AIRCRAFT_SCALE_PLANE = 0.7;
+
+        function setupDebugUI() {
+            debugContentContainer.innerHTML = ''; 
+            const paratrooperHeader = document.createElement('h2'); paratrooperHeader.textContent = "Paratrooper Poses"; debugContentContainer.appendChild(paratrooperHeader);
+            debugPoseKeys.forEach(poseKey => {
+                const section = document.createElement('div'); section.className = 'debug-section';
+                section.innerHTML = `<h3>${poseKey.replace(/_/g, ' ')}</h3>`;
+                const canvasContainer = document.createElement('div'); canvasContainer.className = 'debug-canvas-container';
+                const canvasRight = document.createElement('canvas'); canvasRight.width = DEBUG_CANVAS_WIDTH; canvasRight.height = DEBUG_CANVAS_HEIGHT; canvasRight.className = 'debug-canvas'; canvasContainer.appendChild(canvasRight);
+                debugElements[poseKey + '_right_canvas'] = canvasRight;
+                if (poseKey.includes('running') || poseKey.includes('attacking') || poseKey === 'default') { 
+                    const canvasLeft = document.createElement('canvas'); canvasLeft.width = DEBUG_CANVAS_WIDTH; canvasLeft.height = DEBUG_CANVAS_HEIGHT; canvasLeft.className = 'debug-canvas'; canvasContainer.appendChild(canvasLeft);
+                    debugElements[poseKey + '_left_canvas'] = canvasLeft;
+                }
+                section.appendChild(canvasContainer);
+                const controlsContainer = document.createElement('div'); 
+                const addSliderControl = (limb, property, min, max, step, parentPoseKey) => {
+                    const sliderControlsDiv = document.createElement('div'); sliderControlsDiv.className = 'debug-slider-controls';
+                    const poseObject = paratrooperPoses[parentPoseKey];
+                    let initialValue = 0;
+                    if (limb && poseObject && poseObject[limb]) { initialValue = poseObject[limb][property] !== undefined ? poseObject[limb][property] : 0; } 
+                    else if (!limb && poseObject) { initialValue = poseObject[property] !== undefined ? poseObject[property] : 0; }
+                    const label = document.createElement('label'); label.textContent = `${limb ? limb + '.' : ''}${property}: `;
+                    const slider = document.createElement('input'); slider.type = 'range'; slider.min = min; slider.max = max; slider.step = step; slider.value = initialValue;
+                    const valueDisplay = document.createElement('span'); valueDisplay.textContent = parseFloat(initialValue).toFixed(2);
+                    const sliderId = `${parentPoseKey}_slider_${limb ? limb + '_' : ''}${property}`;
+                    const displayId = `${parentPoseKey}_display_${limb ? limb + '_' : ''}${property}`;
+                    debugElements[sliderId] = slider; debugElements[displayId] = valueDisplay;
+                    slider.addEventListener('input', (e) => {
+                        const newValue = parseFloat(e.target.value);
+                        valueDisplay.textContent = newValue.toFixed(2);
+                        if (limb) {
+                            if (!paratrooperPoses[parentPoseKey][limb]) paratrooperPoses[parentPoseKey][limb] = {};
+                            paratrooperPoses[parentPoseKey][limb][property] = newValue;
+                        } else { paratrooperPoses[parentPoseKey][property] = newValue; }
+                        const textarea = debugElements[parentPoseKey + '_textarea'];
+                        if (textarea) { textarea.value = JSON.stringify(formatPoseForDisplay(paratrooperPoses[parentPoseKey]), null, 2); }
+                        renderDebugPose(parentPoseKey, debugAnimationActive ? debugCycleFrame : 0);
+                    });
+                    sliderControlsDiv.appendChild(label); sliderControlsDiv.appendChild(slider); sliderControlsDiv.appendChild(valueDisplay);
+                    controlsContainer.appendChild(sliderControlsDiv);
+                };
+                if (paratrooperPoses[poseKey]) { 
+                    addSliderControl(null, 'torsoLean', -1, 1, 0.01, poseKey);
+                    ['arm1', 'arm2', 'leg1', 'leg2'].forEach(limb => {
+                        if (paratrooperPoses[poseKey][limb]) { 
+                            addSliderControl(limb, 'angle', -Math.PI, Math.PI, 0.01, poseKey);
+                            addSliderControl(limb, 'bend', -1.5, 1.5, 0.01, poseKey);
+                        }
+                    });
+                }
+                section.appendChild(controlsContainer); 
+                const textarea = document.createElement('textarea'); textarea.className = 'debug-textarea';
+                textarea.value = JSON.stringify(formatPoseForDisplay(paratrooperPoses[poseKey] || {}), null, 2);
+                debugElements[poseKey + '_textarea'] = textarea; section.appendChild(textarea);
+                const errorDiv = document.createElement('div'); errorDiv.className = 'debug-error';
+                debugElements[poseKey + '_error'] = errorDiv; section.appendChild(errorDiv);
+                debugContentContainer.appendChild(section);
+            });
+
+            const helicopterHeader = document.createElement('h2'); helicopterHeader.textContent = "Helicopter Shape"; debugContentContainer.appendChild(helicopterHeader);
+            const heliSection = document.createElement('div'); heliSection.className = 'debug-section'; heliSection.innerHTML = `<h3>Helicopter (Drawn facing right)</h3>`;
+            const heliCanvasContainer = document.createElement('div'); heliCanvasContainer.className = 'debug-canvas-container';
+            const heliCanvasRight = document.createElement('canvas'); heliCanvasRight.width = DEBUG_AIRCRAFT_CANVAS_WIDTH; heliCanvasRight.height = DEBUG_AIRCRAFT_CANVAS_HEIGHT; heliCanvasRight.className = 'debug-canvas'; heliCanvasContainer.appendChild(heliCanvasRight); debugElements['helicopter_right_canvas'] = heliCanvasRight;
+            const heliCanvasLeft = document.createElement('canvas'); heliCanvasLeft.width = DEBUG_AIRCRAFT_CANVAS_WIDTH; heliCanvasLeft.height = DEBUG_AIRCRAFT_CANVAS_HEIGHT; heliCanvasLeft.className = 'debug-canvas'; heliCanvasContainer.appendChild(heliCanvasLeft); debugElements['helicopter_left_canvas'] = heliCanvasLeft;
+            heliSection.appendChild(heliCanvasContainer);
+            const heliTextarea = document.createElement('textarea'); heliTextarea.className = 'debug-textarea'; heliTextarea.style.minHeight = "250px"; heliTextarea.value = JSON.stringify(helicopterShapeData, null, 2); debugElements['helicopter_textarea'] = heliTextarea; heliSection.appendChild(heliTextarea);
+            const heliErrorDiv = document.createElement('div'); heliErrorDiv.className = 'debug-error'; debugElements['helicopter_error'] = heliErrorDiv; heliSection.appendChild(heliErrorDiv);
+            debugContentContainer.appendChild(heliSection);
+
+            const planeHeader = document.createElement('h2'); planeHeader.textContent = "Plane Shape"; debugContentContainer.appendChild(planeHeader);
+            const planeSection = document.createElement('div'); planeSection.className = 'debug-section'; planeSection.innerHTML = `<h3>Plane (Drawn facing right)</h3>`;
+            const planeCanvasContainer = document.createElement('div'); planeCanvasContainer.className = 'debug-canvas-container';
+            const planeCanvasRight = document.createElement('canvas'); planeCanvasRight.width = DEBUG_AIRCRAFT_CANVAS_WIDTH; planeCanvasRight.height = DEBUG_AIRCRAFT_CANVAS_HEIGHT; planeCanvasRight.className = 'debug-canvas'; planeCanvasContainer.appendChild(planeCanvasRight); debugElements['plane_right_canvas'] = planeCanvasRight;
+            const planeCanvasLeft = document.createElement('canvas'); planeCanvasLeft.width = DEBUG_AIRCRAFT_CANVAS_WIDTH; planeCanvasLeft.height = DEBUG_AIRCRAFT_CANVAS_HEIGHT; planeCanvasLeft.className = 'debug-canvas'; planeCanvasContainer.appendChild(planeCanvasLeft); debugElements['plane_left_canvas'] = planeCanvasLeft;
+            planeSection.appendChild(planeCanvasContainer);
+            const planeTextarea = document.createElement('textarea'); planeTextarea.className = 'debug-textarea'; planeTextarea.style.minHeight = "200px"; planeTextarea.value = JSON.stringify(planeShapeData, null, 2); debugElements['plane_textarea'] = planeTextarea; planeSection.appendChild(planeTextarea);
+            const planeErrorDiv = document.createElement('div'); planeErrorDiv.className = 'debug-error'; debugElements['plane_error'] = planeErrorDiv; planeSection.appendChild(planeErrorDiv);
+            debugContentContainer.appendChild(planeSection);
+
+            renderAllDebugPoses(); renderDebugAircraft();
+        }
+        
+        function renderDebugPose(poseKeyToDisplay, currentCycleFrame = 0) {let stateForDrawing; let attackTypeForDrawing = 'idle'; let debugAnimateFromIdle = false; let directionForIdleFlip = 'right'; if (!debugAnimationActive) { stateForDrawing = poseKeyToDisplay; if (poseKeyToDisplay === 'attacking_punch') attackTypeForDrawing = 'punch';else if (poseKeyToDisplay === 'attacking_kick') attackTypeForDrawing = 'kick';else if (poseKeyToDisplay === 'attacking_idle') attackTypeForDrawing = 'idle';} else { if (poseKeyToDisplay.startsWith('falling_parachute_')) { stateForDrawing = 'falling_parachute'; } else if (poseKeyToDisplay.startsWith('running_')) { stateForDrawing = 'landed_running'; } else if (poseKeyToDisplay === 'attacking_punch') { stateForDrawing = 'attacking_punch'; attackTypeForDrawing = 'punch'; debugAnimateFromIdle = true; } else if (poseKeyToDisplay === 'attacking_kick') { stateForDrawing = 'attacking_kick'; attackTypeForDrawing = 'kick'; debugAnimateFromIdle = true;} else if (poseKeyToDisplay === 'attacking_idle') { stateForDrawing = 'attacking_idle'; directionForIdleFlip = (currentCycleFrame % 80 < 40) ? 'right' : 'left'; }else { stateForDrawing = poseKeyToDisplay; } }const canvasRight = debugElements[poseKeyToDisplay + '_right_canvas'];if (canvasRight) {const ctxR = canvasRight.getContext('2d'); ctxR.clearRect(0, 0, canvasRight.width, canvasRight.height);drawStickMan(canvasRight.width / 2, canvasRight.height - (15 * DEBUG_SCALE), PARATROOPER_COLOR, { state: stateForDrawing, cycleFrame: currentCycleFrame, attackType: attackTypeForDrawing, direction: (poseKeyToDisplay === 'attacking_idle' && debugAnimationActive ? directionForIdleFlip : 'right'), debugAnimateFromIdle: debugAnimateFromIdle }, ctxR, DEBUG_SCALE);if (stateForDrawing === 'falling_parachute' || (poseKeyToDisplay.startsWith('falling_parachute_') && !debugAnimationActive) ) { drawParachute(canvasRight.width / 2, canvasRight.height - (15 * DEBUG_SCALE), PARACHUTE_COLOR, ctxR, DEBUG_SCALE); }}const canvasLeft = debugElements[poseKeyToDisplay + '_left_canvas']; if (canvasLeft) {const ctxL = canvasLeft.getContext('2d'); ctxL.clearRect(0, 0, canvasLeft.width, canvasLeft.height);drawStickMan(canvasLeft.width / 2, canvasLeft.height - (15 * DEBUG_SCALE), PARATROOPER_COLOR, { state: stateForDrawing, cycleFrame: currentCycleFrame, attackType: attackTypeForDrawing, direction: (poseKeyToDisplay === 'attacking_idle' && debugAnimationActive ? (directionForIdleFlip === 'right' ? 'left' : 'right') : 'left'), debugAnimateFromIdle: debugAnimateFromIdle }, ctxL, DEBUG_SCALE); if (stateForDrawing === 'falling_parachute' || (poseKeyToDisplay.startsWith('falling_parachute_') && !debugAnimationActive) ) { drawParachute(canvasLeft.width / 2, canvasLeft.height - (15 * DEBUG_SCALE), PARACHUTE_COLOR, ctxL, DEBUG_SCALE); }}}
+        
+        function renderAllDebugPoses(currentCycleFrame = 0) { 
+            debugPoseKeys.forEach(key => renderDebugPose(key, currentCycleFrame)); 
+        }
+
+        function renderDebugAircraft() {
+            const heliShapeCopy = JSON.parse(JSON.stringify(helicopterShapeData)); 
+            if (debugAnimationActive) {
+                heliShapeCopy.mainRotorAngle += debugCycleFrame * 0.15; 
+                heliShapeCopy.tailRotorAngle += debugCycleFrame * 0.25;
+            }
+            const heliCanvasRight = debugElements['helicopter_right_canvas'];
+            if (heliCanvasRight) { 
+                const heliCtxR = heliCanvasRight.getContext('2d'); 
+                heliCtxR.clearRect(0,0,heliCanvasRight.width,heliCanvasRight.height); 
+                drawShapeFromData(heliCtxR, heliCanvasRight.width/2, heliCanvasRight.height/2, heliShapeCopy, 'right', DEBUG_AIRCRAFT_SCALE_HELI); 
+            }
+            const heliCanvasLeft = debugElements['helicopter_left_canvas'];
+            if (heliCanvasLeft) { 
+                const heliCtxL = heliCanvasLeft.getContext('2d'); 
+                heliCtxL.clearRect(0,0,heliCanvasLeft.width,heliCanvasLeft.height); 
+                drawShapeFromData(heliCtxL, heliCanvasLeft.width/2, heliCanvasLeft.height/2, heliShapeCopy, 'left', DEBUG_AIRCRAFT_SCALE_HELI); 
+            }
+            const planeCanvasRight = debugElements['plane_right_canvas'];
+            if (planeCanvasRight) { 
+                const planeCtxR = planeCanvasRight.getContext('2d'); 
+                planeCtxR.clearRect(0,0,planeCanvasRight.width,planeCanvasRight.height); 
+                drawShapeFromData(planeCtxR, planeCanvasRight.width/2, planeCanvasRight.height/2, planeShapeData, 'right', DEBUG_AIRCRAFT_SCALE_PLANE); 
+            }
+            const planeCanvasLeft = debugElements['plane_left_canvas'];
+            if (planeCanvasLeft) { 
+                const planeCtxL = planeCanvasLeft.getContext('2d'); 
+                planeCtxL.clearRect(0,0,planeCanvasLeft.width,planeCanvasLeft.height); 
+                drawShapeFromData(planeCtxL, planeCanvasLeft.width/2, planeCanvasLeft.height/2, planeShapeData, 'left', DEBUG_AIRCRAFT_SCALE_PLANE); 
+            }
+        }
+
+        submitAssetChangesBtn.addEventListener('click', () => {        
+            debugPoseKeys.forEach(poseKey => {
+                const textarea = debugElements[poseKey + '_textarea'];
+                const errorDiv = debugElements[poseKey + '_error'];
+                if (textarea && errorDiv) {
+                    errorDiv.textContent = ''; 
+                    try {
+                        const parsedPose = JSON.parse(textarea.value);
+                        const numericPose = { torsoLean: parseFloat(parsedPose.torsoLean) };
+                        ['arm1', 'arm2', 'leg1', 'leg2'].forEach(limbKey => {
+                            if (parsedPose[limbKey]) {
+                                numericPose[limbKey] = {
+                                    angle: parseFloat(parsedPose[limbKey].angle),
+                                    bend: parseFloat(parsedPose[limbKey].bend)
+                                };
+                            }
+                        });
+                        paratrooperPoses[poseKey] = numericPose; 
+                        
+                        const dataToUpdateSliders = paratrooperPoses[poseKey];
+                        const sliderTorsoLean = debugElements[poseKey + '_slider_torsoLean'];
+                        const displayTorsoLean = debugElements[poseKey + '_display_torsoLean'];
+                        if (sliderTorsoLean && dataToUpdateSliders && dataToUpdateSliders.torsoLean !== undefined && !isNaN(dataToUpdateSliders.torsoLean)) {
+                            sliderTorsoLean.value = dataToUpdateSliders.torsoLean;
+                            if(displayTorsoLean) displayTorsoLean.textContent = dataToUpdateSliders.torsoLean.toFixed(2);
+                        } else if (displayTorsoLean) { displayTorsoLean.textContent = "N/A"; }
+
+                        ['arm1', 'arm2', 'leg1', 'leg2'].forEach(limb => {
+                            if (dataToUpdateSliders && dataToUpdateSliders[limb]) {
+                                ['angle', 'bend'].forEach(prop => {
+                                    const slider = debugElements[poseKey + `_slider_${limb}_${prop}`];
+                                    const display = debugElements[poseKey + `_display_${limb}_${prop}`];
+                                    if (slider && dataToUpdateSliders[limb][prop] !== undefined && !isNaN(dataToUpdateSliders[limb][prop])) {
+                                        slider.value = dataToUpdateSliders[limb][prop];
+                                       if(display) display.textContent = dataToUpdateSliders[limb][prop].toFixed(2);
+                                    } else if (display) { display.textContent = "N/A"; }
+                                });
+                            }
+                        });
+                    } catch (e) { errorDiv.textContent = `Error processing JSON for ${poseKey}: ${e.message}`; }
+                }
+            });
+            renderAllDebugPoses(debugAnimationActive ? debugCycleFrame : 0);
+            const heliTextarea = debugElements['helicopter_textarea']; const heliErrorDiv = debugElements['helicopter_error'];
+            if (heliTextarea && heliErrorDiv) { heliErrorDiv.textContent = ''; try { helicopterShapeData = JSON.parse(heliTextarea.value); } catch (e) { heliErrorDiv.textContent = `Error Helicopter JSON: ${e.message}`;}}
+            const planeTextarea = debugElements['plane_textarea']; const planeErrorDiv = debugElements['plane_error'];
+            if (planeTextarea && planeErrorDiv) { planeErrorDiv.textContent = ''; try { planeShapeData = JSON.parse(planeTextarea.value); } catch (e) { planeErrorDiv.textContent = `Error Plane JSON: ${e.message}`;}}
+            renderDebugAircraft();
+        });
+
+        animateDebugAssetsBtn.addEventListener('click', () => {
+            debugAnimationActive = !debugAnimationActive;
+            animateDebugAssetsBtn.textContent = debugAnimationActive ? "Stop Animation" : "Toggle Animation";
+            if (!debugAnimationActive) { 
+                debugCycleFrame = 0; 
+                const staticHeliView = JSON.parse(JSON.stringify(helicopterShapeData));
+                staticHeliView.mainRotorAngle = 0;
+                staticHeliView.tailRotorAngle = 0;
+                 if (debugElements['helicopter_right_canvas']) {
+                    const hCtxR = debugElements['helicopter_right_canvas'].getContext('2d');
+                    hCtxR.clearRect(0,0,debugElements['helicopter_right_canvas'].width, debugElements['helicopter_right_canvas'].height);
+                    drawShapeFromData(hCtxR, debugElements['helicopter_right_canvas'].width/2, debugElements['helicopter_right_canvas'].height/2, staticHeliView, 'right', DEBUG_AIRCRAFT_SCALE_HELI);
+                }
+                if (debugElements['helicopter_left_canvas']) {
+                    const hCtxL = debugElements['helicopter_left_canvas'].getContext('2d');
+                    hCtxL.clearRect(0,0,debugElements['helicopter_left_canvas'].width, debugElements['helicopter_left_canvas'].height);
+                    drawShapeFromData(hCtxL, debugElements['helicopter_left_canvas'].width/2, debugElements['helicopter_left_canvas'].height/2, staticHeliView, 'left', DEBUG_AIRCRAFT_SCALE_HELI);
+                }
+
+            }
+            renderAllDebugPoses(debugAnimationActive ? debugCycleFrame : 0); 
+            renderDebugAircraft(); 
+        });
+
+        randomizeParaAnglesBtn.addEventListener('click', () => {
+            debugPoseKeys.forEach(poseKey => {
+                if (paratrooperPoses[poseKey] && typeof paratrooperPoses[poseKey] === 'object') {
+                    const pose = paratrooperPoses[poseKey];
+                    pose.torsoLean = parseFloat(((Math.random() - 0.5) * 0.8).toFixed(2)); 
+                    ['arm1', 'arm2', 'leg1', 'leg2'].forEach(limbKey => {
+                        if (pose[limbKey]) {
+                            pose[limbKey].angle = parseFloat(((Math.random() * Math.PI * 2) - Math.PI).toFixed(2)); 
+                            pose[limbKey].bend = parseFloat(((Math.random() * 2.0) - 1.0).toFixed(2)); 
+                        }
+                    });
+                    const textarea = debugElements[poseKey + '_textarea'];
+                    if (textarea) { textarea.value = JSON.stringify(formatPoseForDisplay(pose), null, 2); }
+                    const sliderTorsoLean = debugElements[poseKey + '_slider_torsoLean'];
+                    const displayTorsoLean = debugElements[poseKey + '_display_torsoLean'];
+                    if (sliderTorsoLean && pose.torsoLean !== undefined && !isNaN(pose.torsoLean)) sliderTorsoLean.value = pose.torsoLean;
+                    if (displayTorsoLean && pose.torsoLean !== undefined && !isNaN(pose.torsoLean)) displayTorsoLean.textContent = pose.torsoLean.toFixed(2);
+                    else if(displayTorsoLean) displayTorsoLean.textContent = "N/A";
+                    ['arm1', 'arm2', 'leg1', 'leg2'].forEach(limb => {
+                        if (pose[limb]) {
+                            ['angle', 'bend'].forEach(prop => {
+                                const slider = debugElements[poseKey + `_slider_${limb}_${prop}`];
+                                const display = debugElements[poseKey + `_display_${limb}_${prop}`];
+                                if (slider && pose[limb][prop] !== undefined && !isNaN(pose[limb][prop])) slider.value = pose[limb][prop];
+                                if (display && pose[limb][prop] !== undefined && !isNaN(pose[limb][prop])) display.textContent = pose[limb][prop].toFixed(2);
+                                else if(display) display.textContent = "N/A";
+                            });
+                        }
+                    });
+                }
+            });
+            renderAllDebugPoses(debugAnimationActive ? debugCycleFrame : 0);
+        });
+
+        copyDebugDataBtn.addEventListener('click', () => {
+            const allDebugData = {
+                paratrooperPoses: paratrooperPoses,
+                helicopterShapeData: helicopterShapeData,
+                planeShapeData: planeShapeData
+            };
+            const jsonString = JSON.stringify(allDebugData, null, 2);
+            const tempTextarea = document.createElement('textarea');
+            tempTextarea.value = jsonString;
+            document.body.appendChild(tempTextarea);
+            tempTextarea.select();
+            tempTextarea.setSelectionRange(0, 99999); 
+            try {
+                document.execCommand('copy');
+                copyDebugDataBtn.textContent = "Copied!";
+                setTimeout(() => { copyDebugDataBtn.textContent = "Copy All Debug Data"; }, 1500);
+            } catch (err) {
+                console.error('Failed to copy debug data: ', err);
+                copyDebugDataBtn.textContent = "Copy Failed!";
+                 setTimeout(() => { copyDebugDataBtn.textContent = "Copy All Debug Data"; }, 1500);
+            }
+            document.body.removeChild(tempTextarea);
+        });
+ 
+        exitDebugModeBtn.addEventListener('click', () => { 
+            debugModeActive=false; 
+            debugOverlay.style.display='none'; 
+            gameContainer.style.display='flex'; 
+            if(!gameOver && !gamePaused) gameRunning=true; 
+            if(!animationFrameId && !gameOver && !gamePaused) { 
+                animationFrameId = requestAnimationFrame(gameLoop); 
+            }
+        });
+
+        let animationFrameId;
+        function gameLoop() {
+            if (debugModeActive) {
+                if (debugAnimationActive) { debugCycleFrame++; }
+                renderAllDebugPoses(debugAnimationActive ? debugCycleFrame : 0); 
+                renderDebugAircraft(); 
+                animationFrameId = requestAnimationFrame(gameLoop); 
+                return;
+            }
+
+            if (gameOver && !gameOverAnimationActive) { 
+                if(animationFrameId) cancelAnimationFrame(animationFrameId);
+                animationFrameId=null; 
+                return; 
+            }
+            
+            if (gamePaused && !gameOverAnimationActive) {
+                ctx.clearRect(0,0,canvas.width,canvas.height);
+                drawObjects(); 
+                updateUI(); 
+                animationFrameId = requestAnimationFrame(gameLoop);
+                return;
+            }
+            
+            if (!gameRunning && !waveNoticeActive && !gameOverAnimationActive) { 
+                if(animationFrameId) cancelAnimationFrame(animationFrameId);
+                animationFrameId=null; 
+                return; 
+            }
+
+            ctx.clearRect(0,0,canvas.width,canvas.height);
+            if (gameOverAnimationActive) {
+                updateObjects(); 
+                drawObjects(); 
+                if (Date.now() >= gameOverAnimationEndTime) { 
+                    endGame(); 
+                }
+            } else if (gameRunning && !waveNoticeActive) { 
+                handleInput(); 
+                updateObjects(); 
+                checkCollisions(); 
+                drawObjects(); 
+                updateUI(); 
+                checkGameOverConditions(); 
+                if(!gameOver && !gameOverAnimationActive) checkWaveCompletion(); 
+            } else if (waveNoticeActive) { 
+                if(turret && !turret.isTracking && (keys.ArrowLeft||keys.ArrowRight)) turret.update(); 
+                drawObjects(); 
+                updateUI(); 
+            } else { 
+                drawObjects(); 
+                updateUI(); 
+            }
+            animationFrameId=requestAnimationFrame(gameLoop);
+        }
+
+        window.addEventListener('keydown',(e)=>{
+            if (e.code === 'Backquote') { 
+                if (!gameOver && !gameOverAnimationActive && !debugModeActive) { 
+                    gamePaused = !gamePaused;
+                    gameRunning = !gamePaused; 
+                    pauseOverlay.style.display = gamePaused ? 'block' : 'none';
+                    if (!gamePaused && !animationFrameId) { 
+                        animationFrameId = requestAnimationFrame(gameLoop);
+                    }
+                }
+                keys.Backquote = true; 
+                return;
+            }
+            if (e.code === 'KeyD') { 
+                keys.KeyD = true; 
+                debugModeActive = !debugModeActive;
+                if (debugModeActive) {
+                    gameRunning = false; 
+                    gamePaused = false; 
+                    pauseOverlay.style.display = 'none';
+                    if(animationFrameId) cancelAnimationFrame(animationFrameId); 
+                    animationFrameId = null; 
+                    gameContainer.style.display = 'none'; 
+                    setupDebugUI(); 
+                    debugOverlay.style.display = 'block';
+                    renderAllDebugPoses(0); 
+                    renderDebugAircraft();
+                    if (!animationFrameId) animationFrameId = requestAnimationFrame(gameLoop); 
+                } else { 
+                    debugOverlay.style.display = 'none';
+                    gameContainer.style.display = 'flex'; 
+                    if (!gameOver && !gamePaused) { 
+                        gameRunning = true; 
+                        if (!animationFrameId) animationFrameId = requestAnimationFrame(gameLoop); 
+                    } else if (gamePaused) { 
+                        gameRunning = false;
+                        pauseOverlay.style.display = 'block';
+                         if (!animationFrameId) animationFrameId = requestAnimationFrame(gameLoop); 
+                    }
+                }
+                return; 
+            }
+            if (e.code === 'KeyJ') { 
+                if (!debugModeActive && gameRunning && !keys.KeyJ && !gamePaused) { 
+                    planes.push(new Plane()); 
+                } 
+                keys.KeyJ = true; 
+                return; 
+            }
+            if (debugModeActive || gamePaused) return; 
+
+            if(e.code==='ArrowLeft'||e.code==='ArrowRight'||e.code==='Space'||e.code==='ArrowUp') e.preventDefault();
+            if(keys.hasOwnProperty(e.code)) keys[e.code]=true;
+        });
+        window.addEventListener('keyup',(e)=>{ 
+            if(keys.hasOwnProperty(e.code)) keys[e.code]=false; 
+            if (e.code === 'KeyJ') keys.KeyJ = false; 
+            if (e.code === 'Backquote') keys.Backquote = false;
+        });
+        restartButton.addEventListener('click',()=>{initGame();});
+        simpleDrawCheckbox.addEventListener('change', (event) => { simpleDrawMode = event.target.checked; });
+        canvas.addEventListener('click', (event) => {
+            if (gameOver || waveNoticeActive || !gameRunning || debugModeActive || gamePaused) return;
+            const rect = canvas.getBoundingClientRect(); 
+            turret.aimAndShootAt(event.clientX - rect.left, event.clientY - rect.top);
+        });
+        
+        initGame(); 
+    </script>
+</body>
+</html>

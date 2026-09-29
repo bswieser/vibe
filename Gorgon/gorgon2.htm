@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gorgon Homage - Enhanced</title>
+    <style>
+        body { margin: 0; background-color: #000; color: #fff; display: flex; flex-direction: column; align-items: center; font-family: 'Courier New', Courier, monospace; }
+        #gameContainer { position: relative; border: 1px solid #333; }
+        #gameCanvas { display: block; background-color: #000010; /* Dark blue space */ }
+        #radarCanvas { background-color: #222; border-bottom: 1px solid #333; }
+        #uiContainer { width: 800px; display: flex; justify-content: space-between; padding: 10px; box-sizing: border-box; background-color: #1a1a1a; }
+        .score-lives { font-size: 18px; }
+        .controls-info { margin-top: 15px; font-size: 14px; text-align: center; }
+    </style>
+</head>
+<body>
+    <div id="uiContainer">
+        <div class="score-lives">Score: <span id="score">0</span></div>
+        <div class="score-lives">Lives: <span id="lives">3</span></div>
+    </div>
+    <canvas id="radarCanvas" width="800" height="50"></canvas>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="800" height="400"></canvas>
+    </div>
+    <div class="controls-info">
+        Controls: Left/Right Arrows (Move/Accelerate) | A (Up) | Z (Down) | Space (Fire) | X (Flip Direction)
+    </div>
+
+    <script>
+        const gameCanvas = document.getElementById('gameCanvas');
+        const gameCtx = gameCanvas.getContext('2d');
+        const radarCanvas = document.getElementById('radarCanvas');
+        const radarCtx = radarCanvas.getContext('2d');
+
+        const scoreDisplay = document.getElementById('score');
+        const livesDisplay = document.getElementById('lives');
+
+        // --- Game Constants ---
+        const LEVEL_WIDTH = 3200; // Wider level for more scrolling
+        const LEVEL_HEIGHT = gameCanvas.height;
+        const PLAYER_WIDTH = 35; // Adjusted for plane shape
+        const PLAYER_HEIGHT = 15; // Adjusted for plane shape
+        const PLAYER_COLOR = '#00FF00';
+        const PLAYER_MAX_SPEED_X = 6;
+        const PLAYER_ACCELERATION = 0.25;
+        const PLAYER_FRICTION = 0.96;
+        const PLAYER_VERTICAL_SPEED = 3.5;
+        const LASER_COLOR = '#FF5555';
+        const LASER_SPEED = 8;
+        const LASER_WIDTH = 12;
+        const LASER_HEIGHT = 3;
+        const HUMAN_BODY_HEIGHT = 10;
+        const HUMAN_HEAD_RADIUS = 4;
+        const HUMAN_LEG_LENGTH = 6;
+        const HUMAN_ARM_LENGTH = 5;
+        const HUMAN_WIDTH = HUMAN_HEAD_RADIUS * 2; // Approximate for collision
+        const HUMAN_HEIGHT = HUMAN_HEAD_RADIUS * 2 + HUMAN_BODY_HEIGHT + HUMAN_LEG_LENGTH;
+        const HUMAN_COLOR = '#00FFFF';
+        const GORGON_WIDTH = 28;
+        const GORGON_HEIGHT = 28;
+        const GORGON_COLOR = '#FF00FF';
+        const GORGON_SPEED_Y = 1.2;
+        const GORGON_DROP_CHANCE = 0.006;
+        const STAR_COUNT = 150;
+        const PELLET_COLOR = '#FFFF00';
+        const PELLET_SIZE = 3.5;
+        const PELLET_SPEED = 2.5;
+        const GORGON_FIRE_CHANCE = 0.015;
+        const MOUNTAIN_LAYERS = 3;
+        const GROUND_HEIGHT = 30; // How much space mountains take from bottom
+
+        // --- Game State ---
+        let score = 0;
+        let lives = 3;
+        let gameOver = false;
+        let gameRunning = true;
+
+        let player = {
+            x: gameCanvas.width / 4,
+            y: gameCanvas.height - PLAYER_HEIGHT - GROUND_HEIGHT - 20, // Start above terrain
+            dx: 0,
+            dy: 0,
+            width: PLAYER_WIDTH,
+            height: PLAYER_HEIGHT,
+            color: PLAYER_COLOR,
+            direction: 1 // 1 for right, -1 for left
+        };
+
+        let lasers = [];
+        let humans = [];
+        let gorgons = [];
+        let pellets = [];
+        let stars = [];
+        let mountains = []; // To store mountain peak data
+
+        let cameraX = 0;
+        let lastFlipTime = 0; // Debounce for flipping
+        const FLIP_COOLDOWN = 200; // Milliseconds
+
+        // --- Input Handling ---
+        let keys = {
+            ArrowLeft: false,
+            ArrowRight: false,
+            a: false,
+            z: false,
+            Space: false,
+            x: false, // Key to flip direction
+            X: false  // Also listen for uppercase X
+        };
+
+        window.addEventListener('keydown', (e) => {
+            if (keys.hasOwnProperty(e.key)) {
+                keys[e.key] = true;
+            }
+            if (e.key === ' ' || e.key === 'Spacebar') {
+                keys.Space = true;
+                e.preventDefault();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (keys.hasOwnProperty(e.key)) {
+                keys[e.key] = false;
+            }
+            if (e.key === ' ' || e.key === 'Spacebar') {
+                keys.Space = false;
+            }
+        });
+
+        // --- Initialization ---
+        function generateMountains() {
+            mountains = [];
+            for (let layer = 0; layer < MOUNTAIN_LAYERS; layer++) {
+                let mountainLayer = [];
+                let x = 0;
+                while (x < LEVEL_WIDTH * (1 + layer * 0.2)) { // Make deeper layers wider for parallax
+                    let peakHeight = GROUND_HEIGHT + Math.random() * (80 + layer * 30); // Taller for further layers
+                    let baseWidth = 100 + Math.random() * (150 + layer * 50);
+                    mountainLayer.push({ x: x, height: peakHeight, width: baseWidth });
+                    x += baseWidth * (0.7 + Math.random() * 0.3); // Vary spacing
+                }
+                mountains.push(mountainLayer);
+            }
+        }
+
+        function init() {
+            score = 0;
+            lives = 3;
+            gameOver = false;
+            gameRunning = true;
+            player.x = gameCanvas.width / 4;
+            player.y = gameCanvas.height - player.height - GROUND_HEIGHT - 20;
+            player.dx = 0;
+            player.direction = 1;
+            cameraX = 0;
+            lasers = [];
+            humans = [];
+            gorgons = [];
+            pellets = [];
+            stars = [];
+
+            for (let i = 0; i < STAR_COUNT; i++) {
+                stars.push({
+                    x: Math.random() * LEVEL_WIDTH,
+                    y: Math.random() * (LEVEL_HEIGHT - GROUND_HEIGHT), // Stars above mountains
+                    size: Math.random() * 1.5 + 0.5,
+                    opacity: Math.random() * 0.5 + 0.3 // Vary star brightness
+                });
+            }
+
+            for (let i = 0; i < 6; i++) { // More humans
+                humans.push({
+                    x: Math.random() * (LEVEL_WIDTH - HUMAN_WIDTH),
+                    y: LEVEL_HEIGHT - HUMAN_HEIGHT - (GROUND_HEIGHT / MOUNTAIN_LAYERS), // Positioned relative to ground
+                    width: HUMAN_WIDTH,
+                    height: HUMAN_HEIGHT,
+                    color: HUMAN_COLOR,
+                    isCaptured: false,
+                    isFalling: false,
+                    capturedBy: null
+                });
+            }
+            generateMountains();
+            updateUI();
+            if (!gameLoopRequestId) {
+                gameLoop();
+            }
+        }
+
+        // --- Update Functions ---
+        function updatePlayer() {
+            const currentTime = Date.now();
+            // Flip direction
+            if ((keys.x || keys.X) && currentTime - lastFlipTime > FLIP_COOLDOWN) {
+                player.direction *= -1;
+                keys.x = false; // Consume key press
+                keys.X = false;
+                lastFlipTime = currentTime;
+            }
+
+            if (keys.ArrowLeft) {
+                player.dx -= PLAYER_ACCELERATION;
+                if (player.dx < -PLAYER_MAX_SPEED_X) player.dx = -PLAYER_MAX_SPEED_X;
+            } else if (keys.ArrowRight) {
+                player.dx += PLAYER_ACCELERATION;
+                if (player.dx > PLAYER_MAX_SPEED_X) player.dx = PLAYER_MAX_SPEED_X;
+            } else {
+                player.dx *= PLAYER_FRICTION;
+                if (Math.abs(player.dx) < 0.1) player.dx = 0;
+            }
+            player.x += player.dx;
+
+            if (keys.a) player.y -= PLAYER_VERTICAL_SPEED;
+            if (keys.z) player.y += PLAYER_VERTICAL_SPEED;
+
+            player.x = Math.max(0, Math.min(player.x, LEVEL_WIDTH - player.width));
+            player.y = Math.max(0, Math.min(player.y, LEVEL_HEIGHT - player.height - (GROUND_HEIGHT / MOUNTAIN_LAYERS))); // Don't go into ground
+
+            if (keys.Space && lasers.length < 6) { // Limit lasers
+                const laserX = player.direction === 1 ? player.x + player.width : player.x - LASER_WIDTH;
+                lasers.push({
+                    x: laserX,
+                    y: player.y + player.height / 2 - LASER_HEIGHT / 2,
+                    width: LASER_WIDTH,
+                    height: LASER_HEIGHT,
+                    color: LASER_COLOR,
+                    direction: player.direction
+                });
+                keys.Space = false;
+            }
+        }
+
+        function updateLasers() {
+            for (let i = lasers.length - 1; i >= 0; i--) {
+                lasers[i].x += LASER_SPEED * lasers[i].direction;
+                if (lasers[i].x > LEVEL_WIDTH || lasers[i].x < -LASER_WIDTH) {
+                    lasers.splice(i, 1);
+                }
+            }
+        }
+
+        function updateHumans() {
+            humans.forEach(human => {
+                if (human.isCaptured && human.capturedBy) {
+                    human.x = human.capturedBy.x + GORGON_WIDTH / 2 - human.width / 2;
+                    human.y = human.capturedBy.y + GORGON_HEIGHT;
+                    if (human.y < -human.height) {
+                        console.log("Human lost!");
+                        humans.splice(humans.indexOf(human), 1);
+                        if (gameRunning) lives--;
+                        updateUI();
+                        if (lives <= 0 && gameRunning) handleGameOver();
+                    }
+                } else if (human.isFalling) {
+                    human.y += 4; // Faster fall
+                    // Check for ground collision based on the highest mountain peak below human
+                    let groundLevel = LEVEL_HEIGHT - (GROUND_HEIGHT / MOUNTAIN_LAYERS); // Default if no mountain under
+                    // This is a simplified ground check; ideally, it would check against actual mountain contours.
+                    // For now, we'll use a flat ground concept above the visual mountains for human landing.
+                    const humanFeetY = human.y + human.height;
+
+                    if (humanFeetY >= LEVEL_HEIGHT - (GROUND_HEIGHT / MOUNTAIN_LAYERS) - 5) { // Approx ground level
+                        human.isFalling = false;
+                        human.y = LEVEL_HEIGHT - human.height - (GROUND_HEIGHT / MOUNTAIN_LAYERS) - 5;
+                        console.log("Human hit ground after rescue!");
+                        if (gameRunning) {
+                            lives--;
+                            updateUI();
+                            if (lives <= 0) handleGameOver();
+                        }
+                    }
+                }
+            });
+        }
+
+        function spawnGorgon() {
+            if (Math.random() < GORGON_DROP_CHANCE && gorgons.length < 8) { // Limit gorgons
+                const newGorgon = {
+                    x: Math.random() * (LEVEL_WIDTH - GORGON_WIDTH),
+                    y: -GORGON_HEIGHT,
+                    width: GORGON_WIDTH,
+                    height: GORGON_HEIGHT,
+                    color: GORGON_COLOR,
+                    isTargetingHuman: false,
+                    targetHuman: null,
+                    isReturning: false
+                };
+
+                const availableHumans = humans.filter(h => !h.isCaptured);
+                if (availableHumans.length > 0) {
+                    newGorgon.targetHuman = availableHumans[Math.floor(Math.random() * availableHumans.length)];
+                    newGorgon.isTargetingHuman = true;
+                }
+                gorgons.push(newGorgon);
+            }
+        }
+
+        function updateGorgons() {
+            gorgons.forEach((gorgon, index) => {
+                if (gorgon.isReturning) {
+                    gorgon.y -= GORGON_SPEED_Y * 1.5;
+                    if (gorgon.y < -gorgon.height) {
+                        gorgons.splice(index, 1);
+                    }
+                } else if (gorgon.isTargetingHuman && gorgon.targetHuman && !gorgon.targetHuman.isCaptured) {
+                    // Simple dive and alignment
+                    if (Math.abs(gorgon.x - gorgon.targetHuman.x) > 5) {
+                        gorgon.x += Math.sign(gorgon.targetHuman.x - gorgon.x) * (GORGON_SPEED_Y * 0.75);
+                    }
+                    gorgon.y += GORGON_SPEED_Y;
+
+                    if (gorgon.y > gorgon.targetHuman.y - gorgon.height &&
+                        gorgon.x < gorgon.targetHuman.x + gorgon.targetHuman.width &&
+                        gorgon.x + gorgon.width > gorgon.targetHuman.x) { // Reached human
+                        gorgon.targetHuman.isCaptured = true;
+                        gorgon.targetHuman.capturedBy = gorgon;
+                        gorgon.isReturning = true;
+                        gorgon.isTargetingHuman = false;
+                    }
+                } else if (!gorgon.isReturning) {
+                    gorgon.y += GORGON_SPEED_Y;
+                    if (gorgon.targetHuman && gorgon.targetHuman.isCaptured && gorgon.targetHuman.capturedBy !== gorgon) {
+                        // Target was captured by someone else, find new target or wander
+                        gorgon.isTargetingHuman = false;
+                        gorgon.targetHuman = null;
+                    }
+                    if (gorgon.y > LEVEL_HEIGHT) {
+                        gorgons.splice(index, 1);
+                    }
+                }
+
+                if (Math.random() < GORGON_FIRE_CHANCE && !gorgon.isReturning) {
+                    pellets.push({
+                        x: gorgon.x + gorgon.width / 2 - PELLET_SIZE / 2,
+                        y: gorgon.y + gorgon.height,
+                        size: PELLET_SIZE,
+                        color: PELLET_COLOR,
+                        dx: (player.x - gorgon.x > 0 ? PELLET_SPEED / 1.5 : -PELLET_SPEED / 1.5) * (Math.random() * 0.3 + 0.7),
+                        dy: PELLET_SPEED
+                    });
+                }
+            });
+        }
+
+        function updatePellets() {
+            for (let i = pellets.length - 1; i >= 0; i--) {
+                pellets[i].x += pellets[i].dx;
+                pellets[i].y += pellets[i].dy;
+                if (pellets[i].y > LEVEL_HEIGHT || pellets[i].x < 0 || pellets[i].x > LEVEL_WIDTH) {
+                    pellets.splice(i, 1);
+                }
+            }
+        }
+
+
+        function checkCollisions() {
+            // Laser vs Gorgon
+            for (let i = lasers.length - 1; i >= 0; i--) {
+                for (let j = gorgons.length - 1; j >= 0; j--) {
+                    if (lasers[i] && gorgons[j] &&
+                        lasers[i].x < gorgons[j].x + gorgons[j].width &&
+                        lasers[i].x + lasers[i].width > gorgons[j].x &&
+                        lasers[i].y < gorgons[j].y + gorgons[j].height &&
+                        lasers[i].y + lasers[i].height > gorgons[j].y) {
+
+                        if (gameRunning) score += 100;
+                        if (gorgons[j].targetHuman && gorgons[j].targetHuman.isCaptured && gorgons[j].targetHuman.capturedBy === gorgons[j]) {
+                            gorgons[j].targetHuman.isCaptured = false;
+                            gorgons[j].targetHuman.isFalling = true;
+                            gorgons[j].targetHuman.capturedBy = null;
+                        }
+                        gorgons.splice(j, 1);
+                        lasers.splice(i, 1);
+                        updateUI();
+                        break;
+                    }
+                }
+            }
+
+            // Player vs Gorgon
+            for (let i = gorgons.length - 1; i >= 0; i--) {
+                if (player.x < gorgons[i].x + gorgons[i].width &&
+                    player.x + player.width > gorgons[i].x &&
+                    player.y < gorgons[i].y + gorgons[i].height &&
+                    player.y + player.height > gorgons[i].y) {
+                    if (gameRunning) {
+                        loseLife();
+                        gorgons.splice(i, 1);
+                    }
+                    break;
+                }
+            }
+
+            // Player vs Pellet
+            for (let i = pellets.length - 1; i >= 0; i--) {
+                if (player.x < pellets[i].x + pellets[i].size &&
+                    player.x + player.width > pellets[i].x &&
+                    player.y < pellets[i].y + pellets[i].size &&
+                    player.y + player.height > pellets[i].y) {
+                    if (gameRunning) {
+                        loseLife();
+                        pellets.splice(i, 1);
+                    }
+                    break;
+                }
+            }
+
+            // Player catches falling Human
+            humans.forEach(human => {
+                if (human.isFalling &&
+                    player.x < human.x + human.width &&
+                    player.x + player.width > human.x &&
+                    player.y < human.y + human.height && // Catch if any part of player touches human
+                    player.y + player.height > human.y) {
+                    human.isFalling = false;
+                    humans.splice(humans.indexOf(human), 1);
+                    if (gameRunning) score += 250;
+                    console.log("Human saved!");
+                    updateUI();
+                    if (humans.length < 6) { // Replenish humans
+                        humans.push({
+                            x: Math.random() * (LEVEL_WIDTH - HUMAN_WIDTH),
+                            y: LEVEL_HEIGHT - HUMAN_HEIGHT - (GROUND_HEIGHT / MOUNTAIN_LAYERS),
+                            width: HUMAN_WIDTH, height: HUMAN_HEIGHT, color: HUMAN_COLOR,
+                            isCaptured: false, isFalling: false, capturedBy: null
+                        });
+                    }
+                }
+            });
+
+            // Laser vs Human (friendly fire)
+             for (let i = lasers.length - 1; i >= 0; i--) {
+                for (let j = humans.length - 1; j >= 0; j--) {
+                    if (lasers[i] && humans[j] && !humans[j].isFalling && !humans[j].isCaptured &&
+                        lasers[i].x < humans[j].x + humans[j].width &&
+                        lasers[i].x + lasers[i].width > humans[j].x &&
+                        lasers[i].y < humans[j].y + humans[j].height &&
+                        lasers[i].y + lasers[i].height > humans[j].y) {
+
+                        if (gameRunning) score -= 500;
+                        if (score < 0) score = 0;
+                        humans.splice(j, 1);
+                        lasers.splice(i, 1);
+                        updateUI();
+                        console.log("Human shot by player!");
+                         if (humans.length < 6) { // Replenish
+                            humans.push({
+                                x: Math.random() * (LEVEL_WIDTH - HUMAN_WIDTH),
+                                y: LEVEL_HEIGHT - HUMAN_HEIGHT - (GROUND_HEIGHT / MOUNTAIN_LAYERS),
+                                width: HUMAN_WIDTH, height: HUMAN_HEIGHT, color: HUMAN_COLOR,
+                                isCaptured: false, isFalling: false, capturedBy: null
+                            });
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+
+        function loseLife() {
+            lives--;
+            updateUI();
+            if (lives <= 0) {
+                handleGameOver();
+            } else {
+                player.x = gameCanvas.width / 4;
+                player.y = gameCanvas.height - player.height - GROUND_HEIGHT - 20;
+                player.dx = 0;
+                player.direction = 1; // Reset direction
+                // Brief invulnerability could be added here
+                console.log("Lost a life!");
+            }
+        }
+
+        function handleGameOver() {
+            if (!gameRunning) return;
+            console.log("Game Over. Final Score: " + score);
+            gameRunning = false; // Stops lives loss, but allows scoring to be primary focus
+        }
+
+
+        function updateCamera() {
+            const targetCameraX = player.x - gameCanvas.width / (player.direction === 1 ? 2.5 : 1.5); // Shift view based on direction
+            cameraX += (targetCameraX - cameraX) * 0.08; // Smoother camera
+
+            cameraX = Math.max(0, Math.min(cameraX, LEVEL_WIDTH - gameCanvas.width));
+        }
+
+        function updateUI() {
+            scoreDisplay.textContent = score.toString().padStart(5, '0');
+            livesDisplay.textContent = lives;
+        }
+
+        // --- Drawing Functions ---
+        function drawPlayer() {
+            gameCtx.save();
+            gameCtx.translate(player.x - cameraX + player.width / 2, player.y + player.height / 2);
+            if (player.direction === -1) {
+                gameCtx.scale(-1, 1); // Flip horizontally
+            }
+
+            // Simple plane shape: main body + cockpit + tail wing + main wing
+            gameCtx.fillStyle = player.color;
+
+            // Main body (fuselage)
+            gameCtx.fillRect(-player.width / 2, -player.height / 2 + 2, player.width * 0.9, player.height - 4);
+
+            // Cockpit (triangle on top front)
+            gameCtx.beginPath();
+            gameCtx.moveTo(player.width / 2 * 0.9, 0); // Tip of nose
+            gameCtx.lineTo(player.width / 2 * 0.5, -player.height / 2 - 3);
+            gameCtx.lineTo(player.width / 2 * 0.5, player.height / 2 + 3);
+            gameCtx.closePath();
+            gameCtx.fill();
+
+
+            // Simplified wing (one rectangle)
+            gameCtx.fillRect(-player.width / 2 * 0.3, -player.height / 2 - 5, player.width * 0.5, player.height + 10);
+
+
+            // Tail section (smaller rectangle at back)
+            gameCtx.fillStyle = '#AAAAAA'; // Different color for tail
+            gameCtx.fillRect(-player.width / 2 - 2, -player.height/4, 5, player.height/2);
+
+
+            gameCtx.restore();
+        }
+
+        function drawLasers() {
+            lasers.forEach(laser => {
+                gameCtx.fillStyle = laser.color;
+                gameCtx.fillRect(laser.x - cameraX, laser.y, laser.width, laser.height);
+            });
+        }
+
+        function drawHumans() {
+            humans.forEach(human => {
+                const screenX = human.x - cameraX;
+                const screenY = human.y;
+
+                // Only draw if on screen
+                if (screenX + human.width < 0 || screenX > gameCanvas.width ||
+                    screenY + human.height < 0 || screenY > gameCanvas.height) {
+                    return;
+                }
+
+                gameCtx.strokeStyle = human.color;
+                gameCtx.lineWidth = 2;
+
+                // Head
+                gameCtx.beginPath();
+                gameCtx.arc(screenX + HUMAN_HEAD_RADIUS, screenY + HUMAN_HEAD_RADIUS, HUMAN_HEAD_RADIUS, 0, Math.PI * 2);
+                gameCtx.stroke();
+
+                // Body
+                const bodyTopY = screenY + HUMAN_HEAD_RADIUS * 2;
+                const bodyBottomY = bodyTopY + HUMAN_BODY_HEIGHT;
+                const bodyCenterX = screenX + HUMAN_HEAD_RADIUS;
+                gameCtx.beginPath();
+                gameCtx.moveTo(bodyCenterX, bodyTopY);
+                gameCtx.lineTo(bodyCenterX, bodyBottomY);
+                gameCtx.stroke();
+
+                // Legs
+                gameCtx.beginPath();
+                gameCtx.moveTo(bodyCenterX, bodyBottomY);
+                gameCtx.lineTo(bodyCenterX - HUMAN_LEG_LENGTH / 2, bodyBottomY + HUMAN_LEG_LENGTH);
+                gameCtx.moveTo(bodyCenterX, bodyBottomY);
+                gameCtx.lineTo(bodyCenterX + HUMAN_LEG_LENGTH / 2, bodyBottomY + HUMAN_LEG_LENGTH);
+                gameCtx.stroke();
+
+                // Arms (simple outward lines)
+                const armY = bodyTopY + HUMAN_BODY_HEIGHT / 3;
+                gameCtx.beginPath();
+                gameCtx.moveTo(bodyCenterX, armY);
+                gameCtx.lineTo(bodyCenterX - HUMAN_ARM_LENGTH, armY - HUMAN_ARM_LENGTH / 2);
+                gameCtx.moveTo(bodyCenterX, armY);
+                gameCtx.lineTo(bodyCenterX + HUMAN_ARM_LENGTH, armY - HUMAN_ARM_LENGTH / 2);
+                gameCtx.stroke();
+            });
+        }
+
+
+        function drawGorgons() {
+            gorgons.forEach(gorgon => {
+                gameCtx.fillStyle = gorgon.color;
+                // Simple menacing shape for Gorgon (e.g., a spiky oval or diamond)
+                const x = gorgon.x - cameraX;
+                const y = gorgon.y;
+                const w = gorgon.width;
+                const h = gorgon.height;
+
+                gameCtx.beginPath();
+                gameCtx.moveTo(x + w / 2, y); // Top point
+                gameCtx.lineTo(x + w, y + h / 2); // Right point
+                gameCtx.lineTo(x + w / 2, y + h); // Bottom point
+                gameCtx.lineTo(x, y + h / 2); // Left point
+                gameCtx.closePath();
+                gameCtx.fill();
+
+                // Maybe some "eyes"
+                gameCtx.fillStyle = 'yellow';
+                gameCtx.fillRect(x + w/4, y + h/4, 3, 3);
+                gameCtx.fillRect(x + w - w/4 - 3, y + h/4, 3, 3);
+            });
+        }
+
+        function drawPellets() {
+            pellets.forEach(pellet => {
+                gameCtx.fillStyle = pellet.color;
+                gameCtx.beginPath();
+                gameCtx.arc(pellet.x - cameraX + pellet.size / 2, pellet.y + pellet.size / 2, pellet.size, 0, Math.PI * 2);
+                gameCtx.fill();
+            });
+        }
+
+        function drawStars() {
+            stars.forEach(star => {
+                const parallaxFactor = 0.2 + (star.size / 2) * 0.3; // Deeper stars move slower
+                const starX = star.x - cameraX * parallaxFactor;
+                // Wrap stars for infinite scrolling effect
+                const wrappedStarX = ((starX % LEVEL_WIDTH) + LEVEL_WIDTH) % LEVEL_WIDTH;
+
+                gameCtx.globalAlpha = star.opacity;
+                gameCtx.fillStyle = '#FFFFFF';
+                gameCtx.fillRect(wrappedStarX, star.y, star.size, star.size);
+                gameCtx.globalAlpha = 1.0; // Reset alpha
+            });
+        }
+
+        function drawTerrain() {
+            for (let i = MOUNTAIN_LAYERS - 1; i >= 0; i--) { // Draw farthest layers first
+                const layer = mountains[i];
+                const parallaxFactor = 0.3 + (i * 0.2); // Closer layers scroll faster
+                const layerOffsetX = cameraX * parallaxFactor;
+
+                // Gradient for mountains based on layer
+                const baseGrey = 40 + i * 20;
+                const mountainColor = `rgb(${baseGrey}, ${baseGrey + 5}, ${baseGrey + 15})`; // Dark, slightly bluish/purplish greys
+                gameCtx.fillStyle = mountainColor;
+                gameCtx.strokeStyle = `rgb(${baseGrey + 20}, ${baseGrey + 25}, ${baseGrey + 35})`;
+                gameCtx.lineWidth = 1;
+
+                gameCtx.beginPath();
+                gameCtx.moveTo(-100 - layerOffsetX, LEVEL_HEIGHT); // Start off-screen left
+
+                layer.forEach(peak => {
+                    const screenX = peak.x - layerOffsetX;
+                    const screenY = LEVEL_HEIGHT - peak.height;
+                    // Simple triangular mountains
+                    gameCtx.lineTo(screenX, screenY);
+                    gameCtx.lineTo(screenX + peak.width / 2, LEVEL_HEIGHT - peak.height * 0.8); // slight jaggedness
+                    gameCtx.lineTo(screenX + peak.width, screenY);
+                });
+
+                gameCtx.lineTo(LEVEL_WIDTH * (1 + i * 0.2) + 100 - layerOffsetX, LEVEL_HEIGHT); // End off-screen right
+                gameCtx.closePath();
+                gameCtx.fill();
+                // gameCtx.stroke(); // Optional outline
+            }
+             // A simple flat "foreground" ground for humans to stand on visually if needed.
+            // This could be a thin line or removed if mountains are the primary ground.
+            gameCtx.fillStyle = '#252018'; // Dark brown
+            gameCtx.fillRect(0, LEVEL_HEIGHT - (GROUND_HEIGHT / MOUNTAIN_LAYERS) / 2, gameCanvas.width, (GROUND_HEIGHT / MOUNTAIN_LAYERS) / 2);
+        }
+
+        function drawRadar() {
+            radarCtx.clearRect(0, 0, radarCanvas.width, radarCanvas.height);
+            const radarScaleX = radarCanvas.width / LEVEL_WIDTH;
+            const radarScaleY = radarCanvas.height / LEVEL_HEIGHT;
+
+            radarCtx.fillStyle = '#101018'; // Darker radar background
+            radarCtx.fillRect(0,0, radarCanvas.width, radarCanvas.height);
+
+            radarCtx.fillStyle = PLAYER_COLOR;
+            radarCtx.fillRect(player.x * radarScaleX -1, player.y * radarScaleY -1, 3, 3);
+
+            radarCtx.fillStyle = HUMAN_COLOR;
+            humans.forEach(human => {
+                radarCtx.fillRect(human.x * radarScaleX -1, human.y * radarScaleY -1, 2, 2);
+            });
+
+            radarCtx.fillStyle = GORGON_COLOR;
+            gorgons.forEach(gorgon => {
+                radarCtx.fillRect(gorgon.x * radarScaleX -1, gorgon.y * radarScaleY-1, 2, 2);
+            });
+
+            radarCtx.strokeStyle = '#FFFFFF';
+            radarCtx.lineWidth = 1;
+            radarCtx.strokeRect(cameraX * radarScaleX, 0, gameCanvas.width * radarScaleX, radarCanvas.height);
+        }
+
+
+        // --- Game Loop ---
+        let lastTime = 0;
+        let gameLoopRequestId;
+
+        function gameLoop(timestamp) {
+            const deltaTime = (timestamp - lastTime) || 16.66; // Default to ~60fps if undefined
+            lastTime = timestamp;
+
+            updatePlayer();
+            updateLasers();
+            if (gameRunning || !gameOver) { // Continue some updates even if lives ran out
+                spawnGorgon();
+                updateGorgons();
+                updatePellets();
+            }
+            updateHumans();
+            checkCollisions();
+            updateCamera();
+
+            gameCtx.clearRect(0, 0, gameCanvas.width, gameCanvas.height);
+
+            drawStars();
+            drawTerrain(); // Draw terrain before other game objects
+
+            drawHumans();
+            drawGorgons();
+            drawPellets();
+            drawLasers();
+            drawPlayer();
+
+            drawRadar();
+
+            if (lives <= 0 && gameRunning) { // Condition for game over just met
+                 handleGameOver();
+            }
+
+            if (!gameRunning && !gameOver) { // This state implies lives ran out and handleGameOver was called
+                gameOver = true; // Set this once after gameRunning is false
+            }
+
+            if (gameOver) { // Display Game Over message if game is truly over
+                gameCtx.fillStyle = "rgba(0, 0, 0, 0.75)";
+                gameCtx.fillRect(gameCanvas.width / 4, gameCanvas.height / 2 - 40, gameCanvas.width / 2, 80);
+                gameCtx.font = "bold 28px 'Courier New', Courier, monospace";
+                gameCtx.fillStyle = "red";
+                gameCtx.textAlign = "center";
+                gameCtx.fillText("GAME OVER", gameCanvas.width / 2, gameCanvas.height / 2 - 5);
+                gameCtx.font = "bold 20px 'Courier New', Courier, monospace";
+                gameCtx.fillStyle = "white";
+                gameCtx.fillText("Final Score: " + score, gameCanvas.width / 2, gameCanvas.height / 2 + 25);
+            }
+
+            gameLoopRequestId = requestAnimationFrame(gameLoop);
+        }
+
+        // Start the game
+        init();
+    </script>
+</body>
+</html>

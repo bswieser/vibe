@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>City Runner Game</title>
+    <style>
+        body { margin: 0; overflow: hidden; display: flex; justify-content: center; align-items: center; min-height: 100vh; background-color: #222; }
+        canvas { border: 1px solid #555; background-color: #111; }
+        #game-info {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            color: white;
+            font-family: monospace;
+        }
+        #restartButton {
+            position: absolute;
+            bottom: 20px;
+            padding: 10px 20px;
+            font-size: 1.2em;
+            cursor: pointer;
+            display: none; /* Hidden by default */
+        }
+    </style>
+</head>
+<body>
+ 
+    <button id="restartButton">Restart Game</button>
+<div id="game-info">
+    <p>Level: <span id="level">1</span></p>
+    <p>Player Cities: <span id="playerCities">1</span></p>
+    <p>AI Cities: <span id="aiCities">1</span></p>
+    <p id="message">Prepare for Level 1!</p>
+    <button id="restartButton" style="display:none;">Restart Game</button>
+    <button id="nextLevelButton" style="display:none;">Next Level</button> </div>
+<canvas id="gameCanvas"></canvas>
+    <script src="game.js"></script>
+</body>
+</html>

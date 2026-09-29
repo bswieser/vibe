@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BSWGIF Encoder/Decoder Test</title>
+    <style>
+        body { font-family: sans-serif; margin: 20px; background-color: #f4f4f4; }
+        .container { margin-bottom: 20px; padding: 15px; background-color: #fff; border: 1px solid #ddd; border-radius: 5px; }
+        h2 { margin-top: 0; border-bottom: 1px solid #eee; padding-bottom: 10px; }
+        h3 { margin-top: 15px; margin-bottom: 5px; }
+        canvas { border: 1px solid black; margin: 5px; image-rendering: pixelated; vertical-align: top;}
+        img { border: 1px solid green; margin: 5px; vertical-align: top; max-width: 100%;}
+        .frame-container { display: inline-block; margin: 5px; text-align: center; font-size: 0.8em; vertical-align: top; }
+        #log, #unitTestResults { 
+            white-space: pre-wrap; background-color: #333; color: #fff; padding: 10px; 
+            border-radius: 5px; font-family: monospace; max-height: 300px; overflow-y: auto; margin-top:10px;
+        }
+        button { padding: 8px 12px; background-color: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 0.9em; margin: 5px 5px 5px 0;}
+        button:hover { background-color: #0056b3; }
+        .test-suite button { background-color: #28a745; }
+        .test-suite button:hover { background-color: #1e7e34; }
+        .pass { color: lightgreen; }
+        .fail { color: lightcoral; }
+        .info { color: lightblue; }
+    </style>
+</head>
+<body>
+    <h1>BSWGIF Library Test Suite</h1>
+
+    <div class="container test-suite">
+        <h2>Animated GIF Encode/Decode Test</h2>
+        <button id="runAnimatedGifTestBtn">Run Bouncing Ball Animation Test</button>
+        <h3>Original Generated Frames</h3>
+        <div id="originalFramesContainer"></div>
+        <h3>Encoded GIF Preview</h3>
+        <img id="encodedGifPreview" src="#" alt="Encoded GIF will appear here">
+        <h3>Decoded Frames from Animated GIF</h3>
+        <div id="decodedFramesContainer"></div>
+    </div>
+
+    <div class="container test-suite">
+        <h2>Unit Tests</h2>
+        <button id="runAllUnitTestsBtn">Run All Unit Tests</button>
+        <div id="unitTestControls">
+            <button class="run-single-suite" data-testsuite="helpers">Test Helpers</button>
+            <button class="run-single-suite" data-testsuite="lzw">Test LZW Encode/Decode</button>
+            <button class="run-single-suite" data-testsuite="staticGif">Test Static GIF Encode/Decode</button>
+            <button class="run-single-suite" data-testsuite="gifStructure">Test GIF Structure Parsing</button>
+        </div>
+        <h3>Unit Test Results</h3>
+        <pre id="unitTestResults"></pre>
+    </div>
+    
+    <div class="container">
+        <h2>General Log</h2>
+        <pre id="log"></pre>
+    </div>
+
+    <script id="bswgif-script">
+        // --- EMBEDDED BSWGIF.JS CODE ---
+        const BSWGIF = (() => {
+            'use strict';
+            let _logger = () => {}; // Default to no-op if not set
+            function setLogger(loggerFunc) { _logger = loggerFunc; }
+
+            const GIF_LZW_STREAM_END_MARKER = -1; 
+
+            function writeWord(array, offset, value) {
+                array[offset] = value & 0xFF;
+                array[offset + 1] = (value >> 8) & 0xFF;
+            }
+
+            function readWord(dataView, offset) {
+                return dataView.getUint16(offset, true);
+            }
+
+            function readString(dataView, offset, length) {
+                let str = "";
+                for (let i = 0; i < length; i++) {
+                    str += String.fromCharCode(dataView.getUint8(offset + i));
+                }
+                return str;
+            }
+
+            class LZWEncoder {
+                constructor(width, height, indexedPixels, colorDepth) {
+                    this.width = width; this.height = height; this.indexedPixels = indexedPixels; this.colorDepth = colorDepth; 
+                    this.MAXBITS = 12; this.HSIZE = 5003; 
+                    this.htab = new Int32Array(this.HSIZE); this.codetab = new Int32Array(this.HSIZE);
+                    this.cur_accum = 0; this.cur_bits = 0; this.accum = new Uint8Array(256); this.accumCount = 0;
+                    this.EOF = -1; this.pixelIdx = 0;
+                    this.masks = [0x0000,0x0001,0x0003,0x0007,0x000F,0x001F,0x003F,0x007F,0x00FF,0x01FF,0x03FF,0x07FF,0x0FFF,0x1FFF,0x3FFF,0x7FFF,0xFFFF];
+                    this.maxmaxcode = 1 << this.MAXBITS; 
+                }
+                getNextPixel() { if (this.pixelIdx >= this.indexedPixels.length) return this.EOF; return this.indexedPixels[this.pixelIdx++] & 0xFF; }
+                char_out(c, outs) { this.accum[this.accumCount++] = c; if (this.accumCount >= 254) this.flush_char(outs); }
+                flush_char(outs) { if (this.accumCount > 0) { outs.push(this.accumCount); for (let i=0;i<this.accumCount;i++) outs.push(this.accum[i]); this.accumCount=0;}}
+                cl_hash(hsize) { for (let i=0;i<hsize;++i) this.htab[i]=-1; }
+                cl_block(outs) { this.cl_hash(this.HSIZE); this.free_ent=this.ClearCode+2; this.clear_flg=true; this.output(this.ClearCode,outs); }
+                output(code, outs) {
+                    this.cur_accum &= this.masks[this.cur_bits];
+                    if (this.cur_bits > 0) this.cur_accum |= (code << this.cur_bits); else this.cur_accum = code;
+                    this.cur_bits += this.n_bits;
+                    while (this.cur_bits >= 8) { this.char_out(this.cur_accum & 0xff, outs); this.cur_accum >>= 8; this.cur_bits -= 8; }
+                    if (this.free_ent > this.maxcode || this.clear_flg) {
+                        if (this.clear_flg) { this.maxcode = this.MAXCODE(this.n_bits = this.g_init_bits); this.clear_flg = false; }
+                        else { ++this.n_bits; if (this.n_bits === this.MAXBITS) this.maxcode = this.maxmaxcode; else this.maxcode = this.MAXCODE(this.n_bits); }
+                    }
+                    if (code === this.EOFCode) { while (this.cur_bits > 0) { this.char_out(this.cur_accum & 0xff,outs); this.cur_accum>>=8; this.cur_bits-=8; } this.flush_char(outs); }
+                }
+                MAXCODE(n_bits_val) { return (1 << n_bits_val) - 1; }
+                compress(init_bits, outs) {
+                    let fcode,i,c,ent,disp,hsize_reg,hshift; this.g_init_bits=init_bits; this.clear_flg=false; this.n_bits=this.g_init_bits; this.maxcode=this.MAXCODE(this.n_bits);
+                    this.ClearCode=1<<(init_bits-1); this.EOFCode=this.ClearCode+1; this.free_ent=this.ClearCode+2; this.accumCount=0; ent=this.getNextPixel();
+                    hshift=0; for(fcode=this.HSIZE;fcode<65536;fcode*=2)++hshift; hshift=8-hshift; hsize_reg=this.HSIZE; this.cl_hash(hsize_reg); this.output(this.ClearCode,outs);
+                    outer_loop: while((c=this.getNextPixel())!==this.EOF){fcode=(c<<this.MAXBITS)+ent;i=(c<<hshift)^ent; if(this.htab[i]===fcode){ent=this.codetab[i];continue;}
+                    else if(this.htab[i]>=0){disp=hsize_reg-i;if(i===0)disp=1;do{if((i-=disp)<0)i+=hsize_reg;if(this.htab[i]===fcode){ent=this.codetab[i];continue outer_loop;}}while(this.htab[i]>=0);}
+                    this.output(ent,outs);ent=c;if(this.free_ent<this.maxmaxcode){this.codetab[i]=this.free_ent++;this.htab[i]=fcode;}else this.cl_block(outs);}
+                    this.output(ent,outs);this.output(this.EOFCode,outs);
+                }
+                encode(outs) {
+                    // _logger(`LZWEncoder.encode: About to push LZWMinCodeSize. this.colorDepth = ${this.colorDepth} (0x${this.colorDepth.toString(16)}). Current outs.length = ${outs.length}`);
+                    outs.push(this.colorDepth); 
+                    this.cur_accum=0; this.cur_bits=0; this.pixelIdx=0; 
+                    const lzw_init_bits=(this.colorDepth===1)?2:this.colorDepth+1; 
+                    this.compress(lzw_init_bits,outs); 
+                    outs.push(0); 
+                }
+            }
+           
+            function encodeGIF(imageData, paletteHex, transparentColorIndex = -1, delayTime = 0) {
+                const w=imageData.width, h=imageData.height, px=imageData.data, oS=[];
+                const palRGB=paletteHex.map(hex=>({r:parseInt(hex.substring(1,3),16),g:parseInt(hex.substring(3,5),16),b:parseInt(hex.substring(5,7),16)}));
+                let cD=1; while((1<<cD)<palRGB.length)cD++; const aTS=1<<cD; const idxPx=new Uint8Array(w*h);
+                for(let i=0,p=0;i<px.length;i+=4,p++){let bmI=0,mD=Infinity;for(let j=0;j<palRGB.length;j++){const dR=px[i]-palRGB[j].r,dG=px[i+1]-palRGB[j].g,dB=px[i+2]-palRGB[j].b;const dist=dR*dR+dG*dG+dB*dB;if(dist<mD){mD=dist;bmI=j;}}idxPx[p]=bmI;}
+                oS.push(0x47,0x49,0x46,0x38,0x39,0x61);writeWord(oS,oS.length,w);writeWord(oS,oS.length,h);oS.push(0x80|((cD-1)<<4)|(cD-1));oS.push(0);oS.push(0);
+                for(let i=0;i<aTS;i++){if(i<palRGB.length)oS.push(palRGB[i].r,palRGB[i].g,palRGB[i].b);else oS.push(0,0,0);}
+                if(delayTime>0){oS.push(0x21,0xF9,0x04,(0<<2),Math.round(delayTime/10)&0xFF,(Math.round(delayTime/10)>>8)&0xFF,0,0x00);}
+                oS.push(0x2C);writeWord(oS,oS.length,0);writeWord(oS,oS.length,0);writeWord(oS,oS.length,w);writeWord(oS,oS.length,h);oS.push(0x00);
+                const lzw=new LZWEncoder(w,h,idxPx,cD);lzw.encode(oS);oS.push(0x3B);return new Uint8Array(oS);
+            }
+            
+            class LZWDecoder {
+                constructor(minCodeSize) {
+                    this.minCodeSize=minCodeSize; this.clearCode=1<<this.minCodeSize; 
+                    this.EOFCode=this.clearCode+1; 
+                    this.prefix=new Int32Array(4096);this.suffix=new Uint8Array(4096);this.pixelStack=new Uint8Array(4097);this.top=0;
+                    this.accum=0;this.shift=0;this.dataPtr=0;this.dataSubBlock=null;this.subBlockSize=0;
+                    this.initTable(); 
+                }
+                initTable(){this.runningCode=this.EOFCode+1;this.runningBits=this.minCodeSize+1;this.maxCode=1<<this.runningBits;this.oldCode=-1;this.finChar=0;for(let i=0;i<this.clearCode;i++){this.prefix[i]=-1;this.suffix[i]=i;}}
+                getCode(dataBlockReader){
+                    while(this.shift<this.runningBits){
+                        if(this.subBlockSize===0){
+                            this.subBlockSize=dataBlockReader.readByte();
+                            if(this.subBlockSize===0){ return GIF_LZW_STREAM_END_MARKER;}
+                            this.dataSubBlock=dataBlockReader.readBytes(this.subBlockSize);this.dataPtr=0;
+                        }
+                        this.accum+=this.dataSubBlock[this.dataPtr++]<<this.shift;this.shift+=8;
+                        if(this.dataPtr===this.subBlockSize)this.subBlockSize=0;
+                    }
+                    let code=this.accum&((1<<this.runningBits)-1);this.accum>>=this.runningBits;this.shift-=this.runningBits;return code;
+                }
+                decompress(pixelData,dataBlockReader){
+                    this.initTable();let outCount=0;let code;let iteration=0;
+                    // _logger(`LZWDecoder.decompress START. Expecting ${pixelData.length} pixels. Initial reader offset: ${dataBlockReader.curOff()}. LZW Internal EOFCode is ${this.EOFCode}, GIF_LZW_STREAM_END_MARKER is ${GIF_LZW_STREAM_END_MARKER}`);
+                    while(true){ 
+                        code = this.getCode(dataBlockReader);
+                        if (code === GIF_LZW_STREAM_END_MARKER) { 
+                            // _logger(`  LZWDecoder.decompress: GIF_LZW_STREAM_END_MARKER (${GIF_LZW_STREAM_END_MARKER}) received. Breaking loop. Reader offset: ${dataBlockReader.curOff()}`);
+                            break; 
+                        }
+                        iteration++;
+                        if(code === this.ClearCode){
+                            this.initTable(); code = this.getCode(dataBlockReader);
+                            if (code === GIF_LZW_STREAM_END_MARKER) break; 
+                            if (code === this.EOFCode) break; 
+                            if (outCount < pixelData.length) pixelData[outCount++] = code; else break; 
+                            this.oldCode = code; this.finChar = code; continue;
+                        }
+                        if (code === this.EOFCode) break; 
+                        const inCode=code;
+                        if(code>=this.runningCode){
+                            if(this.oldCode===-1) throw new Error("LZW KwKwK error: oldCode is -1.");
+                            if(this.top>=this.pixelStack.length)throw new Error("LZW Stack overflow (KwKwK).");
+                            this.pixelStack[this.top++]=this.finChar;code=this.oldCode;
+                        }
+                        while(code>=this.clearCode){if(this.top>=this.pixelStack.length)throw new Error("LZW Stack overflow (prefix walk).");this.pixelStack[this.top++]=this.suffix[code];code=this.prefix[code];if(code===-1)break;}
+                        if(this.top>=this.pixelStack.length)throw new Error("LZW Stack overflow (final char).");this.finChar=code;this.pixelStack[this.top++]=this.finChar;
+                        if(this.oldCode!==-1&&this.runningCode<4096){this.prefix[this.runningCode]=this.oldCode;this.suffix[this.runningCode]=this.finChar;this.runningCode++;if((this.runningCode>=this.maxCode)&&this.runningBits<12){this.runningBits++;this.maxCode=1<<this.runningBits;}}
+                        this.oldCode=inCode;
+                        while(this.top>0){if(outCount>=pixelData.length)return outCount;pixelData[outCount++]=this.pixelStack[--this.top];}
+                    }
+                    // _logger(`LZWDecoder.decompress loop FINISHED. Final code was ${code}. Reader offset: ${dataBlockReader.curOff()}. Iterations: ${iteration}. Wrote ${outCount} pixels.`);
+                    return outCount;
+                }
+            }
+            
+            function decodeGIF(arrayBuffer){
+                const dV=new DataView(arrayBuffer);let off=0;const gif={hdr:{},lsd:{},gct:null,frames:[],loopCnt:0,cmnts:[],appExts:[]};
+                const dbr={_off:0,_dV:null,init:function(dv,s){this._dV=dv;this._off=s;},curOff:function(){return this._off;},setOff:function(nO){this._off=nO;}, 
+                readByte:function(){if(this._off<this._dV.byteLength)return this._dV.getUint8(this._off++);throw new Error(`GIF EOF@byte:${this._off}/${this._dV.byteLength}`);},
+                readBytes:function(l){if(this._off+l<=this._dV.byteLength){const b=new Uint8Array(this._dV.buffer,this._off,l);this._off+=l;return b;}throw new Error(`GIF EOF@bytes:${l}@${this._off}/${this._dV.byteLength}`);},
+                readDataSubBlocks:function(){const d=[];let s;while((s=this.readByte())!==0){const b=this.readBytes(s);for(let i=0;i<b.length;i++)d.push(b[i]);}return new Uint8Array(d);}};
+                dbr.init(dV,0);gif.hdr.sig=readString(dV,off,3);off+=3;gif.hdr.ver=readString(dV,off,3);off+=3;if(gif.hdr.sig!=="GIF")throw new Error("Not GIF");
+                gif.lsd.w=readWord(dV,off);off+=2;gif.lsd.h=readWord(dV,off);off+=2;const pLSD=dV.getUint8(off++);gif.lsd.gctF=(pLSD&0x80)!==0;gif.lsd.cR=((pLSD&0x70)>>4)+1;gif.lsd.sF=(pLSD&0x08)!==0;gif.lsd.gctS=1<<((pLSD&0x07)+1);gif.lsd.bgIdx=dV.getUint8(off++);gif.lsd.pxAR=dV.getUint8(off++);
+                if(gif.lsd.gctF){gif.gct=[];for(let i=0;i<gif.lsd.gctS;i++)gif.gct.push({r:dV.getUint8(off++),g:dV.getUint8(off++),b:dV.getUint8(off++)});}
+                dbr.setOff(off);let curGCE=null;
+                while(true){let intro;const preIntroOff=dbr.curOff();try{intro=dbr.readByte();}catch(e){_logger(`decodeGIF loop: CAUGHT EOF: ${e.message}`);break;}
+                if(intro===0x2C){const fr={l:dbr.readByte()|(dbr.readByte()<<8),t:dbr.readByte()|(dbr.readByte()<<8),w:dbr.readByte()|(dbr.readByte()<<8),h:dbr.readByte()|(dbr.readByte()<<8)};const pID=dbr.readByte();fr.lctF=(pID&0x80)!==0;fr.lctS=1<<((pID&0x07)+1);
+                if(fr.lctF){fr.lct=[];for(let i=0;i<fr.lctS;i++)fr.lct.push({r:dbr.readByte(),g:dbr.readByte(),b:dbr.readByte()});}
+                fr.lzwMin=dbr.readByte();fr.pxData=new Uint8Array(fr.w*fr.h);const lzwDec=new LZWDecoder(fr.lzwMin);
+                try{lzwDec.decompress(fr.pxData,dbr);_logger(`  ImageDesc: Offset AFTER LZW decompress for this frame: ${dbr.curOff()}`);} 
+                catch(e){_logger(`  ERROR LZW decompress frame: ${e.message}\n${e.stack}`);for(let i=0;i<fr.pxData.length;i++)fr.pxData[i]=0;}
+                if(curGCE){Object.assign(fr,curGCE);curGCE=null;}else{fr.delayTime=0;fr.disposalMethod=0;}gif.frames.push(fr);
+                }else if(intro===0x21){const extLbl=dbr.readByte();
+                if(extLbl===0xF9){dbr.readByte();const pkd=dbr.readByte();curGCE={dispMeth:(pkd>>2)&7,transFlag:(pkd&1)!==0,delayTime:(dbr.readByte()|(dbr.readByte()<<8))};curGCE.transIdx=dbr.readByte();if(!curGCE.transFlag)curGCE.transIdx=-1;dbr.readByte();}
+                else if(extLbl===0xFF){dbr.readByte();const appID=String.fromCharCode(...dbr.readBytes(8)),appAuth=String.fromCharCode(...dbr.readBytes(3));const appD=dbr.readDataSubBlocks();gif.appExts.push({appId:appID,appAuthCode:appAuth,appData:appD});if(appID==="NETSCAPE"&&appAuth==="2.0"&&appD.length>=3&&appD[0]===1)gif.loopCnt=(appD[2]<<8)|appD[1];}
+                else if(extLbl===0xFE){gif.cmnts.push(new TextDecoder().decode(dbr.readDataSubBlocks()));}
+                else{let b;while((b=dbr.readByte())!==0)dbr.readBytes(b);}}
+                else if(intro===0x3B){_logger("Trailer (0x3B) found. End of GIF.");break;}
+                else{throw new Error(`Invalid GIF block introducer: 0x${intro.toString(16)} at offset ${preIntroOff}`);}}
+                return gif;
+            }
+            return {encodeGIF,decodeGIF,LZWEncoder,writeWord,setLogger};
+        })();
+    </script>
+
+    <script>
+        // --- Test Runner and Individual Tests ---
+        const runAnimatedGifTestBtn = document.getElementById('runAnimatedGifTestBtn');
+        const originalFramesContainer = document.getElementById('originalFramesContainer');
+        const encodedGifPreview = document.getElementById('encodedGifPreview');
+        const decodedFramesContainer = document.getElementById('decodedFramesContainer');
+        const logElement = document.getElementById('log');
+        const unitTestResultsEl = document.getElementById('unitTestResults');
+        const runAllUnitTestsBtn = document.getElementById('runAllUnitTestsBtn');
+        const singleSuiteButtons = document.querySelectorAll('.run-single-suite');
+
+        function logger(message, type = 'info') { // General logger
+            console.log(message); 
+            const span = document.createElement('span');
+            span.className = type;
+            span.textContent = message + '\n';
+            logElement.appendChild(span);
+            logElement.scrollTop = logElement.scrollHeight; 
+        }
+         function unitTestLogger(message, type = 'info') { // Specific for unit test results
+            console.log(message);
+            const span = document.createElement('span');
+            span.className = type;
+            span.textContent = message + '\n';
+            unitTestResultsEl.appendChild(span);
+            unitTestResultsEl.scrollTop = unitTestResultsEl.scrollHeight;
+        }
+        BSWGIF.setLogger(logger); // BSWGIF internal logs go to general log
+
+        function hexToRgbArray(hex){return[parseInt(hex.substring(1,3),16),parseInt(hex.substring(3,5),16),parseInt(hex.substring(5,7),16)];}
+        function createFrameImageData(w,h,drawF){const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d');drawF(ctx);return ctx.getImageData(0,0,w,h);}
+        function compareByteArrays(arr1, arr2, testName) {
+            if (arr1.length !== arr2.length) {
+                unitTestLogger(`${testName}: FAIL - Array lengths differ (${arr1.length} vs ${arr2.length})`, 'fail');
+                return false;
+            }
+            for (let i = 0; i < arr1.length; i++) {
+                if (arr1[i] !== arr2[i]) {
+                    unitTestLogger(`${testName}: FAIL - Mismatch at index ${i} (0x${arr1[i].toString(16)} vs 0x${arr2[i].toString(16)})`, 'fail');
+                    return false;
+                }
+            }
+            unitTestLogger(`${testName}: PASS`, 'pass');
+            return true;
+        }
+
+        // --- Animated GIF Test (Bouncing Ball) ---
+        function encodeAnimatedGIF(frames,width,height,globalPaletteHex,loopCount=0){
+            let oS=[];const gct=globalPaletteHex.map(hex=>({r:parseInt(hex.substring(1,3),16),g:parseInt(hex.substring(3,5),16),b:parseInt(hex.substring(5,7),16)}));
+            let cDC=1;while((1<<cDC)<gct.length)cDC++;const aGCTS=1<<cDC;
+            logger(`encodeAnimatedGIF: Calculated GCT colorDepth=${cDC} for GCT size ${gct.length}. Actual GCT size in GIF: ${aGCTS}`);
+            oS.push(0x47,0x49,0x46,0x38,0x39,0x61);BSWGIF.writeWord(oS,oS.length,width);BSWGIF.writeWord(oS,oS.length,height);oS.push(0x80|((cDC-1)<<4)|(cDC-1));oS.push(0);oS.push(0);
+            for(let i=0;i<aGCTS;i++){if(i<gct.length)oS.push(gct[i].r,gct[i].g,gct[i].b);else oS.push(0,0,0);}
+            if(loopCount!==1){oS.push(0x21,0xFF,0x0B,0x4E,0x45,0x54,0x53,0x43,0x41,0x50,0x45,0x32,0x2E,0x30,0x03,0x01);BSWGIF.writeWord(oS,oS.length,loopCount);oS.push(0x00);}
+            frames.forEach((fI,fIdx)=>{const{imageData:iD,delay:d,transparentColorIndex:tCI}=fI;
+            oS.push(0x21,0xF9,0x04);let gP=(0<<2);if(tCI!==-1&&tCI<aGCTS)gP|=0x01;oS.push(gP);BSWGIF.writeWord(oS,oS.length,Math.round(d/10));oS.push(tCI!==-1?tCI:0);oS.push(0x00);
+            oS.push(0x2C);BSWGIF.writeWord(oS,oS.length,0);BSWGIF.writeWord(oS,oS.length,0);BSWGIF.writeWord(oS,oS.length,iD.width);BSWGIF.writeWord(oS,oS.length,iD.height);oS.push(0x00);
+            const idxPx=new Uint8Array(iD.width*iD.height);const cPx=iD.data;
+            for(let i=0,p=0;i<cPx.length;i+=4,p++){let bmI=0,mD=Infinity;const rP=cPx[i],gP=cPx[i+1],bP=cPx[i+2],aP=cPx[i+3];if(aP<128&&tCI!==-1&&tCI<gct.length)bmI=tCI;else{for(let j=0;j<gct.length;j++){if(j===tCI&&aP>=128&&tCI!==-1)continue;const dR=rP-gct[j].r,dG=gP-gct[j].g,dB=bP-gct[j].b;const dist=dR*dR+dG*dG+dB*dB;if(dist<mD){mD=dist;bmI=j;}}}idxPx[p]=bmI;}
+            const lE=new BSWGIF.LZWEncoder(iD.width,iD.height,idxPx,cDC);lE.encode(oS);});
+            oS.push(0x3B);return new Uint8Array(oS);
+        }
+        function runBouncingBallTest(){
+            logElement.textContent='';logger("Starting Bouncing Ball Test...");
+            originalFramesContainer.innerHTML='';decodedFramesContainer.innerHTML='';
+            encodedGifPreview.src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+            const cW=60,cH=40,bR=5,nF=5,fD=200;
+            const palH=['#FFFFFF','#FF0000','#00FF00','#0000FF','#FFFF00','#00FFFF','#FF00FF','#000000'];const bgIdx=0;
+            const genFrames=[];let bX=bR,bY=cH/2,bSX=3,bSY=2,cIdx=1;
+            for(let i=0;i<nF;i++){bX+=bSX;bY+=bSY;if(bX+bR>=cW||bX-bR<=0){bSX*=-1;bX+=bSX*(bX+bR>=cW?-1:1);cIdx=(cIdx%(palH.length-2))+1;if(cIdx===bgIdx&&palH.length>1)cIdx=(cIdx%(palH.length-2))+1;if(cIdx>=palH.length||cIdx<1)cIdx=1;}
+            if(bY+bR>=cH||bY-bR<=0){bSY*=-1;bY+=bSY*(bY+bR>=cH?-1:1);}bX=Math.max(bR,Math.min(cW-bR,bX));bY=Math.max(bR,Math.min(cH-bR,bY));
+            const cBC=palH[cIdx],cBXt=bX,cBYt=bY;const iD=createFrameImageData(cW,cH,(ctx)=>{ctx.fillStyle=palH[bgIdx];ctx.fillRect(0,0,cW,cH);ctx.beginPath();ctx.arc(cBXt,cBYt,bR,0,Math.PI*2);ctx.fillStyle=cBC;ctx.fill();});
+            genFrames.push({imageData:iD,delay:fD,transparentColorIndex:-1});const fC=document.createElement('canvas');fC.width=cW;fC.height=cH;fC.getContext('2d').putImageData(iD,0,0);
+            const fDdiv=document.createElement('div');fDdiv.className='frame-container';fDdiv.append(`Orig.F${i+1}`,fC);originalFramesContainer.append(fDdiv);}
+            logger(`Generated ${nF} frames.`);
+            try{logger("Encoding GIF...");const gB=encodeAnimatedGIF(genFrames,cW,cH,palH,0);logger(`Encoded GIF size: ${gB.length} bytes`);
+            let bSHex=[];const errOff=150,sS=Math.max(0,errOff-25),sE=Math.min(gB.length,errOff+25);for(let k=sS;k<sE;k++)bSHex.push(`[${k}]=${gB[k].toString(16).padStart(2,'0')}`);logger(`Byte slice(len ${sE-sS}) near ${errOff}: ${bSHex.join(' ')}`);
+            const blob=new Blob([gB],{type:'image/gif'});const url=URL.createObjectURL(blob);encodedGifPreview.src=url;logger("Encoded GIF displayed.");
+            logger("Decoding GIF...");const dG=BSWGIF.decodeGIF(gB.buffer);
+            if(dG&&dG.frames&&dG.frames.length>0){logger(`Decoded ${dG.frames.length} frames.`);let aC=document.createElement('canvas');aC.width=dG.lsd.w;aC.height=dG.lsd.h;let aCtx=aC.getContext('2d');let pAID=null;
+            if(dG.lsd.gctF&&dG.gct&&dG.lsd.bgIdx<dG.gct.length){const bgC=dG.gct[dG.lsd.bgIdx];aCtx.fillStyle=`rgb(${bgC.r},${bgC.g},${bgC.b})`;aCtx.fillRect(0,0,aC.width,aC.height);}else{aCtx.fillStyle='#CCC';aCtx.fillRect(0,0,aC.width,aC.height);}pAID=aCtx.getImageData(0,0,aC.width,aC.height);
+            dG.frames.forEach((fr,idx)=>{if(idx>0){const pF=dG.frames[idx-1];const pL=pF.l,pT=pF.t,pW=pF.w,pH=pF.h;if(pF.dispMeth===2){if(dG.lsd.gctF&&dG.gct&&dG.lsd.bgIdx<dG.gct.length){const bgC=dG.gct[dG.lsd.bgIdx];aCtx.fillStyle=`rgb(${bgC.r},${bgC.g},${bgC.b})`;}else{aCtx.fillStyle=`rgba(0,0,0,0)`;}aCtx.fillRect(pL,pT,pW,pH);}else if(pF.dispMeth===3&&pAID){aCtx.putImageData(pAID,0,0);}}
+            const sBP=aCtx.getImageData(0,0,aC.width,aC.height);const pIData=aCtx.createImageData(fr.w,fr.h);let cPRGB=palH.map(hexToRgbArray);
+            if(fr.lctF&&fr.lct&&fr.lct.length>0)cPRGB=fr.lct.map(c=>[c.r,c.g,c.b]);else if(dG.gct&&dG.gct.length>0)cPRGB=dG.gct.map(c=>[c.r,c.g,c.b]);
+            for(let y=0;y<fr.h;y++){for(let x=0;x<fr.w;x++){const pXIdx=fr.pxData[y*fr.w+x];let clr=[255,0,255,255];if(pXIdx<cPRGB.length)clr=[...cPRGB[pXIdx],255];else logger(`Warn:Dec.F${idx},P(${x},${y}) idx ${pXIdx} OOB pal(${cPRGB.length})`);const dOff=(y*fr.w+x)*4;pIData.data[dOff]=clr[0];pIData.data[dOff+1]=clr[1];pIData.data[dOff+2]=clr[2];pIData.data[dOff+3]=(fr.transFlag&&pXIdx===fr.transIdx)?0:clr[3];}}
+            aCtx.putImageData(pIData,fr.l,fr.t);const dFC=document.createElement('canvas');dFC.width=dG.lsd.w;dFC.height=dG.lsd.h;dFC.getContext('2d').putImageData(aCtx.getImageData(0,0,aC.width,aC.height),0,0);
+            const dFDdiv=document.createElement('div');dFDdiv.className='frame-container';dFDdiv.append(`Dec.F${idx+1}(DM${fr.dispMeth} D${fr.delayTime*10}ms)`,dFC);decodedFramesContainer.append(dFDdiv);
+            if(fr.dispMeth!==3)pAID=aCtx.getImageData(0,0,aC.width,aC.height);else pAID=sBP;});
+            }else logger("Failed to decode GIF or no frames found.");
+            }catch(error){logger(`ERROR: ${error.message}\n${error.stack}`);}
+            logger("Test finished.");
+        }
+        runAnimatedGifTestBtn.addEventListener('click',runBouncingBallTest);
+
+        // --- Unit Test Functions ---
+        function testWriteReadWord() {
+            unitTestLogger("Running testWriteReadWord...", 'info');
+            const testCases = [0, 1, 255, 256, 65535];
+            let allPass = true;
+            testCases.forEach(val => {
+                const arr = new Uint8Array(2);
+                BSWGIF.writeWord(arr, 0, val);
+                const buffer = arr.buffer;
+                const dataView = new DataView(buffer);
+                const readVal = BSWGIF.readWord(dataView, 0);
+                if (readVal !== val) {
+                    unitTestLogger(`  FAIL: writeWord/readWord for ${val}. Wrote [${arr[0]}, ${arr[1]}], read ${readVal}`, 'fail');
+                    allPass = false;
+                }
+            });
+            if (allPass) unitTestLogger("  testWriteReadWord: PASS", 'pass');
+            return allPass;
+        }
+
+        function testReadString() {
+            unitTestLogger("Running testReadString...", 'info');
+            const testStr = "GIF";
+            const buffer = new ArrayBuffer(3);
+            const dataView = new DataView(buffer);
+            dataView.setUint8(0, 'G'.charCodeAt(0));
+            dataView.setUint8(1, 'I'.charCodeAt(0));
+            dataView.setUint8(2, 'F'.charCodeAt(0));
+            const readStr = BSWGIF.readString(dataView, 0, 3);
+            if (readStr === testStr) {
+                unitTestLogger("  testReadString: PASS", 'pass');
+                return true;
+            } else {
+                unitTestLogger(`  FAIL: testReadString. Expected "${testStr}", got "${readStr}"`, 'fail');
+                return false;
+            }
+        }
+
+        function testLZWSimpleEncodeDecode() {
+            unitTestLogger("Running testLZWSimpleEncodeDecode...", 'info');
+            const width = 4, height = 1;
+            const pixels = new Uint8Array([0, 1, 0, 1]); // Simple repeating pattern
+            const colorDepth = 2; // Needs 2 bits for 0 and 1, plus Clear/EOF
+            
+            let encodedStream = [];
+            try {
+                const encoder = new BSWGIF.LZWEncoder(width, height, pixels, colorDepth);
+                encoder.encode(encodedStream); // encode pushes LZWMinCodeSize first
+                unitTestLogger(`  LZW Encoded Stream (incl. LZWMinCodeSize): ${encodedStream.map(b => '0x'+b.toString(16)).join(', ')}`, 'info');
+
+
+                const lzwMinCodeSize = encodedStream[0];
+                const lzwDataBytes = new Uint8Array(encodedStream.slice(1)); // Data after LZWMinCodeSize
+
+                // Create a mock dataBlockReader for LZWDecoder
+                let lzwDataOffset = 0;
+                const mockReader = {
+                    readByte: function() { 
+                        if (lzwDataOffset < lzwDataBytes.length) return lzwDataBytes[lzwDataOffset++];
+                        throw new Error("MockReader: EOF readByte");
+                    },
+                    readBytes: function(len) {
+                        if (lzwDataOffset + len <= lzwDataBytes.length) {
+                            const slice = lzwDataBytes.slice(lzwDataOffset, lzwDataOffset + len);
+                            lzwDataOffset += len;
+                            return slice;
+                        }
+                        throw new Error("MockReader: EOF readBytes");
+                    },
+                    curOff: function() { return lzwDataOffset; } // Not strictly needed by LZWDecoder if it only uses readByte/readBytes
+                };
+                
+                const decodedPixels = new Uint8Array(width * height);
+                const decoder = new BSWGIF.LZWDecoder(lzwMinCodeSize);
+                decoder.decompress(decodedPixels, mockReader);
+
+                if (compareByteArrays(pixels, decodedPixels, "  LZW Simple Encode/Decode")) {
+                    return true;
+                }
+            } catch (e) {
+                unitTestLogger(`  FAIL: testLZWSimpleEncodeDecode error: ${e.message}`, 'fail');
+            }
+            return false;
+        }
+        
+        function testStaticGIFEncodeDecode() {
+            unitTestLogger("Running testStaticGIFEncodeDecode...", 'info');
+            const width = 1, height = 1;
+            const pixelColor = '#FF0000'; // Red
+            const palette = ['#000000', pixelColor]; // Black, Red
+            const imageData = createFrameImageData(width, height, (ctx) => {
+                ctx.fillStyle = pixelColor;
+                ctx.fillRect(0,0,width,height);
+            });
+
+            try {
+                const gifBytes = BSWGIF.encodeGIF(imageData, palette, -1, 0);
+                if (!gifBytes || gifBytes.length === 0) {
+                    unitTestLogger("  FAIL: BSWGIF.encodeGIF returned empty or null.", 'fail');
+                    return false;
+                }
+                unitTestLogger(`  Encoded static GIF size: ${gifBytes.length} bytes`, 'info');
+
+                const decoded = BSWGIF.decodeGIF(gifBytes.buffer);
+                if (!decoded || !decoded.frames || decoded.frames.length === 0) {
+                    unitTestLogger("  FAIL: BSWGIF.decodeGIF failed to decode or no frames.", 'fail');
+                    return false;
+                }
+                const frame = decoded.frames[0];
+                if (frame.width !== width || frame.height !== height) {
+                    unitTestLogger(`  FAIL: Decoded dimensions mismatch. Expected ${width}x${height}, got ${frame.width}x${frame.height}`, 'fail');
+                    return false;
+                }
+                // Check the single pixel color
+                const decodedPalette = frame.localColorTableFlag ? frame.localColorTable : decoded.gct;
+                const pixelIndex = frame.pxData[0];
+                const decodedColor = decodedPalette[pixelIndex];
+                const expectedRgb = hexToRgbArray(pixelColor);
+
+                if (decodedColor.r === expectedRgb[0] && decodedColor.g === expectedRgb[1] && decodedColor.b === expectedRgb[2]) {
+                    unitTestLogger("  testStaticGIFEncodeDecode: PASS", 'pass');
+                    return true;
+                } else {
+                    unitTestLogger(`  FAIL: Decoded pixel color mismatch. Expected ${pixelColor}, got rgb(${decodedColor.r},${decodedColor.g},${decodedColor.b})`, 'fail');
+                }
+            } catch (e) {
+                 unitTestLogger(`  FAIL: testStaticGIFEncodeDecode error: ${e.message}\n${e.stack}`, 'fail');
+            }
+            return false;
+        }
+
+        function testDecodeMinimalStaticGIF() {
+            unitTestLogger("Running testDecodeMinimalStaticGIF...", 'info');
+            // GIF89a, 1x1, GCT (black, white), bg=0, ImageDesc (0,0,1,1), LZWMin=2, Data: Clear(4), White(1), EOF(5), Term(0)
+            const minimalGifBytes = new Uint8Array([
+                0x47, 0x49, 0x46, 0x38, 0x39, 0x61, // Header: GIF89a
+                0x01, 0x00,                         // LSD: Width 1
+                0x01, 0x00,                         // LSD: Height 1
+                0x80,                               // LSD: Packed - GCT=1, Res=0, Sort=0, SizeGCT=0 (2 colors)
+                0x00,                               // LSD: BG Index 0
+                0x00,                               // LSD: Pixel Aspect Ratio 0
+                0x00, 0x00, 0x00,                   // GCT[0]: Black
+                0xFF, 0xFF, 0xFF,                   // GCT[1]: White
+                0x2C,                               // Image Descriptor Separator
+                0x00, 0x00,                         // Image Left 0
+                0x00, 0x00,                         // Image Top 0
+                0x01, 0x00,                         // Image Width 1
+                0x01, 0x00,                         // Image Height 1
+                0x00,                               // Packed: No LCT, No Interlace
+                0x02,                               // LZW Minimum Code Size 2
+                0x02, 0x04, 0x01,                   // Data Sub-block: Size 2, Codes: Clear (100b=4), White (001b=1)
+                0x01, 0x05,                         // Data Sub-block: Size 1, Code: EOF (101b=5)
+                0x00,                               // Block Terminator
+                0x3B                                // Trailer
+            ]);
+            try {
+                const decoded = BSWGIF.decodeGIF(minimalGifBytes.buffer);
+                if (!decoded) throw new Error("decodeGIF returned null/undefined");
+                if (decoded.hdr.sig !== "GIF" || decoded.hdr.ver !== "89a") throw new Error("Header mismatch");
+                if (decoded.lsd.w !== 1 || decoded.lsd.h !== 1) throw new Error("LSD dimensions mismatch");
+                if (!decoded.lsd.gctF || decoded.gct.length !== 2) throw new Error("GCT error");
+                if (decoded.frames.length !== 1) throw new Error("Frame count mismatch");
+                const frame = decoded.frames[0];
+                if (frame.w !== 1 || frame.h !== 1 || frame.pxData[0] !== 1) throw new Error("Image data mismatch");
+                unitTestLogger("  testDecodeMinimalStaticGIF: PASS", 'pass');
+                return true;
+            } catch (e) {
+                unitTestLogger(`  FAIL: testDecodeMinimalStaticGIF error: ${e.message}\n${e.stack}`, 'fail');
+            }
+            return false;
+        }
+        
+        function testDecodeExtensions() {
+            unitTestLogger("Running testDecodeExtensions...", 'info');
+            // GIF89a, 1x1, GCT(black,white), GCE (delay 50 (0x32), no trans), Comment, Netscape Loop (infinite), Image(white)
+            const gifWithExtensionsBytes = new Uint8Array([
+                0x47, 0x49, 0x46, 0x38, 0x39, 0x61, // Header
+                0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00, // LSD (1x1, GCT, BG 0)
+                0x00,0x00,0x00, 0xFF,0xFF,0xFF,       // GCT (black, white)
+                0x21, 0xF9, 0x04, 0x00, 0x32, 0x00, 0x00, 0x00, // GCE (Delay 50 * 1/100s = 0.5s, No trans, No disp)
+                0x21, 0xFE, 0x0B,                   // Comment Ext, 11 bytes data
+                0x48,0x65,0x6C,0x6C,0x6F,0x20,0x57,0x6F,0x72,0x6C,0x64, // "Hello World"
+                0x00,                               // Comment terminator
+                0x21, 0xFF, 0x0B,                   // App Ext
+                0x4E,0x45,0x54,0x53,0x43,0x41,0x50,0x45, // NETSCAPE
+                0x32,0x2E,0x30,                     // 2.0
+                0x03, 0x01, 0x00, 0x00,             // Loop infinitely (00 00)
+                0x00,                               // App terminator
+                0x2C, 0x00,0x00,0x00,0x00,0x01,0x00,0x01,0x00,0x00, // Image Desc
+                0x02, 0x02, 0x04, 0x01, 0x01, 0x05, 0x00, // LZW Data (Clear, White, EOF)
+                0x3B // Trailer
+            ]);
+             try {
+                const decoded = BSWGIF.decodeGIF(gifWithExtensionsBytes.buffer);
+                if (!decoded) throw new Error("decodeGIF returned null/undefined");
+                if (decoded.frames.length !== 1) throw new Error("Frame count mismatch");
+                const frame = decoded.frames[0];
+                if (frame.delayTime !== 50) throw new Error(`GCE Delay mismatch. Expected 50, got ${frame.delayTime}`);
+                if (!decoded.cmnts || decoded.cmnts[0] !== "Hello World") throw new Error("Comment mismatch");
+                if (decoded.loopCnt !== 0) throw new Error(`Loop count mismatch. Expected 0, got ${decoded.loopCnt}`);
+                unitTestLogger("  testDecodeExtensions: PASS", 'pass');
+                return true;
+            } catch (e) {
+                unitTestLogger(`  FAIL: testDecodeExtensions error: ${e.message}\n${e.stack}`, 'fail');
+            }
+            return false;
+        }
+
+
+        const testSuites = {
+            helpers: [testWriteReadWord, testReadString],
+            lzw: [testLZWSimpleEncodeDecode /*, testLZWClearCodeHandling, testLZWCodeSizeIncrease */], // More LZW tests can be added
+            staticGif: [testStaticGIFEncodeDecode],
+            gifStructure: [testDecodeMinimalStaticGIF, testDecodeExtensions]
+        };
+
+        function runTestSuite(suiteName) {
+            unitTestLogger(`\n--- Running Test Suite: ${suiteName.toUpperCase()} ---`, 'info');
+            let allSuitePass = true;
+            if (testSuites[suiteName]) {
+                testSuites[suiteName].forEach(testFunc => {
+                    if (!testFunc()) {
+                        allSuitePass = false;
+                    }
+                });
+            } else {
+                unitTestLogger(`  ERROR: Test suite "${suiteName}" not found.`, 'fail');
+                allSuitePass = false;
+            }
+            unitTestLogger(`--- Test Suite ${suiteName.toUpperCase()} ${allSuitePass ? 'ALL PASS' : 'HAD FAILURES'} ---\n`, allSuitePass ? 'pass' : 'fail');
+            return allSuitePass;
+        }
+
+        runAllUnitTestsBtn.addEventListener('click', () => {
+            unitTestResultsEl.innerHTML = ''; // Clear previous results
+            let allOverallPass = true;
+            for (const suiteName in testSuites) {
+                if (!runTestSuite(suiteName)) {
+                    allOverallPass = false;
+                }
+            }
+            unitTestLogger(`\n=== OVERALL UNIT TESTS ${allOverallPass ? 'ALL PASSED' : 'HAD FAILURES'} ===`, allOverallPass ? 'pass' : 'fail');
+        });
+
+        singleSuiteButtons.forEach(button => {
+            button.addEventListener('click', () => {
+                unitTestResultsEl.innerHTML = ''; // Clear previous results
+                runTestSuite(button.dataset.testsuite);
+            });
+        });
+
+
+    </script>
+</body>
+</html>

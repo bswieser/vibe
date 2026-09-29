@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trumpman</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #333;
+            font-family: 'Arial Black', Gadget, sans-serif;
+            color: white;
+            text-align: center;
+        }
+        #gameContainer {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            position: relative; /* For editor elements */
+        }
+        canvas {
+            border: 3px solid #FFD700;
+            background-color: #000;
+            box-shadow: 0 0 15px #FFD700;
+        }
+        .game-info {
+            display: flex;
+            justify-content: space-around;
+            width: 100%;
+            max-width: 600px; /* Adjust as needed */
+            margin-top: 10px;
+            font-size: 22px;
+            font-weight: bold;
+        }
+        #scoreBoard, #livesBoard, #levelBoard {
+             background-color: rgba(0,0,0,0.5);
+             padding: 5px 15px;
+             border-radius: 8px;
+             border: 2px solid #ccc;
+        }
+        #messageBoard {
+            margin-top: 15px;
+            font-size: 28px;
+            height: 40px; 
+            color: #FFEB3B;
+            font-weight: bold;
+            text-shadow: 1px 1px 2px black;
+        }
+        #controls, #editorInfo {
+            margin-top: 10px;
+            font-size: 16px;
+            color: #ddd;
+        }
+        h2 {
+            color: #FFD700;
+            text-shadow: 2px 2px 4px #000000;
+            font-size: 36px;
+            margin-bottom: 10px;
+        }
+        #jsonExportContainer {
+            margin-top: 15px;
+            display: none; /* Hidden by default */
+            flex-direction: column;
+            align-items: center;
+        }
+        #jsonExportContainer textarea {
+            width: 90%;
+            max-width: 580px; /* Adjust as needed */
+            height: 150px;
+            margin-top: 5px;
+            background-color: #222;
+            color: #eee;
+            border: 1px solid #FFD700;
+            border-radius: 5px;
+            padding: 10px;
+            font-family: monospace;
+        }
+        #editorCursor {
+            position: absolute;
+            width: var(--tile-size-css);
+            height: var(--tile-size-css);
+            background-color: rgba(255, 0, 0, 0.3);
+            border: 1px dashed red;
+            pointer-events: none;
+            display: none; 
+            box-sizing: border-box;
+            z-index: 10; /* Ensure it's on top of the canvas */
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <h2>TRUMPMAN</h2>
+        <div class="game-info">
+            <div id="scoreBoard">Score: 0</div>
+            <div id="levelBoard">Level: 1</div>
+            <div id="livesBoard">Lives: 3</div>
+        </div>
+        <canvas id="gameCanvas"></canvas>
+        <div id="editorCursor"></div>
+        <div id="messageBoard"></div>
+        <div id="controls">Use Arrow Keys to Move. Press R to Restart. Press ` for Editor.</div>
+        <div id="editorInfo" style="display:none;">Editor: Arrows move. 0-7 place. Ctrl+Arrows Resize. E Export. ` Exit.</div>
+        <div id="jsonExportContainer">
+            <label for="mazeJsonOutput">Maze JSON (Copy this):</label>
+            <textarea id="mazeJsonOutput" readonly></textarea>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreBoard = document.getElementById('scoreBoard');
+        const livesBoard = document.getElementById('livesBoard');
+        const levelBoard = document.getElementById('levelBoard');
+        const messageBoard = document.getElementById('messageBoard');
+        const editorCursorDiv = document.getElementById('editorCursor');
+        const jsonExportContainer = document.getElementById('jsonExportContainer');
+        const mazeJsonOutput = document.getElementById('mazeJsonOutput');
+        const controlsDisplay = document.getElementById('controls');
+        const editorInfoDisplay = document.getElementById('editorInfo');
+
+
+        const TILE_SIZE = 28;
+        document.documentElement.style.setProperty('--tile-size-css', `${TILE_SIZE}px`);
+
+        const PLAYER_SIZE = TILE_SIZE * 0.7;
+        const COP_SIZE = TILE_SIZE * 0.7;
+        const DOT_SIZE = TILE_SIZE * 0.2;
+        const POWERUP_SIZE = TILE_SIZE * 0.5;
+        const EPSILON = 0.01;
+        const MIN_MAZE_WIDTH = 5;
+        const MIN_MAZE_HEIGHT = 5;
+
+        const mazeLevel1 = [ 
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,3,0,0,0,0,2,0,0,0,1,0,0,0,0,2,0,0,0,0,1], 
+            [1,0,1,1,1,0,1,1,1,0,0,0,1,1,1,0,1,1,1,0,1],
+            [1,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,1],
+            [1,0,1,0,1,1,0,1,1,6,6,6,1,1,0,1,1,0,1,0,1],
+            [1,0,0,0,0,1,0,1,4,5,5,5,4,1,0,1,0,0,0,0,1],
+            [1,0,1,0,1,1,0,1,4,4,4,4,4,1,0,1,1,0,1,0,1],
+            [1,0,1,0,1,1,0,1,1,1,1,1,1,1,0,1,1,0,1,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,1,0,1],
+            [1,2,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,2,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+        ];
+        const mazeLevel2 = [ 
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,3,0,0,2,0,0,0,1,0,0,0,1,0,0,0,2,0,0,0,1],
+            [1,0,1,1,0,1,1,0,1,0,1,0,1,0,1,1,0,1,1,0,1],
+            [1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,0,1,0,1,1,6,6,6,1,0,1,0,1,1,0,1,1],
+            [1,2,0,0,0,1,0,1,4,5,5,5,4,0,1,0,0,0,0,2,1],
+            [1,0,1,1,0,1,0,1,4,4,4,4,4,0,1,0,1,1,0,1,1],
+            [1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,0,1,1,0,1,0,1,0,1,0,1,1,0,1,1,0,1],
+            [1,0,0,0,2,0,0,0,1,0,0,0,1,0,0,0,2,0,0,0,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+        ];
+        const mazeLevel3 = [ 
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,3,0,1,0,0,0,0,0,0,6,0,0,0,0,0,0,1,0,0,1],
+            [1,0,0,1,0,1,1,1,1,1,6,1,1,1,1,1,0,1,0,0,1],
+            [1,0,1,1,0,0,0,2,0,0,6,0,0,2,0,0,0,1,1,0,1],
+            [1,0,1,4,4,4,1,0,1,1,4,1,1,0,1,4,4,4,1,0,1],
+            [1,0,1,4,5,4,1,0,0,0,5,0,0,0,1,4,5,4,1,0,1],
+            [1,0,1,4,4,4,1,0,1,1,4,1,1,0,1,4,4,4,1,0,1],
+            [1,0,1,1,0,0,0,2,0,0,0,0,0,2,0,0,0,1,1,0,1],
+            [1,0,0,1,0,1,1,1,1,1,0,1,1,1,1,1,0,1,0,0,1],
+            [1,2,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,2,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+        ];
+        const mazeLevel4 = [ 
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,3,0,0,0,1,2,1,0,0,0,0,0,1,2,1,0,0,0,0,1],
+            [1,0,1,1,0,1,0,1,0,1,6,1,0,1,0,1,0,1,1,0,1],
+            [1,0,0,0,0,0,0,0,0,1,6,1,0,0,0,0,0,0,0,0,1],
+            [1,1,1,0,1,1,0,1,1,1,6,1,1,1,0,1,1,0,1,1,1],
+            [1,0,0,0,0,0,0,1,4,5,5,5,4,1,0,0,0,0,0,0,1],
+            [1,2,1,1,1,1,0,1,4,4,4,4,4,1,0,1,1,1,1,2,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,0,1,0,1,1,1,0,1,1,1,0,1,0,1,1,0,1],
+            [1,0,0,0,0,1,2,1,0,0,0,0,0,1,2,1,0,0,0,0,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+        ];
+
+        const mazeLevels = [mazeLevel1, mazeLevel2, mazeLevel3, mazeLevel4];
+        let currentLevelIndex = 0;
+        let currentMazeInstance = JSON.parse(JSON.stringify(mazeLevels[currentLevelIndex]));
+        let originalTrumpmanStartForLevel = {x:0, y:0}; 
+
+        let trumpman = { x: 0, y: 0, dx: 0, dy: 0, speed: 2.5, direction: null, nextDirection: null, isPoweredUp: false, powerUpTimer: 0, radius: PLAYER_SIZE / 2, color: 'yellow', inJail: false, lives: 3, isInvulnerable: false, invulnerableTimer: 0, mouthOpenAngle: 0.2 * Math.PI, mouthMaxAngle: 0.2 * Math.PI, mouthMinAngle: 0.01 * Math.PI, mouthSpeed: 0.05, caughtAnimationTimer: 0, caughtAnimationRotation: 0, catchingCop: null };
+        const INVULNERABLE_DURATION = 2000; 
+        const TRUMPMAN_CAUGHT_ANIM_DURATION = 1500; 
+
+        const copColors = ['#FF4136', '#0074D9', '#FF851B', '#B10DC9'];
+        let cops = [];
+        const BASE_COP_SPEED = 1.8;
+        const FRIGHTENED_COP_SPEED = 1.2;
+        const POWER_UP_DURATION = 8000;
+        const COP_RELEASE_DELAY = 2500;
+        const MAX_RECENT_TILES = 4;
+        const COP_PROXIMITY_THRESHOLD = TILE_SIZE * 2.5;
+        const PROXIMITY_EVASION_DURATION = 3000;
+        const COP_EYES_RETREAT_DURATION = 3000; 
+        const COP_EYES_SPEED = 3;
+
+
+        let score = 0;
+        let totalCashBags = 0;
+        let gameState = 'playing'; 
+        let jailDisplayCenter = { x: 0, y: 0 };
+        let jailExitTiles = []; 
+        let copSpawnPoints = [];
+
+        let editorMode = false;
+        let editorCursor = { x: 0, y: 0 };
+
+
+        function startNewGame() { /* ... (no changes) ... */
+            currentLevelIndex = 0; score = 0; trumpman.lives = 3; editorMode = false;
+            jsonExportContainer.style.display = 'none'; editorCursorDiv.style.display = 'none';
+            controlsDisplay.style.display = 'block'; editorInfoDisplay.style.display = 'none';
+            loadLevel(currentLevelIndex); updateScoreDisplay();
+        }
+
+        function findDynamicMazeElements() { /* ... (no changes) ... */
+            jailExitTiles = []; copSpawnPoints = []; let playerPosFound = false; let jailCenterRefTileFound = false; originalTrumpmanStartForLevel = null; 
+            for (let r = 0; r < currentMazeInstance.length; r++) { for (let c = 0; c < currentMazeInstance[r].length; c++) { if (currentMazeInstance[r][c] === 3 && !playerPosFound) { trumpman.x = c; trumpman.y = r; trumpman.dx = c * TILE_SIZE + TILE_SIZE / 2; trumpman.dy = r * TILE_SIZE + TILE_SIZE / 2; originalTrumpmanStartForLevel = {x: c, y: r}; playerPosFound = true; } if (currentMazeInstance[r][c] === 6) jailExitTiles.push({ x: c, y: r }); if (currentMazeInstance[r][c] === 5) { copSpawnPoints.push({ x: c, y: r }); if (!jailCenterRefTileFound) { jailDisplayCenter.x = c * TILE_SIZE + TILE_SIZE / 2; jailDisplayCenter.y = r * TILE_SIZE + TILE_SIZE / 2; jailCenterRefTileFound = true; } } } }
+            if (!playerPosFound) { console.warn(`Trumpman start (3) not found! Placing at default.`); let foundSafeStart = false; for (let r = 0; r < currentMazeInstance.length; r++) { for (let c = 0; c < currentMazeInstance[r].length; c++) { if (currentMazeInstance[r][c] === 0 || currentMazeInstance[r][c] === 7) { currentMazeInstance[r][c] = 3; trumpman.x = c; trumpman.y = r; trumpman.dx = c * TILE_SIZE + TILE_SIZE / 2; trumpman.dy = r * TILE_SIZE + TILE_SIZE / 2; originalTrumpmanStartForLevel = {x: c, y: r}; playerPosFound = true; foundSafeStart = true; break; } } if (foundSafeStart) break; } if (!foundSafeStart) { const midX = Math.floor(currentMazeInstance[0].length / 2); const midY = Math.floor(currentMazeInstance.length / 2); if(currentMazeInstance[midY] && typeof currentMazeInstance[midY][midX] !== 'undefined') { currentMazeInstance[midY][midX] = 3; originalTrumpmanStartForLevel = {x: midX, y: midY}; } else { currentMazeInstance[0][0] = 3; originalTrumpmanStartForLevel = {x: 0, y: 0}; } trumpman.x = originalTrumpmanStartForLevel.x; trumpman.y = originalTrumpmanStartForLevel.y; trumpman.dx = originalTrumpmanStartForLevel.x * TILE_SIZE + TILE_SIZE / 2; trumpman.dy = originalTrumpmanStartForLevel.y * TILE_SIZE + TILE_SIZE / 2; } }
+            if (jailExitTiles.length === 0) console.warn("No jail exit tiles (6) found!"); if (copSpawnPoints.length === 0) console.warn("No cop spawn points (5) found!");
+            if (!jailCenterRefTileFound && copSpawnPoints.length > 0) { jailDisplayCenter.x = copSpawnPoints[0].x * TILE_SIZE + TILE_SIZE / 2; jailDisplayCenter.y = copSpawnPoints[0].y * TILE_SIZE + TILE_SIZE / 2; } else if (!jailCenterRefTileFound && jailExitTiles.length > 0) { jailDisplayCenter.x = jailExitTiles[0].x * TILE_SIZE + TILE_SIZE / 2; jailDisplayCenter.y = (jailExitTiles[0].y + 1) * TILE_SIZE + TILE_SIZE / 2; } else if (!jailCenterRefTileFound) { jailDisplayCenter.x = canvas.width / 2; jailDisplayCenter.y = canvas.height / 2; }
+        }
+
+        function loadLevel(levelIndex, useEditedMaze = false) {
+            gameState = 'playing';
+            if (useEditedMaze) {
+                findDynamicMazeElements(); 
+            } else {
+                if (levelIndex >= mazeLevels.length) { currentLevelIndex = 0; levelIndex = 0; } 
+                currentMazeInstance = JSON.parse(JSON.stringify(mazeLevels[currentLevelIndex]));
+                findDynamicMazeElements();
+            }
+            
+            if (originalTrumpmanStartForLevel && 
+                currentMazeInstance[originalTrumpmanStartForLevel.y] &&
+                currentMazeInstance[originalTrumpmanStartForLevel.y][originalTrumpmanStartForLevel.x] === 3) {
+                currentMazeInstance[originalTrumpmanStartForLevel.y][originalTrumpmanStartForLevel.x] = 7;
+            }
+
+            canvas.width = currentMazeInstance[0].length * TILE_SIZE;
+            canvas.height = currentMazeInstance.length * TILE_SIZE;
+            document.documentElement.style.setProperty('--tile-size-css', `${TILE_SIZE}px`);
+            totalCashBags = 0;
+            currentMazeInstance.forEach(row => row.forEach(tile => { if (tile === 0) totalCashBags++; }));
+            trumpman.isPoweredUp = false; trumpman.powerUpTimer = 0; trumpman.color = 'yellow';
+            trumpman.direction = null; trumpman.nextDirection = null; trumpman.inJail = false;
+            trumpman.isInvulnerable = false; trumpman.invulnerableTimer = 0;
+            messageBoard.textContent = "";
+            updateLivesDisplay(); updateLevelDisplay();
+            initializeCopsForLevel();
+            if (gameLoopId) cancelAnimationFrame(gameLoopId);
+            gameLoop();
+        }
+
+        function initializeCopsForLevel() { /* ... (no changes) ... */
+            cops = [];
+            if(copSpawnPoints.length === 0 && currentMazeInstance.some(row => row.includes(5))) { 
+                 for (let r = 0; r < currentMazeInstance.length; r++) {
+                    for (let c = 0; c < currentMazeInstance[r].length; c++) {
+                         if (currentMazeInstance[r][c] === 5) copSpawnPoints.push({ x: c, y: r });
+                    }
+                }
+            }
+            if(copSpawnPoints.length === 0) {
+                console.warn("No cop spawn points for level, cops may not appear or spawn at default.");
+                 if (currentMazeInstance.length > 0 && currentMazeInstance[0].length > 0) {
+                    copSpawnPoints.push({x: Math.floor(currentMazeInstance[0].length / 2) -1 , y: Math.floor(currentMazeInstance.length / 2)});
+                 } else {
+                     copSpawnPoints.push({x: 5, y: 5}); 
+                 }
+            }
+            const copSpeedForLevel = BASE_COP_SPEED + (currentLevelIndex * 0.25);
+            copColors.forEach((color, index) => {
+                let spawn = copSpawnPoints[index % copSpawnPoints.length];
+                 if (!spawn) { spawn = {x: currentMazeInstance[0].length/2, y: currentMazeInstance.length/2}; }
+                cops.push({
+                    x: spawn.x, y: spawn.y, dx: spawn.x * TILE_SIZE + TILE_SIZE / 2, dy: spawn.y * TILE_SIZE + TILE_SIZE / 2,
+                    prevTileX: spawn.x, prevTileY: spawn.y, speed: copSpeedForLevel, direction: 'UP', color: color,
+                    isFrightened: false, isInJail: true, isEvadingProximity: false, evasionProximityTimer: 0,
+                    lastTiles: [], radius: COP_SIZE / 2, releaseTimer: (index + 1) * COP_RELEASE_DELAY,
+                    isEaten: false, eatenTimer: 0 
+                });
+            });
+        }
+        function drawMaze() { /* ... (no changes) ... */ 
+            for (let r = 0; r < currentMazeInstance.length; r++) {
+                for (let c = 0; c < currentMazeInstance[r].length; c++) {
+                    ctx.beginPath(); const tileType = currentMazeInstance[r][c];
+                    if (tileType === 1) { ctx.fillStyle = 'blue'; ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE); }
+                    else if (tileType === 0) { ctx.fillStyle = 'lightgray'; ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE); ctx.fillStyle = 'gold'; ctx.font = `${DOT_SIZE * 2}px Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('💰', c * TILE_SIZE + TILE_SIZE / 2, r * TILE_SIZE + TILE_SIZE / 2 + 2); }
+                    else if (tileType === 2) { ctx.fillStyle = 'lightgray'; ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE); ctx.fillStyle = 'orange'; ctx.font = `${POWERUP_SIZE * 1.5}px Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🍔', c * TILE_SIZE + TILE_SIZE / 2, r * TILE_SIZE + TILE_SIZE / 2 + 2); }
+                    else if (tileType === 3) { ctx.fillStyle = 'lightgray'; ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE); ctx.fillStyle = 'yellow'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${PLAYER_SIZE * 0.8}px Arial`; ctx.fillText('T', c * TILE_SIZE + TILE_SIZE / 2, r * TILE_SIZE + TILE_SIZE / 2 + 1); }
+                    else if (tileType === 4 ) { ctx.fillStyle = '#555'; ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE); ctx.fillStyle = 'gray'; ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE + TILE_SIZE*0.4, TILE_SIZE, TILE_SIZE*0.2); }
+                    else if (tileType === 5) { ctx.fillStyle = '#444'; ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE); ctx.fillStyle = 'red'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${TILE_SIZE*0.6}px Arial`; ctx.fillText('C', c * TILE_SIZE + TILE_SIZE/2, r*TILE_SIZE + TILE_SIZE/2 + 2); }
+                    else if (tileType === 6) { ctx.fillStyle = '#777'; ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE); }
+                    else { ctx.fillStyle = 'lightgray'; ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE); }
+                    ctx.closePath();
+                }
+            }
+        }
+        function drawTrumpman() {
+            const dX = trumpman.inJail && gameState === 'gameOver' ? jailDisplayCenter.x : trumpman.dx;
+            const dY = trumpman.inJail && gameState === 'gameOver' ? jailDisplayCenter.y : trumpman.dy;
+            let currentTrumpmanColor = trumpman.color;
+            let mouthAngle = trumpman.mouthOpenAngle;
+            let scale = 1;
+            let baseRotation = 0; // For direction
+            let animRotation = trumpman.caughtAnimationRotation || 0; // For caught animation spin
+
+            if (gameState === 'trumpmanCaughtAnim') {
+                const progress = (TRUMPMAN_CAUGHT_ANIM_DURATION - trumpman.caughtAnimationTimer) / TRUMPMAN_CAUGHT_ANIM_DURATION;
+                scale = 1 - progress * 0.7; 
+                animRotation = progress * Math.PI * 4; 
+                mouthAngle = trumpman.mouthMaxAngle; 
+                currentTrumpmanColor = (Math.floor(Date.now() / 100) % 2 === 0) ? 'red' : 'darkred';
+            } else if (trumpman.isInvulnerable && Math.floor(Date.now() / 150) % 2 === 0) {
+                currentTrumpmanColor = 'white';
+            } else if (trumpman.isPoweredUp) {
+                currentTrumpmanColor = (Math.floor(Date.now()/200)%2===0)?'lime':'darkgreen';
+            } else {
+                currentTrumpmanColor = 'yellow';
+            }
+            if (trumpman.inJail && gameState === 'gameOver') currentTrumpmanColor = 'grey';
+
+            // Determine base rotation for direction
+            const facingDirection = trumpman.direction || trumpman.nextDirection || 'RIGHT';
+            if (facingDirection === 'LEFT') baseRotation = Math.PI;
+            else if (facingDirection === 'UP') baseRotation = -Math.PI / 2;
+            else if (facingDirection === 'DOWN') baseRotation = Math.PI / 2;
+            // 'RIGHT' is 0, so no change needed
+
+            ctx.save();
+            ctx.translate(dX, dY);
+            ctx.rotate(baseRotation + animRotation); // Apply directional rotation then animation rotation
+            ctx.scale(scale, scale);
+
+            ctx.beginPath();
+            if (trumpman.direction === null && gameState !== 'trumpmanCaughtAnim' && !trumpman.nextDirection) { 
+                 ctx.arc(0, 0, trumpman.radius, 0, Math.PI * 2); // Full circle when stationary
+            } else { 
+                 ctx.arc(0, 0, trumpman.radius, mouthAngle, Math.PI * 2 - mouthAngle);
+            }
+            ctx.lineTo(0, 0); 
+            ctx.fillStyle=currentTrumpmanColor;
+            ctx.fill();
+            ctx.closePath();
+
+            // Eye is drawn relative to the (now rotated) character's "front" (positive X)
+            if (scale === 1 && animRotation === 0) { 
+                ctx.beginPath(); ctx.fillStyle='black';
+                // Eye position is always as if Trumpman is facing right in its local coords
+                let eyeX_local = trumpman.radius * 0.35;
+                let eyeY_local = -trumpman.radius * 0.4;
+                ctx.arc(eyeX_local, eyeY_local, trumpman.radius*0.15,0,2*Math.PI); 
+                ctx.fill(); ctx.closePath();
+            }
+            ctx.restore();
+        }
+        function drawCops() { /* ... (no changes) ... */
+            cops.forEach(cop=>{ if(gameState === 'lifeLost' && trumpman.lives > 0 && !editorMode && gameState !== 'trumpmanCaughtAnim') return; if(gameState === 'trumpmanCaughtAnim' && cop !== trumpman.catchingCop) { /* Freeze other cops - draw them statically */ ctx.beginPath(); ctx.arc(cop.dx,cop.dy,cop.radius,0,Math.PI*2); ctx.fillStyle=cop.color; ctx.fill(); ctx.closePath(); /* Simplified static eyes for frozen cops */ ctx.fillStyle='white'; const eyeS_static=cop.radius*0.35; let eLX_static=cop.dx-cop.radius*0.28,eRX_static=cop.dx+cop.radius*0.28,eY_static=cop.dy-cop.radius*0.2; ctx.beginPath();ctx.arc(eLX_static,eY_static,eyeS_static,0,Math.PI*2);ctx.fill(); ctx.beginPath();ctx.arc(eRX_static,eY_static,eyeS_static,0,Math.PI*2);ctx.fill(); ctx.fillStyle='black';const pupS_static=eyeS_static*0.5; ctx.beginPath();ctx.arc(eLX_static,eY_static,pupS_static,0,Math.PI*2);ctx.fill(); ctx.beginPath();ctx.arc(eRX_static,eY_static,pupS_static,0,Math.PI*2);ctx.fill(); return; }
+            if (cop.isEaten) { ctx.fillStyle = 'white'; const eyeSize = COP_SIZE * 0.25; ctx.fillRect(cop.dx - eyeSize * 1.5, cop.dy - eyeSize / 2, eyeSize, eyeSize); ctx.fillRect(cop.dx + eyeSize * 0.5, cop.dy - eyeSize / 2, eyeSize, eyeSize); return; }
+            ctx.beginPath(); ctx.arc(cop.dx,cop.dy,cop.radius,0,Math.PI*2); let copBodyColor = cop.isFrightened?'lightblue':(cop.isEvadingProximity?'#ADD8E6':cop.color); if(cop.isFrightened&&trumpman.powerUpTimer<3000&&(Math.floor(Date.now()/150)%2===0)) copBodyColor='white'; ctx.fillStyle = copBodyColor; ctx.fill(); ctx.closePath();
+            ctx.fillStyle='white'; const eyeS=cop.radius*0.35; let eLX=cop.dx-cop.radius*0.28,eRX=cop.dx+cop.radius*0.28,eY=cop.dy-cop.radius*0.2; ctx.beginPath();ctx.arc(eLX,eY,eyeS,0,Math.PI*2);ctx.fill(); ctx.beginPath();ctx.arc(eRX,eY,eyeS,0,Math.PI*2);ctx.fill();
+            ctx.fillStyle='black';const pupS=eyeS*0.5; let pX=0,pY=0; if(!cop.isFrightened&&!cop.isInJail&&!cop.isEvadingProximity&&gameState === 'playing'){let ang=Math.atan2(trumpman.dy-cop.dy,trumpman.dx-cop.dx);pX=Math.cos(ang)*eyeS*0.4;pY=Math.sin(ang)*eyeS*0.4;}else if(cop.direction){if(cop.direction==='LEFT')pX=-eyeS*0.4;if(cop.direction==='RIGHT')pX=eyeS*0.4;if(cop.direction==='UP')pY=-eyeS*0.4;if(cop.direction==='DOWN')pY=eyeS*0.4;}
+            ctx.beginPath();ctx.arc(eLX+pX,eY+pY,pupS,0,Math.PI*2);ctx.fill(); ctx.beginPath();ctx.arc(eRX+pX,eY+pY,pupS,0,Math.PI*2);ctx.fill();});
+        }
+        function updateEditorCursor() { /* ... (no changes) ... */
+            if (editorMode) {
+                editorCursorDiv.style.display = 'block';
+                editorCursorDiv.style.left = `${canvas.offsetLeft + editorCursor.x * TILE_SIZE}px`;
+                editorCursorDiv.style.top = `${canvas.offsetTop + editorCursor.y * TILE_SIZE}px`;
+            } else {
+                editorCursorDiv.style.display = 'none';
+            }
+        }
+        function updateTrumpman() { /* ... (no changes to movement/collection logic) ... */
+            if (trumpman.inJail || gameState !== 'playing') return;
+            if (trumpman.direction !== null || trumpman.nextDirection !== null) { trumpman.mouthOpenAngle += trumpman.mouthSpeed; if (trumpman.mouthOpenAngle > trumpman.mouthMaxAngle || trumpman.mouthOpenAngle < trumpman.mouthMinAngle) { trumpman.mouthSpeed *= -1; trumpman.mouthOpenAngle = Math.max(trumpman.mouthMinAngle, Math.min(trumpman.mouthMaxAngle, trumpman.mouthOpenAngle)); } } else { trumpman.mouthOpenAngle = trumpman.mouthMinAngle; }
+            if (trumpman.isInvulnerable) { trumpman.invulnerableTimer -= 1000 / 60; if (trumpman.invulnerableTimer <= 0) trumpman.isInvulnerable = false; }
+            let pTX = Math.floor(trumpman.dx / TILE_SIZE), pTY = Math.floor(trumpman.dy / TILE_SIZE);
+            if (trumpman.nextDirection) { let potNextTX = pTX, potNextTY = pTY; if (trumpman.nextDirection === 'LEFT') potNextTX--; else if (trumpman.nextDirection === 'RIGHT') potNextTX++; else if (trumpman.nextDirection === 'UP') potNextTY--; else if (trumpman.nextDirection === 'DOWN') potNextTY++; if (!isWall(potNextTX, potNextTY, false)) { const alignThresh = TILE_SIZE / 2.5; if ((trumpman.nextDirection === 'LEFT' || trumpman.nextDirection === 'RIGHT') && Math.abs(trumpman.dy - (pTY * TILE_SIZE + TILE_SIZE / 2)) < alignThresh) { trumpman.direction = trumpman.nextDirection; trumpman.nextDirection = null; trumpman.dy = pTY * TILE_SIZE + TILE_SIZE / 2; } else if ((trumpman.nextDirection === 'UP' || trumpman.nextDirection === 'DOWN') && Math.abs(trumpman.dx - (pTX * TILE_SIZE + TILE_SIZE / 2)) < alignThresh) { trumpman.direction = trumpman.nextDirection; trumpman.nextDirection = null; trumpman.dx = pTX * TILE_SIZE + TILE_SIZE / 2; } } }
+            let propDx = trumpman.dx, propDy = trumpman.dy; if (trumpman.direction === 'LEFT') propDx -= trumpman.speed; else if (trumpman.direction === 'RIGHT') propDx += trumpman.speed; else if (trumpman.direction === 'UP') propDy -= trumpman.speed; else if (trumpman.direction === 'DOWN') propDy += trumpman.speed;
+            pTX = Math.floor(trumpman.dx / TILE_SIZE); pTY = Math.floor(trumpman.dy / TILE_SIZE);
+            if (trumpman.direction === 'LEFT') { let wallTX = Math.floor((propDx - trumpman.radius) / TILE_SIZE); if (!isWall(wallTX, pTY, false)) trumpman.dx = propDx; else trumpman.dx = (wallTX + 1) * TILE_SIZE + trumpman.radius + EPSILON; }
+            else if (trumpman.direction === 'RIGHT') { let wallTX = Math.floor((propDx + trumpman.radius) / TILE_SIZE); if (!isWall(wallTX, pTY, false)) trumpman.dx = propDx; else trumpman.dx = wallTX * TILE_SIZE - trumpman.radius - EPSILON; }
+            else if (trumpman.direction === 'UP') { let wallTY = Math.floor((propDy - trumpman.radius) / TILE_SIZE); if (!isWall(pTX, wallTY, false)) trumpman.dy = propDy; else trumpman.dy = (wallTY + 1) * TILE_SIZE + trumpman.radius + EPSILON; }
+            else if (trumpman.direction === 'DOWN') { let wallTY = Math.floor((propDy + trumpman.radius) / TILE_SIZE); if (!isWall(pTX, wallTY, false)) trumpman.dy = propDy; else trumpman.dy = wallTY * TILE_SIZE - trumpman.radius - EPSILON; }
+            trumpman.x = Math.floor(trumpman.dx / TILE_SIZE); trumpman.y = Math.floor(trumpman.dy / TILE_SIZE);
+            if (currentMazeInstance[trumpman.y] && typeof currentMazeInstance[trumpman.y][trumpman.x] !== 'undefined') {
+                if (currentMazeInstance[trumpman.y][trumpman.x] === 0) { currentMazeInstance[trumpman.y][trumpman.x] = 7; score += 10; totalCashBags--; updateScoreDisplay(); if (totalCashBags === 0) { gameState = 'levelClear'; messageBoard.textContent = "LEVEL CLEARED!"; setTimeout(() => { currentLevelIndex++; if (currentLevelIndex < mazeLevels.length) { loadLevel(currentLevelIndex); } else { gameState = 'gameWon'; messageBoard.textContent = "YOU WON THE GAME!"; }}, 2000); } }
+                else if (currentMazeInstance[trumpman.y][trumpman.x] === 2) { currentMazeInstance[trumpman.y][trumpman.x] = 7; score += 50; trumpman.isPoweredUp = true; trumpman.powerUpTimer = POWER_UP_DURATION; cops.forEach(cop => { if (!cop.isInJail && !cop.isEaten && cop.releaseTimer <= 0) { cop.isFrightened = true; cop.speed = FRIGHTENED_COP_SPEED; cop.direction = getOppositeDirection(cop.direction) || getRandomValidDirection(cop, false);}}); updateScoreDisplay(); }
+            }
+            if (trumpman.isPoweredUp) { trumpman.powerUpTimer -= 1000/60; if (trumpman.powerUpTimer <= 0) { trumpman.isPoweredUp = false; cops.forEach(cop => {if(!cop.isEaten) {cop.isFrightened = false; cop.speed = BASE_COP_SPEED + (currentLevelIndex * 0.25);}});}}
+        }
+        function getOppositeDirection(dir) { if (dir === 'LEFT') return 'RIGHT'; if (dir === 'RIGHT') return 'LEFT'; if (dir === 'UP') return 'DOWN'; if (dir === 'DOWN') return 'UP'; return null; }
+        function updateCops() { /* ... (no changes to AI logic, only to isEaten handling) ... */
+            if (gameState !== 'playing' && gameState !== 'trumpmanCaughtAnim') return;
+            cops.forEach((cop, i) => { if (gameState === 'trumpmanCaughtAnim' && cop !== trumpman.catchingCop) { return; }
+                if (cop.isEaten) { cop.eatenTimer -= 1000 / 60; if (cop.eatenTimer <= 0) { cop.isEaten = false; cop.isInJail = true; let spawnPoint = copSpawnPoints[cops.indexOf(cop) % copSpawnPoints.length] || copSpawnPoints[0]; if (spawnPoint) { cop.x = spawnPoint.x; cop.y = spawnPoint.y; cop.dx = spawnPoint.x * TILE_SIZE + TILE_SIZE / 2; cop.dy = spawnPoint.y * TILE_SIZE + TILE_SIZE / 2; cop.prevTileX = spawnPoint.x; cop.prevTileY = spawnPoint.y;} cop.releaseTimer = 2000; cop.direction = 'UP'; cop.lastTiles = []; cop.speed = BASE_COP_SPEED + (currentLevelIndex * 0.25); } else { const targetX = jailDisplayCenter.x; const targetY = jailDisplayCenter.y; const angle = Math.atan2(targetY - cop.dy, targetX - cop.dx); cop.dx += Math.cos(angle) * COP_EYES_SPEED; cop.dy += Math.sin(angle) * COP_EYES_SPEED; if (Math.abs(cop.dx - targetX) < TILE_SIZE/2 && Math.abs(cop.dy - targetY) < TILE_SIZE/2) { cop.eatenTimer = 0; } } return; }
+                if (cop.releaseTimer <= 0 && !cop.isInJail && !cop.isFrightened) { if (cop.isEvadingProximity) { cop.evasionProximityTimer -= 1000 / 60; if (cop.evasionProximityTimer <= 0) { cop.isEvadingProximity = false; } } else { for (let j = i + 1; j < cops.length; j++) { const otherCop = cops[j]; if (otherCop.releaseTimer > 0 || otherCop.isInJail || otherCop.isFrightened || otherCop.isEvadingProximity || otherCop.isEaten) continue; const dist = Math.sqrt(Math.pow(cop.dx - otherCop.dx, 2) + Math.pow(cop.dy - otherCop.dy, 2)); if (dist < COP_PROXIMITY_THRESHOLD) { cop.isEvadingProximity = true; cop.evasionProximityTimer = PROXIMITY_EVASION_DURATION; break; } } } }
+                if (cop.releaseTimer > 0) { cop.releaseTimer -= 1000 / 60; if (cop.releaseTimer <= 0 && cop.isInJail) { let closestExit = null; let minDist = Infinity; jailExitTiles.forEach(et => { const d = Math.abs(cop.x - et.x) + Math.abs(cop.y - et.y); if (d < minDist) { minDist = d; closestExit = et; }}); if (closestExit) cop.direction = getDirectionToTarget(cop, closestExit.x, closestExit.y, true); if (!cop.direction) cop.direction = getRandomValidDirection(cop, true); } return; }
+                let cTX = Math.floor(cop.dx / TILE_SIZE), cTY = Math.floor(cop.dy / TILE_SIZE);
+                const centerThresh = cop.speed * 0.5; const atCenterX = Math.abs(cop.dx - (cTX * TILE_SIZE + TILE_SIZE / 2)) < centerThresh; const atCenterY = Math.abs(cop.dy - (cTY * TILE_SIZE + TILE_SIZE / 2)) < centerThresh; const atCenter = atCenterX && atCenterY;
+                if (atCenter) { cop.dx = cTX * TILE_SIZE + TILE_SIZE / 2; cop.dy = cTY * TILE_SIZE + TILE_SIZE / 2; if (cTX !== cop.prevTileX || cTY !== cop.prevTileY) { cop.lastTiles.unshift({x: cTX, y: cTY}); if (cop.lastTiles.length > MAX_RECENT_TILES) { cop.lastTiles.pop(); } cop.prevTileX = cTX; cop.prevTileY = cTY; }
+                    let newDirection = null;
+                    if (cop.isInJail) { const onExitTile = jailExitTiles.find(et => et.x === cop.x && et.y === cop.y); if (onExitTile) { const tileAboveX = cop.x; const tileAboveY = cop.y - 1; if (tileAboveY >= 0 && !isWall(tileAboveX, tileAboveY, false)) { cop.isInJail = false; newDirection = 'UP'; } else { newDirection = getRandomValidDirection(cop, true); } } else { let closestExit = null; let minDist = Infinity; jailExitTiles.forEach(et => { const d = Math.abs(cop.x - et.x) + Math.abs(cop.y - et.y); if (d < minDist) { minDist = d; closestExit = et; }}); if (closestExit) newDirection = getDirectionToTarget(cop, closestExit.x, closestExit.y, true); } if (!newDirection) newDirection = getRandomValidDirection(cop, true);
+                    } else if (cop.isEvadingProximity && cop.evasionProximityTimer > 0) { newDirection = getRandomValidDirection(cop, false);
+                    } else if (cop.isFrightened) { newDirection = getDirectionToFleeTarget(cop, trumpman.x, trumpman.y, false); if (!newDirection) newDirection = getRandomValidDirection(cop, false);
+                    } else { newDirection = getDirectionToTarget(cop, trumpman.x, trumpman.y, false); if (!newDirection) newDirection = getRandomValidDirection(cop, false); }
+                    cop.direction = newDirection || cop.direction;
+                }
+                cop.x = Math.floor(cop.dx / TILE_SIZE); cop.y = Math.floor(cop.dy / TILE_SIZE);
+                if (!cop.direction) return;
+                let propDx = cop.dx, propDy = cop.dy; const currentSpeed = cop.isFrightened ? FRIGHTENED_COP_SPEED : cop.speed;
+                if (cop.direction === 'LEFT') propDx -= currentSpeed; else if (cop.direction === 'RIGHT') propDx += currentSpeed; else if (cop.direction === 'UP') propDy -= currentSpeed; else if (cop.direction === 'DOWN') propDy += currentSpeed;
+                let wallCheckX = cop.x, wallCheckY = cop.y; if (cop.direction === 'LEFT') wallCheckX = Math.floor((propDx - cop.radius) / TILE_SIZE); else if (cop.direction === 'RIGHT') wallCheckX = Math.floor((propDx + cop.radius) / TILE_SIZE); else if (cop.direction === 'UP') wallCheckY = Math.floor((propDy - cop.radius) / TILE_SIZE); else if (cop.direction === 'DOWN') wallCheckY = Math.floor((propDy + cop.radius) / TILE_SIZE);
+                if (cop.direction === 'LEFT' || cop.direction === 'RIGHT') { if (!isWall(wallCheckX, cop.y, cop.isInJail)) cop.dx = propDx; else { cop.dx = (cop.direction === 'LEFT' ? (wallCheckX + 1) * TILE_SIZE + cop.radius : wallCheckX * TILE_SIZE - cop.radius) + (cop.direction === 'LEFT' ? EPSILON : -EPSILON); if(atCenter) cop.direction = getRandomValidDirection(cop, cop.isInJail) || cop.direction;}
+                } else if (cop.direction === 'UP' || cop.direction === 'DOWN') { if (!isWall(cop.x, wallCheckY, cop.isInJail)) cop.dy = propDy; else { cop.dy = (cop.direction === 'UP' ? (wallCheckY + 1) * TILE_SIZE + cop.radius : wallCheckY * TILE_SIZE - cop.radius) + (cop.direction === 'UP' ? EPSILON : -EPSILON); if(atCenter) cop.direction = getRandomValidDirection(cop, cop.isInJail) || cop.direction;} }
+            });
+        }
+        function getDirectionToTarget(cop, tX, tY, inJailContext) { /* ... (no changes) ... */ const sX = cop.x, sY = cop.y, currDir = cop.direction; const moves = [], dirs = ['UP', 'DOWN', 'LEFT', 'RIGHT'], oppDir = getOppositeDirection(currDir); const RECENT_TILE_PENALTY = 1000; for (const dir of dirs) { if (dir === oppDir && moves.length > 0) { const otherOptionsExist = dirs.some(dFilter => { if (dFilter === oppDir) return false; let n = getNextPixelPosition(sX,sY,dFilter,1); return !isWall(Math.floor(n.px/TILE_SIZE),Math.floor(n.py/TILE_SIZE),inJailContext); }); if (otherOptionsExist) continue; } let next = getNextPixelPosition(sX,sY,dir,1), nTX = Math.floor(next.px/TILE_SIZE), nTY = Math.floor(next.py/TILE_SIZE); if (!isWall(nTX,nTY,inJailContext)) { let dist = Math.sqrt(Math.pow(nTX-tX,2)+Math.pow(nTY-tY,2)); if (cop.lastTiles.some(tile => tile.x === nTX && tile.y === nTY)) { dist += RECENT_TILE_PENALTY; } moves.push({dir:dir, dist:dist}); } } if (moves.length === 0) { if (oppDir) { let n = getNextPixelPosition(sX,sY,oppDir,1); if(!isWall(Math.floor(n.px/TILE_SIZE),Math.floor(n.py/TILE_SIZE),inJailContext)) return oppDir;} return null;} moves.sort((a,b)=>a.dist-b.dist); return moves[0].dir; }
+        function getDirectionToFleeTarget(cop, tX, tY, inJailContext) { /* ... (no changes) ... */ const sX = cop.x, sY = cop.y, currDir = cop.direction; const moves = [], dirs = ['UP', 'DOWN', 'LEFT', 'RIGHT']; const RECENT_TILE_PENALTY = -1000;  for (const dir of dirs) { let next = getNextPixelPosition(sX,sY,dir,1), nTX = Math.floor(next.px/TILE_SIZE), nTY = Math.floor(next.py/TILE_SIZE); if (!isWall(nTX,nTY,inJailContext)) { let dist = Math.sqrt(Math.pow(nTX-tX,2)+Math.pow(nTY-tY,2)); if (cop.lastTiles.some(tile => tile.x === nTX && tile.y === nTY)) { dist += Math.abs(RECENT_TILE_PENALTY); } moves.push({dir:dir, dist:dist}); } } if (moves.length === 0) return null; moves.sort((a,b)=>b.dist-a.dist); return moves[0].dir; }
+        function getRandomValidDirection(cop, inJailContext) { /* ... (no changes) ... */ const tX = cop.x, tY = cop.y, currDir = cop.direction; const dirs = ['UP','DOWN','LEFT','RIGHT']; let valid = []; const oppDir = getOppositeDirection(currDir); for (const dir of dirs) { let n = getNextPixelPosition(tX,tY,dir,1), nTX = Math.floor(n.px/TILE_SIZE), nTY = Math.floor(n.py/TILE_SIZE); if (!isWall(nTX,nTY,inJailContext)) { const isRecent = cop.lastTiles.some(tile => tile.x === nTX && tile.y === nTY); valid.push({dir: dir, isRecent: isRecent}); } } if (valid.length === 0) return currDir;  let preferredValid = valid.filter(move => !move.isRecent); if (preferredValid.length > 0) { if (preferredValid.length > 1) { const nonOppPreferred = preferredValid.filter(move => move.dir !== oppDir); if (nonOppPreferred.length > 0) return nonOppPreferred[Math.floor(Math.random()*nonOppPreferred.length)].dir; } return preferredValid[Math.floor(Math.random()*preferredValid.length)].dir; } if (valid.length > 1) { const nonOppValid = valid.filter(move => move.dir !== oppDir); if (nonOppValid.length > 0) return nonOppValid[Math.floor(Math.random()*nonOppValid.length)].dir; } return valid[Math.floor(Math.random()*valid.length)].dir; }
+        
+        function isWall(tX, tY, inJailContext) { 
+            if (tX < 0 || tX >= currentMazeInstance[0].length || tY < 0 || tY >= currentMazeInstance.length) return true; 
+            const tile = currentMazeInstance[tY][tX]; 
+            if (inJailContext) return tile === 1; // Cops in jail only blocked by true walls
+            // Trumpman or cops outside jail:
+            return tile === 1 || tile === 4 || tile === 6; // Walls, Jail Bars, and Jail Doors are obstacles
+        }
+        function getNextPixelPosition(cTX, cTY, dir, steps) { /* ... (no changes) ... */ let px = cTX*TILE_SIZE+TILE_SIZE/2, py = cTY*TILE_SIZE+TILE_SIZE/2; if (dir==='LEFT')px-=steps*TILE_SIZE; if (dir==='RIGHT')px+=steps*TILE_SIZE; if (dir==='UP')py-=steps*TILE_SIZE; if (dir==='DOWN')py+=steps*TILE_SIZE; return {px,py}; }
+
+        function checkCollisions() {
+            if (trumpman.inJail || trumpman.isInvulnerable || (gameState !== 'playing' && gameState !== 'trumpmanCaughtAnim')) return;
+            if (gameState === 'trumpmanCaughtAnim') return; // No new collisions during this animation
+
+            cops.forEach(cop => {
+                if (cop.isEaten) return; 
+                const dx = trumpman.dx - cop.dx, dy = trumpman.dy - cop.dy, dist = Math.sqrt(dx*dx+dy*dy);
+                if (dist < trumpman.radius + cop.radius) {
+                    if (trumpman.isPoweredUp) {
+                        if (!cop.isInJail && cop.releaseTimer <=0) { // Can only eat active cops outside jail
+                            score+=200; updateScoreDisplay();
+                            cop.isEaten = true; 
+                            cop.eatenTimer = COP_EYES_RETREAT_DURATION;
+                            cop.isFrightened=false; 
+                            cop.isEvadingProximity = false; cop.evasionProximityTimer = 0;
+                        }
+                    } else { // Trumpman not powered up
+                        if (cop.releaseTimer <= 0 && !cop.isInJail) { 
+                           trumpman.catchingCop = cop; 
+                           gameState = 'trumpmanCaughtAnim';
+                           trumpman.caughtAnimationTimer = TRUMPMAN_CAUGHT_ANIM_DURATION;
+                           trumpman.caughtAnimationRotation = 0; // Reset for new animation
+                        }
+                    }
+                }
+            });
+        }
+        function handleLifeLost() { /* ... (no changes) ... */
+            trumpman.lives--; updateLivesDisplay(); 
+            if (trumpman.lives > 0) { gameState = 'lifeLost'; messageBoard.textContent = "CAUGHT! GET READY..."; let startPosFound = false; const originalLevelMaze = mazeLevels[currentLevelIndex]; for (let r = 0; r < originalLevelMaze.length; r++) { for (let c = 0; c < originalLevelMaze[r].length; c++) { if (originalLevelMaze[r][c] === 3) { trumpman.x = c; trumpman.y = r; trumpman.dx = c * TILE_SIZE + TILE_SIZE / 2; trumpman.dy = r * TILE_SIZE + TILE_SIZE / 2; startPosFound = true; break; }} if(startPosFound) break; } if(!startPosFound && currentMazeInstance[0] && currentMazeInstance[0].length > 0) { trumpman.x = Math.floor(currentMazeInstance[0].length/2); trumpman.y = Math.floor(currentMazeInstance.length/2); trumpman.dx = trumpman.x * TILE_SIZE + TILE_SIZE / 2; trumpman.dy = trumpman.y * TILE_SIZE + TILE_SIZE / 2; }
+                trumpman.direction = null; trumpman.nextDirection = null; trumpman.isPoweredUp = false; trumpman.powerUpTimer = 0; trumpman.isInvulnerable = true; trumpman.invulnerableTimer = INVULNERABLE_DURATION; trumpman.mouthOpenAngle = trumpman.mouthMinAngle; 
+                initializeCopsForLevel();
+                setTimeout(() => { messageBoard.textContent = ""; gameState = 'playing'; }, 2000);
+            } else { gameState = 'gameOver'; trumpman.inJail = true; messageBoard.textContent = "GAME OVER!"; }
+        }
+
+        function updateScoreDisplay() { scoreBoard.textContent = `Score: ${score}`; }
+        function updateLivesDisplay() { livesBoard.textContent = `Lives: ${trumpman.lives < 0 ? 0 : trumpman.lives}`; }
+        function updateLevelDisplay() { levelBoard.textContent = `Level: ${currentLevelIndex + 1}`; }
+        function displayEndMessage() { /* ... (no changes) ... */ cops.forEach(cop=>cop.speed=0); ctx.fillStyle='rgba(0,0,0,0.75)';ctx.fillRect(0,0,canvas.width,canvas.height); ctx.font='bold 32px "Arial Black", Gadget, sans-serif';ctx.fillStyle='white';ctx.textAlign='center'; if(gameState === 'gameWon'){ messageBoard.textContent="YOU WON THE GAME!"; ctx.fillText('YOU WON THE GAME!',canvas.width/2,canvas.height/2-30); } else { messageBoard.textContent="GAME OVER!"; ctx.fillText('GAME OVER!',canvas.width/2,canvas.height/2-30); drawTrumpman(); } ctx.font='20px "Arial Black", Gadget, sans-serif';ctx.fillText('Press R to Restart',canvas.width/2,canvas.height/2+20); }
+
+        let gameLoopId;
+        function gameLoop() {
+            if(editorMode){ editorGameLoop(); return; }
+            if(gameState === 'gameOver' || gameState === 'gameWon'){ displayEndMessage(); return; }
+            if (gameState === 'lifeLost' || gameState === 'levelClear' || gameState === 'trumpmanCaughtAnim') {
+                ctx.clearRect(0,0,canvas.width,canvas.height);
+                drawMaze(); drawTrumpman(); drawCops();
+                if (gameState === 'trumpmanCaughtAnim') {
+                    trumpman.caughtAnimationTimer -= 1000 / 60;
+                    if (trumpman.caughtAnimationTimer <= 0) {
+                        handleLifeLost(); 
+                    }
+                }
+                requestAnimationFrame(gameLoop); return;
+            }
+            ctx.clearRect(0,0,canvas.width,canvas.height); drawMaze();drawTrumpman();drawCops(); updateTrumpman(); updateCops(); checkCollisions(); gameLoopId=requestAnimationFrame(gameLoop);
+        }
+
+        function editorGameLoop() {
+            ctx.clearRect(0,0,canvas.width,canvas.height);
+            drawMaze(); 
+            updateEditorCursor(); 
+            requestAnimationFrame(editorGameLoop);
+        }
+
+
+        window.addEventListener('keydown',(e)=>{
+            if (e.key === '`') {
+                editorMode = !editorMode;
+                if (editorMode) {
+                    gameState = 'editor'; 
+                    messageBoard.textContent = "EDITOR MODE";
+                    if(originalTrumpmanStartForLevel && 
+                       currentMazeInstance[originalTrumpmanStartForLevel.y] && // Check row exists
+                       currentMazeInstance[originalTrumpmanStartForLevel.y][originalTrumpmanStartForLevel.x] === 7){ // Check col exists and is 7
+                        currentMazeInstance[originalTrumpmanStartForLevel.y][originalTrumpmanStartForLevel.x] = 3;
+                    } else if (!originalTrumpmanStartForLevel && !currentMazeInstance.flat().includes(3)) {
+                        // If no '3' was ever set for this edited map, and none exists, place one.
+                        let placed = false;
+                        for(let r=0; r < currentMazeInstance.length; r++){
+                            for(let c=0; c < currentMazeInstance[r].length; c++){
+                                if(currentMazeInstance[r][c] === 0 || currentMazeInstance[r][c] === 7){
+                                    currentMazeInstance[r][c] = 3;
+                                    originalTrumpmanStartForLevel = {x:c, y:r};
+                                    placed = true; break;
+                                }
+                            }
+                            if(placed) break;
+                        }
+                    }
+
+                    editorCursor.x = Math.min(Math.floor(currentMazeInstance[0].length / 2), currentMazeInstance[0].length -1); 
+                    editorCursor.y = Math.min(Math.floor(currentMazeInstance.length / 2), currentMazeInstance.length -1);
+                    jsonExportContainer.style.display = 'none'; 
+                    controlsDisplay.style.display = 'none';
+                    editorInfoDisplay.style.display = 'block';
+                    if(gameLoopId) cancelAnimationFrame(gameLoopId); 
+                    editorGameLoop(); 
+                } else {
+                    controlsDisplay.style.display = 'block';
+                    editorInfoDisplay.style.display = 'none';
+                    jsonExportContainer.style.display = 'none';
+                    editorCursorDiv.style.display = 'none';
+                    if(gameLoopId) cancelAnimationFrame(gameLoopId); 
+                    loadLevel(currentLevelIndex, true); 
+                }
+                return;
+            }
+
+            if (editorMode) { /* ... (no changes to editor key handling) ... */
+                let needsRedraw = false; 
+                const currentRows = currentMazeInstance.length;
+                const currentCols = currentMazeInstance[0].length;
+                if (e.ctrlKey) {
+                    if (e.key === 'ArrowRight') { for (let r = 0; r < currentRows; r++) currentMazeInstance[r].push(1); canvas.width = currentMazeInstance[0].length * TILE_SIZE; } 
+                    else if (e.key === 'ArrowLeft') { if (currentCols > MIN_MAZE_WIDTH) { for (let r = 0; r < currentRows; r++) currentMazeInstance[r].pop(); canvas.width = currentMazeInstance[0].length * TILE_SIZE; editorCursor.x = Math.min(editorCursor.x, currentMazeInstance[0].length - 1); } } 
+                    else if (e.key === 'ArrowDown') { const newRowWidth = currentMazeInstance[0] ? currentMazeInstance[0].length : MIN_MAZE_WIDTH; const newRow = Array(newRowWidth).fill(1); currentMazeInstance.push(newRow); canvas.height = currentMazeInstance.length * TILE_SIZE; } 
+                    else if (e.key === 'ArrowUp') { if (currentRows > MIN_MAZE_HEIGHT) { currentMazeInstance.pop(); canvas.height = currentMazeInstance.length * TILE_SIZE; editorCursor.y = Math.min(editorCursor.y, currentMazeInstance.length - 1); } }
+                } else { 
+                    if (e.key === 'ArrowUp') { editorCursor.y = Math.max(0, editorCursor.y - 1); }
+                    else if (e.key === 'ArrowDown') { editorCursor.y = Math.min(currentMazeInstance.length - 1, editorCursor.y + 1); }
+                    else if (e.key === 'ArrowLeft') { editorCursor.x = Math.max(0, editorCursor.x - 1); }
+                    else if (e.key === 'ArrowRight') { editorCursor.x = Math.min(currentMazeInstance[0].length - 1, editorCursor.x + 1); }
+                    else if (e.key >= '0' && e.key <= '7') { if (parseInt(e.key) === 3) { for(let r=0; r<currentMazeInstance.length; r++) for(let c=0; c<currentMazeInstance[r].length; c++) if(currentMazeInstance[r][c] === 3) currentMazeInstance[r][c] = 0; originalTrumpmanStartForLevel = {x: editorCursor.x, y: editorCursor.y}; } currentMazeInstance[editorCursor.y][editorCursor.x] = parseInt(e.key); } 
+                    else if (e.key === ' ') { currentMazeInstance[editorCursor.y][editorCursor.x] = 0; }
+                    else if (e.key.toLowerCase() === 'e') { mazeJsonOutput.value = JSON.stringify(currentMazeInstance, null, 2); jsonExportContainer.style.display = 'flex'; }
+                }
+                updateEditorCursor(); return; 
+            }
+
+            if(gameState === 'gameOver' || gameState === 'gameWon'){ if(e.key.toLowerCase()==='r') startNewGame(); return; }
+            if (gameState !== 'playing' && e.key.toLowerCase() === 'r') { startNewGame(); return; }
+            if (gameState === 'playing') {
+                if(e.key==='ArrowLeft')trumpman.nextDirection='LEFT'; else if(e.key==='ArrowRight')trumpman.nextDirection='RIGHT';
+                else if(e.key==='ArrowUp')trumpman.nextDirection='UP'; else if(e.key==='ArrowDown')trumpman.nextDirection='DOWN';
+            }
+        });
+        startNewGame();
+    </script>
+</body>
+</html>

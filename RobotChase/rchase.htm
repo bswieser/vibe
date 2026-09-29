@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chase Game - Animated</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Monospace', 'Courier New', Courier, monospace;
+            overscroll-behavior: none; 
+        }
+        canvas {
+            image-rendering: pixelated;
+            image-rendering: -moz-crisp-edges;
+            image-rendering: crisp-edges;
+            touch-action: none; 
+            border: 2px solid #4a5568; /* Added a border to canvas */
+        }
+        .game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 1rem;
+        }
+        .controls-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 0.5rem;
+            margin-top: 1rem;
+            max-width: 200px; /* Adjusted for potentially smaller screens */
+        }
+        .controls-grid button {
+            aspect-ratio: 1 / 1;
+            font-size: 1.25rem; /* Made buttons a bit bigger */
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white flex flex-col justify-center items-center min-h-screen p-2 sm:p-4">
+
+    <div class="game-container w-full max-w-xl mx-auto">
+        <h1 class="text-3xl sm:text-4xl font-bold mb-4 text-teal-400">Chase Game</h1>
+        
+        <div id="game-board" class="mb-4 bg-gray-800 p-1 sm:p-2 rounded-lg shadow-xl">
+            <canvas id="gameCanvas"></canvas>
+        </div>
+
+        <div id="statusMessage" class="text-lg sm:text-xl h-8 mb-4 text-center font-semibold text-yellow-300">
+            Loading...
+        </div>
+
+        <button id="restartButton" class="bg-red-500 hover:bg-red-700 text-white font-bold py-2 px-4 sm:py-3 sm:px-6 rounded-lg text-md sm:text-lg shadow-md transition-colors duration-150 ease-in-out">
+            New Game
+        </button>
+
+        <div class="mt-4 p-3 bg-gray-800 rounded-lg shadow-md w-full text-xs sm:text-sm">
+            <h2 class="text-md sm:text-lg font-semibold mb-1 text-teal-300">How to Play:</h2>
+            <p class="mb-1"><span class="font-bold text-yellow-400">Goal:</span> Make robots (🤖) crash!</p>
+            <p class="mb-1"><span class="font-bold text-yellow-400">You:</span> 🏃</p>
+            <p class="mb-1"><span class="font-bold text-yellow-400">Movement:</span> Numpad or On-screen Buttons.</p>
+        </div>
+
+        <div class="controls-grid mt-4 md:hidden">
+            <button data-key="7" class="bg-blue-600 hover:bg-blue-700 text-white font-bold rounded shadow-md">7↖</button>
+            <button data-key="8" class="bg-blue-600 hover:bg-blue-700 text-white font-bold rounded shadow-md">8↑</button>
+            <button data-key="9" class="bg-blue-600 hover:bg-blue-700 text-white font-bold rounded shadow-md">9↗</button>
+            <button data-key="4" class="bg-blue-600 hover:bg-blue-700 text-white font-bold rounded shadow-md">4←</button>
+            <button class="bg-gray-700 rounded opacity-50 cursor-not-allowed shadow-md">5</button> 
+            <button data-key="6" class="bg-blue-600 hover:bg-blue-700 text-white font-bold rounded shadow-md">6→</button>
+            <button data-key="1" class="bg-blue-600 hover:bg-blue-700 text-white font-bold rounded shadow-md">1↙</button>
+            <button data-key="2" class="bg-blue-600 hover:bg-blue-700 text-white font-bold rounded shadow-md">2↓</button>
+            <button data-key="3" class="bg-blue-600 hover:bg-blue-700 text-white font-bold rounded shadow-md">3↘</button>
+        </div>
+    </div>
+
+    <script>
+        // Game constants
+        const K_SIZE = 20; // Grid size increased
+        const N_ROBOTS = 10; // Number of robots (can adjust)
+        const CELL_SIZE = 25; // Cell size adjusted for larger grid
+        const PLAYER_MOVE_INTERVAL = 150; // ms, how often player can move
+        const ROBOT_MOVE_INTERVAL = 350; // ms, how often robots move
+
+        // Game element characters
+        const EMPTY = ' ';
+        const PLAYER = 'I';
+        const ROBOT = '*';
+        const WALL = 'X';
+        const RUBBLE = 'D'; // Destroyed wall
+
+        // Emojis for rendering
+        const PLAYER_EMOJI = '🏃';
+        const ROBOT_EMOJI = '🤖';
+        const WALL_EMOJI = '🧱';
+        const RUBBLE_EMOJI = '💨';
+
+        // Game state variables
+        let map = [];
+        let robots = [];
+        let player = { x: -1, y: -1 };
+        
+        let gamePhase = "loading"; // "loading", "countdown", "playing", "over"
+        let countdownValue = 3;
+        let robotsAliveCount = N_ROBOTS;
+
+        let timeSinceLastPlayerMove = 0;
+        let timeSinceLastRobotMove = 0;
+        let pendingPlayerMove = null; // { dx: 0, dy: 0 }
+        let lastTimestamp = 0;
+        let animationFrameId;
+
+        // DOM Elements
+        let canvas, ctx;
+        let statusMessageEl, restartButtonEl;
+
+        // Helper: Random integer
+        function getRandomInt(min, max) {
+            return Math.floor(Math.random() * (max - min + 1)) + min;
+        }
+
+        // Game Initialization
+        function initGame() {
+            if (animationFrameId) {
+                cancelAnimationFrame(animationFrameId);
+            }
+            gamePhase = "countdown";
+            countdownValue = 3;
+            robotsAliveCount = N_ROBOTS;
+            map = Array(K_SIZE).fill(null).map(() => Array(K_SIZE).fill(EMPTY));
+            robots = [];
+            pendingPlayerMove = null;
+            timeSinceLastPlayerMove = 0;
+            timeSinceLastRobotMove = 0; // Reset this for countdown timer
+
+            // Outer boundary walls
+            for (let i = 0; i < K_SIZE; i++) {
+                map[0][i] = WALL; map[K_SIZE - 1][i] = WALL;
+                map[i][0] = WALL; map[i][K_SIZE - 1] = WALL;
+            }
+            // Inner border walls
+            for (let i = 1; i < K_SIZE - 1; i++) {
+                map[1][i] = WALL; map[K_SIZE - 2][i] = WALL;
+                if (i > 1 && i < K_SIZE - 2) { // Ensure not overwriting corners of outer boundary
+                    map[i][1] = WALL; map[i][K_SIZE - 2] = WALL;
+                }
+            }
+
+            // Random barriers (K_SIZE of them, placed inside inner walls)
+            for (let i = 0; i < K_SIZE; i++) {
+                let x, y;
+                do {
+                    x = getRandomInt(2, K_SIZE - 3); // Ensure barriers are within playable area
+                    y = getRandomInt(2, K_SIZE - 3);
+                } while (map[y][x] !== EMPTY);
+                map[y][x] = WALL;
+            }
+
+            // Place robots
+            for (let i = 0; i < N_ROBOTS; i++) {
+                let x, y;
+                do {
+                    x = getRandomInt(2, K_SIZE - 3);
+                    y = getRandomInt(2, K_SIZE - 3);
+                } while (map[y][x] !== EMPTY);
+                robots.push({ x: x, y: y, id: i, alive: true });
+                map[y][x] = ROBOT;
+            }
+
+            // Place player
+            do {
+                player.x = getRandomInt(2, K_SIZE - 3);
+                player.y = getRandomInt(2, K_SIZE - 3);
+            } while (map[player.y][player.x] !== EMPTY);
+            map[player.y][player.x] = PLAYER;
+            
+            statusMessageEl.textContent = "Get Ready...";
+            lastTimestamp = performance.now(); // Use performance.now() for higher precision
+            gameLoop(lastTimestamp);
+        }
+
+        // Main Game Loop
+        function gameLoop(timestamp) {
+            const deltaTime = timestamp - lastTimestamp;
+            lastTimestamp = timestamp;
+
+            if (gamePhase === "countdown") {
+                timeSinceLastRobotMove += deltaTime; // Using this as a general timer for countdown
+                if (timeSinceLastRobotMove >= 1000) {
+                    timeSinceLastRobotMove = 0;
+                    countdownValue--;
+                    if (countdownValue === 0) {
+                        // Message will be "Go!" drawn on canvas
+                    } else if (countdownValue < 0) {
+                        gamePhase = "playing";
+                        statusMessageEl.textContent = `Robots Left: ${robotsAliveCount}`;
+                        timeSinceLastPlayerMove = PLAYER_MOVE_INTERVAL; // Allow immediate first move
+                        timeSinceLastRobotMove = 0; // Reset for robot moves
+                    }
+                }
+            } else if (gamePhase === "playing") {
+                timeSinceLastPlayerMove += deltaTime;
+                timeSinceLastRobotMove += deltaTime;
+
+                // Process player move
+                if (pendingPlayerMove && timeSinceLastPlayerMove >= PLAYER_MOVE_INTERVAL) {
+                    if (attemptPlayerMove(pendingPlayerMove.dx, pendingPlayerMove.dy)) {
+                        // Player move was successful and didn't result in game over
+                        if (robotsAliveCount === 0) {
+                             gamePhase = "over"; // Player wins by clearing last robot on their move
+                        }
+                    } // attemptPlayerMove handles game over if player caught
+                    pendingPlayerMove = null;
+                    timeSinceLastPlayerMove = 0;
+                }
+
+                // Process robot moves
+                if (gamePhase === "playing" && timeSinceLastRobotMove >= ROBOT_MOVE_INTERVAL) {
+                    runRobotLogic(); // This will update gamePhase if needed
+                    timeSinceLastRobotMove = 0;
+                }
+                statusMessageEl.textContent = `Robots Left: ${robotsAliveCount}`;
+            }
+            
+            drawGame();
+
+            if (gamePhase !== "over") {
+                animationFrameId = requestAnimationFrame(gameLoop);
+            } else {
+                 // Final message is drawn by drawGame()
+                 if (robotsAliveCount === 0) {
+                    statusMessageEl.textContent = "You Win! 🎉";
+                 } else {
+                    statusMessageEl.textContent = "Game Over! 😭";
+                 }
+            }
+        }
+
+        // Attempt Player Move (called by game loop)
+        function attemptPlayerMove(dx, dy) {
+            let newX = player.x + dx;
+            let newY = player.y + dy;
+
+            if (newX < 0 || newX >= K_SIZE || newY < 0 || newY >= K_SIZE) return false; // Out of bounds
+
+            const targetCell = map[newY][newX];
+
+            if (targetCell === WALL) return false; // Hit a wall
+
+            map[player.y][player.x] = EMPTY; // Clear old position
+            player.x = newX;
+            player.y = newY;
+
+            if (targetCell === ROBOT) {
+                map[player.y][player.x] = PLAYER; // Move onto robot spot
+                gamePhase = "over"; // Player caught by moving onto robot
+                // Find and "kill" the robot player landed on for scoring consistency
+                const robotHit = robots.find(r => r.x === newX && r.y === newY && r.alive);
+                if(robotHit) {
+                    robotHit.alive = false; // Though player is dead, this robot is "involved"
+                    robotsAliveCount--; // This might lead to a win if it was the last one, but player is dead.
+                                        // Game over for player takes precedence.
+                }
+                return false; // Game ended
+            }
+            
+            map[player.y][player.x] = PLAYER; // Place player
+            return true; // Move successful
+        }
+
+        // Run Robot Logic (called by game loop)
+        function runRobotLogic() {
+            let playerCaughtThisTurn = false;
+            let activeRobotsRemaining = 0;
+
+            for (let i = 0; i < robots.length; i++) {
+                if (!robots[i].alive) continue;
+
+                let robot = robots[i];
+                let oldRx = robot.x;
+                let oldRy = robot.y;
+                
+                map[robot.y][robot.x] = EMPTY; // Robot is about to move
+
+                let rdx = 0, rdy = 0;
+                // Simple chase AI
+                if (Math.random() < 0.5) { // Prioritize X
+                    if (robot.x < player.x) rdx = 1; else if (robot.x > player.x) rdx = -1;
+                    else if (robot.y < player.y) rdy = 1; else if (robot.y > player.y) rdy = -1;
+                } else { // Prioritize Y
+                    if (robot.y < player.y) rdy = 1; else if (robot.y > player.y) rdy = -1;
+                    else if (robot.x < player.x) rdx = 1; else if (robot.x > player.x) rdx = -1;
+                }
+                
+                let newRx = robot.x + rdx;
+                let newRy = robot.y + rdy;
+
+                const targetCell = (newRx >=0 && newRx < K_SIZE && newRy >=0 && newRy < K_SIZE) ? map[newRy][newRx] : WALL;
+
+                if (targetCell === PLAYER) {
+                    playerCaughtThisTurn = true;
+                    robot.x = newRx; robot.y = newRy; // Robot moves onto player
+                    map[newRy][newRx] = ROBOT; 
+                    // Player caught, game over will be set outside loop
+                } else if (targetCell === WALL) {
+                    robots[i].alive = false;
+                    robotsAliveCount--;
+                    map[newRy][newRx] = RUBBLE; // Wall becomes rubble
+                } else if (targetCell === ROBOT) { // Collision with another robot
+                    robots[i].alive = false; // This robot dies
+                    robotsAliveCount--;
+                    // The other robot at map[newRy][newRx] is unharmed by this collision
+                    // The spot map[oldRy][oldRx] was already cleared.
+                } else if (targetCell === EMPTY || targetCell === RUBBLE) {
+                    robot.x = newRx; robot.y = newRy;
+                    map[newRy][newRx] = ROBOT;
+                    activeRobotsRemaining++;
+                } else { // Blocked or no move, stay put
+                    map[oldRy][oldRx] = ROBOT; // Put robot back
+                    activeRobotsRemaining++;
+                }
+            }
+
+            if (playerCaughtThisTurn) {
+                gamePhase = "over";
+            } else if (robotsAliveCount === 0) {
+                gamePhase = "over"; // All robots destroyed
+            }
+        }
+
+        // Draw the game
+        function drawGame() {
+            if (!ctx) return;
+            ctx.fillStyle = "#1a202c"; // Dark background for canvas
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.font = `${CELL_SIZE * 0.7}px Arial`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+
+            if (gamePhase === "playing" || gamePhase === "over" || gamePhase === "countdown") { // Draw board in these phases
+                for (let y = 0; y < K_SIZE; y++) {
+                    for (let x = 0; x < K_SIZE; x++) {
+                        const cellX = x * CELL_SIZE;
+                        const cellY = y * CELL_SIZE;
+                        const centerX = cellX + CELL_SIZE / 2;
+                        const centerY = cellY + CELL_SIZE / 2;
+
+                        // Background checkerboard
+                        ctx.fillStyle = (x + y) % 2 === 0 ? "#2d3748" : "#4a5568"; // Darker grays
+                        ctx.fillRect(cellX, cellY, CELL_SIZE, CELL_SIZE);
+
+                        switch (map[y][x]) {
+                            case PLAYER: ctx.fillText(PLAYER_EMOJI, centerX, centerY); break;
+                            case ROBOT: ctx.fillText(ROBOT_EMOJI, centerX, centerY); break;
+                            case WALL: ctx.fillText(WALL_EMOJI, centerX, centerY); break;
+                            case RUBBLE: ctx.fillText(RUBBLE_EMOJI, centerX, centerY); break;
+                        }
+                    }
+                }
+            }
+
+            // Overlay messages
+            if (gamePhase === "countdown") {
+                ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
+                ctx.fillRect(0, canvas.height / 2 - 50, canvas.width, 100);
+                ctx.font = "bold 72px Monospace";
+                ctx.fillStyle = "white";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                if (countdownValue > 0) {
+                    ctx.fillText(countdownValue, canvas.width / 2, canvas.height / 2);
+                } else if (countdownValue === 0) {
+                     ctx.fillText("Go!", canvas.width / 2, canvas.height / 2);
+                }
+            } else if (gamePhase === "over") {
+                ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
+                ctx.fillRect(0, canvas.height / 2 - 60, canvas.width, 120);
+                ctx.font = "bold 48px Monospace";
+                ctx.fillStyle = robotsAliveCount === 0 ? "#48BB78" : "#F56565"; // Green for win, Red for loss
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                const message = robotsAliveCount === 0 ? "You Win!" : "Game Over!";
+                ctx.fillText(message, canvas.width / 2, canvas.height / 2);
+            }
+        }
+
+        // Handle Keyboard Input
+        function processPlayerInput(e) {
+            if (gamePhase !== "playing" || pendingPlayerMove) return; // Only accept input if playing and no move is pending
+
+            let dx = 0, dy = 0;
+            switch (e.key) {
+                case '8': case 'ArrowUp': dy = -1; break;
+                case '2': case 'ArrowDown': dy = 1; break;
+                case '4': case 'ArrowLeft': dx = -1; break;
+                case '6': case 'ArrowRight': dx = 1; break;
+                case '7': dy = -1; dx = -1; break;
+                case '9': dy = -1; dx = 1; break;
+                case '1': dy = 1; dx = -1; break;
+                case '3': dy = 1; dx = 1; break;
+                default: return;
+            }
+            e.preventDefault();
+            if (dx !== 0 || dy !== 0) {
+                pendingPlayerMove = { dx, dy };
+            }
+        }
+        
+        // Handle On-Screen Button Clicks
+        function handleOnScreenButton(e) {
+            if (gamePhase !== "playing" || pendingPlayerMove) return;
+            const keyVal = e.target.dataset.key;
+            if (!keyVal) return;
+
+            let dx = 0, dy = 0;
+            switch (keyVal) {
+                case '8': dy = -1; break; case '2': dy = 1; break;
+                case '4': dx = -1; break; case '6': dx = 1; break;
+                case '7': dy = -1; dx = -1; break; case '9': dy = -1; dx = 1; break;
+                case '1': dy = 1; dx = -1; break; case '3': dy = 1; dx = 1; break;
+                default: return;
+            }
+            if (dx !== 0 || dy !== 0) {
+                pendingPlayerMove = { dx, dy };
+            }
+        }
+
+        // Setup on DOM load
+        document.addEventListener('DOMContentLoaded', () => {
+            canvas = document.getElementById('gameCanvas');
+            ctx = canvas.getContext('2d');
+            statusMessageEl = document.getElementById('statusMessage');
+            restartButtonEl = document.getElementById('restartButton');
+
+            if (!canvas || !ctx || !statusMessageEl || !restartButtonEl) {
+                console.error("A required DOM element is missing.");
+                statusMessageEl.textContent = "Error loading game elements.";
+                return;
+            }
+
+            canvas.width = K_SIZE * CELL_SIZE;
+            canvas.height = K_SIZE * CELL_SIZE;
+
+            restartButtonEl.addEventListener('click', initGame);
+            window.addEventListener('keydown', processPlayerInput);
+            
+            const controlButtons = document.querySelectorAll('.controls-grid button[data-key]');
+            controlButtons.forEach(button => {
+                button.addEventListener('click', handleOnScreenButton);
+            });
+            
+            statusMessageEl.textContent = "Click 'New Game' to Start!";
+            // initGame(); // Optionally start game automatically, or wait for button.
+        });
+
+    </script>
+</body>
+</html>

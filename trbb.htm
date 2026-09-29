@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trebuchet Throwing Arm Blueprint</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+        .wood-grain {
+            fill: #debc99;
+            stroke: #8b5a2b;
+            stroke-width: 2;
+        }
+        .hardware { fill: #cbd5e1; stroke: #475569; stroke-width: 2; }
+        .heavy-hardware { fill: #94a3b8; stroke: #334155; stroke-width: 4; }
+        .dimension-line { stroke: #ef4444; stroke-width: 2; stroke-dasharray: 4; }
+        .measure-line { stroke: #1e293b; stroke-width: 2; }
+        .measure-tick { stroke: #1e293b; stroke-width: 2; }
+    </style>
+</head>
+<body class="bg-slate-50 p-8 flex flex-col items-center">
+
+    <div class="max-w-5xl w-full bg-white rounded-xl shadow-lg p-6 border border-slate-200">
+        <h1 class="text-2xl font-bold text-slate-800 mb-2 border-b pb-2">Throwing Arm Drill Map (Side Profile)</h1>
+        <p class="text-slate-600 mb-6">Scale: 54-inch length (4.5 ft) on a 2x4 piece of fir. Zero mark is at the blunt, heavy end.</p>
+        
+        <div class="w-full overflow-x-auto">
+            <svg viewBox="0 0 1000 450" class="w-full h-auto min-w-[800px]">
+                
+                <!-- Ruler / Measurement Axis -->
+                <line x1="80" y1="60" x2="890" y2="60" class="measure-line" />
+                
+                <!-- Zero Mark -->
+                <line x1="80" y1="50" x2="80" y2="70" class="measure-tick" />
+                <text x="80" y="40" text-anchor="middle" class="font-bold text-lg">0"</text>
+
+                <!-- 1.5" Mark (Staggered Up) -->
+                <line x1="102.5" y1="30" x2="102.5" y2="130" class="dimension-line" />
+                <text x="102.5" y="20" text-anchor="middle" class="font-bold text-lg text-red-600">1.5"</text>
+
+                <!-- 12.0" Mark -->
+                <line x1="260" y1="50" x2="260" y2="130" class="dimension-line" />
+                <text x="260" y="40" text-anchor="middle" class="font-bold text-lg text-red-600">12.0"</text>
+
+                <!-- 45.0" Mark -->
+                <line x1="755" y1="50" x2="755" y2="130" class="dimension-line" />
+                <text x="755" y="40" text-anchor="middle" class="font-bold text-lg text-red-600">45.0"</text>
+
+                <!-- 51.0" Mark (Staggered Up) -->
+                <line x1="845" y1="30" x2="845" y2="130" class="dimension-line" />
+                <text x="845" y="20" text-anchor="middle" class="font-bold text-lg text-red-600">51.0"</text>
+
+                <!-- 53.0" Mark -->
+                <line x1="875" y1="50" x2="875" y2="130" class="dimension-line" />
+                <text x="875" y="40" text-anchor="middle" class="font-bold text-lg text-red-600">53.0"</text>
+
+                <!-- 54.0" Mark (Staggered Up) -->
+                <line x1="890" y1="30" x2="890" y2="70" class="measure-tick" />
+                <text x="890" y="20" text-anchor="middle" class="font-bold text-lg">54.0"</text>
+
+
+                <!-- The Wooden Arm (2x4 side profile) -->
+                <rect x="80" y="160" width="810" height="50" rx="3" class="wood-grain" />
+                <text x="485" y="192" text-anchor="middle" class="text-slate-700 font-semibold italic opacity-60">2x4 Fir Arm (3.5" Height shown)</text>
+
+
+                <!-- HARDWARE -->
+
+                <!-- 1. CW Thick Eye Bolt (1.5") -->
+                <g transform="translate(102.5, 160)">
+                    <!-- Washer Top -->
+                    <rect x="-12" y="-4" width="24" height="4" fill="#64748b" />
+                    <!-- Bolt Shank -->
+                    <rect x="-4" y="0" width="8" height="85" class="heavy-hardware" />
+                    <!-- Washer Bottom -->
+                    <rect x="-12" y="50" width="24" height="4" fill="#64748b" />
+                    <rect x="-8" y="54" width="16" height="6" fill="#475569" /> <!-- Nut -->
+                    <!-- Eye Loop -->
+                    <circle cx="0" cy="95" r="12" fill="none" class="heavy-hardware" />
+                    <!-- Label -->
+                    <text x="0" y="130" text-anchor="middle" class="font-bold text-sm text-slate-800">Thick Loop</text>
+                    <text x="0" y="145" text-anchor="middle" class="text-xs text-slate-600">CW Hanger</text>
+                    <text x="0" y="160" text-anchor="middle" class="text-xs text-slate-500">(Wide Washers!)</text>
+                </g>
+
+                <!-- 2. U-Bolt & Axle (12.0") - Now showing 1.25" OD inset by half -->
+                <g transform="translate(260, 160)">
+                    <!-- Adhesive layer (filling the cradle underneath the pipe) -->
+                    <path d="M -11.5 0 A 11.5 11.5 0 0 0 11.5 0" fill="#fbbf24" opacity="0.9"/>
+                    
+                    <!-- Steel Pipe (1.25" OD. Radius 9.5 centered exactly on the top edge at y=0) -->
+                    <circle cx="0" cy="0" r="9.5" class="hardware" />
+                    <circle cx="0" cy="0" r="6" fill="#f8fafc" /> <!-- pipe hole -->
+                    
+                    <!-- U-Bolt legs going through wood -->
+                    <rect x="-11.5" y="0" width="4" height="50" class="hardware" />
+                    <rect x="7.5" y="0" width="4" height="50" class="hardware" />
+                    <!-- U-Bolt arch over the pipe -->
+                    <path d="M -11.5 0 A 11.5 11.5 0 0 1 11.5 0" fill="none" class="hardware" />
+                    
+                    <!-- Bottom Nuts -->
+                    <rect x="-14.5" y="50" width="10" height="5" fill="#475569" />
+                    <rect x="4.5" y="50" width="10" height="5" fill="#475569" />
+                    
+                    <!-- Label -->
+                    <text x="0" y="-35" text-anchor="middle" class="font-bold text-sm text-slate-800">1.25" OD Pipe</text>
+                    <text x="0" y="-20" text-anchor="middle" class="text-xs text-slate-500 font-semibold">(Inset 0.625")</text>
+                    <text x="0" y="100" text-anchor="middle" class="text-xs text-slate-600 font-bold">U-Bolt &</text>
+                    <text x="0" y="115" text-anchor="middle" class="text-xs text-slate-600 font-bold">Adhesive</text>
+                </g>
+
+                <!-- 3. Trigger Eye Bolt (45.0") -->
+                <g transform="translate(755, 160)">
+                    <!-- Bolt Shank -->
+                    <rect x="-3" y="0" width="6" height="85" class="hardware" />
+                    <!-- Washer/Nut -->
+                    <rect x="-8" y="50" width="16" height="3" fill="#64748b" />
+                    <rect x="-6" y="53" width="12" height="5" fill="#475569" />
+                    <!-- Eye Loop -->
+                    <circle cx="0" cy="92" r="8" fill="none" class="hardware" />
+                    <!-- Label -->
+                    <text x="0" y="125" text-anchor="middle" class="font-bold text-sm text-slate-800">Thin Loop</text>
+                    <text x="0" y="140" text-anchor="middle" class="text-xs text-slate-600">Trigger Lock</text>
+                </g>
+
+                <!-- 4. Sling Eye Bolt (51.0") -->
+                <g transform="translate(845, 160)">
+                    <!-- Bolt Shank -->
+                    <rect x="-3" y="0" width="6" height="85" class="hardware" />
+                    <!-- Washer/Nut -->
+                    <rect x="-8" y="50" width="16" height="3" fill="#64748b" />
+                    <rect x="-6" y="53" width="12" height="5" fill="#475569" />
+                    <!-- Eye Loop -->
+                    <circle cx="0" cy="92" r="8" fill="none" class="hardware" />
+                    <!-- Label -->
+                    <text x="0" y="125" text-anchor="middle" class="font-bold text-sm text-slate-800">Thin Loop</text>
+                    <text x="0" y="140" text-anchor="middle" class="text-xs text-slate-600">Fixed Sling Line</text>
+                </g>
+
+                <!-- 5. Release Finger Spike (53.0") -->
+                <g transform="translate(875, 160)">
+                    <!-- Angled Spike -->
+                    <line x1="0" y1="20" x2="15" y2="-45" class="heavy-hardware" stroke-linecap="round" />
+                    <line x1="0" y1="20" x2="-4" y2="40" class="heavy-hardware" stroke-linecap="round" stroke-dasharray="4" opacity="0.4" /> <!-- inside wood -->
+                    <!-- Angle Arc -->
+                    <path d="M 0 -20 A 20 20 0 0 1 12 -20" fill="none" stroke="#ef4444" stroke-width="1.5" />
+                    <text x="-5" y="-25" text-anchor="end" class="text-xs font-bold text-red-600">15°-20°</text>
+                    <!-- Label -->
+                    <text x="0" y="-60" text-anchor="middle" class="font-bold text-sm text-slate-800">Release Spike</text>
+                    <text x="0" y="-75" text-anchor="middle" class="text-xs text-slate-600">(Angled Forward)</text>
+                </g>
+
+            </svg>
+        </div>
+        
+        <div class="mt-8 bg-blue-50 border-l-4 border-blue-500 p-4 rounded text-sm text-blue-900 shadow-sm">
+            <strong>Key Notes for Drilling:</strong>
+            <ul class="list-disc ml-5 mt-2 space-y-1">
+                <li>Double check that the U-Bolt and axle perfectly clear the width of the A-frame so the arm swings without catching.</li>
+                <li>Make sure you place <strong>wide washers</strong> on the top and bottom of the thick Counterweight eye bolt at the 1.5" mark to prevent the nut/head from crushing into the fir grain.</li>
+                <li>The trigger bolt (at 45") and sling tie-off (at 51") sit safely behind the arc of the release ring, preventing tangles.</li>
+                <li>To safely carve the 0.625" deep cradle for the 1.25" OD pipe, make repeated shallow passes with a circular saw or hand saw, then chisel/file it round.</li>
+            </ul>
+        </div>
+    </div>
+
+</body>
+</html>

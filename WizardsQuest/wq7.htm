@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wizard's Quest Prototype</title>
+    <style>
+        :root {
+            --bg-color: #2c3e50;
+            --text-color: #ecf0f1;
+            --region-1: #f1c40f; 
+            --region-2: #2ecc71; 
+            --region-3: #27ae60; 
+            --region-4: #e74c3c; 
+            --region-5: #8e44ad; 
+            --region-6: #95a5a6; 
+            --water: #3498db;
+            --castle: #34495e;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* --- LAYOUT --- */
+        #game-layout {
+            display: flex;
+            flex: 1;
+            height: 100%;
+            position: relative;
+        }
+
+        #map-area {
+            flex: 1;
+            position: relative;
+            background: #222;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #sidebar {
+            width: 300px;
+            background: rgba(0,0,0,0.85);
+            border-left: 1px solid #444;
+            display: flex;
+            flex-direction: column;
+            padding: 10px;
+            gap: 15px;
+            z-index: 10;
+        }
+
+        /* --- MAP LAYERS --- */
+        #map-wrapper {
+            position: relative;
+            width: 800px;
+            height: 700px;
+            box-shadow: 0 0 50px rgba(0,0,0,0.8);
+        }
+
+        #map-image {
+            position: absolute;
+            inset: 0;
+            background-image: url('wizardsquest.png');
+            background-size: 100% 100%;
+            opacity: 0.5;
+            pointer-events: none;
+        }
+
+        svg {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            overflow: visible;
+        }
+
+        /* --- GAME PIECES --- */
+        .territory {
+            stroke: rgba(0,0,0,0.3);
+            stroke-width: 0.5;
+            transition: fill-opacity 0.2s;
+            cursor: pointer;
+            fill-opacity: 0.4;
+        }
+        .territory:hover { stroke: white; stroke-width: 2; fill-opacity: 0.6; }
+        .territory.selected { stroke: #f1c40f; stroke-width: 3; fill-opacity: 0.7; }
+        .territory.valid-target { fill: rgba(255, 0, 0, 0.3); stroke: red; stroke-width: 2; stroke-dasharray: 5; }
+
+        .token-group { pointer-events: none; }
+        .token-base { stroke: white; stroke-width: 1; }
+        .token-text { font-size: 8px; font-weight: bold; fill: white; text-anchor: middle; dominant-baseline: central; }
+        
+        /* Special Units */
+        .unit-dragon { fill: #c0392b; stroke: #f1c40f; stroke-width: 2; }
+        .unit-wizard { fill: #8e44ad; stroke: #ecf0f1; stroke-width: 2; }
+        .unit-hero { fill: #f39c12; stroke: white; stroke-width: 1; }
+        .unit-sorcerer { fill: #9b59b6; stroke: white; stroke-width: 1; }
+        .treasure-icon { font-size: 8px; }
+
+        /* Structures */
+        .structure-bridge { stroke: #8d6e63; stroke-width: 3; fill: none; pointer-events: none; }
+        .structure-tunnel { stroke: #fff; stroke-width: 2; stroke-dasharray: 4, 3; fill: none; pointer-events: none; opacity: 0.5; }
+
+        /* --- UI COMPONENTS --- */
+        .panel { background: rgba(255,255,255,0.05); padding: 10px; border-radius: 6px; }
+        .panel h3 { margin: 0 0 10px 0; font-size: 1rem; color: #f39c12; border-bottom: 1px solid #555; padding-bottom: 5px;}
+        
+        button {
+            background: #2980b9; color: white; border: none; padding: 8px;
+            border-radius: 4px; cursor: pointer; width: 100%; margin-top: 5px;
+            font-weight: bold; transition: background 0.2s;
+        }
+        button:hover { background: #3498db; }
+        button:disabled { background: #555; cursor: not-allowed; opacity: 0.7; }
+        button.action-btn { background: #e67e22; font-size: 1.1rem; padding: 12px; }
+        button.action-btn:hover { background: #d35400; }
+
+        /* Setup Modal */
+        #modal-overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.9);
+            display: flex; align-items: center; justify-content: center; z-index: 100;
+        }
+        #setup-box {
+            background: #2c3e50; padding: 30px; border-radius: 10px; border: 2px solid #f39c12;
+            width: 400px; text-align: center;
+        }
+        .player-row {
+            display: flex; align-items: center; justify-content: space-between;
+            margin: 10px 0; background: rgba(0,0,0,0.2); padding: 8px; border-radius: 4px;
+        }
+        .color-swatch { width: 20px; height: 20px; border-radius: 50%; border: 1px solid #fff; }
+
+        #log-area {
+            flex: 1; overflow-y: auto; font-family: monospace; font-size: 0.85rem; color: #bdc3c7;
+            background: rgba(0,0,0,0.3); padding: 5px; border-radius: 4px;
+        }
+        .log-entry { margin-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,0.05); }
+        .log-turn { color: #f1c40f; font-weight: bold; margin-top: 8px; }
+        .log-battle { color: #e74c3c; }
+        .log-setup { color: #3498db; }
+        
+        #phase-display {
+            background: linear-gradient(90deg, #c0392b, #8e44ad);
+            padding: 10px; text-align: center; font-weight: bold; font-size: 1.2rem;
+            border-bottom: 2px solid #fff;
+        }
+    </style>
+</head>
+<body>
+
+<!-- SETUP MODAL -->
+<div id="modal-overlay">
+    <div id="setup-box">
+        <h1 style="color:#f1c40f;">Wizard's Quest</h1>
+        <p>3rd Edition Rules</p>
+        <div id="player-setup-list"></div>
+        <button onclick="Game.startGame()" class="action-btn">Start Game</button>
+    </div>
+</div>
+
+<div id="phase-display">Phase: Setup</div>
+
+<div id="game-layout">
+    <div id="map-area">
+        <div id="map-wrapper">
+            <div id="map-image"></div>
+            <div id="svg-layer"></div>
+        </div>
+    </div>
+
+    <div id="sidebar">
+        <!-- Turn Info -->
+        <div class="panel" id="turn-panel">
+            <h3 id="current-player-name">Player Setup</h3>
+            <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+                <span>Men: <b id="stat-men">0</b></span>
+                <span>Treasures: <b id="stat-treasures">0/3</b></span>
+            </div>
+            <div id="action-area">
+                <p>Waiting for game start...</p>
+            </div>
+        </div>
+
+        <!-- Selected Territory Info -->
+        <div class="panel">
+            <h3>Territory Info</h3>
+            <div id="selection-info">
+                <p style="color:#777;"><i>Select a region</i></p>
+            </div>
+        </div>
+
+        <!-- Map Controls -->
+        <div class="panel">
+            <h3>Calibration</h3>
+            <label style="font-size:0.8rem;">Image Opacity</label>
+            <input type="range" min="0" max="1" step="0.1" value="0.5" oninput="Game.setImageOpacity(this.value)">
+            <label style="font-size:0.8rem;">Flip Y-Axis <input type="checkbox" id="flip-check" checked onchange="Game.toggleFlip(this.checked)"></label>
+            <div style="margin-top:5px; display:flex; gap:5px;">
+                 <button style="font-size:0.8rem; background:#555;" onclick="Game.adjustOffset('x', -10)">←</button>
+                 <button style="font-size:0.8rem; background:#555;" onclick="Game.adjustOffset('x', 10)">→</button>
+                 <button style="font-size:0.8rem; background:#555;" onclick="Game.adjustOffset('y', -10)">↑</button>
+                 <button style="font-size:0.8rem; background:#555;" onclick="Game.adjustOffset('y', 10)">↓</button>
+            </div>
+        </div>
+
+        <!-- Game Log -->
+        <div class="panel" style="flex:1; display:flex; flex-direction:column;">
+            <h3>Game Log</h3>
+            <div id="log-area"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+// --- DATA DEFINITIONS ---
+
+const ADJACENCY = {
+    "C1":["1,1","1,2","1,3","5,1"], "C2":["2,5","2,6","3,2","3,3"], "C3":["2,3","2,4","3,1","6,1"], "C4":["2,2","5,2","5,3","6,3"],
+    "C5":["3,4","4,1","6,4","6,5"], "C6":["3,5","3,6","4,2","4,3"], "C7":["4,5","5,4","5,5","6,6"], "C8":["4,4","4,6","5,6","5,5"],
+    "1,1":["1,2","C1"], "1,2":["1,1","1,3","1,4","C1"], "1,3":["1,2","C1","2,1","5,1"], "1,4":["1,2","1,5","2,3","2,4"],
+    "1,5":["1,4","1,6","2,4","2,5"], "1,6":["1,5","2,5","2,6"], "2,1":["1,3","5,1","2,2"], "2,2":["2,1","5,1","5,2","2,3","6,3","6,2","C4"],
+    "2,3":["1,4","2,4","2,2","6,1","6,2","C3"], "2,4":["2,5","2,3","3,1","3,2","1,4","1,5","C3"], "2,5":["2,4","2,6","1,5","1,6","3,2","C2"],
+    "2,6":["2,5","1,6","C2"], "3,1":["C3","3,2","3,4","6,1","6,2","2,4"], "3,2":["C2","3,3","3,1","3,4","2,4","2,5","5,6"],
+    "3,3":["C2","3,2","3,4","3,5","3,6"], "3,4":["C5","3,1","3,2","3,3","3,5","4,1","6,2","6,4"], "3,5":["C6","3,3","3,4","3,6","4,1","4,2"],
+    "3,6":["C6","3,3","3,5"], "4,1":["C5","3,4","3,5","4,2"], "4,2":["C6","3,5","4,1","4,3","4,4"], "4,3":["C6","4,2","4,4"],
+    "4,4":["4,2","4,3","4,5","4,6","C8"], "4,5":["4,4","4,6","5,5","C7"], "4,6":["4,4","4,5","5,5","5,6","C8"],
+    "5,1":["C1","2,1","2,2","1,3","5,2"], "5,2":["C4","5,3","5,4","5,1","2,2"], "5,3":["C4","5,2","5,4","6,3","6,6"],
+    "5,4":["C7","5,2","5,3","5,5","5,6","6,6"], "5,5":["4,6","4,5","5,4","5,6","C7"], "5,6":["4,6","5,4","5,5","3,2","C8"],
+    "6,1":["6,2","2,3","3,1","C3"], "6,2":["6,1","6,3","6,4","2,3","2,2","3,1","3,4"], "6,3":["2,2","6,4","6,2","6,5","6,6","C4","5,3"],
+    "6,4":["3,4","6,3","6,2","6,5","C5"], "6,5":["6,3","6,4","6,6","C5"], "6,6":["6,3","6,5","5,3","5,4","C7"]
+};
+
+// Simplified Map Data for Rendering
+const MAP_DATA = {
+    regions: [
+        { id: 1, name: "Golden Dunes", type:"plain", color: "var(--region-1)", territories: [
+            {id:"1,1", poly:"4,57 7,60 12,60 11,54 4,50"}, {id:"1,2", poly:"4,50 11,54 14,52 10,44 10,37 7,36 3,36 2,42 5,45"},
+            {id:"1,3", poly:"14,52 17,52 17,47 15,43 17,39 10,37 10,44"}, {id:"1,4", poly:"4,32 9,33 17,36 17,33 15,29 6,26"},
+            {id:"1,5", poly:"6,26 15,29 16,23 13,19 5,21"}, {id:"1,6", poly:"5,21 13,19 14,15 12,8 2,17"}
+        ]},
+        { id: 2, name: "Whispery Meadow", type:"plain", color: "var(--region-2)", territories: [
+            {id:"2,1", poly:"15,43 17,47 21,48 24,40 17,39"}, {id:"2,2", poly:"21,48 26,51 30,60 36,59 36,55 30,48 31,43 28,42 24,40"},
+            {id:"2,3", poly:"17,33 17,36 29,39 32,41 32,39 32,35 28,34 29,30 25,31"}, {id:"2,4", poly:"17,33 25,31 29,30 31,28 29,24 24,23 16,23 15,29"},
+            {id:"2,5", poly:"13,19 16,23 24,23 25,20 29,15 26,15 22,16 14,15"}, {id:"2,6", poly:"14,15 22,16 22,10 18,8 12,8"}
+        ]},
+        { id: 3, name: "Misty Forest", type:"forest", color: "var(--region-3)", territories: [
+            {id:"3,1", poly:"31,28 39,29 42,28 43,26 38,20 34,22 29,24"}, {id:"3,2", poly:"24,23 29,24 34,22 38,20 39,17 37,12 32,10 31,13 29,15 25,20"},
+            {id:"3,3", poly:"32,10 37,12 42,10 42,8 42,4 40,2 36,1 32,4"}, {id:"3,4", poly:"38,20 43,26 45,25 47,25 47,21 45,19 46,15 42,10 37,12 39,17"},
+            {id:"3,5", poly:"42,8 42,10 46,15 50,13 52,14 54,11 52,8"}, {id:"3,6", poly:"42,8 52,8 55,2 46,3 42,4"}
+        ]},
+        { id: 4, name: "Field of Fallen", type:"plain", color: "var(--region-4)", territories: [
+            {id:"4,1", poly:"45,19 47,21 53,20 59,18 52,14 50,13 46,15"}, {id:"4,2", poly:"52,14 59,18 66,18 69,15 62,11 57,12 54,11"},
+            {id:"4,3", poly:"62,11 69,15 72,14 73,9 72,4 68,8 63,7"}, {id:"4,4", poly:"66,18 69,15 72,14 76,17 76,23 78,27 78,33 79,38 76,38 72,33 73,27 70,24 71,19"},
+            {id:"4,5", poly:"65,36 70,24 73,27 72,33 69,39 66,39"}, {id:"4,6", poly:"72,33 76,38 74,41 74,46 72,46 71,42 69,39"}
+        ]},
+        { id: 5, name: "Ancient Forest", type:"forest", color: "var(--region-5)", territories: [
+            {id:"5,1", poly:"17,47 21,48 26,51 30,60 30,66 25,64 20,63 21,54 17,52"}, {id:"5,2", poly:"30,60 36,59 46,59 53,62 53,66 30,66"},
+            {id:"5,3", poly:"46,59 46,55 51,49 55,50 59,52 57,57 53,62"}, {id:"5,4", poly:"53,62 57,57 59,52 55,50 58,46 64,44 65,48 66,54 65,60 58,64 53,66"},
+            {id:"5,5", poly:"65,48 64,44 66,39 69,39 71,42"}, {id:"5,6", poly:"65,48 71,42 72,46 74,46 77,47 76,52 71,54 66,54"}
+        ]},
+        { id: 6, name: "Crystal Mountains", type:"mountain", color: "var(--region-6)", territories: [
+            {id:"6,1", poly:"32,35 32,39 36,39 42,33 42,28 39,29 37,33"}, {id:"6,2", poly:"32,39 32,41 37,42 31,43 30,48 36,45 43,40 46,33 45,25 43,26 42,28 42,33 36,39"},
+            {id:"6,3", poly:"30,48 36,45 41,48 49,42 53,40 51,49 46,55 41,53 36,55"}, {id:"6,4", poly:"36,45 41,48 49,42 50,33 50,28 48,28 47,25 45,25 46,33 43,40"},
+            {id:"6,5", poly:"49,42 50,33 50,28 53,27 54,32 58,33 53,40"}, {id:"6,6", poly:"53,40 58,33 59,36 57,43 58,46 55,50 51,49"}
+        ]}
+    ],
+    castles: [
+        {id:"C1", poly:"12,60 16,63 20,63 21,54 17,52 14,52 11,54"}, {id:"C2", poly:"23,6 22,10 22,16 26,15 29,15 31,13 32,10 32,4"},
+        {id:"C3", poly:"29,30 28,34 32,35 37,33 39,29 31,28"}, {id:"C4", poly:"36,59 46,59 46,55 41,53 36,55"},
+        {id:"C5", poly:"47,21 47,25 48,28 50,28 53,27 54,23 53,20"}, {id:"C6", poly:"52,8 55,2 57,5 63,7 62,11 57,12 54,11"},
+        {id:"C7", poly:"57,43 59,36 65,36 66,39 64,44 58,46"}, {id:"C8", poly:"74,46 74,41 76,38 79,38 80,43 77,47"}
+    ]
+};
+
+const PHASE = {
+    SETUP_PLAYERS: -1,
+    SETUP_CASTLE: 0,
+    SETUP_ORC_FILL: 1,
+    SETUP_PLAYER_CLAIM: 2,
+    SETUP_TREASURE: 3,
+    SETUP_REINFORCE: 4,
+    ORC_SPAWN: 5,
+    ORC_FRENZY: 6,
+    DRAGON: 7,
+    WIZARD: 8,
+    PLAYER_TURN: 9
+};
+
+const TREASURE_TYPES = ['Crown', 'Ring', 'Chest'];
+
+class GameState {
+    constructor() {
+        this.players = [];
+        this.currentPlayerIdx = 0;
+        this.phase = PHASE.SETUP_PLAYERS;
+        this.territoryState = {}; 
+        this.turnCount = 1;
+        this.calibration = { x: 0, y: 0, sx: 10, sy: 10, flip: true };
+        this.selectedSource = null;
+        this.hidingTreasureIdx = 0; // Tracks which treasure type is being hidden
+        this.hidingPlayerIdx = 0;   // Tracks who is doing the hiding
+        
+        this.initMapState();
+    }
+
+    initMapState() {
+        const allIds = [];
+        MAP_DATA.regions.forEach(r => r.territories.forEach(t => allIds.push(t.id)));
+        MAP_DATA.castles.forEach(c => allIds.push(c.id));
+        
+        allIds.forEach(id => {
+            // Owner: 'orc' | playerId | null
+            this.territoryState[id] = { 
+                owner: null, count: 0, 
+                dragon: false, wizard: false, 
+                treasures: [], 
+                hero: false, sorcerer: false
+            };
+        });
+    }
+
+    addPlayer(type, color, name) {
+        this.players.push({
+            id: this.players.length,
+            type: type, color: color, name: name,
+            treasuresFound: 0,
+            menAvailable: 0,
+            treasuresToHide: [], // List of treasures this player must hide for OTHERS
+            isAlive: true
+        });
+    }
+
+    // --- GAME LOOP ---
+
+    nextPhase() {
+        switch(this.phase) {
+            case PHASE.SETUP_CASTLE:
+                // Check if all players have a castle
+                if(this.players.every(p => Object.values(this.territoryState).some(t => t.owner === p.id && t.isCastle))) {
+                    this.phase = PHASE.SETUP_ORC_FILL;
+                    this.performOrcSetup();
+                } else {
+                    this.nextPlayerLoop();
+                }
+                break;
+
+            case PHASE.SETUP_ORC_FILL:
+                 // Done automatically, move to Claim
+                 this.phase = PHASE.SETUP_PLAYER_CLAIM;
+                 this.logTurn("Setup: Claim Territories");
+                 this.currentPlayerIdx = 0;
+                 break;
+
+            case PHASE.SETUP_PLAYER_CLAIM:
+                // Check if map full
+                if(!this.hasEmptyTerritories()) {
+                    this.phase = PHASE.SETUP_TREASURE;
+                    this.logTurn("Setup: Hide Treasures");
+                    this.setupTreasurePhase();
+                } else {
+                    this.nextPlayerLoop();
+                }
+                break;
+
+            case PHASE.SETUP_TREASURE:
+                // Check if all treasures hidden
+                if(this.hidingPlayerIdx >= this.players.length) {
+                    this.phase = PHASE.SETUP_REINFORCE;
+                    this.logTurn("Setup: Reinforcements");
+                    this.players.forEach(p => p.menAvailable = 5); // Rulebook says "min 4", usually start with some
+                    this.currentPlayerIdx = 0;
+                }
+                break;
+
+            case PHASE.SETUP_REINFORCE:
+                 if(this.players.every(p => p.menAvailable === 0)) {
+                    this.logTurn("--- TURN 1 START ---");
+                    this.phase = PHASE.ORC_SPAWN;
+                    this.handleOrcPhase();
+                } else {
+                    if(this.players[this.currentPlayerIdx].menAvailable === 0) this.nextPlayerLoop();
+                }
+                break;
+
+            case PHASE.ORC_SPAWN: 
+                // Handled in method
+                break; 
+
+            case PHASE.DRAGON:
+                this.handleDragonPhase();
+                break;
+
+            case PHASE.WIZARD:
+                this.handleWizardPhase();
+                break;
+
+            case PHASE.PLAYER_TURN:
+                this.nextPlayerLoop();
+                if(this.currentPlayerIdx === 0) {
+                    this.turnCount++;
+                    this.logTurn(`--- TURN ${this.turnCount} ---`);
+                    this.phase = PHASE.ORC_SPAWN;
+                    this.handleOrcPhase();
+                } else {
+                    this.startPlayerTurn();
+                }
+                break;
+        }
+        this.updateHUD();
+        Game.render();
+    }
+
+    nextPlayerLoop() {
+        this.currentPlayerIdx = (this.currentPlayerIdx + 1) % this.players.length;
+    }
+
+    // --- SETUP ACTIONS ---
+
+    performOrcSetup() {
+        this.logTurn("Setup: Orc Invasion");
+        // 1. Fill empty castles
+        for(let id in this.territoryState) {
+            if(id.startsWith('C') && this.territoryState[id].owner === null) {
+                this.setOwner(id, 'orc', 2);
+            }
+        }
+        // 2. Fill 2 random spots per region
+        MAP_DATA.regions.forEach(r => {
+            let picks = 0;
+            let attempts = 0;
+            while(picks < 2 && attempts < 20) {
+                const randT = r.territories[Math.floor(Math.random() * r.territories.length)];
+                if(this.territoryState[randT.id].owner === null) {
+                    this.setOwner(randT.id, 'orc', 2);
+                    picks++;
+                }
+                attempts++;
+            }
+        });
+        this.nextPhase();
+    }
+
+    setupTreasurePhase() {
+        // Assign treasures to be hidden
+        // Player 0 hides Player 1's treasures
+        // Player 1 hides Player 2's...
+        // Last Player hides Player 0's
+        this.players.forEach((p, i) => {
+            const targetPlayer = this.players[(i + 1) % this.players.length];
+            p.treasuresToHide = TREASURE_TYPES.map(t => ({ type: t, owner: targetPlayer.id }));
+        });
+        this.hidingPlayerIdx = 0;
+        this.hidingTreasureIdx = 0;
+    }
+
+    // --- GAMEPLAY ACTIONS ---
+
+    handleTerritoryClick(id) {
+        const t = this.territoryState[id];
+        const p = this.players[this.currentPlayerIdx];
+
+        // 1. CASTLE SETUP
+        if(this.phase === PHASE.SETUP_CASTLE) {
+            if(id.startsWith('C') && t.owner === null) {
+                this.setOwner(id, p.id, 1);
+                t.isCastle = true;
+                this.log(`${p.name} claims Castle ${id}`);
+                this.nextPhase();
+            }
+        }
+        // 2. CLAIM EMPTY
+        else if(this.phase === PHASE.SETUP_PLAYER_CLAIM) {
+            if(t.owner === null) {
+                this.setOwner(id, p.id, 1);
+                this.log(`${p.name} claims ${id}`);
+                this.nextPhase();
+            }
+        }
+        // 3. HIDE TREASURE
+        else if(this.phase === PHASE.SETUP_TREASURE) {
+            const hider = this.players[this.hidingPlayerIdx];
+            if(hider.treasuresToHide.length > 0) {
+                // Rule: Hide in enemy territories (usually Orcs or other players)
+                // We'll allow hiding anywhere not owned by the owner of the treasure
+                const treasure = hider.treasuresToHide[0];
+                if(t.owner !== treasure.owner) {
+                    t.treasures.push(treasure);
+                    hider.treasuresToHide.shift();
+                    this.log(`${hider.name} hid ${treasure.type}.`);
+                    
+                    if(hider.treasuresToHide.length === 0) {
+                        this.hidingPlayerIdx++;
+                    }
+                    this.nextPhase();
+                } else {
+                    this.log("Cannot hide treasure in owner's land!");
+                }
+            }
+        }
+        // 4. REINFORCE
+        else if(this.phase === PHASE.SETUP_REINFORCE || (this.phase === PHASE.PLAYER_TURN && p.menAvailable > 0)) {
+            if(t.owner === p.id) {
+                t.count++;
+                p.menAvailable--;
+                this.log(`Reinforced ${id}`);
+                
+                // Buying Hero/Sorc Logic could go here (click HUD button usually)
+                
+                this.updateHUD();
+                Game.render();
+                if(p.menAvailable === 0 && this.phase === PHASE.SETUP_REINFORCE) this.nextPhase();
+            }
+        }
+        // 5. ATTACK/MOVE
+        else if(this.phase === PHASE.PLAYER_TURN && p.menAvailable === 0) {
+            if(this.selectedSource === null) {
+                if(t.owner === p.id && t.count > 1) {
+                    this.selectedSource = id;
+                    Game.render();
+                } else if (t.owner === p.id && t.count <= 1) {
+                    this.log("Need at least 2 units to move/attack.");
+                }
+            } else {
+                if(this.selectedSource === id) {
+                    this.selectedSource = null; // Deselect
+                } else {
+                    this.resolveMove(this.selectedSource, id);
+                }
+                Game.render();
+            }
+        }
+    }
+
+    resolveMove(fromId, toId) {
+        const adj = ADJACENCY[fromId] || [];
+        if(!adj.includes(toId)) {
+            this.log("Not adjacent!");
+            return;
+        }
+
+        const source = this.territoryState[fromId];
+        const target = this.territoryState[toId];
+        const p = this.players[this.currentPlayerIdx];
+
+        // Move Friendly
+        if(target.owner === p.id) {
+            target.count++;
+            source.count--;
+            this.log("Moved 1 unit.");
+        }
+        // Attack
+        else {
+            this.resolveBattle(fromId, toId, source, target);
+        }
+    }
+
+    resolveBattle(fromId, toId, source, target) {
+        // DIE RANGE LOGIC
+        // Attacker: min(Units, 4) + Hero(1) + Sorc(2)
+        // Defender: min(Units, 4) + Hero(1) + Sorc(2) + Terrain(1) + Castle(2) + Bridge/Tunnel(2)
+        
+        // 1. Calculate Scores
+        const calcScore = (t, isDef) => {
+            let score = Math.min(t.count, 4);
+            if(t.hero) score += 1;
+            if(t.sorcerer) score += 2;
+            if(isDef) {
+                // Determine Terrain
+                let region = MAP_DATA.regions.find(r => r.territories.some(te => te.id === toId));
+                if(region && (region.type === 'forest' || region.type === 'mountain')) score += 1;
+                if(toId.startsWith('C')) score += 2;
+                // Simplified bridge check
+                if( (fromId==="1,2"&&toId==="1,4") || (fromId==="1,4"&&toId==="1,2") ||
+                    (fromId==="2,2"&&toId==="2,3") || (fromId==="2,3"&&toId==="2,2") ||
+                    (fromId==="3,2"&&toId==="5,6") || (fromId==="5,6"&&toId==="3,2") ) score += 2;
+            }
+            return score;
+        };
+
+        const attScore = calcScore(source, false);
+        const defScore = calcScore(target, true);
+
+        // 2. Roll Dice
+        const attRoll = Math.floor(Math.random() * 6) + 1;
+        const defRoll = Math.floor(Math.random() * 6) + 1;
+
+        this.log(`<span class="log-battle">Battle: ${fromId} -> ${toId}</span>`);
+        this.log(`Att: Roll ${attRoll} vs Range ${attScore}`);
+        this.log(`Def: Roll ${defRoll} vs Range ${defScore}`);
+
+        let attHit = attRoll <= attScore;
+        let defHit = defRoll <= defScore;
+
+        if(attHit && !defHit) {
+            // Defender takes hit
+            target.count--;
+            this.log("Defender hit!");
+            if(target.count <= 0) this.captureTerritory(fromId, toId);
+        } else if(!attHit && defHit) {
+            // Attacker takes hit
+            source.count--;
+            this.log("Attacker hit!");
+        } else if(attHit && defHit) {
+            // Both hit
+            target.count--;
+            source.count--;
+            this.log("Both hit!");
+            if(target.count <= 0) this.captureTerritory(fromId, toId);
+        } else {
+            this.log("Stalemate.");
+        }
+    }
+
+    captureTerritory(fromId, toId) {
+        const source = this.territoryState[fromId];
+        const target = this.territoryState[toId];
+        const p = this.players[this.currentPlayerIdx];
+
+        target.owner = p.id;
+        target.count = 1;
+        source.count--;
+        
+        // Handle Treasures
+        if(target.treasures.length > 0) {
+            // Check if any belong to current player
+            const myTreasures = target.treasures.filter(tr => tr.owner === p.id);
+            if(myTreasures.length > 0) {
+                myTreasures.forEach(tr => {
+                    this.log(`<b>RECOVERED ${tr.type}!</b>`);
+                    p.treasuresFound++;
+                    // Remove from map
+                    target.treasures = target.treasures.filter(t => t !== tr);
+                });
+            }
+        }
+        this.log("<b>Territory Captured!</b>");
+    }
+
+    // --- PHASES IMPLEMENTATION ---
+
+    handleOrcPhase() {
+        this.logTurn("Phase: Orcs");
+        // Count total orcs logic? Or per territory?
+        // Rule: Die Range is 1 per Orc.
+        // Growth: +1 to each orc territory, max 4.
+        // Frenzy: If at 4, attack random adjacent.
+        
+        let battles = 0;
+        for(let id in this.territoryState) {
+            const t = this.territoryState[id];
+            if(t.owner === 'orc') {
+                if(t.count < 4) {
+                    t.count++;
+                } else {
+                    // Frenzy logic (simplified)
+                    const adj = ADJACENCY[id];
+                    const targetId = adj[Math.floor(Math.random()*adj.length)];
+                    const target = this.territoryState[targetId];
+                    if(target.owner !== 'orc') {
+                        // Orc Attack
+                        this.log(`Orcs frenzy from ${id} to ${targetId}`);
+                        // Single round combat
+                        const orcRoll = Math.floor(Math.random()*6)+1;
+                        if(orcRoll <= 4) { // Orc range 4
+                            target.count--;
+                            if(target.count <= 0) {
+                                target.owner = 'orc';
+                                target.count = 2; // Expand
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        setTimeout(() => { this.phase = PHASE.DRAGON; this.nextPhase(); }, 1500);
+    }
+
+    handleDragonPhase() {
+        this.logTurn("Phase: Dragon");
+        const allKeys = Object.keys(this.territoryState);
+        
+        // Remove old
+        for(let id in this.territoryState) this.territoryState[id].dragon = false;
+        
+        // Place new
+        const loc = allKeys[Math.floor(Math.random() * allKeys.length)];
+        this.territoryState[loc].dragon = true;
+        this.log(`Dragon at ${loc}`);
+
+        const t = this.territoryState[loc];
+        if(t.owner !== 'orc' && t.count > 0) {
+            const eat = Math.floor(Math.random()*6)+1 <= 6 ? 2 : 0; // Range 6, hits pretty much always?
+            t.count = Math.max(0, t.count - 2);
+            this.log(`Dragon eats 2 units.`);
+            if(t.count===0) t.owner = null;
+        }
+        setTimeout(() => { this.phase = PHASE.WIZARD; this.nextPhase(); }, 1500);
+    }
+
+    handleWizardPhase() {
+        this.logTurn("Phase: Wizard");
+        const allKeys = Object.keys(this.territoryState);
+        for(let id in this.territoryState) this.territoryState[id].wizard = false;
+        
+        const loc = allKeys[Math.floor(Math.random() * allKeys.length)];
+        this.territoryState[loc].wizard = true;
+        this.log(`Wizard at ${loc}`);
+        
+        const t = this.territoryState[loc];
+        if(t.owner !== null && t.owner !== 'orc') {
+            t.count += 2; // Reinforce
+            this.log("Wizard reinforces +2");
+        }
+        setTimeout(() => { 
+            this.phase = PHASE.PLAYER_TURN; 
+            this.currentPlayerIdx = 0;
+            this.startPlayerTurn(); 
+        }, 1500);
+    }
+
+    startPlayerTurn() {
+        const p = this.players[this.currentPlayerIdx];
+        this.logTurn(`${p.name}'s Turn`);
+        
+        // 1. Calc Reinforcements (Count territories)
+        let territoryCount = Object.values(this.territoryState).filter(t => t.owner === p.id).length;
+        let men = Math.max(4, territoryCount); // 1 man per territory, min 4
+        
+        // Petition Card (Mock)
+        const cardRoll = Math.floor(Math.random()*6)+1;
+        if(cardRoll > 3) {
+            this.log("Drew Petition: +2 Men");
+            men += 2;
+        }
+
+        p.menAvailable = men;
+        this.updateHUD();
+    }
+
+    buyUnit(type) {
+        const p = this.players[this.currentPlayerIdx];
+        if(p.menAvailable >= 2) {
+            p.menAvailable -= 2;
+            // Mode to place hero? For simplicity, we'll just say click a territory to place hero next
+            this.log(`Bought ${type}. Click territory to place.`);
+            // In a real implementation, we'd set a specific sub-state "PLACING_HERO"
+        }
+    }
+
+    // --- UTILS ---
+    setOwner(id, owner, count) {
+        this.territoryState[id].owner = owner;
+        this.territoryState[id].count = count;
+    }
+    
+    hasEmptyTerritories() {
+        return Object.values(this.territoryState).some(t => t.owner === null);
+    }
+
+    log(msg) {
+        const div = document.createElement('div');
+        div.className = 'log-entry';
+        div.innerHTML = `> ${msg}`;
+        const area = document.getElementById('log-area');
+        area.appendChild(div);
+        area.scrollTop = area.scrollHeight;
+    }
+    
+    logTurn(msg) {
+        const div = document.createElement('div');
+        div.className = 'log-turn';
+        div.innerText = msg;
+        document.getElementById('log-area').appendChild(div);
+        document.getElementById('phase-display').innerText = msg;
+    }
+
+    updateHUD() {
+        const p = this.players[this.currentPlayerIdx] || {name:"-", color:"#fff", menAvailable:0};
+        const elName = document.getElementById('current-player-name');
+        elName.innerText = this.phase < 0 ? "Setup" : p.name;
+        elName.style.color = p.color;
+        document.getElementById('stat-men').innerText = p.menAvailable;
+        document.getElementById('stat-treasures').innerText = `${p.treasuresFound}/3`;
+        
+        let txt = "";
+        const hider = this.players[this.hidingPlayerIdx];
+
+        switch(this.phase) {
+            case PHASE.SETUP_CASTLE: txt = "Claim a Castle."; break;
+            case PHASE.SETUP_PLAYER_CLAIM: txt = "Claim empty Territory."; break;
+            case PHASE.SETUP_TREASURE: 
+                if(hider && hider.treasuresToHide.length > 0) {
+                    const t = hider.treasuresToHide[0];
+                    txt = `${hider.name}: Hide ${t.type} (Owner: P${t.owner})`;
+                }
+                break;
+            case PHASE.SETUP_REINFORCE: txt = `Place ${p.menAvailable} men.`; break;
+            case PHASE.PLAYER_TURN: 
+                if(p.menAvailable > 0) txt = `Place ${p.menAvailable} men.`;
+                else txt = "Select Source (Yellow) -> Attack Target.";
+                break;
+            default: txt = "Wait...";
+        }
+        document.getElementById('action-area').innerText = txt;
+
+         if(this.phase === PHASE.PLAYER_TURN && p.menAvailable === 0 && !document.getElementById('btn-end-turn')) {
+            const btn = document.createElement('button');
+            btn.id = 'btn-end-turn';
+            btn.innerText = "End Turn";
+            btn.onclick = () => { this.nextPhase(); };
+            document.getElementById('action-area').appendChild(btn);
+        }
+    }
+}
+
+// --- RENDERER ---
+
+const Game = {
+    state: new GameState(),
+    init: function() { this.setupModal(); this.renderMapBase(); this.render(); },
+    setupModal: function() {
+        const list = document.getElementById('player-setup-list');
+        const colors = ['#3498db', '#e74c3c', '#2ecc71', '#f1c40f'];
+        const names = ['Blue', 'Red', 'Green', 'Yellow'];
+        for(let i=0; i<4; i++) {
+            list.innerHTML += `<div class="player-row">
+                <div style="display:flex; gap:10px;"><div class="color-swatch" style="background:${colors[i]}"></div>
+                <input type="text" value="${names[i]}" id="p-name-${i}" style="width:100px;background:none;border:none;color:white;"></div>
+                <select id="p-type-${i}" style="background:#444;color:white;border:none;">
+                    <option value="human">Human</option><option value="ai">AI</option><option value="none" ${i>1?'selected':''}>None</option>
+                </select></div>`;
+        }
+    },
+    startGame: function() {
+        const colors = ['#3498db', '#e74c3c', '#2ecc71', '#f1c40f'];
+        for(let i=0; i<4; i++) {
+            const type = document.getElementById(`p-type-${i}`).value;
+            if(type !== 'none') this.state.addPlayer(type, colors[i], document.getElementById(`p-name-${i}`).value);
+        }
+        if(this.state.players.length < 2) { alert("2+ Players required"); return; }
+        document.getElementById('modal-overlay').style.display = 'none';
+        this.state.phase = PHASE.SETUP_CASTLE;
+        this.state.logTurn("Setup: Claim Castle");
+        this.state.updateHUD();
+    },
+    transform: function(x, y) {
+        const c = this.state.calibration;
+        let nx = x * c.sx + c.x;
+        let ny = c.flip ? (70 * c.sy) - (y * c.sy) : y * c.sy;
+        return [nx, ny + c.y];
+    },
+    getPolyPoints: function(polyStr) {
+        return polyStr.split(' ').map(pair => {
+            const [x,y] = pair.split(',').map(Number);
+            return this.transform(x,y).join(',');
+        }).join(' ');
+    },
+    getCentroid: function(polyStr) {
+        const points = polyStr.split(' ').map(p => { const [x,y] = p.split(',').map(Number); return {x,y}; });
+        let cx=0, cy=0; points.forEach(p=>{cx+=p.x; cy+=p.y;});
+        return this.transform(cx/points.length, cy/points.length);
+    },
+    renderMapBase: function() {
+        const svg = document.getElementById('svg-layer');
+        let html = `<svg viewBox="0 0 800 700" id="main-svg">`;
+        MAP_DATA.regions.forEach(r => r.territories.forEach(t => {
+            html += `<polygon class="territory" id="poly-${t.id}" fill="${r.color}" onclick="Game.state.handleTerritoryClick('${t.id}')"></polygon>`;
+        }));
+        MAP_DATA.castles.forEach(c => {
+             html += `<polygon class="territory castle" id="poly-${c.id}" onclick="Game.state.handleTerritoryClick('${c.id}')"></polygon>`;
+        });
+        html += `</svg>`;
+        svg.innerHTML = html;
+    },
+    render: function() {
+        // Update Geometry
+        MAP_DATA.regions.forEach(r => r.territories.forEach(t => {
+            const el = document.getElementById(`poly-${t.id}`);
+            if(el) {
+                el.setAttribute("points", this.getPolyPoints(t.poly));
+                if(this.state.selectedSource===t.id) el.classList.add('selected'); else el.classList.remove('selected');
+            }
+        }));
+        MAP_DATA.castles.forEach(c => {
+            const el = document.getElementById(`poly-${c.id}`);
+            if(el) {
+                el.setAttribute("points", this.getPolyPoints(c.poly));
+                if(this.state.selectedSource===c.id) el.classList.add('selected'); else el.classList.remove('selected');
+            }
+        });
+
+        // Clear dynamic
+        document.querySelectorAll('.token-group').forEach(e=>e.remove());
+        document.querySelectorAll('.structure-bridge').forEach(e=>e.remove());
+        document.querySelectorAll('.structure-tunnel').forEach(e=>e.remove());
+
+        const svg = document.getElementById('main-svg');
+        const svgNS = "http://www.w3.org/2000/svg";
+
+        // Structures
+        const structs = [{t:"bridge",f:"1,2",to:"1,4"},{t:"bridge",f:"2,2",to:"2,3"},{t:"tunnel",f:"3,2",to:"5,6"}];
+        structs.forEach(s => {
+            const getP = id => {
+                if(id.startsWith('C')) return MAP_DATA.castles.find(c=>c.id===id).poly;
+                for(let r of MAP_DATA.regions) for(let t of r.territories) if(t.id===id) return t.poly;
+            }
+            const p1=getP(s.f), p2=getP(s.to);
+            if(p1&&p2) {
+                const c1=this.getCentroid(p1), c2=this.getCentroid(p2);
+                const l=document.createElementNS(svgNS,"line");
+                l.setAttribute("x1",c1[0]); l.setAttribute("y1",c1[1]); l.setAttribute("x2",c2[0]); l.setAttribute("y2",c2[1]);
+                l.setAttribute("class", `structure-${s.t}`);
+                svg.appendChild(l);
+            }
+        });
+
+        // Units
+        for(let id in this.state.territoryState) {
+            const t = this.state.territoryState[id];
+            if(t.count>0 || t.dragon || t.wizard || t.treasures.length>0) {
+                let polyStr = "";
+                if(id.startsWith('C')) polyStr=MAP_DATA.castles.find(c=>c.id===id).poly;
+                else for(let r of MAP_DATA.regions) { const found=r.territories.find(te=>te.id===id); if(found) polyStr=found.poly; }
+                
+                if(polyStr) {
+                    const [cx, cy] = this.getCentroid(polyStr);
+                    const g = document.createElementNS(svgNS, "g");
+                    g.setAttribute("class","token-group");
+                    
+                    if(t.count>0) {
+                        const r=document.createElementNS(svgNS,"rect");
+                        r.setAttribute("x",cx-6); r.setAttribute("y",cy-6); r.setAttribute("width",12); r.setAttribute("height",12);
+                        r.setAttribute("class","token-base");
+                        let fill="#000";
+                        if(t.owner!=='orc') {
+                             const p=this.state.players.find(pl=>pl.id===t.owner);
+                             if(p) fill=p.color;
+                        }
+                        r.setAttribute("fill",fill);
+                        const txt=document.createElementNS(svgNS,"text");
+                        txt.setAttribute("x",cx); txt.setAttribute("y",cy); txt.setAttribute("class","token-text");
+                        txt.textContent=t.count;
+                        g.appendChild(r); g.appendChild(txt);
+                    }
+
+                    if(t.dragon) {
+                        const c=document.createElementNS(svgNS,"circle");
+                        c.setAttribute("cx",cx+8); c.setAttribute("cy",cy-8); c.setAttribute("r",4); c.setAttribute("class","unit-dragon");
+                        g.appendChild(c);
+                    }
+                    if(t.wizard) {
+                        const c=document.createElementNS(svgNS,"circle");
+                        c.setAttribute("cx",cx-8); c.setAttribute("cy",cy-8); c.setAttribute("r",4); c.setAttribute("class","unit-wizard");
+                        g.appendChild(c);
+                    }
+                    if(t.treasures.length>0) {
+                         const txt=document.createElementNS(svgNS,"text");
+                         txt.setAttribute("x",cx); txt.setAttribute("y",cy+12); 
+                         txt.setAttribute("class","token-text treasure-icon");
+                         txt.textContent = "💎"; // Simple icon for now
+                         g.appendChild(txt);
+                    }
+
+                    svg.appendChild(g);
+                }
+            }
+        }
+    },
+    // UI Helpers
+    setImageOpacity: v => document.getElementById('map-image').style.opacity=v,
+    toggleFlip: v => {Game.state.calibration.flip=v; Game.render();},
+    adjustOffset: (a,v) => {Game.state.calibration[a]+=v; Game.render();}
+};
+
+window.onload = () => Game.init();
+</script>
+</body>
+</html>

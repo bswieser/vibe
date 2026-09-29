@@ -1,0 +1,191 @@
+[
+  {
+    "id": 0,
+    "templateId": "Template_1",
+    "color": "#31b52d",
+    "n": 5,
+    "e": 1,
+    "s": 5,
+    "w": 4
+  },
+  {
+    "id": 1,
+    "templateId": "Template_2",
+    "color": "#4066e5",
+    "n": 11,
+    "e": 2,
+    "s": 6,
+    "w": 0
+  },
+  {
+    "id": 2,
+    "templateId": "Template_3",
+    "color": "#f26d21",
+    "n": 12,
+    "e": 3,
+    "s": 7,
+    "w": 1
+  },
+  {
+    "id": 3,
+    "templateId": "Template_1",
+    "color": "#4066e5",
+    "n": 16,
+    "e": 4,
+    "s": 8,
+    "w": 2
+  },
+  {
+    "id": 4,
+    "templateId": "Template_1",
+    "color": "#31b52d",
+    "n": 17,
+    "e": 0,
+    "s": 9,
+    "w": 3
+  },
+  {
+    "id": 5,
+    "templateId": "Template_4",
+    "color": "#f26d21",
+    "n": 0,
+    "e": 6,
+    "s": 0,
+    "w": 10
+  },
+  {
+    "id": 6,
+    "templateId": "Template_5",
+    "color": "#31b52d",
+    "n": 1,
+    "e": 7,
+    "s": 11,
+    "w": 5
+  },
+  {
+    "id": 7,
+    "templateId": "Template_6",
+    "color": "#4066e5",
+    "n": 2,
+    "e": 8,
+    "s": 12,
+    "w": 6
+  },
+  {
+    "id": 8,
+    "templateId": "Template_7",
+    "color": "#c247a8",
+    "n": 3,
+    "e": 9,
+    "s": 13,
+    "w": 7
+  },
+  {
+    "id": 9,
+    "templateId": "Template_8",
+    "color": "#f26d21",
+    "n": 4,
+    "e": 10,
+    "s": 14,
+    "w": 8
+  },
+  {
+    "id": 10,
+    "templateId": "Template_9",
+    "color": "#31b52d",
+    "n": 18,
+    "e": 5,
+    "s": 15,
+    "w": 9
+  },
+  {
+    "id": 11,
+    "templateId": "Template_10",
+    "color": "#c247a8",
+    "n": 6,
+    "e": 12,
+    "s": 1,
+    "w": 15
+  },
+  {
+    "id": 12,
+    "templateId": "Template_11",
+    "color": "#c247a8",
+    "n": 7,
+    "e": 13,
+    "s": 2,
+    "w": 11
+  },
+  {
+    "id": 13,
+    "templateId": "Template_12",
+    "color": "#31b52d",
+    "n": 8,
+    "e": 14,
+    "s": 16,
+    "w": 12
+  },
+  {
+    "id": 14,
+    "templateId": "Template_13",
+    "color": "#c247a8",
+    "n": 9,
+    "e": 15,
+    "s": 17,
+    "w": 13
+  },
+  {
+    "id": 15,
+    "templateId": "Template_14",
+    "color": "#c247a8",
+    "n": 10,
+    "e": 11,
+    "s": 18,
+    "w": 14
+  },
+  {
+    "id": 16,
+    "templateId": "Template_1",
+    "color": "#f26d21",
+    "n": 13,
+    "e": 17,
+    "s": 3,
+    "w": 20
+  },
+  {
+    "id": 17,
+    "templateId": "Template_1",
+    "color": "#c247a8",
+    "n": 14,
+    "e": 18,
+    "s": 4,
+    "w": 16
+  },
+  {
+    "id": 18,
+    "templateId": "Template_15",
+    "color": "#f26d21",
+    "n": 15,
+    "e": 19,
+    "s": 10,
+    "w": 17
+  },
+  {
+    "id": 19,
+    "templateId": "Template_16",
+    "color": "#31b52d",
+    "n": 19,
+    "e": 20,
+    "s": 19,
+    "w": 18
+  },
+  {
+    "id": 20,
+    "templateId": "Template_1",
+    "color": "#f26d21",
+    "n": 20,
+    "e": 16,
+    "s": 20,
+    "w": 19
+  }
+]

@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tile Map Viewer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for scrollbar thumbs for better UX */
+        .thumb-active {
+            background-color: #60a5fa; /* A slightly darker blue when active */
+        }
+        .scroll-arrow:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        /* Ensure body takes full height for centering */
+        html, body {
+            height: 100%;
+            margin: 0;
+            font-family: 'Inter', sans-serif;
+        }
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center; /* Center content vertically */
+            overflow: hidden; /* Prevent body scrollbars if content is too large */
+        }
+        /* Prevent text selection during drag */
+        .no-select {
+            -webkit-user-select: none; /* Safari */
+            -moz-user-select: none; /* Firefox */
+            -ms-user-select: none; /* IE10+/Edge */
+            user-select: none; /* Standard */
+        }
+        #minimapCanvas {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 10;
+            border: 2px solid #f59e0b; /* amber-500 for minimap border */
+            background-color: rgba(55, 65, 81, 0.75); /* bg-gray-700 with some transparency */
+            backdrop-filter: blur(2px); /* Optional: blur effect for background */
+            cursor: pointer; /* Indicate minimap is interactive */
+        }
+        #minimapCanvas.panning {
+            cursor: grabbing;
+        }
+        /* Style for the zoom slider container */
+        #zoomControlContainer {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem; /* 8px */
+            margin-bottom: 1rem; /* 16px */
+            padding: 0.5rem; /* 8px */
+            background-color: #4b5563; /* bg-gray-600 */
+            border-radius: 0.375rem; /* rounded-md */
+            max-width: 28rem; /* max-w-md */
+            width: 100%;
+        }
+        #zoomSlider {
+            flex-grow: 1;
+        }
+        #mapCanvas {
+            cursor: grab; /* Default cursor for map */
+        }
+        #mapCanvas.panning {
+            cursor: grabbing; /* Cursor when panning */
+        }
+    </style>
+</head>
+<body class="bg-gray-800 text-white p-4 no-select">
+
+    <div class="main-container-wrapper flex flex-col items-center">
+        <h1 id="mainTitle" class="text-2xl font-bold text-center mb-4">Interactive Tile Map (100x100)</h1>
+
+        <div class="grid grid-cols-[auto_48px] gap-1 items-start max-w-max mx-auto">
+            <!-- Col 1: Map + HScroll -->
+            <div class="grid grid-rows-[auto_48px] gap-1">
+                <div id="viewportContainer" class="relative bg-gray-700 border-2 border-blue-500 overflow-hidden">
+                    <canvas id="mapCanvas"></canvas>
+                    <canvas id="minimapCanvas"></canvas>
+                </div>
+                <div id="hScrollbarContainer" class="bg-gray-600 rounded flex items-center p-1 h-[48px]">
+                    <button id="hLeftArrow" class="scroll-arrow px-3 py-2 bg-blue-600 hover:bg-blue-700 rounded-l focus:outline-none">-</button>
+                    <div id="hTrack" class="flex-grow h-full bg-gray-500 relative mx-1 rounded-sm">
+                        <div id="hThumb" class="bg-blue-400 h-full absolute rounded cursor-pointer hover:bg-blue-300"></div>
+                    </div>
+                    <button id="hRightArrow" class="scroll-arrow px-3 py-2 bg-blue-600 hover:bg-blue-700 rounded-r focus:outline-none">+</button>
+                </div>
+            </div>
+            <!-- Col 2: VScroll + Dummy -->
+            <div class="flex flex-col gap-1">
+                <div id="vScrollbarContainer" class="bg-gray-600 rounded flex flex-col items-center p-1 w-[48px]">
+                    <button id="vUpArrow" class="scroll-arrow px-2 py-3 bg-blue-600 hover:bg-blue-700 rounded-t w-full focus:outline-none">-</button>
+                    <div id="vTrack" class="flex-grow w-full bg-gray-500 relative my-1 rounded-sm">
+                        <div id="vThumb" class="bg-blue-400 w-full absolute rounded cursor-pointer hover:bg-blue-300"></div>
+                    </div>
+                    <button id="vDownArrow" class="scroll-arrow px-2 py-3 bg-blue-600 hover:bg-blue-700 rounded-b w-full focus:outline-none">+</button>
+                </div>
+                <div id="dummyWidget" class="bg-gray-600 rounded h-[48px] w-[48px] p-1"></div> <!-- Dummy Widget -->
+            </div>
+        </div>
+
+        <div id="zoomControlContainer" class="mt-4">
+            <label for="zoomSlider" class="text-sm whitespace-nowrap">Zoom:</label>
+            <input type="range" id="zoomSlider" min="20" max="200" value="100" step="1" class="w-full">
+            <span id="zoomValueLabel" class="text-sm w-12 text-right">1.00x</span>
+        </div>
+
+        <div id="debugInfo" class="p-3 bg-gray-700 rounded text-sm w-full max-w-md mx-auto text-left">
+            <p>Viewport World: (<span id="debugVWX">0</span>, <span id="debugVWY">0</span>)</p>
+            <p>Viewport Size: <span id="debugVW">0</span>x<span id="debugVH">0</span> pixels</p>
+            <p>World Size: <span id="debugWorldW">0</span>x<span id="debugWorldH">0</span> pixels (<span id="debugWorldTW">0</span>x<span id="debugWorldTH">0</span> tiles)</p>
+            <p>Land Tiles: <span id="landTileCount">0</span> (<span id="landTilePercentage">0</span>%)</p>
+            <p>Zoom Factor: <span id="debugZoomFactor">1.00</span>x</p>
+        </div>
+    </div>
+
+    <script>
+        // --- Constants ---
+        const TILE_SIZE = 20; // Base pixels per tile at 1x zoom
+        const WORLD_WIDTH_TILES = 100; 
+        const WORLD_HEIGHT_TILES = 100;
+        const WORLD_WIDTH_PX = WORLD_WIDTH_TILES * TILE_SIZE;
+        const WORLD_HEIGHT_PX = WORLD_HEIGHT_TILES * TILE_SIZE;
+        
+        const LAND_PERCENTAGE_TARGET = 0.10; 
+
+        // Island Generation Parameters
+        const NUM_ISLAND_SEEDS = 15; 
+        const ISLAND_GROW_PROBABILITY = 0.55; 
+        const MAX_ISLAND_SIZE_FACTOR = 2.5; 
+
+        // Viewport dimensions (fixed pixel size of the canvas)
+        const VIEWPORT_WIDTH_PX = 25 * TILE_SIZE; 
+        const VIEWPORT_HEIGHT_PX = 20 * TILE_SIZE; 
+
+        // Minimap constants
+        const MINIMAP_WIDTH_PX = 150; 
+        const MINIMAP_HEIGHT_PX = (WORLD_HEIGHT_PX / WORLD_WIDTH_PX) * MINIMAP_WIDTH_PX; 
+        const MINIMAP_TILE_WIDTH = MINIMAP_WIDTH_PX / WORLD_WIDTH_TILES; 
+        const MINIMAP_TILE_HEIGHT = MINIMAP_HEIGHT_PX / WORLD_HEIGHT_TILES;
+
+        // Zoom constants
+        const MIN_ZOOM_FACTOR = 0.2; 
+        const MAX_ZOOM_FACTOR = 2.0; 
+        const DEFAULT_ZOOM_FACTOR = 1.0;
+        const WHEEL_ZOOM_SENSITIVITY = 0.001;
+
+        // Tile types
+        const TILE_WATER = 0;
+        const TILE_LAND = 1;
+
+        // Tile Colors
+        const COLOR_WATER = '#3b82f6'; 
+        const COLOR_LAND = '#22c55e';  
+        const COLOR_MINIMAP_VIEWPORT = 'rgba(239, 68, 68, 0.9)'; 
+
+        // --- DOM Elements ---
+        let mapCanvas, mapCtx, minimapCanvas, minimapCtx;
+        let hLeftArrow, hRightArrow, hTrack, hThumb;
+        let vUpArrow, vDownArrow, vTrack, vThumb;
+        let viewportContainer, hScrollbarContainer, vScrollbarContainer;
+        let debugVWX, debugVWY, debugVW, debugVH, debugWorldW, debugWorldH, debugWorldTW, debugWorldTH;
+        let landTileCountEl, landTilePercentageEl, debugZoomFactorEl;
+        let zoomSlider, zoomValueLabel, mainTitleEl;
+
+        // --- State Variables ---
+        let viewportWorldX = 0; 
+        let viewportWorldY = 0; 
+        let worldData = []; 
+        let actualLandTiles = 0;
+        let currentZoomFactor = DEFAULT_ZOOM_FACTOR;
+
+        let isDraggingH = false; // For scrollbar thumb
+        let isDraggingV = false; // For scrollbar thumb
+        let isPanning = false;   // For Ctrl+mouse pan on main map
+        let isMinimapPanning = false; // For minimap pan
+
+        let panStartX, panStartY; // Used by both main map pan and minimap pan
+        let initialPanViewportX, initialPanViewportY; // Used by main map pan
+        let ctrlKeyPressed = false;
+
+        let dragStartX, dragStartY; // For scrollbar thumb drag
+        let initialViewportWorldX, initialViewportWorldY; // For scrollbar thumb drag
+
+        let offscreenMinimapCanvas, offscreenMinimapCtx;
+
+
+        // --- Initialization ---
+        window.onload = function() {
+            mapCanvas = document.getElementById('mapCanvas');
+            minimapCanvas = document.getElementById('minimapCanvas');
+            hLeftArrow = document.getElementById('hLeftArrow');
+            hRightArrow = document.getElementById('hRightArrow');
+            hTrack = document.getElementById('hTrack');
+            hThumb = document.getElementById('hThumb');
+            vUpArrow = document.getElementById('vUpArrow');
+            vDownArrow = document.getElementById('vDownArrow');
+            vTrack = document.getElementById('vTrack');
+            vThumb = document.getElementById('vThumb');
+            viewportContainer = document.getElementById('viewportContainer');
+            hScrollbarContainer = document.getElementById('hScrollbarContainer');
+            vScrollbarContainer = document.getElementById('vScrollbarContainer');
+            mainTitleEl = document.getElementById('mainTitle');
+
+            debugVWX = document.getElementById('debugVWX');
+            debugVWY = document.getElementById('debugVWY');
+            debugVW = document.getElementById('debugVW');
+            debugVH = document.getElementById('debugVH');
+            debugWorldW = document.getElementById('debugWorldW');
+            debugWorldH = document.getElementById('debugWorldH');
+            debugWorldTW = document.getElementById('debugWorldTW');
+            debugWorldTH = document.getElementById('debugWorldTH');
+            landTileCountEl = document.getElementById('landTileCount');
+            landTilePercentageEl = document.getElementById('landTilePercentage');
+            debugZoomFactorEl = document.getElementById('debugZoomFactor');
+
+            zoomSlider = document.getElementById('zoomSlider');
+            zoomValueLabel = document.getElementById('zoomValueLabel');
+
+            if (!mapCanvas || !minimapCanvas || !hLeftArrow || !hRightArrow || !hTrack || !hThumb ||
+                !vUpArrow || !vDownArrow || !vTrack || !vThumb || !viewportContainer ||
+                !hScrollbarContainer || !vScrollbarContainer || !landTileCountEl || !landTilePercentageEl ||
+                !zoomSlider || !zoomValueLabel || !debugZoomFactorEl || !mainTitleEl) {
+                console.error("One or more DOM elements are missing!");
+                const errorDiv = document.createElement('div');
+                errorDiv.className = 'fixed top-0 left-0 w-full p-4 bg-red-500 text-white text-center z-50';
+                errorDiv.textContent = 'Error: Could not initialize map components. Please check the console.';
+                document.body.prepend(errorDiv);
+                return;
+            }
+            
+            mainTitleEl.textContent = `Interactive Tile Map (${WORLD_WIDTH_TILES}x${WORLD_HEIGHT_TILES})`;
+
+            mapCtx = mapCanvas.getContext('2d');
+            minimapCtx = minimapCanvas.getContext('2d');
+
+            mapCanvas.width = VIEWPORT_WIDTH_PX;
+            mapCanvas.height = VIEWPORT_HEIGHT_PX;
+            viewportContainer.style.width = VIEWPORT_WIDTH_PX + 'px';
+            viewportContainer.style.height = VIEWPORT_HEIGHT_PX + 'px';
+
+            minimapCanvas.width = MINIMAP_WIDTH_PX;
+            minimapCanvas.height = MINIMAP_HEIGHT_PX;
+            
+            requestAnimationFrame(() => {
+                const viewportClientHeight = viewportContainer.clientHeight;
+                vScrollbarContainer.style.height = (viewportClientHeight) + 'px'; // Adjusted as per user's direct edit
+            });
+
+            zoomSlider.min = MIN_ZOOM_FACTOR * 100;
+            zoomSlider.max = MAX_ZOOM_FACTOR * 100;
+            zoomSlider.value = DEFAULT_ZOOM_FACTOR * 100;
+            zoomSlider.step = 1; 
+            zoomValueLabel.textContent = `${DEFAULT_ZOOM_FACTOR.toFixed(2)}x`;
+
+            generateWorld();
+            preRenderMinimapBackground(); 
+
+            // Scrollbar listeners
+            hLeftArrow.addEventListener('click', () => scrollHorizontal(-1));
+            hRightArrow.addEventListener('click', () => scrollHorizontal(1));
+            vUpArrow.addEventListener('click', () => scrollVertical(-1));
+            vDownArrow.addEventListener('click', () => scrollVertical(1));
+            hTrack.addEventListener('mousedown', handleTrackClick);
+            vTrack.addEventListener('mousedown', handleTrackClick);
+            hThumb.addEventListener('mousedown', handleThumbMouseDown); 
+            vThumb.addEventListener('mousedown', handleThumbMouseDown); 
+            
+            // Zoom and Pan listeners
+            zoomSlider.addEventListener('input', (e) => applyZoom(parseFloat(e.target.value) / 100));
+            mapCanvas.addEventListener('wheel', handleMouseWheelZoom, { passive: false });
+            mapCanvas.addEventListener('mousedown', handleMapMouseDown); 
+            minimapCanvas.addEventListener('mousedown', handleMinimapMouseDown); // New listener for minimap
+
+            document.addEventListener('mousemove', handleGlobalMouseMove); // Consolidated global mouse move
+            document.addEventListener('mouseup', handleGlobalMouseUp);     // Consolidated global mouse up
+            document.addEventListener('keydown', handleKeyDown);
+            document.addEventListener('keyup', handleKeyUp);
+            
+            redrawAll();
+        };
+
+        // --- World Generation ---
+        function generateWorld() {
+            console.time("WorldGeneration");
+            worldData = [];
+            for (let y = 0; y < WORLD_HEIGHT_TILES; y++) {
+                worldData[y] = new Array(WORLD_WIDTH_TILES).fill(TILE_WATER);
+            }
+            actualLandTiles = 0;
+            const targetTotalLandTiles = WORLD_WIDTH_TILES * WORLD_HEIGHT_TILES * LAND_PERCENTAGE_TARGET;
+            const averageIslandSize = Math.max(1, targetTotalLandTiles / NUM_ISLAND_SEEDS);
+
+            for (let i = 0; i < NUM_ISLAND_SEEDS; i++) {
+                if (actualLandTiles >= targetTotalLandTiles) break;
+                let seedX, seedY, attempts = 0;
+                do {
+                    seedX = Math.floor(Math.random() * WORLD_WIDTH_TILES);
+                    seedY = Math.floor(Math.random() * WORLD_HEIGHT_TILES);
+                    attempts++;
+                } while (worldData[seedY][seedX] === TILE_LAND && attempts < 100);
+                if (worldData[seedY][seedX] === TILE_LAND) continue; 
+
+                const queue = [[seedX, seedY]];
+                worldData[seedY][seedX] = TILE_LAND;
+                actualLandTiles++;
+                let currentIslandSize = 1;
+                const maxTilesForThisIsland = averageIslandSize * (Math.random() * (MAX_ISLAND_SIZE_FACTOR - 0.5) + 0.5);
+
+                while (queue.length > 0 && currentIslandSize < maxTilesForThisIsland && actualLandTiles < targetTotalLandTiles) {
+                    const [cx, cy] = queue.shift(); 
+                    const neighbors = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+                    for (let j = neighbors.length - 1; j > 0; j--) {
+                        const k = Math.floor(Math.random() * (j + 1));
+                        [neighbors[j], neighbors[k]] = [neighbors[k], neighbors[j]];
+                    }
+                    for (const [dx, dy] of neighbors) {
+                        const nx = cx + dx;
+                        const ny = cy + dy;
+                        if (nx >= 0 && nx < WORLD_WIDTH_TILES && ny >= 0 && ny < WORLD_HEIGHT_TILES &&
+                            worldData[ny][nx] === TILE_WATER) {
+                            if (Math.random() < ISLAND_GROW_PROBABILITY) {
+                                worldData[ny][nx] = TILE_LAND;
+                                actualLandTiles++;
+                                currentIslandSize++;
+                                queue.push([nx, ny]);
+                                if (currentIslandSize >= maxTilesForThisIsland || actualLandTiles >= targetTotalLandTiles) break;
+                            }
+                        }
+                    }
+                     if (currentIslandSize >= maxTilesForThisIsland || actualLandTiles >= targetTotalLandTiles) break;
+                }
+            }
+            console.log(`Generated world with ${actualLandTiles} land tiles (${((actualLandTiles / (WORLD_WIDTH_TILES * WORLD_HEIGHT_TILES)) * 100).toFixed(2)}%). Target was ${LAND_PERCENTAGE_TARGET*100}%.`);
+            console.timeEnd("WorldGeneration");
+        }
+        
+        function getTileType(tileX, tileY) {
+            if (tileX >= 0 && tileX < WORLD_WIDTH_TILES && tileY >= 0 && tileY < WORLD_HEIGHT_TILES) {
+                return worldData[tileY][tileX];
+            }
+            return TILE_WATER; 
+        }
+
+        function getTileColor(tileType) {
+            switch (tileType) {
+                case TILE_LAND: return COLOR_LAND;
+                case TILE_WATER:
+                default: return COLOR_WATER;
+            }
+        }
+        
+        // --- Zoom Handling ---
+        function applyZoom(newZoomFactor, mouseX, mouseY) { 
+            const oldZoomFactor = currentZoomFactor;
+            currentZoomFactor = Math.max(MIN_ZOOM_FACTOR, Math.min(MAX_ZOOM_FACTOR, newZoomFactor));
+            
+            zoomValueLabel.textContent = `${currentZoomFactor.toFixed(2)}x`;
+            zoomSlider.value = currentZoomFactor * 100;
+
+            const oldEffectiveViewportWidth = VIEWPORT_WIDTH_PX / oldZoomFactor;
+            const oldEffectiveViewportHeight = VIEWPORT_HEIGHT_PX / oldZoomFactor;
+            const newEffectiveViewportWidth = VIEWPORT_WIDTH_PX / currentZoomFactor;
+            const newEffectiveViewportHeight = VIEWPORT_HEIGHT_PX / currentZoomFactor;
+
+            let centerXWorld, centerYWorld;
+
+            if (mouseX !== undefined && mouseY !== undefined) {
+                const mouseWorldXBeforeZoom = viewportWorldX + mouseX / oldZoomFactor;
+                const mouseWorldYBeforeZoom = viewportWorldY + mouseY / oldZoomFactor;
+                viewportWorldX = mouseWorldXBeforeZoom - mouseX / currentZoomFactor;
+                viewportWorldY = mouseWorldYBeforeZoom - mouseY / currentZoomFactor;
+            } else {
+                centerXWorld = viewportWorldX + oldEffectiveViewportWidth / 2;
+                centerYWorld = viewportWorldY + oldEffectiveViewportHeight / 2;
+                viewportWorldX = centerXWorld - newEffectiveViewportWidth / 2;
+                viewportWorldY = centerYWorld - newEffectiveViewportHeight / 2;
+            }
+            
+            const maxScrollX = WORLD_WIDTH_PX - newEffectiveViewportWidth;
+            const maxScrollY = WORLD_HEIGHT_PX - newEffectiveViewportHeight;
+            
+            viewportWorldX = Math.max(0, Math.min(viewportWorldX, maxScrollX < 0 ? 0 : maxScrollX));
+            viewportWorldY = Math.max(0, Math.min(viewportWorldY, maxScrollY < 0 ? 0 : maxScrollY));
+            
+            redrawAll();
+        }
+
+        function handleMouseWheelZoom(event) {
+            event.preventDefault();
+            const delta = event.deltaY * WHEEL_ZOOM_SENSITIVITY;
+            let newZoom = currentZoomFactor - delta;
+            
+            const rect = mapCanvas.getBoundingClientRect();
+            const mouseX = event.clientX - rect.left;
+            const mouseY = event.clientY - rect.top;
+
+            applyZoom(newZoom, mouseX, mouseY);
+        }
+
+        // --- Pan Handling ---
+        function handleKeyDown(event) {
+            if (event.key === "Control") {
+                ctrlKeyPressed = true;
+            }
+        }
+        function handleKeyUp(event) {
+            if (event.key === "Control") {
+                ctrlKeyPressed = false;
+                if (isPanning) { 
+                    isPanning = false;
+                    mapCanvas.classList.remove('panning');
+                }
+            }
+        }
+
+        function handleMapMouseDown(event) {
+            if (ctrlKeyPressed && event.button === 0) { 
+                isPanning = true;
+                panStartX = event.clientX;
+                panStartY = event.clientY;
+                initialPanViewportX = viewportWorldX;
+                initialPanViewportY = viewportWorldY;
+                mapCanvas.classList.add('panning');
+                event.preventDefault(); 
+            }
+        }
+
+        function handleMinimapMouseDown(event) {
+            if (event.button === 0) { // Left mouse button
+                isMinimapPanning = true;
+                minimapCanvas.classList.add('panning');
+                // Immediately pan to the clicked location
+                const rect = minimapCanvas.getBoundingClientRect();
+                const minimapMouseX = event.clientX - rect.left;
+                const minimapMouseY = event.clientY - rect.top;
+                panToMinimapLocation(minimapMouseX, minimapMouseY);
+                event.preventDefault();
+            }
+        }
+
+        function panToMinimapLocation(minimapMouseX, minimapMouseY) {
+            const effectiveViewportWidthWorldPx = VIEWPORT_WIDTH_PX / currentZoomFactor;
+            const effectiveViewportHeightWorldPx = VIEWPORT_HEIGHT_PX / currentZoomFactor;
+
+            // Calculate the world coordinates corresponding to the center of the clicked point on minimap
+            const targetWorldX = (minimapMouseX / MINIMAP_WIDTH_PX) * WORLD_WIDTH_PX;
+            const targetWorldY = (minimapMouseY / MINIMAP_HEIGHT_PX) * WORLD_HEIGHT_PX;
+
+            // Set the main viewport's top-left so its center aligns with targetWorldX/Y
+            viewportWorldX = targetWorldX - (effectiveViewportWidthWorldPx / 2);
+            viewportWorldY = targetWorldY - (effectiveViewportHeightWorldPx / 2);
+
+            // Clamp
+            const maxScrollX = WORLD_WIDTH_PX - effectiveViewportWidthWorldPx;
+            const maxScrollY = WORLD_HEIGHT_PX - effectiveViewportHeightWorldPx;
+            viewportWorldX = Math.max(0, Math.min(viewportWorldX, maxScrollX < 0 ? 0 : maxScrollX));
+            viewportWorldY = Math.max(0, Math.min(viewportWorldY, maxScrollY < 0 ? 0 : maxScrollY));
+
+            redrawAll();
+        }
+
+
+        function handleGlobalMouseMove(event) {
+            if (isMinimapPanning) {
+                const rect = minimapCanvas.getBoundingClientRect();
+                const minimapMouseX = event.clientX - rect.left;
+                const minimapMouseY = event.clientY - rect.top;
+                // Ensure drag stays within minimap bounds for panning calculation (optional but can feel better)
+                const clampedMinimapX = Math.max(0, Math.min(minimapMouseX, MINIMAP_WIDTH_PX));
+                const clampedMinimapY = Math.max(0, Math.min(minimapMouseY, MINIMAP_HEIGHT_PX));
+                panToMinimapLocation(clampedMinimapX, clampedMinimapY);
+            } else if (isPanning && ctrlKeyPressed) { 
+                const dx = event.clientX - panStartX;
+                const dy = event.clientY - panStartY;
+                viewportWorldX = initialPanViewportX - (dx / currentZoomFactor);
+                viewportWorldY = initialPanViewportY - (dy / currentZoomFactor);
+
+                const effectiveViewportWidthWorldPx = VIEWPORT_WIDTH_PX / currentZoomFactor;
+                const effectiveViewportHeightWorldPx = VIEWPORT_HEIGHT_PX / currentZoomFactor;
+                const maxScrollX = WORLD_WIDTH_PX - effectiveViewportWidthWorldPx;
+                const maxScrollY = WORLD_HEIGHT_PX - effectiveViewportHeightWorldPx;
+
+                viewportWorldX = Math.max(0, Math.min(viewportWorldX, maxScrollX < 0 ? 0 : maxScrollX));
+                viewportWorldY = Math.max(0, Math.min(viewportWorldY, maxScrollY < 0 ? 0 : maxScrollY));
+                
+                redrawAll();
+            } else if (isDraggingH || isDraggingV) { 
+                 handleScrollbarThumbMouseMove(event); 
+            }
+        }
+
+        function handleGlobalMouseUp(event) {
+            if (isMinimapPanning) {
+                isMinimapPanning = false;
+                minimapCanvas.classList.remove('panning');
+            }
+            if (isPanning) {
+                isPanning = false;
+                mapCanvas.classList.remove('panning');
+            }
+            if (isDraggingH || isDraggingV) { 
+                handleScrollbarThumbMouseUp(); 
+            }
+        }
+
+
+        // --- Drawing Functions ---
+        function drawMap() {
+            if (!mapCtx) return;
+            mapCtx.clearRect(0, 0, mapCanvas.width, mapCanvas.height);
+            mapCtx.fillStyle = COLOR_WATER; 
+            mapCtx.fillRect(0, 0, mapCanvas.width, mapCanvas.height);
+
+            const screenTileSize = TILE_SIZE * currentZoomFactor;
+            const effectiveViewportWidthWorldPx = VIEWPORT_WIDTH_PX / currentZoomFactor;
+            const effectiveViewportHeightWorldPx = VIEWPORT_HEIGHT_PX / currentZoomFactor;
+
+            const startTileX = Math.floor(viewportWorldX / TILE_SIZE);
+            const endTileX = Math.ceil((viewportWorldX + effectiveViewportWidthWorldPx) / TILE_SIZE);
+            const startTileY = Math.floor(viewportWorldY / TILE_SIZE);
+            const endTileY = Math.ceil((viewportWorldY + effectiveViewportHeightWorldPx) / TILE_SIZE);
+
+            for (let ty = startTileY; ty < endTileY; ty++) { 
+                for (let tx = startTileX; tx < endTileX; tx++) { 
+                    if (tx < 0 || tx >= WORLD_WIDTH_TILES || ty < 0 || ty >= WORLD_HEIGHT_TILES) {
+                        continue; 
+                    }
+                    const tileScreenX = (tx * TILE_SIZE - viewportWorldX) * currentZoomFactor;
+                    const tileScreenY = (ty * TILE_SIZE - viewportWorldY) * currentZoomFactor;
+                    
+                    if (tileScreenX + screenTileSize > 0 && tileScreenX < VIEWPORT_WIDTH_PX &&
+                        tileScreenY + screenTileSize > 0 && tileScreenY < VIEWPORT_HEIGHT_PX) {
+                        const tileType = getTileType(tx, ty);
+                        mapCtx.fillStyle = getTileColor(tileType);
+                        mapCtx.fillRect(Math.floor(tileScreenX), Math.floor(tileScreenY), Math.ceil(screenTileSize), Math.ceil(screenTileSize));
+                    }
+                }
+            }
+        }
+        
+        function preRenderMinimapBackground() {
+            console.time("MinimapPreRender");
+            offscreenMinimapCanvas = document.createElement('canvas');
+            offscreenMinimapCanvas.width = MINIMAP_WIDTH_PX;
+            offscreenMinimapCanvas.height = MINIMAP_HEIGHT_PX;
+            offscreenMinimapCtx = offscreenMinimapCanvas.getContext('2d');
+            offscreenMinimapCtx.fillStyle = COLOR_WATER; 
+            offscreenMinimapCtx.fillRect(0, 0, MINIMAP_WIDTH_PX, MINIMAP_HEIGHT_PX);
+            for (let y = 0; y < WORLD_HEIGHT_TILES; y++) {
+                for (let x = 0; x < WORLD_WIDTH_TILES; x++) {
+                    const tileType = getTileType(x,y);
+                    if (tileType === TILE_LAND) { 
+                        offscreenMinimapCtx.fillStyle = getTileColor(tileType);
+                        offscreenMinimapCtx.fillRect(
+                            x * MINIMAP_TILE_WIDTH,
+                            y * MINIMAP_TILE_HEIGHT,
+                            MINIMAP_TILE_WIDTH, 
+                            MINIMAP_TILE_HEIGHT 
+                        );
+                    }
+                }
+            }
+            console.log("Minimap background pre-rendered.");
+            console.timeEnd("MinimapPreRender");
+        }
+
+        function drawMinimap() {
+            if (!minimapCtx || !offscreenMinimapCanvas) return;
+            minimapCtx.clearRect(0, 0, minimapCanvas.width, minimapCanvas.height);
+            minimapCtx.drawImage(offscreenMinimapCanvas, 0, 0);
+
+            const effectiveViewportWidthWorldPx = VIEWPORT_WIDTH_PX / currentZoomFactor;
+            const effectiveViewportHeightWorldPx = VIEWPORT_HEIGHT_PX / currentZoomFactor;
+
+            const minimapViewX = (viewportWorldX / WORLD_WIDTH_PX) * MINIMAP_WIDTH_PX;
+            const minimapViewY = (viewportWorldY / WORLD_HEIGHT_PX) * MINIMAP_HEIGHT_PX;
+            const minimapViewWidth = (effectiveViewportWidthWorldPx / WORLD_WIDTH_PX) * MINIMAP_WIDTH_PX;
+            const minimapViewHeight = (effectiveViewportHeightWorldPx / WORLD_HEIGHT_PX) * MINIMAP_HEIGHT_PX;
+
+            minimapCtx.strokeStyle = COLOR_MINIMAP_VIEWPORT; 
+            minimapCtx.lineWidth = Math.max(1, MINIMAP_WIDTH_PX / WORLD_WIDTH_TILES / 1.5); 
+            minimapCtx.strokeRect(minimapViewX, minimapViewY, minimapViewWidth, minimapViewHeight);
+        }
+
+        // --- Scroll Control Functions ---
+        function scrollHorizontal(tileDelta) {
+            const oldViewportWorldX = viewportWorldX;
+            viewportWorldX += tileDelta * TILE_SIZE; 
+            
+            const effectiveViewportWidthWorldPx = VIEWPORT_WIDTH_PX / currentZoomFactor;
+            const maxScrollX = WORLD_WIDTH_PX - effectiveViewportWidthWorldPx;
+            viewportWorldX = Math.max(0, Math.min(viewportWorldX, maxScrollX < 0 ? 0 : maxScrollX));
+            if (oldViewportWorldX !== viewportWorldX) redrawAll();
+        }
+
+        function scrollVertical(tileDelta) {
+            const oldViewportWorldY = viewportWorldY;
+            viewportWorldY += tileDelta * TILE_SIZE;
+
+            const effectiveViewportHeightWorldPx = VIEWPORT_HEIGHT_PX / currentZoomFactor;
+            const maxScrollY = WORLD_HEIGHT_PX - effectiveViewportHeightWorldPx;
+            viewportWorldY = Math.max(0, Math.min(viewportWorldY, maxScrollY < 0 ? 0 : maxScrollY));
+            if (oldViewportWorldY !== viewportWorldY) redrawAll();
+        }
+        
+        function redrawAll() {
+            drawMap();
+            drawMinimap(); 
+            updateScrollbarThumbs();
+            updateDebugInfo();
+        }
+
+        // --- Scrollbar Thumb Update Functions ---
+        function updateScrollbarThumbs() {
+            const effectiveViewportWidthWorldPx = VIEWPORT_WIDTH_PX / currentZoomFactor;
+            const maxScrollX = Math.max(0, WORLD_WIDTH_PX - effectiveViewportWidthWorldPx);
+
+            if (maxScrollX > 0 && WORLD_WIDTH_PX > effectiveViewportWidthWorldPx) { 
+                const thumbWidth = Math.max(20, (effectiveViewportWidthWorldPx / WORLD_WIDTH_PX) * hTrack.clientWidth);
+                hThumb.style.width = thumbWidth + 'px';
+                const trackSpace = hTrack.clientWidth - thumbWidth;
+                hThumb.style.left = (viewportWorldX / maxScrollX) * trackSpace + 'px';
+                hLeftArrow.disabled = viewportWorldX === 0;
+                hRightArrow.disabled = viewportWorldX >= maxScrollX - 0.1; 
+                hThumb.style.display = 'block';
+            } else {
+                hThumb.style.display = 'none';
+                hLeftArrow.disabled = true;
+                hRightArrow.disabled = true;
+            }
+
+            const effectiveViewportHeightWorldPx = VIEWPORT_HEIGHT_PX / currentZoomFactor;
+            const maxScrollY = Math.max(0, WORLD_HEIGHT_PX - effectiveViewportHeightWorldPx);
+
+            if (maxScrollY > 0 && WORLD_HEIGHT_PX > effectiveViewportHeightWorldPx) { 
+                const thumbHeight = Math.max(20, (effectiveViewportHeightWorldPx / WORLD_HEIGHT_PX) * vTrack.clientHeight);
+                vThumb.style.height = thumbHeight + 'px';
+                const trackSpace = vTrack.clientHeight - thumbHeight;
+                vThumb.style.top = (viewportWorldY / maxScrollY) * trackSpace + 'px';
+                vUpArrow.disabled = viewportWorldY === 0;
+                vDownArrow.disabled = viewportWorldY >= maxScrollY - 0.1; 
+                vThumb.style.display = 'block';
+            } else {
+                vThumb.style.display = 'none';
+                vUpArrow.disabled = true;
+                vDownArrow.disabled = true;
+            }
+        }
+
+        // --- Event Handlers for Scrollbars ---
+        function handleTrackClick(event) {
+            if (event.target === hThumb || event.target === vThumb) return;
+
+            const effectiveViewportWidthWorldPx = VIEWPORT_WIDTH_PX / currentZoomFactor;
+            const effectiveViewportHeightWorldPx = VIEWPORT_HEIGHT_PX / currentZoomFactor;
+
+            if (event.currentTarget === hTrack) {
+                const thumbWidth = hThumb.offsetWidth;
+                const trackSpace = hTrack.clientWidth - thumbWidth;
+                if (trackSpace <=0) return;
+                const clickX = event.offsetX - thumbWidth / 2;
+                let targetViewportX = (clickX / trackSpace) * (WORLD_WIDTH_PX - effectiveViewportWidthWorldPx);
+                targetViewportX = Math.round(targetViewportX / TILE_SIZE) * TILE_SIZE; 
+                const maxScrollX = WORLD_WIDTH_PX - effectiveViewportWidthWorldPx;
+                viewportWorldX = Math.max(0, Math.min(targetViewportX, maxScrollX < 0 ? 0 : maxScrollX));
+            } else if (event.currentTarget === vTrack) {
+                const thumbHeight = vThumb.offsetHeight;
+                const trackSpace = vTrack.clientHeight - thumbHeight;
+                 if (trackSpace <=0) return;
+                const clickY = event.offsetY - thumbHeight / 2;
+                let targetViewportY = (clickY / trackSpace) * (WORLD_HEIGHT_PX - effectiveViewportHeightWorldPx);
+                targetViewportY = Math.round(targetViewportY / TILE_SIZE) * TILE_SIZE;
+                const maxScrollY = WORLD_HEIGHT_PX - effectiveViewportHeightWorldPx;
+                viewportWorldY = Math.max(0, Math.min(targetViewportY, maxScrollY < 0 ? 0 : maxScrollY));
+            }
+            redrawAll();
+        }
+
+        function handleThumbMouseDown(event) { 
+            event.preventDefault();
+            if (event.target === hThumb) {
+                isDraggingH = true;
+                dragStartX = event.clientX; 
+                initialViewportWorldX = viewportWorldX;
+                hThumb.classList.add('thumb-active');
+            } else if (event.target === vThumb) {
+                isDraggingV = true;
+                dragStartY = event.clientY; 
+                initialViewportWorldY = viewportWorldY;
+                vThumb.classList.add('thumb-active');
+            }
+        }
+        
+        function handleScrollbarThumbMouseMove(event) {
+            const effectiveViewportWidthWorldPx = VIEWPORT_WIDTH_PX / currentZoomFactor;
+            const effectiveViewportHeightWorldPx = VIEWPORT_HEIGHT_PX / currentZoomFactor;
+
+            if (isDraggingH) {
+                const deltaX = event.clientX - dragStartX;
+                const thumbWidth = hThumb.offsetWidth;
+                const trackPlayArea = hTrack.clientWidth - thumbWidth;
+                if (trackPlayArea <= 0) return;
+                const maxScrollX = WORLD_WIDTH_PX - effectiveViewportWidthWorldPx;
+                if (maxScrollX <= 0) return;
+                const viewportPixelsPerThumbPixel = maxScrollX / trackPlayArea;
+                let newViewportX = initialViewportWorldX + deltaX * viewportPixelsPerThumbPixel;
+                viewportWorldX = Math.max(0, Math.min(newViewportX, maxScrollX));
+                redrawAll();
+            } else if (isDraggingV) {
+                const deltaY = event.clientY - dragStartY;
+                const thumbHeight = vThumb.offsetHeight;
+                const trackPlayArea = vTrack.clientHeight - thumbHeight;
+                if (trackPlayArea <= 0) return;
+                const maxScrollY = WORLD_HEIGHT_PX - effectiveViewportHeightWorldPx;
+                if (maxScrollY <= 0) return;
+                const viewportPixelsPerThumbPixel = maxScrollY / trackPlayArea;
+                let newViewportY = initialViewportWorldY + deltaY * viewportPixelsPerThumbPixel;
+                viewportWorldY = Math.max(0, Math.min(newViewportY, maxScrollY));
+                redrawAll();
+            }
+        }
+
+        function handleScrollbarThumbMouseUp() {
+            if (isDraggingH) {
+                isDraggingH = false;
+                hThumb.classList.remove('thumb-active');
+            }
+            if (isDraggingV) {
+                isDraggingV = false;
+                vThumb.classList.remove('thumb-active');
+            }
+        }
+        
+        // --- Debug Info ---
+        function updateDebugInfo() {
+            debugVWX.textContent = Math.round(viewportWorldX);
+            debugVWY.textContent = Math.round(viewportWorldY);
+            debugVW.textContent = VIEWPORT_WIDTH_PX;
+            debugVH.textContent = VIEWPORT_HEIGHT_PX;
+            debugWorldW.textContent = WORLD_WIDTH_PX;
+            debugWorldH.textContent = WORLD_HEIGHT_PX;
+            debugWorldTW.textContent = WORLD_WIDTH_TILES;
+            debugWorldTH.textContent = WORLD_HEIGHT_TILES;
+            landTileCountEl.textContent = actualLandTiles;
+            const percentage = ((actualLandTiles / (WORLD_WIDTH_TILES * WORLD_HEIGHT_TILES)) * 100).toFixed(2);
+            landTilePercentageEl.textContent = percentage;
+            debugZoomFactorEl.textContent = currentZoomFactor.toFixed(2);
+        }
+
+    </script>
+</body>
+</html>

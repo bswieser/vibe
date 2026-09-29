@@ -1,0 +1,1215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BSWGIF Encoder/Decoder Test</title>
+    <style>
+        body { font-family: sans-serif; margin: 20px; background-color: #f4f4f4; }
+        .container { margin-bottom: 20px; padding: 15px; background-color: #fff; border: 1px solid #ddd; border-radius: 5px; }
+        h2 { margin-top: 0; border-bottom: 1px solid #eee; padding-bottom: 10px; }
+        h3 { margin-top: 15px; margin-bottom: 5px; }
+        canvas { border: 1px solid black; margin: 5px; image-rendering: pixelated; image-rendering: crisp-edges; /* For sharper pixels */ vertical-align: top;}
+        img { border: 1px solid green; margin: 5px; vertical-align: top; max-width: 100%;}
+        .frame-container { display: inline-block; margin: 5px; text-align: center; font-size: 0.8em; vertical-align: top; border:1px solid #eee; padding: 5px; background-color: #f9f9f9;}
+        #log, #unitTestResults, #uploadedGifLog, #decodedBlocksContainerBouncingBall, #decodedBlocksContainerUploaded {
+            white-space: pre-wrap; background-color: #333; color: #fff; padding: 10px;
+            border-radius: 5px; font-family: monospace; max-height: 300px; overflow-y: auto; margin-top:10px;
+        }
+        button { padding: 8px 12px; background-color: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 0.9em; margin: 5px 5px 5px 0;}
+        button:hover { background-color: #0056b3; }
+        .test-suite button { background-color: #28a745; }
+        .test-suite button:hover { background-color: #1e7e34; }
+        #gifUploadBtn { background-color: #ffc107; color: black;}
+        #gifUploadBtn:hover { background-color: #e0a800; }
+        .pass { color: lightgreen; }
+        .fail { color: lightcoral; }
+        .info { color: lightblue; }
+        .debug { color: yellow; font-size: 0.9em;}
+        .decoder-switch-container { margin-bottom: 15px; padding: 10px; background-color: #e9ecef; border-radius: 5px;}
+        .hex-dump { font-family: monospace; font-size: 0.9em; line-height: 1.2; color: #ccc; }
+        .block-header { color: #7fdbff; font-weight: bold;}
+        .comparison-output { margin-top: 10px; padding-top: 10px; border-top: 1px dashed #555;}
+    </style>
+</head>
+<body>
+    <h1>BSWGIF Library Test Suite</h1>
+
+    <div class="container decoder-switch-container">
+        <input type="checkbox" id="useGifuctLzwDecoder" name="useGifuctLzwDecoder" checked>
+        <label for="useGifuctLzwDecoder">Use gifuct-js LZW Decoder (for Bouncing Ball &amp; Uploaded GIF)</label>
+    </div>
+
+    <div class="container test-suite">
+        <h2>Animated GIF Encode/Decode Test (Bouncing Ball)</h2>
+        <button id="runAnimatedGifTestBtn">Run Bouncing Ball Animation Test</button>
+        <h3>Original Generated Frames</h3>
+        <div id="originalFramesContainer"></div>
+        <h3>Encoded GIF Preview</h3>
+        <img id="encodedGifPreview" src="#" alt="Encoded GIF will appear here">
+        <h3>Decoded GIF Structure & LZW Data (Bouncing Ball)</h3>
+        <div id="decodedBlocksContainerBouncingBall"></div>
+        <h3>Decoded Frames from Animated GIF</h3>
+        <div id="decodedFramesContainer"></div>
+    </div>
+
+    <div class="container test-suite">
+        <h2>Uploaded GIF Decoder Test</h2>
+        <input type="file" id="gifUpload" accept=".gif">
+        <button id="gifUploadBtn">Test Uploaded GIF</button>
+        <h3>Uploaded GIF Info</h3>
+        <pre id="uploadedGifLog"></pre>
+        <h3>Decoded GIF Structure & LZW Data (Uploaded)</h3>
+        <div id="decodedBlocksContainerUploaded"></div>
+        <h3>Decoded Frames from Uploaded GIF</h3>
+        <div id="uploadedFramesContainer"></div>
+    </div>
+
+
+    <div class="container test-suite">
+        <h2>Unit Tests</h2>
+        <p>Set `BSWGIF.debugLzw = true;` in console for verbose LZW logs (applies to selected decoder for general tests, BSWGIF LZW for unit tests).</p>
+        <button id="runAllUnitTestsBtn">Run All Unit Tests</button>
+        <div id="unitTestControls">
+            <button class="run-single-suite" data-testsuite="helpers">Test Helpers</button>
+            <button class="run-single-suite" data-testsuite="lzw">Test LZW Encode/Decode (BSWGIF version)</button>
+            <button class="run-single-suite" data-testsuite="staticGif">Test Static GIF Encode/Decode (BSWGIF LZW)</button>
+            <button class="run-single-suite" data-testsuite="gifStructure">Test GIF Structure Parsing</button>
+        </div>
+        <h3>Unit Test Results</h3>
+        <pre id="unitTestResults"></pre>
+    </div>
+
+    <div class="container">
+        <h2>General Log</h2>
+        <pre id="log"></pre>
+    </div>
+
+    <script id="bswgif-script">
+        // --- EMBEDDED BSWGIF.JS CODE ---
+        const BSWGIF = (() => { // IIFE starts
+            'use strict';
+            let _logger = () => {};
+            let _debugLogger = () => {};
+            let _blockLogger = (targetElId, htmlContent) => {
+                const display = document.getElementById(targetElId);
+                if (display) {
+                    if (htmlContent === '' && targetElId) { // Clear specific container
+                        display.innerHTML = '';
+                    } else if (htmlContent) {
+                        display.innerHTML += htmlContent + "\n";
+                        display.scrollTop = display.scrollHeight;
+                    }
+                } else {
+                     _logger(htmlContent.replace(/<[^>]*>?/gm, ''));
+                }
+            };
+            let _debugLzwFlag = false;
+
+            function setLogger(loggerFunc, debugLoggerFunc, blockLoggerFuncParam) {
+                _logger = loggerFunc;
+                _debugLogger = debugLoggerFunc || loggerFunc;
+                _blockLogger = blockLoggerFuncParam || _logger;
+            }
+
+            function writeWord(array, offset, value) { array[offset] = value & 0xFF; array[offset + 1] = (value >> 8) & 0xFF; }
+            function readWord(dataView, offset) { return dataView.getUint16(offset, true); }
+            function readString(dataView, offset, length) { let str = ""; for (let i = 0; i < length; i++) { str += String.fromCharCode(dataView.getUint8(offset + i)); } return str; }
+            function bytesToHex(bytes, maxLen = 32) {
+                let hex = "";
+                if (!bytes) return "(null bytes)";
+                for (let i = 0; i < bytes.length && i < maxLen; i++) {
+                    hex += bytes[i].toString(16).padStart(2, '0') + " ";
+                }
+                if (bytes.length > maxLen) hex += "...";
+                return hex.trim();
+            }
+
+
+            class LZWEncoder { /* ... (no changes) ... */
+                constructor(width, height, indexedPixels, colorDepth) {
+                    this.width = width; this.height = height; this.indexedPixels = indexedPixels; this.colorDepth = colorDepth;
+                    this.MAXBITS = 12; this.HSIZE = 5003;
+                    this.htab = new Int32Array(this.HSIZE); this.codetab = new Int32Array(this.HSIZE);
+                    this.cur_accum = 0; this.cur_bits = 0; this.accum = new Uint8Array(256); this.accumCount = 0;
+                    this.EOF = -1; this.pixelIdx = 0;
+                    this.masks = [0x0000,0x0001,0x0003,0x0007,0x000F,0x001F,0x003F,0x007F,0x00FF,0x01FF,0x03FF,0x07FF,0x0FFF,0x1FFF,0x3FFF,0x7FFF,0xFFFF];
+                    this.maxmaxcode = 1 << this.MAXBITS;
+                }
+                getNextPixel() { if (this.pixelIdx >= this.indexedPixels.length) return this.EOF; return this.indexedPixels[this.pixelIdx++] & 0xFF; }
+                char_out(c, outs) { this.accum[this.accumCount++] = c; if (this.accumCount >= 254) this.flush_char(outs); }
+                flush_char(outs) { if (this.accumCount > 0) { outs.push(this.accumCount); for (let i=0;i<this.accumCount;i++) outs.push(this.accum[i]); this.accumCount=0;}}
+                cl_hash(hsize) { for (let i=0;i<hsize;++i) this.htab[i]=-1; }
+                cl_block(outs) { this.cl_hash(this.HSIZE); this.free_ent=this.ClearCode+2; this.clear_flg=true; this.output(this.ClearCode,outs); }
+                output(code, outs) {
+                    this.cur_accum &= this.masks[this.cur_bits];
+                    if (this.cur_bits > 0) this.cur_accum |= (code << this.cur_bits); else this.cur_accum = code;
+                    this.cur_bits += this.n_bits;
+                    while (this.cur_bits >= 8) { this.char_out(this.cur_accum & 0xff, outs); this.cur_accum >>= 8; this.cur_bits -= 8; }
+                    if (this.free_ent > this.maxcode || this.clear_flg) {
+                        if (this.clear_flg) { this.maxcode = this.MAXCODE(this.n_bits = this.g_init_bits); this.clear_flg = false; }
+                        else { ++this.n_bits; if (this.n_bits === this.MAXBITS) this.maxcode = this.maxmaxcode; else this.maxcode = this.MAXCODE(this.n_bits); }
+                    }
+                    if (code === this.EOFCode) { while (this.cur_bits > 0) { this.char_out(this.cur_accum & 0xff,outs); this.cur_accum>>=8; this.cur_bits-=8; } this.flush_char(outs); }
+                }
+                MAXCODE(n_bits_val) { return (1 << n_bits_val) - 1; }
+                compress(init_lzw_code_bits, outs) {
+                    let fcode,i,c,ent,disp,hsize_reg,hshift;
+                    this.g_init_bits = init_lzw_code_bits;
+                    this.clear_flg=false; this.n_bits=this.g_init_bits; this.maxcode=this.MAXCODE(this.n_bits);
+                    this.ClearCode = 1 << (init_lzw_code_bits - 1);
+                    this.EOFCode = this.ClearCode+1;
+                    this.free_ent = this.ClearCode+2;
+                    this.accumCount=0; ent=this.getNextPixel();
+                    hshift=0; for(fcode=this.HSIZE;fcode<65536;fcode*=2)++hshift; hshift=8-hshift; hsize_reg=this.HSIZE; this.cl_hash(hsize_reg); this.output(this.ClearCode,outs);
+                    outer_loop: while((c=this.getNextPixel())!==this.EOF){fcode=(c<<this.MAXBITS)+ent;i=(c<<hshift)^ent; if(this.htab[i]===fcode){ent=this.codetab[i];continue;}
+                    else if(this.htab[i]>=0){disp=hsize_reg-i;if(i===0)disp=1;do{if((i-=disp)<0)i+=hsize_reg;if(this.htab[i]===fcode){ent=this.codetab[i];continue outer_loop;}}while(this.htab[i]>=0);}
+                    this.output(ent,outs);ent=c;if(this.free_ent<this.maxmaxcode){this.codetab[i]=this.free_ent++;this.htab[i]=fcode;}else this.cl_block(outs);}
+                    this.output(ent,outs);this.output(this.EOFCode,outs);
+                }
+                encode(outs) {
+                    const lzwMinCodeSizeByte = (this.colorDepth === 1) ? 2 : this.colorDepth;
+                    if (_debugLzwFlag) _debugLogger(`LZWEncoder: Writing LZWMinCodeSizeByte: ${lzwMinCodeSizeByte} (from colorDepth ${this.colorDepth})`, 'debug');
+                    outs.push(lzwMinCodeSizeByte);
+                    this.cur_accum=0; this.cur_bits=0; this.pixelIdx=0;
+                    const lzw_starting_n_bits = lzwMinCodeSizeByte + 1;
+                    this.compress(lzw_starting_n_bits, outs);
+                    outs.push(0);
+                }
+            }
+            function encodeGIF(imageData, paletteHex, transparentColorIndex = -1, delayTime = 0) { /* ... (no changes) ... */
+                const w = imageData.width, h = imageData.height, px = imageData.data, oS = [];
+                const palRGB = paletteHex.map(hex => ({ r: parseInt(hex.substring(1, 3), 16), g: parseInt(hex.substring(3, 5), 16), b: parseInt(hex.substring(5, 7), 16) }));
+                let cD_palette_bits = 1; while ((1 << cD_palette_bits) < palRGB.length) cD_palette_bits++;
+                const actualGlobalTableSize = 1 << cD_palette_bits;
+                const idxPx = new Uint8Array(w * h);
+                for (let i = 0, p = 0; i < px.length; i += 4, p++) {
+                    let bmI = 0, mD = Infinity;
+                    const rPx = px[i], gPx = px[i+1], bPx = px[i+2], aPx = px[i+3];
+                    if (transparentColorIndex !== -1 && aPx < 128) {
+                        bmI = transparentColorIndex;
+                    } else {
+                        for (let j = 0; j < palRGB.length; j++) {
+                            if(transparentColorIndex !== -1 && j === transparentColorIndex && aPx >= 128) continue;
+                            const dR = rPx - palRGB[j].r, dG = gPx - palRGB[j].g, dB = bPx - palRGB[j].b;
+                            const dist = dR * dR + dG * dG + dB * dB; if (dist < mD) { mD = dist; bmI = j; }
+                        }
+                    }
+                    idxPx[p] = bmI;
+                }
+                oS.push(0x47, 0x49, 0x46, 0x38, 0x39, 0x61);
+                writeWord(oS, oS.length, w); writeWord(oS, oS.length, h);
+                oS.push(0x80 | ((cD_palette_bits - 1) << 4) | (cD_palette_bits - 1));
+                oS.push(transparentColorIndex !== -1 ? transparentColorIndex : 0);
+                oS.push(0);
+                for (let i = 0; i < actualGlobalTableSize; i++) { if (i < palRGB.length) oS.push(palRGB[i].r, palRGB[i].g, palRGB[i].b); else oS.push(0, 0, 0); }
+                if (transparentColorIndex !== -1 || delayTime > 0) {
+                    oS.push(0x21, 0xF9, 0x04);
+                    let gcePacked = (0 << 2);
+                    if (transparentColorIndex !== -1) gcePacked |= 0x01;
+                    oS.push(gcePacked);
+                    writeWord(oS, oS.length, Math.round(delayTime / 10));
+                    oS.push(transparentColorIndex !== -1 ? transparentColorIndex : 0);
+                    oS.push(0x00);
+                }
+                oS.push(0x2C);
+                writeWord(oS, oS.length, 0); writeWord(oS, oS.length, 0);
+                writeWord(oS, oS.length, w); writeWord(oS, oS.length, h);
+                oS.push(0x00);
+                const lzwEncoderColorDepth = cD_palette_bits;
+                const lzw = new LZWEncoder(w, h, idxPx, lzwEncoderColorDepth);
+                lzw.encode(oS);
+                oS.push(0x3B);
+                return new Uint8Array(oS);
+            }
+
+            // --- gifuct-js LZW and deinterlace START ---
+            const deinterlace_gifuct = (pixels, width) => { /* ... (no changes) ... */
+                const newPixels = new Array(pixels.length);
+                const rows = pixels.length / width;
+                const cpRow = function(toRow, fromRow) {
+                    const fromPixels = pixels.slice(fromRow * width, (fromRow + 1) * width);
+                    newPixels.splice.apply(newPixels, [toRow * width, width].concat(fromPixels));
+                };
+                const offsets = [0, 4, 2, 1];
+                const steps = [8, 8, 4, 2];
+                var fromRow = 0;
+                for (var pass = 0; pass < 4; pass++) {
+                    for (var toRow = offsets[pass]; toRow < rows; toRow += steps[pass]) {
+                        cpRow(toRow, fromRow);
+                        fromRow++;
+                    }
+                }
+                return new Uint8Array(newPixels);
+            };
+
+            const lzw_gifuct = (minCodeSize, data, pixelCount) => { /* ... (Fixed 'i' declaration in cleanup loop) ... */
+                const MAX_STACK_SIZE = 4096;
+                const nullCode = -1;
+                const npix = pixelCount;
+                var available, clear, code_mask, code_size, end_of_information, in_code, old_code, bits, code, datum, data_size, first, top, bi, pi;
+
+                const dstPixels = new Uint8Array(pixelCount);
+                const prefix = new Int32Array(MAX_STACK_SIZE);
+                const suffix = new Uint8Array(MAX_STACK_SIZE);
+                const pixelStack = new Uint8Array(MAX_STACK_SIZE + 1);
+
+                data_size = minCodeSize;
+                clear = 1 << data_size;
+                end_of_information = clear + 1;
+                available = clear + 2;
+                old_code = nullCode;
+                code_size = data_size + 1;
+                code_mask = (1 << code_size) - 1;
+                for (code = 0; code < clear; code++) { prefix[code] = 0; suffix[code] = code; }
+
+                datum = bits = top = pi = bi = 0;
+
+                for (let i = 0; i < npix;) { // 'i' declared here
+                    if (top === 0) {
+                        if (bits < code_size) {
+                            if (bi >= data.length) { if (_debugLzwFlag) _debugLogger(`LZW_G: Ran out of data (bi=${bi})`, 'debug'); break; }
+                            datum += data[bi++] << bits;
+                            bits += 8;
+                            if (_debugLzwFlag) _debugLogger(`LZW_G: Read byte ${data[bi-1].toString(16)}. datum=${datum.toString(16)}, bits=${bits}`, 'debug');
+                            continue;
+                        }
+                        code = datum & code_mask;
+                        datum >>= code_size;
+                        bits -= code_size;
+                        if (_debugLzwFlag) _debugLogger(`LZW_G: Got code ${code}. avail=${available}, eoi=${end_of_information}, code_size=${code_size}`, 'debug');
+
+                        if (code > available || code == end_of_information) { if (_debugLzwFlag && code > available) _debugLogger(`LZW_G: Code ${code} > available ${available}`, 'debug'); break; }
+                        if (code == clear) {
+                            if (_debugLzwFlag) _debugLogger("LZW_G: ClearCode", 'debug');
+                            code_size = data_size + 1;
+                            code_mask = (1 << code_size) - 1;
+                            available = clear + 2;
+                            old_code = nullCode;
+                            continue;
+                        }
+                        if (old_code == nullCode) {
+                            pixelStack[top++] = suffix[code];
+                            old_code = code;
+                            first = code;
+                            if (_debugLzwFlag) _debugLogger(`LZW_G: First data code ${code}. old_code=${old_code}, first=${first}`, 'debug');
+                            continue;
+                        }
+                        in_code = code;
+                        if (code == available) {
+                            pixelStack[top++] = first;
+                            code = old_code;
+                            if (_debugLzwFlag) _debugLogger(`LZW_G: KwKwK. in_code=${in_code}. Unwind old_code=${old_code}, push first=${first}`, 'debug');
+                        }
+                        while (code > clear) {
+                            if (top >= MAX_STACK_SIZE) { _debugLzwFlag && _debugLogger("LZW_G: Stack overflow unwind", 'debug'); break; }
+                            pixelStack[top++] = suffix[code];
+                            code = prefix[code];
+                        }
+                         if (code < 0 || code > clear ) { _debugLzwFlag && _debugLogger(`LZW_G: Invalid prefix ${code} during unwind. Initial code was ${in_code}, current code is ${clear}`, 'debug'); break; }
+
+
+                        first = suffix[code] & 0xff;
+                        if (top >= MAX_STACK_SIZE) { _debugLzwFlag && _debugLogger("LZW_G: Stack overflow push K", 'debug'); break; }
+                        pixelStack[top++] = first;
+
+                        if (available < MAX_STACK_SIZE) {
+                            prefix[available] = old_code;
+                            suffix[available] = first;
+                            if (_debugLzwFlag) _debugLogger(`LZW_G: Add table[${available}] = p:${old_code} s:${first}`, 'debug');
+                            available++;
+                            if ((available & code_mask) === 0 && available < MAX_STACK_SIZE) {
+                                code_size++;
+                                if (code_size > 12) code_size = 12;
+                                code_mask = (1 << code_size) - 1;
+                                if (_debugLzwFlag) _debugLogger(`LZW_G: Inc code_size to ${code_size}, code_mask=${code_mask.toString(16)}`, 'debug');
+                            }
+                        }
+                        old_code = in_code;
+                    }
+                    top--;
+                    dstPixels[pi++] = pixelStack[top];
+                    i++; // Increment main loop counter
+                    if (_debugLzwFlag) _debugLogger(`LZW_G: Output pixel ${pixelStack[top]} at ${pi-1}. Stack top=${top}`, 'debug');
+                }
+                for (let i = pi; i < npix; i++) { dstPixels[i] = 0; } // Correctly scoped 'i'
+                if (_debugLzwFlag) _debugLogger(`LZW_G: Decompress finished. Output ${pi} pixels. Expected ${npix}`, 'debug');
+                return dstPixels;
+            };
+            // --- gifuct-js LZW and deinterlace END ---
+
+
+            class LZWDecoder { // BSWGIF's LZW Decoder - REWRITTEN
+                constructor(minCodeSizeByte) {
+                    this.minCodeSizeByte = minCodeSizeByte;
+                }
+
+                initTable() {
+                    this.clearCode = 1 << this.minCodeSizeByte;
+                    this.EOFCode = this.clearCode + 1;
+                    this.nextAvailableCode = this.EOFCode + 1;
+                    this.currentCodeSize = this.minCodeSizeByte + 1;
+                    this.maxCodeForCurrentSize = (1 << this.currentCodeSize) - 1;
+
+                    this.prefix = new Int32Array(4096);
+                    this.suffix = new Uint8Array(4096);
+                    this.pixelStack = new Uint8Array(4097);
+                    this.topOfStack = 0;
+
+                    this.oldCode = -1;
+                    this.firstCharOfOldCodeString = 0; // K, first char of string(oldCode)
+
+                    for (let i = 0; i < this.clearCode; i++) {
+                        this.prefix[i] = -1;
+                        this.suffix[i] = i;
+                    }
+                    if (_debugLzwFlag) _debugLogger(`BSW_LZW: initTable. Clear=${this.clearCode}, EOF=${this.EOFCode}, currentCodeSize=${this.currentCodeSize}, nextAvailCode=${this.nextAvailableCode}, maxCode=${this.maxCodeForCurrentSize}`, 'debug');
+                }
+
+                _readNextCode(flatLzwData, readState) {
+                    while (readState.bits < this.currentCodeSize) {
+                        if (readState.byteIndex >= flatLzwData.length) {
+                            if (_debugLzwFlag) _debugLogger("BSW_LZW: _readNextCode trying to read past end of data.", 'debug');
+                            return this.EOFCode;
+                        }
+                        readState.datum |= (flatLzwData[readState.byteIndex++] & 0xFF) << readState.bits;
+                        readState.bits += 8;
+                    }
+                    let code = readState.datum & ((1 << this.currentCodeSize) - 1);
+                    readState.datum >>= this.currentCodeSize;
+                    readState.bits -= this.currentCodeSize;
+                    if (_debugLzwFlag) _debugLogger(`BSW_LZW: _readNextCode read ${code} (using ${this.currentCodeSize} bits). Datum: ${readState.datum.toString(16)}, Bits left: ${readState.bits}`, 'debug');
+                    return code;
+                }
+
+                decompress(pixelData, flatLzwData) {
+                    this.initTable();
+                    let outCount = 0;
+                    let lzwStreamEnded = false;
+                    let readState = { datum: 0, bits: 0, byteIndex: 0 };
+
+                    let currentCode = this._readNextCode(flatLzwData, readState);
+                    if (currentCode !== this.clearCode) {
+                        _debugLogger(`BSW_LZW Error: First code ${currentCode} was not ClearCode (${this.clearCode}). Stream: ${bytesToHex(flatLzwData.slice(0,10))}`, 'debug');
+                        return outCount;
+                    }
+                    if (_debugLzwFlag) _debugLogger("BSW_LZW: Initial ClearCode processed.", 'debug');
+                    this.initTable();
+
+                    currentCode = this._readNextCode(flatLzwData, readState);
+                    if (currentCode === this.EOFCode) {
+                        if (_debugLzwFlag) _debugLogger("BSW_LZW: EOF after initial ClearCode.", 'debug');
+                        return outCount;
+                    }
+                    if (currentCode >= this.clearCode) {
+                        _debugLogger(`BSW_LZW Error: First data code ${currentCode} is not literal (clearCode ${this.clearCode}).`, 'debug');
+                        return outCount;
+                    }
+
+                    if (outCount < pixelData.length) pixelData[outCount++] = currentCode;
+                    else { _debugLogger("BSW_LZW: Pixel buffer full on first data char.", 'debug'); return outCount; }
+
+                    this.oldCode = currentCode;
+                    this.firstCharOfOldCodeString = currentCode;
+                    if (_debugLzwFlag) _debugLogger(`BSW_LZW: Output first literal ${currentCode}. oldCode=${this.oldCode}, firstChar=${this.firstCharOfOldCodeString}`, 'debug');
+
+                    lzw_decode_main_loop:
+                    while (outCount < pixelData.length) {
+                        currentCode = this._readNextCode(flatLzwData, readState);
+                        if (_debugLzwFlag) _debugLogger(`BSW_LZW: Loop top. Read code ${currentCode}. outCount=${outCount}, oldCode=${this.oldCode}, K_old=${this.firstCharOfOldCodeString}, nextAvail=${this.nextAvailableCode}, codeSize=${this.currentCodeSize}`, 'debug');
+
+                        if (currentCode === this.EOFCode) {
+                            if (_debugLzwFlag) _debugLogger("BSW_LZW: EOFCode encountered.", 'debug');
+                            lzwStreamEnded = true;
+                            break lzw_decode_main_loop;
+                        }
+                        if (currentCode === this.clearCode) {
+                            if (_debugLzwFlag) _debugLogger("BSW_LZW: ClearCode encountered in stream.", 'debug');
+                            this.initTable();
+                            currentCode = this._readNextCode(flatLzwData, readState);
+                            if (currentCode === this.EOFCode) { lzwStreamEnded = true; break lzw_decode_main_loop; }
+                            if (currentCode >= this.clearCode) { _debugLogger(`BSW_LZW Error: Code after clear ${currentCode} not literal.`, 'debug'); break lzw_decode_main_loop; }
+
+                            if (outCount < pixelData.length) pixelData[outCount++] = currentCode; else break lzw_decode_main_loop;
+                            this.oldCode = currentCode;
+                            this.firstCharOfOldCodeString = currentCode;
+                            if (_debugLzwFlag) _debugLogger(`BSW_LZW: After Clear, literal ${currentCode} output. oldCode=${this.oldCode}, firstChar=${this.firstCharOfOldCodeString}`, 'debug');
+                            continue lzw_decode_main_loop;
+                        }
+
+                        const inCode = currentCode;
+                        let K_for_table_entry;
+                        let codeToUnwind;
+
+                        if (inCode < this.nextAvailableCode) {
+                            codeToUnwind = inCode;
+                            if (_debugLzwFlag) _debugLogger(`BSW_LZW: Code ${inCode} is in table.`, 'debug');
+                        } else if (inCode === this.nextAvailableCode) { // KwKwK
+                            if (this.oldCode === -1) { _debugLogger(`BSW_LZW KwKwK error: oldCode is -1. inCode=${inCode}`, 'debug'); break lzw_decode_main_loop; }
+                            if (this.topOfStack >= this.pixelStack.length) { _debugLogger("BSW_LZW Stack overflow (KwKwK K).", 'debug'); break lzw_decode_main_loop; }
+                            this.pixelStack[this.topOfStack++] = this.firstCharOfOldCodeString;
+                            codeToUnwind = this.oldCode;
+                            K_for_table_entry = this.firstCharOfOldCodeString;
+                            if (_debugLzwFlag) _debugLogger(`BSW_LZW: KwKwK. inCode=${inCode}. Unwind oldCode(${this.oldCode}), K_for_table=${K_for_table_entry}.`, 'debug');
+                        } else {
+                            _debugLogger(`BSW_LZW Error: Code ${inCode} invalid. nextAvail=${this.nextAvailableCode}, maxCode=${this.maxCodeForCurrentSize}`, 'debug');
+                            break lzw_decode_main_loop;
+                        }
+
+                        let tempCode = codeToUnwind;
+                        let firstCharOfCurrentOutput;
+                        const unwindLimit = 4097; let unwindCount = 0;
+
+                        while (tempCode >= this.clearCode && unwindCount < unwindLimit) {
+                            if (this.topOfStack >= this.pixelStack.length) { _debugLogger("BSW_LZW Stack overflow during prefix walk.", 'debug'); break lzw_decode_main_loop;}
+                            this.pixelStack[this.topOfStack++] = this.suffix[tempCode];
+                            tempCode = this.prefix[tempCode];
+                             if (tempCode < 0 ) { _debugLogger(`BSW_LZW Error: Invalid prefix ${tempCode} for code ${codeToUnwind}.`, 'debug'); break lzw_decode_main_loop;}
+                            unwindCount++;
+                        }
+                        if (unwindCount >= unwindLimit || tempCode < 0) { _debugLogger("BSW_LZW Error during string unwind.", 'debug'); break lzw_decode_main_loop; }
+
+                        firstCharOfCurrentOutput = tempCode & 0xFF;
+                        if (this.topOfStack >= this.pixelStack.length) { _debugLogger("BSW_LZW Stack overflow for first char of unwound string.", 'debug'); break lzw_decode_main_loop; }
+                        this.pixelStack[this.topOfStack++] = firstCharOfCurrentOutput;
+
+                        if (inCode !== this.nextAvailableCode) { // Not KwKwK
+                            K_for_table_entry = firstCharOfCurrentOutput;
+                        }
+
+                        if (this.oldCode !== -1 && this.nextAvailableCode < 4096) {
+                            this.prefix[this.nextAvailableCode] = this.oldCode;
+                            this.suffix[this.nextAvailableCode] = K_for_table_entry;
+                            if (_debugLzwFlag) _debugLogger(`BSW_LZW: Adding table[${this.nextAvailableCode}] = oldCode(${this.oldCode}) + K(${K_for_table_entry})`, 'debug');
+                            this.nextAvailableCode++;
+                            if (this.nextAvailableCode > this.maxCodeForCurrentSize && this.currentCodeSize < 12) {
+                                this.currentCodeSize++;
+                                this.maxCodeForCurrentSize = (1 << this.currentCodeSize) - 1;
+                                if (this.currentCodeSize > 12) this.currentCodeSize = 12;
+                                if (this.currentCodeSize === 12) this.maxCodeForCurrentSize = 4095;
+                                if (_debugLzwFlag) _debugLogger(`BSW_LZW: Inc codeSize to ${this.currentCodeSize}, maxCode=${this.maxCodeForCurrentSize}`, 'debug');
+                            }
+                        }
+
+                        this.oldCode = inCode;
+                        this.firstCharOfOldCodeString = firstCharOfCurrentOutput;
+
+                        let dbgOut = "";
+                        while (this.topOfStack > 0) {
+                            if (outCount >= pixelData.length) {
+                                if (!lzwStreamEnded) _debugLogger("BSW_LZW: Buffer full during stack pop.", 'debug');
+                                this.topOfStack = 0; break;
+                            }
+                            const val = this.pixelStack[--this.topOfStack]; pixelData[outCount++] = val;
+                            if (_debugLzwFlag) dbgOut = val + (dbgOut ? "," : "") + dbgOut;
+                        }
+                        if (_debugLzwFlag && dbgOut) _debugLogger(`BSW_LZW: Output string: [${dbgOut}]`, 'debug');
+                    } // End lzw_decode_main_loop
+
+                    if (!lzwStreamEnded && readState.byteIndex < flatLzwData.length) {
+                        if (_debugLzwFlag) _debugLogger("BSW_LZW: Consuming remaining data blocks after pixel buffer full or error.", 'debug');
+                        while(readState.byteIndex < flatLzwData.length) {
+                            let paddingCode = this._readNextCode(flatLzwData, readState);
+                            if (paddingCode === this.EOFCode) { lzwStreamEnded = true; break; }
+                            if (paddingCode === this.clearCode) this.initTable();
+                        }
+                    }
+                    if (_debugLzwFlag) _debugLogger(`BSW_LZW: Decompress finished. Output ${outCount} pixels. Expected ${pixelData.length}. EOF seen: ${lzwStreamEnded}`, 'debug');
+                    return outCount;
+                }
+            }
+
+
+            function decodeGIF(arrayBuffer){
+                const useGifuct = document.getElementById('useGifuctLzwDecoder') && document.getElementById('useGifuctLzwDecoder').checked;
+                const blockContainerId = (typeof window.__bswgif_active_test_context__ !== 'undefined' && window.__bswgif_active_test_context__ === 'bouncingBall') ? 'decodedBlocksContainerBouncingBall' : 'decodedBlocksContainerUploaded';
+
+                if (_debugLzwFlag) _debugLogger(`decodeGIF called. Using ${useGifuct ? 'gifuct-js LZW' : 'BSWGIF LZW'}`, 'info');
+                 _blockLogger(blockContainerId, '');
+
+                const dV=new DataView(arrayBuffer); const gif={hdr:{},lsd:{},gct:null,frames:[],loopCnt:0,cmnts:[],appExts:[], plainTexts:[]};
+                const dbr={_off:0,_dV:dV,
+                    init:function(dv,s){this._dV=dv;this._off=s;},
+                    curOff:function(){return this._off;},
+                    setOff:function(nO){this._off=nO;},
+                    readByte:function(){if(this._off<this._dV.byteLength)return this._dV.getUint8(this._off++);throw new Error(`GIF EOF@byte read: offset ${this._off}/${this._dV.byteLength}`);},
+                    readBytes:function(l){if(this._off+l<=this._dV.byteLength){const b=new Uint8Array(this._dV.buffer,this._off,l);this._off+=l;return b;}throw new Error(`GIF EOF@bytes read: ${l} bytes at offset ${this._off}/${this._dV.byteLength}`);},
+                    readDataSubBlocks:function(){const d=[];let s;while((s=this.readByte())!==0){const b=this.readBytes(s);for(let i=0;i<b.length;i++)d.push(b[i]);}return new Uint8Array(d);}};
+
+                function logBlockToUI(name, offset, dataArray) {
+                    _blockLogger(blockContainerId, `<p><span class="block-header">${name} @0x${offset.toString(16)}:</span> <span class="hex-dump">${bytesToHex(dataArray)}</span></p>`);
+                }
+
+                dbr.init(dV,0);
+                let blockStartOffset = dbr.curOff();
+                gif.hdr.sig=readString(dV,dbr.curOff(),3);dbr.setOff(dbr.curOff()+3);
+                gif.hdr.ver=readString(dV,dbr.curOff(),3);dbr.setOff(dbr.curOff()+3);
+                logBlockToUI("Header", blockStartOffset, new Uint8Array(dV.buffer, blockStartOffset, 6));
+                if(gif.hdr.sig!=="GIF")throw new Error("Not GIF");
+
+                blockStartOffset = dbr.curOff();
+                gif.lsd.w=readWord(dV,dbr.curOff());dbr.setOff(dbr.curOff()+2);
+                gif.lsd.h=readWord(dV,dbr.curOff());dbr.setOff(dbr.curOff()+2);
+                const pLSD=dbr.readByte();gif.lsd.gctF=(pLSD&0x80)!==0;gif.lsd.cR=((pLSD&0x70)>>4)+1;gif.lsd.sF=(pLSD&0x08)!==0;gif.lsd.gctS=1<<((pLSD&0x07)+1);
+                gif.lsd.bgIdx=dbr.readByte();gif.lsd.pxAR=dbr.readByte();
+                logBlockToUI("Logical Screen Descriptor", blockStartOffset, new Uint8Array(dV.buffer, blockStartOffset, 7));
+
+                if(gif.lsd.gctF){
+                    blockStartOffset = dbr.curOff();
+                    gif.gct=[];for(let i=0;i<gif.lsd.gctS;i++)gif.gct.push({r:dbr.readByte(),g:dbr.readByte(),b:dbr.readByte()});
+                    logBlockToUI("Global Color Table", blockStartOffset, new Uint8Array(dV.buffer, blockStartOffset, gif.lsd.gctS * 3));
+                }
+                let curGCE=null;
+
+                main_decode_loop_label:
+                while(dbr.curOff() < dV.byteLength){let intro;const preIntroOff=dbr.curOff();try{intro=dbr.readByte();}catch(e){_logger(`decodeGIF loop: CAUGHT EOF while reading introducer: ${e.message}`);break;}
+                if(intro===0x2C){ // Image Descriptor
+                    blockStartOffset = preIntroOff;
+                    const fr={};
+                    fr.l=readWord(dV,dbr.curOff());dbr.setOff(dbr.curOff()+2);
+                    fr.t=readWord(dV,dbr.curOff());dbr.setOff(dbr.curOff()+2);
+                    fr.w=readWord(dV,dbr.curOff());dbr.setOff(dbr.curOff()+2);
+                    fr.h=readWord(dV,dbr.curOff());dbr.setOff(dbr.curOff()+2);
+                    const pID=dbr.readByte();fr.lctF=(pID&0x80)!==0;fr.interlace=(pID&0x40)!==0;fr.sortLCT=(pID&0x20)!==0;fr.lctS=1<<((pID&0x07)+1);
+                    logBlockToUI("Image Descriptor", blockStartOffset, new Uint8Array(dV.buffer, blockStartOffset, dbr.curOff() - blockStartOffset));
+
+                    if(fr.lctF){
+                        blockStartOffset = dbr.curOff();
+                        fr.lct=[];for(let i=0;i<fr.lctS;i++)fr.lct.push({r:dbr.readByte(),g:dbr.readByte(),b:dbr.readByte()});
+                        logBlockToUI("Local Color Table", blockStartOffset, new Uint8Array(dV.buffer, blockStartOffset, fr.lctS * 3));
+                    }
+                    blockStartOffset = dbr.curOff();
+                    fr.lzwMin=dbr.readByte();
+                    _blockLogger(blockContainerId, `<div class="block-header">LZW Min Code Size @0x${blockStartOffset.toString(16)}: ${fr.lzwMin}</div>`);
+
+                    const lzwDataForFrame = dbr.readDataSubBlocks();
+                     _blockLogger(blockContainerId, `<div class="block-header">LZW Data Blocks @0x${(blockStartOffset+1).toString(16)} (len ${lzwDataForFrame.length}):</div> <span class="hex-dump">${bytesToHex(lzwDataForFrame, 128)}</span>`);
+
+                    const pixelCount = fr.w * fr.h;
+                    fr.pxData = new Uint8Array(pixelCount);
+                    let pixelsDecompressedCount = 0;
+
+                    try{
+                        if (useGifuct) {
+                            const decompressedPixelsArray = BSWGIF.lzw_gifuct(fr.lzwMin, lzwDataForFrame, pixelCount);
+                            pixelsDecompressedCount = decompressedPixelsArray.length;
+                            for(let i=0; i < pixelsDecompressedCount && i < fr.pxData.length; i++) {
+                                fr.pxData[i] = decompressedPixelsArray[i];
+                            }
+                            if (fr.interlace) {
+                                fr.pxData = BSWGIF.deinterlace_gifuct(fr.pxData, fr.w);
+                            }
+                             if (_debugLzwFlag) _blockLogger(blockContainerId, `<div class="block-header comparison-output">gifuct-js LZW Output (first 50):</div> <span class="hex-dump">${bytesToHex(fr.pxData, 50)}</span>`);
+                        } else {
+                            const lzwDec = new BSWGIF.LZWDecoder(fr.lzwMin);
+                            pixelsDecompressedCount = lzwDec.decompress(fr.pxData, lzwDataForFrame);
+                             if (_debugLzwFlag) _blockLogger(blockContainerId, `<div class="block-header comparison-output">BSWGIF LZW Output (first 50):</div> <span class="hex-dump">${bytesToHex(fr.pxData, 50)}</span>`);
+
+                            if(_debugLzwFlag) { // Side-by-side compare
+                                const gifuctPixels = new Uint8Array(pixelCount); // Create new array for gifuct output
+                                BSWGIF.lzw_gifuct(fr.lzwMin, lzwDataForFrame, pixelCount).forEach((val, idx) => { if(idx < gifuctPixels.length) gifuctPixels[idx] = val; });
+                                 _blockLogger(blockContainerId, `<div class="block-header">gifuct-js LZW Reference Output (first 50):</div> <span class="hex-dump">${bytesToHex(gifuctPixels, 50)}</span>`);
+                                let match = true;
+                                let firstMismatch = -1;
+                                const compareLength = Math.min(fr.pxData.length, gifuctPixels.length, 50);
+                                for(let k=0; k<compareLength; k++) {
+                                    if(fr.pxData[k] !== gifuctPixels[k]) { match = false; firstMismatch = k; break;}
+                                }
+                                 _blockLogger(blockContainerId, `<div>Comparison (first ${compareLength}px): ${match ? "<span class='pass'>MATCH</span>" : `<span class='fail'>DIVERGE at index ${firstMismatch}</span>`}</div>`);
+                            }
+                        }
+                        if (pixelsDecompressedCount < pixelCount ) {
+                           _logger(`  WARN: LZW decompressor output ${pixelsDecompressedCount} pixels, expected ${pixelCount}.`);
+                        }
+                    }
+                    catch(e){_logger(`  ERROR LZW decompress frame: ${e.message}\n${e.stack}`);for(let i=0;i<fr.pxData.length;i++)fr.pxData[i]=gif.lsd.bgIdx || 0;}
+                    if(curGCE){Object.assign(fr,curGCE);curGCE=null;}else{fr.delayTime=0;fr.disposalMethod=0;fr.transFlag=false;fr.transIdx=-1;fr.userInput=false;}gif.frames.push(fr);
+                }else if(intro===0x21){ /* ... (no changes to extension parsing from v14) ... */
+                    blockStartOffset = preIntroOff;
+                    const extLbl=dbr.readByte();
+                    let extData;
+                    if(extLbl===0xF9){
+                        const gceBlockSize = dbr.readByte(); if(gceBlockSize!==4) {_logger(`WARN: GCE blocksize ${gceBlockSize} not 4. Skipping ${gceBlockSize} bytes.`); dbr.readBytes(gceBlockSize); dbr.readByte(); continue;}
+                        const pkd=dbr.readByte();curGCE={dispMeth:(pkd>>2)&7,userInput:(pkd&2)!==0,transFlag:(pkd&1)!==0};
+                        curGCE.delayTime=(readWord(dV,dbr.curOff()));dbr.setOff(dbr.curOff()+2);
+                        curGCE.transIdx=dbr.readByte();if(!curGCE.transFlag)curGCE.transIdx=-1;
+                        dbr.readByte(); // terminator
+                        logBlockToUI("Graphic Control Ext", blockStartOffset, new Uint8Array(dV.buffer, blockStartOffset, dbr.curOff() - blockStartOffset));
+                    } else if(extLbl===0xFF){
+                        const appExtBlockSize=dbr.readByte();
+                        let appID = readString(dV,dbr.curOff(),8);dbr.setOff(dbr.curOff()+8);
+                        let appAuth = readString(dV,dbr.curOff(),3);dbr.setOff(dbr.curOff()+3);
+                        extData=dbr.readDataSubBlocks();gif.appExts.push({appId:appID,appAuthCode:appAuth,appData:extData});
+                        if(appID==="NETSCAPE"&&appAuth==="2.0"&&extData.length>=3&&extData[0]===1)gif.loopCnt=(extData[2]<<8)|extData[1];
+                        logBlockToUI(`Application Ext (${appID})`, blockStartOffset, new Uint8Array(dV.buffer, blockStartOffset, dbr.curOff() - blockStartOffset));
+                    } else if(extLbl===0xFE){
+                        extData=dbr.readDataSubBlocks();gif.cmnts.push(new TextDecoder().decode(extData));
+                        logBlockToUI("Comment Ext", blockStartOffset, new Uint8Array(dV.buffer, blockStartOffset, dbr.curOff() - blockStartOffset));
+                    } else if (extLbl === 0x01) {
+                        const ptBlockSize = dbr.readByte();
+                        const pt = {};
+                        pt.gridLeft = readWord(dV, dbr.curOff()); dbr.setOff(dbr.curOff() + 2);
+                        pt.gridTop = readWord(dV, dbr.curOff()); dbr.setOff(dbr.curOff() + 2);
+                        pt.gridWidth = readWord(dV, dbr.curOff()); dbr.setOff(dbr.curOff() + 2);
+                        pt.gridHeight = readWord(dV, dbr.curOff()); dbr.setOff(dbr.curOff() + 2);
+                        pt.cellWidth = dbr.readByte(); pt.cellHeight = dbr.readByte();
+                        pt.fgColorIdx = dbr.readByte(); pt.bgColorIdx = dbr.readByte();
+                        pt.textDataBytes = dbr.readDataSubBlocks();
+                        pt.textData = new TextDecoder().decode(pt.textDataBytes);
+                        gif.plainTexts.push(pt);
+                        logBlockToUI("Plain Text Ext", blockStartOffset, new Uint8Array(dV.buffer, blockStartOffset, dbr.curOff() - blockStartOffset));
+                    } else {
+                        _logger(`  Unknown Extension Label: 0x${extLbl.toString(16)} at offset ${dbr.curOff()-1}. Skipping data sub-blocks.`);
+                        extData = dbr.readDataSubBlocks(); // Read and discard
+                        logBlockToUI(`Unknown Ext (0x${extLbl.toString(16)})`, blockStartOffset, new Uint8Array(dV.buffer, blockStartOffset, dbr.curOff() - blockStartOffset));
+                    }
+                } else if(intro===0x3B){logBlockToUI("Trailer", preIntroOff, new Uint8Array(dV.buffer, preIntroOff, 1));_logger("Trailer (0x3B) found. End of GIF.");break main_decode_loop_label;}
+                else if(intro===0x00 && preIntroOff === dbr.curOff()-1 && dbr.curOff() >= dV.byteLength && dV.byteLength > 0) {
+                    _logger("Found trailing null byte at EOF, likely padding. Ending decode."); break main_decode_loop_label;
+                }
+                else{_logger(`Invalid GIF block introducer: 0x${intro.toString(16)} at offset ${preIntroOff}. Stream might be corrupted or incomplete.`); break main_decode_loop_label;}
+                } // end while true
+                return gif;
+            }
+
+            // Return the public interface
+            const publicInterface = {
+                encodeGIF,
+                decodeGIF,
+                LZWEncoder,
+                LZWDecoder, // BSWGIF's version
+                lzw_gifuct, // gifuct-js's version
+                deinterlace_gifuct, // gifuct-js's version
+                writeWord,
+                readWord,
+                readString,
+                setLogger,
+                get debugLzw() { return _debugLzwFlag; },
+                set debugLzw(value) { _debugLzwFlag = !!value; }
+            };
+            return publicInterface;
+        })(); // IIFE ends
+
+        // BSWGIF.debugLzw = true; // Uncomment to enable LZW debugging by default
+    </script>
+
+    <script>
+        // --- Test Runner and Individual Tests ---
+        const runAnimatedGifTestBtn = document.getElementById('runAnimatedGifTestBtn');
+        const originalFramesContainer = document.getElementById('originalFramesContainer');
+        const encodedGifPreview = document.getElementById('encodedGifPreview');
+        const decodedFramesContainer = document.getElementById('decodedFramesContainer');
+        const logElement = document.getElementById('log');
+        const unitTestResultsEl = document.getElementById('unitTestResults');
+        const runAllUnitTestsBtn = document.getElementById('runAllUnitTestsBtn');
+        const singleSuiteButtons = document.querySelectorAll('.run-single-suite');
+        const useGifuctLzwDecoderCheckbox = document.getElementById('useGifuctLzwDecoder');
+
+        const gifUploadInput = document.getElementById('gifUpload');
+        const gifUploadBtn = document.getElementById('gifUploadBtn');
+        const uploadedFramesContainer = document.getElementById('uploadedFramesContainer');
+        const uploadedGifLog = document.getElementById('uploadedGifLog');
+        const decodedBlocksContainerBouncingBallEl = document.getElementById('decodedBlocksContainerBouncingBall');
+        const decodedBlocksContainerUploadedEl = document.getElementById('decodedBlocksContainerUploaded');
+
+        // Ensure __bswgif_active_test_context__ is truly global for this script execution context
+        if (typeof window.__bswgif_active_test_context__ === 'undefined') {
+            window.__bswgif_active_test_context__ = 'unitTests';
+        }
+
+
+        function generalLogger(message, type = 'info') { /* ... (no changes) ... */ console.log(message); const span = document.createElement('span'); span.className = type; span.textContent = message + '\n'; logElement.appendChild(span); logElement.scrollTop = logElement.scrollHeight; }
+        function unitTestLogger(message, type = 'info') { /* ... (no changes) ... */ const span = document.createElement('span'); span.className = type; if (type === 'debug' && !BSWGIF.debugLzw) return; span.textContent = message + '\n'; unitTestResultsEl.appendChild(span); unitTestResultsEl.scrollTop = unitTestResultsEl.scrollHeight; }
+        function blockStructureLogger(targetElId, htmlContent) {
+            const display = document.getElementById(targetElId);
+            if (display) {
+                if (htmlContent === '') { // Signal to clear
+                    display.innerHTML = '';
+                } else {
+                    display.innerHTML += htmlContent + "\n";
+                    display.scrollTop = display.scrollHeight;
+                }
+            } else {
+                 unitTestLogger(htmlContent.replace(/<[^>]*>?/gm, ''), 'info'); // Fallback
+            }
+        }
+        BSWGIF.setLogger(unitTestLogger, unitTestLogger, blockStructureLogger);
+
+        function hexToRgbArray(hex){return[parseInt(hex.substring(1,3),16),parseInt(hex.substring(3,5),16),parseInt(hex.substring(5,7),16)];}
+        function createFrameImageData(w,h,drawF){const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d');drawF(ctx);return ctx.getImageData(0,0,w,h);}
+        function compareByteArrays(arr1, arr2, testName) { /* ... (no changes) ... */ if (!arr1 || !arr2) { unitTestLogger(`${testName}: FAIL - One or both arrays are null/undefined. arr1: ${arr1}, arr2: ${arr2}`, 'fail'); return false; } if (arr1.length !== arr2.length) { unitTestLogger(`${testName}: FAIL - Array lengths differ (${arr1.length} vs ${arr2.length})`, 'fail'); return false; } for (let i = 0; i < arr1.length; i++) { if (arr1[i] !== arr2[i]) { unitTestLogger(`${testName}: FAIL - Mismatch at index ${i} (Exp:0x${arr1[i].toString(16).padStart(2,'0')} vs Act:0x${arr2[i].toString(16).padStart(2,'0')})`, 'fail'); return false; } } unitTestLogger(`${testName}: PASS`, 'pass'); return true; }
+
+        function generatePatchFromIndexed(indexedPixels, dims, colorTable, transparentIndex) {
+            if (!indexedPixels || !dims || dims.width === 0 || dims.height === 0) {
+                generalLogger(`ERROR in generatePatchFromIndexed: Invalid input. Pixels length: ${indexedPixels ? indexedPixels.length : 'null'}, Width: ${dims ? dims.width : 'null'}, Height: ${dims ? dims.height : 'null'}`, 'fail');
+                return new Uint8ClampedArray(0);
+            }
+            const expectedPixelLength = dims.width * dims.height;
+            const patchData = new Uint8ClampedArray(expectedPixelLength * 4);
+
+            for (let i = 0; i < expectedPixelLength; i++) {
+                const pos = i * 4;
+                if (i < indexedPixels.length) {
+                    const colorIndex = indexedPixels[i];
+                    const color = colorTable[colorIndex] || {r:255, g:0, b:255};
+                    patchData[pos] = color.r;
+                    patchData[pos + 1] = color.g;
+                    patchData[pos + 2] = color.b;
+                    patchData[pos + 3] = (transparentIndex !== undefined && colorIndex === transparentIndex) ? 0 : 255;
+                } else { // Fill with an error color if LZW output was too short
+                    patchData[pos] = 0;     // Black for unfilled pixels
+                    patchData[pos + 1] = 0;
+                    patchData[pos + 2] = 0;
+                    patchData[pos + 3] = 255; // Opaque
+                }
+            }
+            return patchData;
+        }
+
+
+        function encodeAnimatedGIF(frames,width,height,globalPaletteHex,loopCount=0){
+            BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html));
+            let oS=[];const gct=globalPaletteHex.map(hex=>({r:parseInt(hex.substring(1,3),16),g:parseInt(hex.substring(3,5),16),b:parseInt(hex.substring(5,7),16)}));
+            let cD_palette_bits=1;while((1<<cD_palette_bits)<gct.length)cD_palette_bits++;const actualGlobalTableSize=1<<cD_palette_bits;
+            oS.push(0x47,0x49,0x46,0x38,0x39,0x61);BSWGIF.writeWord(oS,oS.length,width);BSWGIF.writeWord(oS,oS.length,height);oS.push(0x80|((cD_palette_bits-1)<<4)|(cD_palette_bits-1));oS.push(0);oS.push(0);
+            for(let i=0;i<actualGlobalTableSize;i++){if(i<gct.length)oS.push(gct[i].r,gct[i].g,gct[i].b);else oS.push(0,0,0);}
+            if(loopCount!==1){oS.push(0x21,0xFF,0x0B,0x4E,0x45,0x54,0x53,0x43,0x41,0x50,0x45,0x32,0x2E,0x30,0x03,0x01);BSWGIF.writeWord(oS,oS.length,loopCount);oS.push(0x00);}
+            frames.forEach((fInfo,fIdx)=>{const{imageData:iD,delay:d,transparentColorIndex:tCI, disposalMethod:dispM = 0}=fInfo;
+            oS.push(0x21,0xF9,0x04);let gcePackedValue=((dispM & 0x07) << 2);if(tCI!==-1&&tCI<actualGlobalTableSize)gcePackedValue|=0x01;oS.push(gcePackedValue);BSWGIF.writeWord(oS,oS.length,Math.round(d/10));oS.push(tCI!==-1?tCI:0);oS.push(0x00);
+            oS.push(0x2C);BSWGIF.writeWord(oS,oS.length,0);BSWGIF.writeWord(oS,oS.length,0);BSWGIF.writeWord(oS,oS.length,iD.width);BSWGIF.writeWord(oS,oS.length,iD.height);oS.push(0x00);
+            const idxPx=new Uint8Array(iD.width*iD.height);const cPx=iD.data;
+            for(let i=0,p=0;i<cPx.length;i+=4,p++){let bmI=0,mD=Infinity;const rP=cPx[i],gP=cPx[i+1],bP=cPx[i+2],aP=cPx[i+3];if(tCI!==-1 && aP < 128){bmI=tCI;} else {for(let j=0;j<gct.length;j++){if(tCI!==-1 && j===tCI && aP >=128) continue; const dR=rP-gct[j].r,dG=gP-gct[j].g,dB=bP-gct[j].b;const dist=dR*dR+dG*dG+dB*dB;if(dist<mD){mD=dist;bmI=j;}}}idxPx[p]=bmI;}
+            const lzwEncoderColorDepth = cD_palette_bits;
+            const lE=new BSWGIF.LZWEncoder(iD.width,iD.height,idxPx,lzwEncoderColorDepth);lE.encode(oS);});
+            oS.push(0x3B);return new Uint8Array(oS);
+        }
+        function runBouncingBallTest(){
+            window.__bswgif_active_test_context__ = 'bouncingBall';
+            BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html));
+            logElement.textContent='';generalLogger("Starting Bouncing Ball Test...");
+            originalFramesContainer.innerHTML='';decodedFramesContainer.innerHTML='';
+            if(decodedBlocksContainerBouncingBallEl) decodedBlocksContainerBouncingBallEl.innerHTML = '';
+            encodedGifPreview.src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+            const cW=60,cH=40,bR=5,nF=10,fD=100, loopCountForTest = 0;
+            const palH=['#FFFFFF','#FF0000','#00FF00','#0000FF','#000000']; const bgPalIdx=0; const transparentIdxForTest = -1;
+            const genFrames=[];let bX=bR,bY=cH/2,bSX=3,bSY=2,cIdx=1;
+            for(let i=0;i<nF;i++){bX+=bSX;bY+=bSY;if(bX+bR>=cW||bX-bR<=0){bSX*=-1;bX+=bSX*(bX+bR>=cW?-1:1);cIdx=(cIdx%(palH.length-2))+1;if(cIdx===bgPalIdx&&palH.length>2)cIdx=(cIdx%(palH.length-2))+1;if(cIdx>=palH.length||cIdx<1)cIdx=1;}
+            if(bY+bR>=cH||bY-bR<=0){bSY*=-1;bY+=bSY*(bY+bR>=cH?-1:1);}bX=Math.max(bR,Math.min(cW-bR,bX));bY=Math.max(bR,Math.min(cH-bR,bY));
+            const cBC=palH[cIdx],cBXt=bX,cBYt=bY;const iD=createFrameImageData(cW,cH,(ctx)=>{ctx.fillStyle=palH[bgPalIdx];ctx.fillRect(0,0,cW,cH);ctx.beginPath();ctx.arc(cBXt,cBYt,bR,0,Math.PI*2);ctx.fillStyle=cBC;ctx.fill();});
+            const dispM = i % 3;
+            genFrames.push({imageData:iD,delay:fD,transparentColorIndex:transparentIdxForTest, disposalMethod: dispM});
+            const fC=document.createElement('canvas');fC.width=cW;fC.height=cH;fC.getContext('2d').putImageData(iD,0,0);
+            const fDdiv=document.createElement('div');fDdiv.className='frame-container';fDdiv.append(`Orig.F${i+1}(DM${dispM})`,fC);originalFramesContainer.append(fDdiv);}
+            generalLogger(`Generated ${nF} frames.`);
+            try{generalLogger("Encoding GIF...");const gB=encodeAnimatedGIF(genFrames,cW,cH,palH,loopCountForTest);generalLogger(`Encoded GIF size: ${gB.length} bytes`);
+            const blob=new Blob([gB],{type:'image/gif'});const url=URL.createObjectURL(blob);encodedGifPreview.src=url;generalLogger("Encoded GIF displayed.");
+            BSWGIF.setLogger(unitTestLogger, unitTestLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html));
+            generalLogger("Decoding GIF...");const dG=BSWGIF.decodeGIF(gB.buffer);
+            BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html));
+            if(dG&&dG.frames&&dG.frames.length>0){generalLogger(`Decoded ${dG.frames.length} frames.`);
+            if (dG.loopCnt === loopCountForTest) unitTestLogger("  Animated GIF Loop Count: PASS", "pass");
+            else unitTestLogger(`  Animated GIF Loop Count: FAIL (Expected ${loopCountForTest}, Got ${dG.loopCnt})`, "fail");
+
+            let aC=document.createElement('canvas');aC.width=dG.lsd.w;aC.height=dG.lsd.h;let aCtx=aC.getContext('2d',{willReadFrequently:true});let pAID=null; // prevImageData
+            if(dG.lsd.gctF&&dG.gct&&dG.lsd.bgIdx<dG.gct.length){const bgC=dG.gct[dG.lsd.bgIdx];aCtx.fillStyle=`rgb(${bgC.r},${bgC.g},${bgC.b})`;aCtx.fillRect(0,0,aC.width,aC.height);}else{aCtx.fillStyle='#CCC';aCtx.fillRect(0,0,aC.width,aC.height);}pAID=aCtx.getImageData(0,0,aC.width,aC.height);
+            dG.frames.forEach((fr,idx)=>{
+                const originalFrameInfo = genFrames[idx];
+                if (fr.delayTime === Math.round(originalFrameInfo.delay / 10)) unitTestLogger(`  Frame ${idx} Delay Time: PASS`, "pass"); else unitTestLogger(`  Frame ${idx} Delay Time: FAIL (Exp ${Math.round(originalFrameInfo.delay / 10)}, Got ${fr.delayTime})`, "fail");
+                if (fr.dispMeth === originalFrameInfo.disposalMethod) unitTestLogger(`  Frame ${idx} Disposal Method: PASS`, "pass"); else unitTestLogger(`  Frame ${idx} Disposal Method: FAIL (Exp ${originalFrameInfo.disposalMethod}, Got ${fr.dispMeth})`, "fail");
+                const expectedTransFlag = originalFrameInfo.transparentColorIndex !== -1;
+                if (fr.transFlag === expectedTransFlag) unitTestLogger(`  Frame ${idx} Transparency Flag: PASS`, "pass"); else unitTestLogger(`  Frame ${idx} Transparency Flag: FAIL (Exp ${expectedTransFlag}, Got ${fr.transFlag})`, "fail");
+
+                const prevFrame = idx > 0 ? dG.frames[idx-1] : null;
+                if (prevFrame) {
+                    if (prevFrame.dispMeth === 2) {
+                        let bgColorToRestore = '#CCCCCC'; if (dG.lsd.gctF && dG.gct && dG.gct.length > dG.lsd.bgIdx) { const bg = dG.gct[dG.lsd.bgIdx]; bgColorToRestore = `rgb(${bg.r},${bg.g},${bg.b})`;}
+                        if (dG.lsd.gctF && dG.gct && dG.lsd.bgIdx === prevFrame.transIdx && prevFrame.transFlag) { aCtx.clearRect(prevFrame.l, prevFrame.t, prevFrame.w, prevFrame.h); }
+                        else { aCtx.fillStyle = bgColorToRestore; aCtx.fillRect(prevFrame.l, prevFrame.t, prevFrame.w, prevFrame.h); }
+                    } else if (prevFrame.dispMeth === 3 && pAID) { aCtx.putImageData(pAID, 0, 0); }
+                }
+                if (fr.dispMeth === 3) { pAID = aCtx.getImageData(0,0,aC.width, aC.height); }
+
+                const frameColorTable = fr.lctF && fr.lct && fr.lct.length > 0 ? fr.lct : (dG.gct || []);
+                const patch = generatePatchFromIndexed(fr.pxData, fr, frameColorTable, fr.transFlag ? fr.transIdx : undefined);
+                 if (!patch || patch.length === 0) {
+                    generalLogger(`ERROR: generatePatchFromIndexed returned empty or null for frame ${idx}. pxData length: ${fr.pxData ? fr.pxData.length : 'null'}`, 'fail');
+                    return;
+                }
+                const pIData = new ImageData(patch, fr.w, fr.h);
+
+
+                aCtx.putImageData(pIData,fr.l,fr.t);const dFC=document.createElement('canvas');dFC.width=dG.lsd.w;dFC.height=dG.lsd.h;dFC.getContext('2d').putImageData(aCtx.getImageData(0,0,aC.width,aC.height),0,0);
+                const dFDdiv=document.createElement('div');dFDdiv.className='frame-container';dFDdiv.append(`Dec.F${idx+1}(DM${fr.dispMeth} D${fr.delayTime*10}ms)`,dFC);decodedFramesContainer.append(dFDdiv);
+                if (fr.dispMeth !== 3) { pAID = aCtx.getImageData(0,0,aC.width,aC.height); }
+            });
+            }else generalLogger("Failed to decode GIF or no frames found.");
+            }catch(error){generalLogger(`ERROR in Bouncing Ball Test: ${error.message}\n${error.stack}`);}
+            generalLogger("Bouncing Ball Test finished.");
+        }
+        runAnimatedGifTestBtn.addEventListener('click',runBouncingBallTest);
+
+        gifUploadBtn.addEventListener('click', () => {
+            window.__bswgif_active_test_context__ = 'uploaded';
+            BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerUploaded', html));
+            uploadedFramesContainer.innerHTML = '';
+            uploadedGifLog.textContent = '';
+            if(decodedBlocksContainerUploadedEl) decodedBlocksContainerUploadedEl.innerHTML = '';
+
+            if (gifUploadInput.files.length === 0) {
+                uploadedGifLog.textContent = "Please select a GIF file first.";
+                return;
+            }
+            const file = gifUploadInput.files[0];
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    uploadedGifLog.textContent += `Uploaded ${file.name} (${file.size} bytes).\nDecoding using ${useGifuctLzwDecoderCheckbox.checked ? 'gifuct-js LZW' : 'BSWGIF LZW'}...\n`;
+                    const decodedGif = BSWGIF.decodeGIF(e.target.result);
+                    uploadedGifLog.textContent += `Decoded GIF: ${decodedGif.hdr.sig}${decodedGif.hdr.ver}\n`;
+                    uploadedGifLog.textContent += `Logical Screen: ${decodedGif.lsd.w}x${decodedGif.lsd.h}\n`;
+                    uploadedGifLog.textContent += `Global Color Table: ${decodedGif.lsd.gctF ? `Yes, ${decodedGif.gct.length} colors` : 'No'}\n`;
+                    if (decodedGif.lsd.gctF && decodedGif.gct && decodedGif.gct.length > 0) {
+                        uploadedGifLog.textContent += `GCT[0]: rgb(${decodedGif.gct[0].r},${decodedGif.gct[0].g},${decodedGif.gct[0].b})\n`;
+                    }
+                    uploadedGifLog.textContent += `Frames: ${decodedGif.frames.length}\n`;
+                    if (decodedGif.appExts.find(ext => ext.appId && ext.appId.startsWith("NETSCAPE"))) {
+                         uploadedGifLog.textContent += `Loop Count: ${decodedGif.loopCnt === 0 ? 'Infinite' : decodedGif.loopCnt}\n`;
+                    }
+                    if (decodedGif.cmnts.length > 0) {
+                        uploadedGifLog.textContent += `Comments:\n${decodedGif.cmnts.join('\n')}\n`;
+                    }
+
+                    let animatedCanvas = document.createElement('canvas');
+                    animatedCanvas.width = decodedGif.lsd.w;
+                    animatedCanvas.height = decodedGif.lsd.h;
+                    let actx = animatedCanvas.getContext('2d',{willReadFrequently:true});
+                    let prevImageData = null;
+
+                    if (decodedGif.lsd.gctF && decodedGif.gct && decodedGif.gct.length > decodedGif.lsd.bgIdx) {
+                        const bgC = decodedGif.gct[decodedGif.lsd.bgIdx];
+                        actx.fillStyle = `rgb(${bgC.r},${bgC.g},${bgC.b})`;
+                        actx.fillRect(0, 0, animatedCanvas.width, animatedCanvas.height);
+                    } else {
+                        actx.fillStyle = '#CCCCCC';
+                        actx.fillRect(0, 0, animatedCanvas.width, animatedCanvas.height);
+                    }
+                    prevImageData = actx.getImageData(0, 0, animatedCanvas.width, animatedCanvas.height);
+
+
+                    decodedGif.frames.forEach((frame, index) => {
+                        uploadedGifLog.textContent += `  Frame ${index + 1}: ${frame.w}x${frame.h} @ (${frame.l},${frame.t}), Delay: ${frame.delayTime*10}ms, Disposal: ${frame.dispMeth}, LCT: ${frame.lctF}, Transparent: ${frame.transFlag ? frame.transIdx : 'No'}\n`;
+
+                        const prevFrameData = index > 0 ? decodedGif.frames[index-1] : null;
+
+                        if (prevFrameData) {
+                            if (prevFrameData.dispMeth === 2) {
+                                let bgColorToRestore = '#CCCCCC';
+                                if (decodedGif.lsd.gctF && decodedGif.gct && decodedGif.gct.length > decodedGif.lsd.bgIdx) {
+                                     const bg = decodedGif.gct[decodedGif.lsd.bgIdx]; bgColorToRestore = `rgb(${bg.r},${bg.g},${bg.b})`;
+                                }
+                                if (decodedGif.lsd.gctF && decodedGif.gct && decodedGif.lsd.bgIdx === prevFrameData.transIdx && prevFrameData.transFlag) {
+                                    actx.clearRect(prevFrameData.l, prevFrameData.t, prevFrameData.w, prevFrameData.h);
+                                } else {
+                                    actx.fillStyle = bgColorToRestore; actx.fillRect(prevFrameData.l, prevFrameData.t, prevFrameData.w, prevFrameData.h);
+                                }
+                            } else if (prevFrameData.dispMeth === 3 && prevImageData) {
+                                actx.putImageData(prevImageData, 0, 0);
+                            }
+                        }
+
+                        if (frame.dispMeth === 3) {
+                            prevImageData = actx.getImageData(0, 0, animatedCanvas.width, animatedCanvas.height);
+                        }
+                        
+                        const frameColorTable = frame.lctF && frame.lct && frame.lct.length > 0 ? frame.lct : (decodedGif.gct || []);
+                        const patch = generatePatchFromIndexed(frame.pxData, frame, frameColorTable, frame.transFlag ? frame.transIdx : undefined);
+                         if (!patch || patch.length === 0) {
+                            uploadedGifLog.textContent += `    ERROR: generatePatchFromIndexed returned empty for frame ${index + 1}. pxData length: ${frame.pxData.length}\n`;
+                            return; 
+                        }
+                        const frameImageData = new ImageData(patch, frame.w, frame.h);
+
+
+                        actx.putImageData(frameImageData, frame.l, frame.t);
+
+                        if (index < 20) {
+                            const frameCanvas = document.createElement('canvas');
+                            frameCanvas.width = decodedGif.lsd.w;
+                            frameCanvas.height = decodedGif.lsd.h;
+                            frameCanvas.getContext('2d').putImageData(actx.getImageData(0,0,animatedCanvas.width, animatedCanvas.height), 0, 0);
+                            const frameDiv = document.createElement('div');
+                            frameDiv.className = 'frame-container';
+                            frameDiv.append(`Dec.F${index+1} (DM${frame.dispMeth})`, frameCanvas);
+                            uploadedFramesContainer.appendChild(frameDiv);
+                        }
+                        if (frame.dispMeth !== 3) {
+                            prevImageData = actx.getImageData(0, 0, animatedCanvas.width, animatedCanvas.height);
+                        }
+                    });
+                } catch (err) {
+                    uploadedGifLog.textContent += `ERROR decoding GIF: ${err.message}\n${err.stack}\n`;
+                    console.error("Error decoding GIF:", err);
+                }
+            };
+            reader.onerror = () => {
+                uploadedGifLog.textContent += `Error reading file: ${reader.error}\n`;
+            };
+            reader.readAsArrayBuffer(file);
+        });
+
+
+        // --- Unit Test Functions ---
+        function testWriteReadWord() { BSWGIF.setLogger(unitTestLogger, unitTestLogger, (html) => blockStructureLogger('unitTestResults', html));unitTestLogger("Running testWriteReadWord...",'info');const testCases=[0,1,255,256,65535];let allPass=true;testCases.forEach(val=>{const arr=new Uint8Array(2);BSWGIF.writeWord(arr,0,val);const buffer=arr.buffer;const dataView=new DataView(buffer);const readVal=BSWGIF.readWord(dataView,0);if(readVal!==val){unitTestLogger(`  FAIL: writeWord/readWord for ${val}. Wrote [${arr[0]}, ${arr[1]}], read ${readVal}`,'fail');allPass=false;}});if(allPass)unitTestLogger("  testWriteReadWord: PASS",'pass');BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html));return allPass;}
+        function testReadString() { BSWGIF.setLogger(unitTestLogger, unitTestLogger, (html) => blockStructureLogger('unitTestResults', html));unitTestLogger("Running testReadString...",'info');const testStr="GIF";const buffer=new ArrayBuffer(3);const dataView=new DataView(buffer);dataView.setUint8(0,'G'.charCodeAt(0));dataView.setUint8(1,'I'.charCodeAt(0));dataView.setUint8(2,'F'.charCodeAt(0));const readStr=BSWGIF.readString(dataView,0,3);if(readStr===testStr){unitTestLogger("  testReadString: PASS",'pass');}else{unitTestLogger(`  FAIL: testReadString. Expected "${testStr}", got "${readStr}"`,'fail');BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html));return false;}BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html));return true;}
+
+        function testLZWSimpleEncodeDecode() {
+            BSWGIF.setLogger(unitTestLogger, unitTestLogger, (html) => blockStructureLogger('unitTestResults', html));
+            unitTestLogger("Running testLZWSimpleEncodeDecode ([0,1])...", 'info');
+            const width = 2, height = 1;
+            const pixels = new Uint8Array([0, 1]);
+            const lzwMinCodeSizeByteForEncoder = 1;
+            let outputForEncoder = [];
+            try {
+                const encoder = new BSWGIF.LZWEncoder(width, height, pixels, lzwMinCodeSizeByteForEncoder);
+                encoder.encode(outputForEncoder);
+
+                const lzwMinCodeSizeByteFromStream = outputForEncoder[0];
+                const lzwDataStreamForDecoder = new Uint8Array(outputForEncoder.slice(1));
+
+                const decodedPixels = new Uint8Array(width * height);
+                // Use BSWGIF's LZW for unit test, not the switchable one for general decoding
+                const decoder = new BSWGIF.LZWDecoder(lzwMinCodeSizeByteFromStream);
+                decoder.decompress(decodedPixels, lzwDataStreamForDecoder);
+                if (compareByteArrays(pixels, decodedPixels, "  LZW Simple [0,1]")) { BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html)); return true; }
+            } catch (e) { unitTestLogger(`  FAIL: testLZWSimpleEncodeDecode error: ${e.message}\n${e.stack}`, 'fail'); }
+            BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html)); return false;
+        }
+        function testLZWRepetitiveEncodeDecode() {
+            BSWGIF.setLogger(unitTestLogger, unitTestLogger, (html) => blockStructureLogger('unitTestResults', html));
+            unitTestLogger("Running testLZWRepetitiveEncodeDecode ([0,0,0,0,1,1,1,1])...", 'info');
+            const width = 8, height = 1; const pixels = new Uint8Array([0,0,0,0,1,1,1,1]);
+            const lzwMinCodeSizeByteForEncoder = 1;
+            let outputForEncoder = [];
+            try {
+                const encoder = new BSWGIF.LZWEncoder(width, height, pixels, lzwMinCodeSizeByteForEncoder); encoder.encode(outputForEncoder);
+                const lzwMinCodeSizeByteFromStream = outputForEncoder[0]; const lzwDataStreamForDecoder = new Uint8Array(outputForEncoder.slice(1));
+                const decodedPixels = new Uint8Array(width * height); const decoder = new BSWGIF.LZWDecoder(lzwMinCodeSizeByteFromStream);
+                decoder.decompress(decodedPixels, lzwDataStreamForDecoder);
+                if (compareByteArrays(pixels, decodedPixels, "  LZW Repetitive [0,0,0,0,1,1,1,1]")) { BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html)); return true; }
+            } catch (e) { unitTestLogger(`  FAIL: testLZWRepetitiveEncodeDecode error: ${e.message}\n${e.stack}`, 'fail'); }
+            BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html)); return false;
+        }
+        function testLZWIncreasingCodeSize() {
+            BSWGIF.setLogger(unitTestLogger, unitTestLogger, (html) => blockStructureLogger('unitTestResults', html));
+            unitTestLogger("Running testLZWIncreasingCodeSize ([0,1,2,3,0,1,2,3,4])...", 'info');
+            const width = 9, height = 1; const pixels = new Uint8Array([0,1,2,3,0,1,2,3,4]);
+            const lzwMinCodeSizeByteForEncoder = 3;
+            let outputForEncoder = [];
+            try {
+                const encoder = new BSWGIF.LZWEncoder(width, height, pixels, lzwMinCodeSizeByteForEncoder); encoder.encode(outputForEncoder);
+                const lzwMinCodeSizeByteFromStream = outputForEncoder[0]; const lzwDataStreamForDecoder = new Uint8Array(outputForEncoder.slice(1));
+                const decodedPixels = new Uint8Array(width * height); const decoder = new BSWGIF.LZWDecoder(lzwMinCodeSizeByteFromStream);
+                decoder.decompress(decodedPixels, lzwDataStreamForDecoder);
+                if (compareByteArrays(pixels, decodedPixels, "  LZW Increasing Code Size Test")) { BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html)); return true; }
+            } catch (e) { unitTestLogger(`  FAIL: testLZWIncreasingCodeSize error: ${e.message}\n${e.stack}`, 'fail'); }
+            BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html)); return false;
+        }
+
+        function testStaticGIFEncodeDecode() {
+            BSWGIF.setLogger(unitTestLogger, unitTestLogger, (html) => blockStructureLogger('unitTestResults', html));
+            unitTestLogger("Running testStaticGIFEncodeDecode...",'info');
+            const width=1,height=1;const pixelColor='#FF0000';const palette=['#000000',pixelColor];
+            const imageData=createFrameImageData(width,height,(ctx)=>{ctx.fillStyle=pixelColor;ctx.fillRect(0,0,width,height);});
+            try{
+                const gifBytes=BSWGIF.encodeGIF(imageData,palette,-1,0);
+                if(!gifBytes||gifBytes.length===0){unitTestLogger("  FAIL: BSWGIF.encodeGIF returned empty or null.",'fail');BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html));return false;}
+                const currentDecoderSetting = useGifuctLzwDecoderCheckbox.checked;
+                useGifuctLzwDecoderCheckbox.checked = false; // Force BSWGIF LZW for this unit test
+                const decoded=BSWGIF.decodeGIF(gifBytes.buffer);
+                useGifuctLzwDecoderCheckbox.checked = currentDecoderSetting; // Restore setting
+
+                if(!decoded||!decoded.frames||decoded.frames.length===0){unitTestLogger("  FAIL: BSWGIF.decodeGIF failed to decode or no frames.",'fail');BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html));return false;}
+                const frame=decoded.frames[0];
+                if(frame.w!==width||frame.h!==height){unitTestLogger(`  FAIL: Decoded dimensions mismatch. Expected ${width}x${height}, got ${frame.w}x${frame.h}`,'fail');BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html));return false;}
+                const decodedPalette=frame.lctF&&frame.lct&&frame.lct.length>0?frame.lct:decoded.gct;
+                if(!decodedPalette){unitTestLogger("  FAIL: No effective color table found for decoded static GIF frame.",'fail');BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html));return false;}
+                const pixelIndex=frame.pxData[0];
+                if(pixelIndex>=decodedPalette.length){unitTestLogger(`  FAIL: Decoded pixel index ${pixelIndex} out of bounds for palette size ${decodedPalette.length}.`,'fail');BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html));return false;}
+                const decodedColor=decodedPalette[pixelIndex];const expectedRgb=hexToRgbArray(pixelColor);
+                if(decodedColor.r===expectedRgb[0]&&decodedColor.g===expectedRgb[1]&&decodedColor.b===expectedRgb[2]){unitTestLogger("  testStaticGIFEncodeDecode: PASS",'pass');BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html));return true;}
+                else{unitTestLogger(`  FAIL: Decoded pixel color mismatch. Expected ${pixelColor}, got rgb(${decodedColor.r},${decodedColor.g},${decodedColor.b})`,'fail');}
+            }catch(e){unitTestLogger(`  FAIL: testStaticGIFEncodeDecode error: ${e.message}\n${e.stack}`,'fail');}
+            BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html));return false;
+        }
+        function testStaticGIFWithTransparency() {
+            BSWGIF.setLogger(unitTestLogger, unitTestLogger, (html) => blockStructureLogger('unitTestResults', html));
+            unitTestLogger("Running testStaticGIFWithTransparency...", 'info');
+            const width = 2, height = 1;
+            const palette = ['#FF0000', '#00FF00', '#0000FF']; // R, G, B
+            const transparentColorIdx = 1; // Green is transparent
+            const imageData = createFrameImageData(width, height, (ctx) => {
+                ctx.fillStyle = palette[0]; ctx.fillRect(0,0,1,1); // Red pixel
+                const greenPixel = ctx.createImageData(1,1);
+                const greenRgb = hexToRgbArray(palette[1]);
+                greenPixel.data[0] = greenRgb[0]; greenPixel.data[1] = greenRgb[1]; greenPixel.data[2] = greenRgb[2]; greenPixel.data[3] = 0; // Alpha = 0 for transparent
+                ctx.putImageData(greenPixel, 1, 0);
+            });
+            try {
+                const gifBytes = BSWGIF.encodeGIF(imageData, palette, transparentColorIdx, 0);
+                const currentDecoderSetting = useGifuctLzwDecoderCheckbox.checked;
+                useGifuctLzwDecoderCheckbox.checked = false; // Force BSWGIF LZW for this unit test
+                const decoded = BSWGIF.decodeGIF(gifBytes.buffer);
+                useGifuctLzwDecoderCheckbox.checked = currentDecoderSetting; // Restore
+
+                if (!decoded || !decoded.frames || decoded.frames.length === 0) throw new Error("Decode failed");
+                const frame = decoded.frames[0];
+                if (!frame.transFlag || frame.transIdx !== transparentColorIdx) throw new Error(`Transparency not set correctly. Flag: ${frame.transFlag}, Index: ${frame.transIdx}, Expected Index: ${transparentColorIdx}`);
+                if (frame.pxData[0] !== 0)  throw new Error(`Pixel 0 data mismatch. Expected 0 (Red), got ${frame.pxData[0]}`);
+                if (frame.pxData[1] !== transparentColorIdx)  throw new Error(`Pixel 1 (transparent Green) data mismatch. Expected ${transparentColorIdx}, got ${frame.pxData[1]}`);
+                unitTestLogger("  testStaticGIFWithTransparency: PASS", 'pass');
+                BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html)); return true;
+            } catch (e) {
+                unitTestLogger(`  FAIL: testStaticGIFWithTransparency error: ${e.message}\n${e.stack}`, 'fail');
+            }
+            BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html)); return false;
+        }
+
+        function testDecodeMinimalStaticGIF() {
+            BSWGIF.setLogger(unitTestLogger, unitTestLogger, (html) => blockStructureLogger('unitTestResults', html));
+            unitTestLogger("Running testDecodeMinimalStaticGIF...",'info');
+            const minimalGifBytes=new Uint8Array([
+                0x47,0x49,0x46,0x38,0x39,0x61,0x01,0x00,0x01,0x00,0x80,0x00,0x00,0x00,0x00,0x00,0xFF,0xFF,0xFF,
+                0x2C,0x00,0x00,0x00,0x00,0x01,0x00,0x01,0x00,0x00,
+                0x02, // LZW Min Code Size: 2
+                0x02, // Data sub-block size for LZW: 2 bytes
+                0x4C,0x01, // LZW Data: Clear(4), Data(0), EOF(5)
+                0x00, // End of LZW data sub-blocks
+                0x3B
+            ]);
+            try{
+                const currentDecoderSetting = useGifuctLzwDecoderCheckbox.checked;
+                useGifuctLzwDecoderCheckbox.checked = false; // Force BSWGIF LZW for this unit test
+                const decoded=BSWGIF.decodeGIF(minimalGifBytes.buffer);
+                useGifuctLzwDecoderCheckbox.checked = currentDecoderSetting; // Restore
+
+                if(!decoded)throw new Error("decodeGIF returned null/undefined");
+                if(decoded.hdr.sig!=="GIF"||decoded.hdr.ver!=="89a")throw new Error("Header mismatch");
+                if(decoded.lsd.w!==1||decoded.lsd.h!==1)throw new Error("LSD dimensions mismatch");
+                if(!decoded.lsd.gctF||!decoded.gct||decoded.gct.length!==2)throw new Error(`GCT error. Flag: ${decoded.lsd.gctF}, GCT: ${decoded.gct ? decoded.gct.length : 'null'}`);
+                if(decoded.frames.length!==1)throw new Error("Frame count mismatch");
+                const frame=decoded.frames[0];
+                if(frame.w!==1||frame.h!==1) throw new Error(`Image dimensions mismatch. Got ${frame.w}x${frame.h}, expected 1x1`);
+                if(frame.pxData[0]!==0)throw new Error(`Image data mismatch. Got pxData[0]=${frame.pxData[0]}, expected 0`);
+                unitTestLogger("  testDecodeMinimalStaticGIF: PASS",'pass');
+                BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html)); return true;
+            }catch(e){unitTestLogger(`  FAIL: testDecodeMinimalStaticGIF error: ${e.message}\n${e.stack}`,'fail');}
+            BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html));return false;
+        }
+        function testDecodeExtensions() {
+            BSWGIF.setLogger(unitTestLogger, unitTestLogger, (html) => blockStructureLogger('unitTestResults', html));
+            unitTestLogger("Running testDecodeExtensions...",'info');
+            const gifWithExtensionsBytes=new Uint8Array([
+                0x47,0x49,0x46,0x38,0x39,0x61,0x01,0x00,0x01,0x00,0x80,0x00,0x00,0x00,0x00,0x00,0xFF,0xFF,0xFF,
+                0x21,0xF9,0x04,0x00,0x32,0x00,0x00,0x00,
+                0x21,0xFE,0x0B,0x48,0x65,0x6C,0x6C,0x6F,0x20,0x57,0x6F,0x72,0x6C,0x64,0x00,
+                0x21,0xFF,0x0B,0x4E,0x45,0x54,0x53,0x43,0x41,0x50,0x45,0x32,0x2E,0x30,0x03,0x01,0x05,0x00,0x00,
+                0x2C,0x00,0x00,0x00,0x00,0x01,0x00,0x01,0x00,0x00,0x02,0x02,0x4C,0x01,0x00,
+                0x3B
+            ]);
+            try{
+                const currentDecoderSetting = useGifuctLzwDecoderCheckbox.checked;
+                useGifuctLzwDecoderCheckbox.checked = false; // Force BSWGIF LZW for this unit test
+                const decoded=BSWGIF.decodeGIF(gifWithExtensionsBytes.buffer);
+                useGifuctLzwDecoderCheckbox.checked = currentDecoderSetting; // Restore
+
+                if(!decoded)throw new Error("decodeGIF returned null/undefined");
+                if(decoded.frames.length!==1)throw new Error("Frame count mismatch");
+                const frame=decoded.frames[0];
+                if(frame.delayTime*10 !== 500 ) throw new Error(`GCE Delay mismatch. Expected 500, got ${frame.delayTime*10}`);
+                if(!decoded.cmnts||decoded.cmnts[0]!=="Hello World")throw new Error(`Comment mismatch. Got: "${decoded.cmnts?decoded.cmnts[0]:'undefined'}"`);
+                if(decoded.loopCnt!==5)throw new Error(`Loop count mismatch. Expected 5, got ${decoded.loopCnt}`);
+                unitTestLogger("  testDecodeExtensions: PASS",'pass');
+                BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html)); return true;
+            }catch(e){unitTestLogger(`  FAIL: testDecodeExtensions error: ${e.message}\n${e.stack}`,'fail');}
+            BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html));return false;
+        }
+
+        function testDecodePlainTextExtension() {
+            BSWGIF.setLogger(unitTestLogger, unitTestLogger, (html) => blockStructureLogger('unitTestResults', html));
+            unitTestLogger("Running testDecodePlainTextExtension...", 'info');
+            const gifWithPlainTextBytes = new Uint8Array([
+                0x47,0x49,0x46,0x38,0x39,0x61,0x0A,0x00,0x0A,0x00,0x80,0x00,0x00,0x00,0x00,0x00,0xFF,0xFF,0xFF,
+                0x21,0x01,0x0C,0x01,0x00,0x01,0x00,0x08,0x00,0x02,0x00,0x08,0x08,0x01,0x00,
+                0x02,0x48,0x69,0x00,
+                0x2C,0x00,0x00,0x00,0x00,0x01,0x00,0x01,0x00,0x00,0x02,0x02,0x4C,0x01,0x00,
+                0x3B
+            ]);
+            try {
+                const currentDecoderSetting = useGifuctLzwDecoderCheckbox.checked;
+                useGifuctLzwDecoderCheckbox.checked = false; // Force BSWGIF LZW for this unit test
+                const decoded = BSWGIF.decodeGIF(gifWithPlainTextBytes.buffer);
+                useGifuctLzwDecoderCheckbox.checked = currentDecoderSetting; // Restore
+
+                if (!decoded) throw new Error("decodeGIF returned null/undefined");
+                if (!decoded.plainTexts || decoded.plainTexts.length !== 1) throw new Error(`Plain Text Extension not found or wrong count. Found: ${decoded.plainTexts ? decoded.plainTexts.length : '0'}`);
+                const pt = decoded.plainTexts[0];
+                if (pt.gridLeft !== 1 || pt.gridTop !== 1 || pt.gridWidth !== 8 || pt.gridHeight !== 2) throw new Error(`PT Grid dimensions/position mismatch. Expected 1,1,8,2 Got ${pt.gridLeft},${pt.gridTop},${pt.gridWidth},${pt.gridHeight}`);
+                if (pt.cellWidth !== 8 || pt.cellHeight !== 8) throw new Error("PT Cell dimensions mismatch.");
+                if (pt.fgColorIdx !== 1 || pt.bgColorIdx !== 0) throw new Error("PT Color indices mismatch.");
+                if (pt.textData !== "Hi") throw new Error(`PT Text data mismatch. Expected "Hi", got "${pt.textData}"`);
+                unitTestLogger("  testDecodePlainTextExtension: PASS", 'pass');
+                BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html)); return true;
+            } catch (e) {
+                unitTestLogger(`  FAIL: testDecodePlainTextExtension error: ${e.message}\n${e.stack}`, 'fail');
+            }
+            BSWGIF.setLogger(generalLogger, generalLogger, (html) => blockStructureLogger('decodedBlocksContainerBouncingBall', html)); return false;
+        }
+
+
+        const testSuites = {
+            helpers: [testWriteReadWord, testReadString],
+            lzw: [testLZWSimpleEncodeDecode, testLZWRepetitiveEncodeDecode, testLZWIncreasingCodeSize], // These test BSWGIF's LZW
+            staticGif: [testStaticGIFEncodeDecode, testStaticGIFWithTransparency], // These also test BSWGIF's LZW
+            gifStructure: [testDecodeMinimalStaticGIF, testDecodeExtensions, testDecodePlainTextExtension] // These also test BSWGIF's LZW
+        };
+        // var __bswgif_active_test_context__ = 'unitTests'; // Using var to avoid redeclaration error - ALREADY DECLARED GLOBALLY
+
+        function runTestSuite(suiteName) {
+            window.__bswgif_active_test_context__ = 'unitTests';
+            BSWGIF.setLogger(unitTestLogger, unitTestLogger, (html) => blockStructureLogger('unitTestResults', html));
+            unitTestLogger(`\n--- Running Test Suite: ${suiteName.toUpperCase()} ---`, 'info');
+            let allSuitePass = true;
+            if (testSuites[suiteName]) {
+                testSuites[suiteName].forEach(testFunc => {
+                    if (!testFunc()) {
+                        allSuitePass = false;
+                    }
+                });
+            } else {
+                unitTestLogger(`  ERROR: Test suite "${suiteName}" not found.`, 'fail');
+                allSuitePass = false;
+            }
+            unitTestLogger(`--- Test Suite ${suiteName.toUpperCase()} ${allSuitePass ? 'ALL PASS' : 'HAD FAILURES'} ---\n`, allSuitePass ? 'pass' : 'fail');
+            return allSuitePass;
+        }
+
+        runAllUnitTestsBtn.addEventListener('click', () => {
+            unitTestResultsEl.innerHTML = '';
+            let allOverallPass = true;
+            for (const suiteName in testSuites) {
+                if (!runTestSuite(suiteName)) {
+                    allOverallPass = false;
+                }
+            }
+            unitTestLogger(`\n=== OVERALL UNIT TESTS ${allOverallPass ? 'ALL PASSED' : 'HAD FAILURES'} ===`, allOverallPass ? 'pass' : 'fail');
+        });
+
+        singleSuiteButtons.forEach(button => {
+            button.addEventListener('click', () => {
+                unitTestResultsEl.innerHTML = '';
+                runTestSuite(button.dataset.testsuite);
+            });
+        });
+    </script>
+</body>
+</html>

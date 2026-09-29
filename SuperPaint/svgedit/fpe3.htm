@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SVG Editor - Center Handle for Lines (Corrected)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="spstyle.css">
+</head>
+<body class="bg-gray-100">
+
+    <div id="toolbar" class="p-1 bg-gray-200 shadow-md flex flex-wrap items-center gap-1 md:gap-2">
+        <button id="selectTool" title="Select (V)" class="bg-blue-500 text-white hover:bg-blue-600">Select</button>
+        <button id="textTool" title="Text Tool (T)" class="bg-orange-500 text-white hover:bg-orange-600">Text</button>
+        <button id="rectTool" title="Draw Rectangle (R)" class="bg-green-500 text-white hover:bg-green-600">Rect</button>
+        <button id="circleTool" title="Draw Circle (C)" class="bg-yellow-500 text-black hover:bg-yellow-600">Circle</button>
+        <button id="ovalTool" title="Draw Oval (E)" class="bg-pink-500 text-white hover:bg-pink-600">Oval</button>
+        <button id="lineTool" title="Draw Line (L)" class="bg-purple-500 text-white hover:bg-purple-600">Line</button>
+
+        <div class="flex items-center"><label for="lineColorCtrl" class="text-sm font-medium text-gray-700 mr-1">Line/Border:</label><input type="color" id="lineColorCtrl" value="#000000" class="h-8 w-8 p-0 border-gray-300 rounded"></div>
+        <div class="flex items-center"><label for="fillColorCtrl" class="text-sm font-medium text-gray-700 mr-1">Fill:</label><input type="color" id="fillColorCtrl" value="#e0f2fe" class="h-8 w-8 p-0 border-gray-300 rounded"></div>
+        <div class="flex items-center"><label for="lineStyle" class="text-sm font-medium text-gray-700 mr-1">Style:</label><select id="lineStyle" class="py-1 text-sm border-gray-300 rounded-md"><option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dotted">Dotted</option></select></div>
+        <div class="flex items-center"><label for="arrowStyle" class="text-sm font-medium text-gray-700 mr-1">Arrow:</label><select id="arrowStyle" class="py-1 text-sm border-gray-300 rounded-md"><option value="none">None</option><option value="end">End</option></select></div>
+
+        <div class="dropdown">
+            <button title="Alignment Tools" class="bg-gray-400 text-black hover:bg-gray-500">Align</button>
+            <div class="dropdown-content">
+                <button id="alignLeft">Align Left</button>
+                <button id="alignCenterHorizontal">Align Center (Horiz)</button>
+                <button id="alignRight">Align Right</button>
+                <button id="alignTop">Align Top</button>
+                <button id="alignMiddleVertical">Align Middle (Vert)</button>
+                <button id="alignBottom">Align Bottom</button>
+                <hr class="my-1">
+                <button id="distributeHorizontal">Distribute Horizontally</button>
+                <button id="distributeVertical">Distribute Vertically</button>
+            </div>
+        </div>
+
+        <div class="dropdown">
+            <button title="Extras" class="bg-gray-400 text-black hover:bg-gray-500">Extras</button>
+            <div class="dropdown-content">
+                <button id="groupElements" title="Group Selected (Ctrl+G)">Group</button>
+                <button id="ungroupElements" title="Ungroup Selected (Ctrl+Shift+G)">Ungroup</button>
+                <hr class="my-1">
+                <button id="joinTool" title="Join Line to Shape (J)">Join</button>
+                <button id="unjoinTool" title="Unjoin Line (U)">Unjoin</button>
+                <hr class="my-1">
+                <button id="bringForward" title="Bring Forward">Bring Forward</button>
+                <button id="sendBackward" title="Send Backward">Send Backward</button>
+                <hr class="my-1">
+                <button id="undoAction" title="Undo (Ctrl+Z)">Undo</button>
+                <button id="redoAction" title="Redo (Ctrl+Y)">Redo</button>
+            </div>
+        </div>
+        
+        <div class="flex items-center ml-auto"> <label for="toggleTextVisibility" class="text-sm font-medium text-gray-700 mr-1">Hide Text:</label>
+            <input type="checkbox" id="toggleTextVisibility" class="form-checkbox text-blue-600 rounded">
+        </div>
+
+        <label for="zoomSlider" class="text-sm ml-2 mr-1">Zoom:</label> <input type="range" id="zoomSlider" min="0.2" max="3" step="0.1" value="1" class="w-32">
+        <span id="zoomValue" class="text-sm w-10 text-right">100%</span>
+
+        <button id="deleteSelected" title="Delete (Del)" class="bg-red-500 text-white hover:bg-red-600 ml-2">Delete</button>
+    </div>
+
+    <div id="textControls" class="p-1 bg-gray-300 shadow-md items-center gap-1 md:gap-2">
+        <label class="text-sm">Text:</label>
+        <select id="fontFamily" class="py-1 text-sm border-gray-300 rounded-md">
+            <option value="Inter, sans-serif">Inter</option>
+            <option value="Arial, sans-serif">Arial</option>
+            <option value="Helvetica, sans-serif">Helvetica</option>
+            <option value="Times New Roman, serif">Times New Roman</option>
+            <option value="Courier New, monospace">Courier New</option>
+            <option value="Verdana, sans-serif">Verdana</option>
+        </select>
+        <input type="number" id="fontSize" value="12" min="6" max="72" class="w-16 py-1 text-sm border-gray-300 rounded-md" title="Font Size">
+        <button id="fontBold" class="px-2 py-1 text-sm font-bold hover:bg-gray-400 rounded" title="Bold">B</button>
+        <button id="fontItalic" class="px-2 py-1 text-sm italic hover:bg-gray-400 rounded" title="Italic">I</button>
+        <input type="color" id="fontColor" value="#1f2937" class="h-8 w-8 p-0 border-gray-300 rounded" title="Font Color">
+    </div>
+
+    <div id="mainContainer">
+        <div id="svgCanvasContainer">
+            <svg id="svgCanvas" width="2000" height="1500" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                    <marker id="arrowEnd" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                        <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor" />
+                    </marker>
+                </defs>
+            </svg>
+            <div id="selectionRect"></div>
+            <div id="tempDrawShape"></div>
+            <div id="textInputOverlay" class="hidden">
+                <button id="textInputOverlayCloseBtn" title="Close (Esc)">X</button>
+                <textarea id="textEditorInput" rows="3" class="w-full p-1 border border-gray-400"></textarea>
+                <button id="textEditorSave" class="bg-blue-500 text-white px-2 py-1 rounded text-xs mt-1">Save Text</button>
+            </div>
+        </div>
+
+        <div id="svgInspector" style="height: 180px;">
+            <div id="inspectorResizeHandle"></div>
+            <textarea id="svgCodeEditor" placeholder="Select an element to see its SVG code..."></textarea>
+            <button id="applySvgChanges" class="mt-1 px-3 py-1 bg-indigo-500 text-white rounded hover:bg-indigo-600 text-sm w-full" disabled>Apply SVG Changes</button>
+            <p class="text-xs text-red-500 mt-1">Caution: Modifying SVG directly can break the element if not valid. ID and essential classes should be preserved.</p>
+        </div>
+    </div>
+
+    <div class="p-1 bg-gray-200 shadow-md flex flex-wrap items-center gap-1 md:gap-2">
+        <button id="exportSVG" class="bg-blue-500 text-white hover:bg-blue-600">Export SVG</button>
+        <button id="exportJSON" class="bg-green-500 text-white hover:bg-green-600">Export JSON</button>
+        <label class="bg-purple-500 text-white hover:bg-purple-600 cursor-pointer px-3 py-2 rounded text-sm">
+            Import SVG <input type="file" id="importSVGFile" accept=".svg" class="hidden">
+        </label>
+         <label class="bg-yellow-500 text-black hover:bg-yellow-600 cursor-pointer px-3 py-2 rounded text-sm">
+            Import JSON <input type="file" id="importJSONFile" accept=".json" class="hidden">
+        </label>
+        <div class="flex items-center ml-auto"><label for="diagramExamples" class="text-sm font-medium text-gray-700 mr-1">Load Example:</label>
+            <select id="diagramExamples" class="py-1 text-sm border-gray-300 rounded-md">
+                <option value="">-- Select Diagram --</option>
+                <option value="neuralNetwork">Simplified Neural Network</option>
+                <option value="mazeAnalogy">Maze Analogy (Hidden Layers)</option>
+                <option value="ragFlow">RAG Flow</option>
+                <option value="aiAgentFlow">AI Agent Flow</option>
+                <option value="moeArchitecture">MoE Architecture</option>
+                <option value="thinkingStep">"Thinking Step" Flow</option>
+            </select>
+        </div>
+    </div>
+
+    <div id="confirmationModal" class="modal-overlay hidden">
+        <div class="modal-content">
+            <p id="modalMessage">Are you sure?</p>
+            <button id="modalConfirmBtn" class="modal-confirm-btn">Confirm</button>
+            <button id="modalCancelBtn" class="modal-cancel-btn">Cancel</button>
+        </div>
+    </div>
+
+<script>
+    window.addEventListener('DOMContentLoaded', () => {
+        // --- DOM Element References ---
+        const svgCanvasContainer = document.getElementById('svgCanvasContainer');
+        const svgCanvas = document.getElementById('svgCanvas');
+        const selectionRectElement = document.getElementById('selectionRect');
+        const tempDrawShapeElement = document.getElementById('tempDrawShape');
+        const svgInspectorPane = document.getElementById('svgInspector');
+        const inspectorResizeHandle = document.getElementById('inspectorResizeHandle');
+        const svgCodeEditor = document.getElementById('svgCodeEditor');
+        const textInputOverlay = document.getElementById('textInputOverlay');
+        const textEditorInput = document.getElementById('textEditorInput');
+        const textEditorSave = document.getElementById('textEditorSave');
+        const textInputOverlayCloseBtn = document.getElementById('textInputOverlayCloseBtn');
+        const fontFamilyInput = document.getElementById('fontFamily');
+        const fontSizeInput = document.getElementById('fontSize');
+        const fontBoldBtn = document.getElementById('fontBold');
+        const fontItalicBtn = document.getElementById('fontItalic');
+        const fontColorInput = document.getElementById('fontColor');
+        const toggleTextVisibilityCheckbox = document.getElementById('toggleTextVisibility');
+        const zoomSlider = document.getElementById('zoomSlider');
+        const zoomValueDisplay = document.getElementById('zoomValue');
+        const selectToolBtn = document.getElementById('selectTool');
+        const textToolBtn = document.getElementById('textTool');
+        const rectToolBtn = document.getElementById('rectTool');
+        const circleToolBtn = document.getElementById('circleTool');
+        const ovalToolBtn = document.getElementById('ovalTool');
+        const lineToolBtn = document.getElementById('lineTool');
+        const lineColorCtrl = document.getElementById('lineColorCtrl');
+        const fillColorCtrl = document.getElementById('fillColorCtrl');
+        const lineStyleCtrl = document.getElementById('lineStyle');
+        const arrowStyleCtrl = document.getElementById('arrowStyle');
+        const groupElementsBtn = document.getElementById('groupElements');
+        const ungroupElementsBtn = document.getElementById('ungroupElements');
+        const joinToolBtn = document.getElementById('joinTool');
+        const unjoinToolBtn = document.getElementById('unjoinTool');
+        const bringForwardBtn = document.getElementById('bringForward');
+        const sendBackwardBtn = document.getElementById('sendBackward');
+        const undoBtn = document.getElementById('undoAction');
+        const redoBtn = document.getElementById('redoAction');
+        const alignLeftBtn = document.getElementById('alignLeft');
+        const alignCenterHorizontalBtn = document.getElementById('alignCenterHorizontal');
+        const alignRightBtn = document.getElementById('alignRight');
+        const alignTopBtn = document.getElementById('alignTop');
+        const alignMiddleVerticalBtn = document.getElementById('alignMiddleVertical');
+        const alignBottomBtn = document.getElementById('alignBottom');
+        const distributeHorizontalBtn = document.getElementById('distributeHorizontal');
+        const distributeVerticalBtn = document.getElementById('distributeVertical');
+        const deleteBtn = document.getElementById('deleteSelected');
+        const applySvgChangesBtn = document.getElementById('applySvgChanges');
+        const exportSVGBtn = document.getElementById('exportSVG');
+        const exportJSONBtn = document.getElementById('exportJSON');
+        const importSVGFileBtn = document.getElementById('importSVGFile');
+        const importJSONFileBtn = document.getElementById('importJSONFile');
+        const diagramExamplesSelect = document.getElementById('diagramExamples');
+        const confirmationModal = document.getElementById('confirmationModal');
+        const modalMessage = document.getElementById('modalMessage');
+        const modalConfirmBtn = document.getElementById('modalConfirmBtn');
+        const modalCancelBtn = document.getElementById('modalCancelBtn');
+
+        // --- Constants and Global State Variables ---
+        const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+        const connectionPointRadius = 5;
+        const resizeHandleRadius = 4;
+        const lineHandleRadius = 5; // For line endpoints
+        const lineCenterHandleRadius = 4; // For line center move handle
+        const HISTORY_LIMIT = 30;
+        let currentZoom = 1;
+        let currentTool = 'select'; // Active tool
+        let selectedElements = []; // Array to store selected SVG elements
+        let activeElement = null; // Element being actively manipulated (dragged, resized)
+        let isDragging = false; // General dragging state for shapes/text
+        let isResizing = false; // Shape resizing state
+        let isDrawingShape = false; // State for drawing new shapes
+        let shapeDrawStartPos = { svgX: 0, svgY: 0, containerX: 0, containerY: 0 }; // Start position for drawing shapes
+        let isDraggingLineEnd = null; // State for dragging line endpoints { lineData, endType: 'start'/'end' }
+        let isDraggingLineCenter = null; // State for dragging line center { lineData }
+        let isMarqueeSelecting = false; // Marquee selection state
+        let marqueeStartPos = {x:0, y:0}; // Start position for marquee selection
+        let resizeHandleType = null; // Type of resize handle being dragged (e.g., 'nw', 'e')
+        let dragOffsetX, dragOffsetY; // Offsets for smooth dragging
+        let lineDragStartCoords = {x1:0, y1:0, x2:0, y2:0}; // Initial coordinates when dragging a line's center
+        let multiDragInitialPositions = []; // Store initial positions for multi-select drag
+        let tempLine = null; // Temporary line element during drawing
+        let lineStartPoint = null; // Start point info for drawing a line
+        let textEditingElementData = null; // Data of the element whose text is being edited
+        let currentModalAction = null; // Function to call on modal confirmation
+        let isResizingInspector = false; // State for resizing the SVG inspector panel
+        let inspectorResizeStartY = 0;
+        let inspectorStartHeight = 0;
+        // Default styles for new elements
+        let nextLineColor = '#000000', nextFillColor = '#e0f2fe', nextLineStyle = 'solid', nextArrowStyle = 'none';
+        let nextFontFamily = 'Inter, sans-serif', nextFontSize = 12, nextFontColor = '#1f2937', nextFontBold = false, nextFontItalic = false;
+        // Data stores for shapes, lines, and history
+        let shapes = [], lines = [], historyStack = [], redoStack = [];
+
+        // --- Predefined Diagram Examples ---
+        const diagramExamplesData = {
+            neuralNetwork: `<text id="text_nn_title_input" x="70" y="30" class="svg-text-label text-shape draggable" font-weight="bold">Input Layer</text><g id="group_nn_input1" class="shape draggable" transform="translate(70,80)"><circle cx="0" cy="0" r="15" fill="#fef3c7" stroke="#f59e0b"></circle><text x="0" y="0" class="svg-text-label">I1</text></g><g id="group_nn_input2" class="shape draggable" transform="translate(70,130)"><circle cx="0" cy="0" r="15" fill="#fef3c7" stroke="#f59e0b"></circle><text x="0" y="0" class="svg-text-label">I2</text></g><g id="group_nn_input3" class="shape draggable" transform="translate(70,180)"><circle cx="0" cy="0" r="15" fill="#fef3c7" stroke="#f59e0b"></circle><text x="0" y="0" class="svg-text-label">I3</text></g><text id="text_nn_title_hidden1" x="250" y="30" class="svg-text-label text-shape draggable" font-weight="bold">Hidden Layer 1</text><g id="group_nn_hiddenA" class="shape draggable" transform="translate(250,60)"><circle cx="0" cy="0" r="15" fill="#e0f2fe" stroke="#38bdf8"></circle><text x="0" y="0" class="svg-text-label">H1A</text></g><g id="group_nn_hiddenB" class="shape draggable" transform="translate(250,105)"><circle cx="0" cy="0" r="15" fill="#e0f2fe" stroke="#38bdf8"></circle><text x="0" y="0" class="svg-text-label">H1B</text></g><g id="group_nn_hiddenC" class="shape draggable" transform="translate(250,150)"><circle cx="0" cy="0" r="15" fill="#e0f2fe" stroke="#38bdf8"></circle><text x="0" y="0" class="svg-text-label">H1C</text></g><g id="group_nn_hiddenD" class="shape draggable" transform="translate(250,195)"><circle cx="0" cy="0" r="15" fill="#e0f2fe" stroke="#38bdf8"></circle><text x="0" y="0" class="svg-text-label">H1D</text></g><text id="text_nn_title_hidden2" x="400" y="30" class="svg-text-label text-shape draggable" font-weight="bold">Hidden Layer 2</text><g id="group_nn_hiddenE" class="shape draggable" transform="translate(400,80)"><circle cx="0" cy="0" r="15" fill="#e0f2fe" stroke="#38bdf8"></circle><text x="0" y="0" class="svg-text-label">H2E</text></g><g id="group_nn_hiddenF" class="shape draggable" transform="translate(400,130)"><circle cx="0" cy="0" r="15" fill="#e0f2fe" stroke="#38bdf8"></circle><text x="0" y="0" class="svg-text-label">H2F</text></g><g id="group_nn_hiddenG" class="shape draggable" transform="translate(400,180)"><circle cx="0" cy="0" r="15" fill="#e0f2fe" stroke="#38bdf8"></circle><text x="0" y="0" class="svg-text-label">H2G</text></g><text id="text_nn_title_output" x="530" y="30" class="svg-text-label text-shape draggable" font-weight="bold">Output Layer</text><g id="group_nn_outputX" class="shape draggable" transform="translate(530,105)"><circle cx="0" cy="0" r="15" fill="#fef3c7" stroke="#f59e0b"></circle><text x="0" y="0" class="svg-text-label">O1</text></g><g id="group_nn_outputY" class="shape draggable" transform="translate(530,155)"><circle cx="0" cy="0" r="15" fill="#fef3c7" stroke="#f59e0b"></circle><text x="0" y="0" class="svg-text-label">O2</text></g><line id="line_nn_i1h1a" x1="85" y1="80" x2="235" y2="60" stroke="#6b7280" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="line_nn_i2h1b" x1="85" y1="130" x2="235" y2="105" stroke="#6b7280" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="line_nn_i3h1c" x1="85" y1="180" x2="235" y2="150" stroke="#6b7280" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="line_nn_i2h1d" x1="85" y1="130" x2="235" y2="195" stroke="#6b7280" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="line_nn_h1ah2e" x1="265" y1="60" x2="385" y2="80" stroke="#6b7280" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="line_nn_h1bh2f" x1="265" y1="105" x2="385" y2="130" stroke="#6b7280" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="line_nn_h1ch2g" x1="265" y1="150" x2="385" y2="180" stroke="#6b7280" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="line_nn_h1dh2f" x1="265" y1="195" x2="385" y2="130" stroke="#6b7280" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="line_nn_h2eo1" x1="415" y1="80" x2="515" y2="105" stroke="#6b7280" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="line_nn_h2fo2" x1="415" y1="130" x2="515" y2="155" stroke="#6b7280" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="line_nn_h2go1" x1="415" y1="180" x2="515" y2="105" stroke="#6b7280" class="svg-line line connectable" marker-end="url(#arrowEnd)"/>`,
+            mazeAnalogy: `<rect id="rect_maze_bg" x="50" y="50" width="300" height="200" fill="#f3f4f6" stroke="#d1d5db" stroke-width="2" rx="10" class="shape draggable"/><text id="text_maze_input" x="70" y="155" class="svg-text-label text-shape draggable" font-weight="bold">INPUT</text><line id="line_maze_in" x1="120" y1="150" x2="150" y2="150" class="svg-line line connectable" stroke="#6b7280" marker-end="url(#arrowEnd)"/><path id="path_maze_1" d="M 150 150 C 180 120, 200 180, 230 150 C 260 120, 280 180, 310 150" stroke="#9ca3af" stroke-width="2" fill="none" stroke-dasharray="5,5" class="line connectable"/><path id="path_maze_2" d="M 150 150 Q 190 190, 230 150 T 310 150" stroke="#9ca3af" stroke-width="2" fill="none" class="line connectable"/><text id="text_maze_hidden" x="200" y="40" class="svg-text-label text-shape draggable" font-weight="bold">Hidden Layers (The "Maze")</text><text id="text_maze_output" x="320" y="155" class="svg-text-label text-shape draggable" font-weight="bold">OUTPUT</text><line id="line_maze_out" x1="310" y1="150" x2="280" y2="150" class="svg-line line connectable" stroke="#6b7280" marker-start="url(#arrowEnd)"/><text id="text_maze_caption" x="200" y="270" text-anchor="middle" class="svg-text-label text-shape draggable" style="font-size:10px;">Information transforms through complex pathways.</text>`,
+            ragFlow: `<g id="g_rag_user" class="shape draggable" transform="translate(80,180)"><rect x="-60" y="-30" width="120" height="60" fill="#e0f2fe" stroke="#38bdf8"></rect><text x="0" y="0" class="svg-text-label">User Prompt</text></g><g id="g_rag_retriever" class="shape draggable" transform="translate(270,100)"><rect x="-60" y="-30" width="120" height="60" fill="#a5f3fc" stroke="#0891b2"></rect><text x="0" y="0" class="svg-text-label">Retriever</text></g><g id="g_rag_knowledge" class="shape draggable" transform="translate(270,260)"><rect x="-75" y="-30" width="150" height="60" fill="#a7f3d0" stroke="#047857"></rect><text x="0" y="0" class="svg-text-label">External Knowledge</text></g><g id="g_rag_augmented" class="shape draggable" transform="translate(470,180)"><rect x="-75" y="-30" width="150" height="60" fill="#e0f2fe" stroke="#38bdf8"></rect><text x="0" y="-5" class="svg-text-label">Augmented Prompt</text><text x="0" y="10" class="svg-text-label" style="font-size:10px;">(Prompt + Retrieved Info)</text></g><g id="g_rag_llm" class="shape draggable" transform="translate(680,180)"><rect x="-40" y="-30" width="80" height="60" fill="#fef3c7" stroke="#f59e0b"></rect><text x="0" y="0" class="svg-text-label">LLM</text></g><line id="l_rag_1" x1="140" y1="180" x2="210" y2="100" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_rag_2" x1="270" y1="130" x2="270" y2="230" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_rag_3" x1="345" y1="260" x2="395" y2="180" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_rag_4" x1="140" y1="180" x2="395" y2="180" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_rag_5" x1="545" y1="180" x2="640" y2="180" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><text id="text_rag_response" x="730" y="180" text-anchor="start" class="svg-text-label text-shape draggable">Grounded Response</text>`,
+            aiAgentFlow: `<g id="g_agent_goal" class="shape draggable" transform="translate(300,50)"><rect x="-50" y="-25" width="100" height="50" fill="#e0f2fe" stroke="#38bdf8"></rect><text x="0" y="0" class="svg-text-label">User Goal</text></g><g id="g_agent_agent" class="shape draggable" transform="translate(300,160)"><rect x="-75" y="-40" width="150" height="80" fill="#d8b4fe" stroke="#7e22ce"></rect><text x="0" y="-5" class="svg-text-label">Agent</text><text x="0" y="15" class="svg-text-label" style="font-size:12px;">(LLM Brain)</text></g><g id="g_agent_tools" class="shape draggable" transform="translate(100,280)"><rect x="-60" y="-25" width="120" height="50" fill="#a7f3d0" stroke="#047857"></rect><text x="0" y="-5" class="svg-text-label">Tools</text><text x="0" y="10" class="svg-text-label" style="font-size:10px;">(API, Search, DB)</text></g><g id="g_agent_action" class="shape draggable" transform="translate(300,280)"><rect x="-50" y="-25" width="100" height="50" fill="#e0f2fe" stroke="#38bdf8"></rect><text x="0" y="0" class="svg-text-label">Action</text></g><g id="g_agent_result" class="shape draggable" transform="translate(500,280)"><rect x="-50" y="-25" width="100" height="50" fill="#e0f2fe" stroke="#38bdf8"></rect><text x="0" y="0" class="svg-text-label">Result</text></g><line id="l_agent_1" x1="300" y1="75" x2="300" y2="120" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_agent_2" x1="225" y1="160" x2="160" y2="255" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_agent_3" x1="160" y1="280" x2="250" y2="280" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_agent_4" x1="350" y1="280" x2="450" y2="280" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><path id="path_agent_loop" d="M 500 255 Q 550 160 375 160" class="svg-line line connectable" stroke="#6b7280" stroke-dasharray="5,5" fill="none" marker-end="url(#arrowEnd)"/> <text id="text_agent_process" x="450" y="140" class="svg-text-label text-shape draggable" style="font-size:10px;">Processes Result / Refines Plan</text>`,
+            moeArchitecture: `<g id="g_moe_input" class="shape draggable" transform="translate(70,175)"><rect x="-50" y="-25" width="100" height="50" fill="#e0f2fe" stroke="#38bdf8"></rect><text x="0" y="0" class="svg-text-label">Input Token</text></g><g id="g_moe_router" class="shape draggable" transform="translate(200,175)"><rect x="-50" y="-25" width="100" height="50" fill="#c4b5fd" stroke="#6d28d9"></rect><text x="0" y="0" class="svg-text-label">Router</text></g><text id="text_moe_pool" x="320" y="15" class="svg-text-label text-shape draggable" font-weight="bold">Pool of Experts</text><g id="g_moe_exp1" class="shape draggable" transform="translate(320,50)"><rect x="-40" y="-20" width="80" height="40" fill="#a7f3d0" stroke="#047857"></rect><text x="0" y="0" class="svg-text-label" style="font-size:10px;">Expert 1</text></g><g id="g_moe_exp2" class="shape draggable" transform="translate(320,130)"><rect x="-40" y="-20" width="80" height="40" fill="#a7f3d0" stroke="#047857"></rect><text x="0" y="0" class="svg-text-label" style="font-size:10px;">Expert 2</text></g><text id="text_moe_more_experts" x="320" y="200" class="svg-text-label text-shape draggable" style="font-size:10px;">... (N Experts)</text><g id="g_moe_output" class="shape draggable" transform="translate(500,175)"><rect x="-60" y="-25" width="120" height="50" fill="#e0f2fe" stroke="#38bdf8"></rect><text x="0" y="0" class="svg-text-label">Combined Output</text></g><line id="l_moe_1" x1="120" y1="175" x2="150" y2="175" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_moe_2" x1="250" y1="175" x2="280" y2="50" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)" stroke-dasharray="4,4"/><line id="l_moe_3" x1="250" y1="175" x2="280" y2="130" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)" stroke-dasharray="4,4"/><line id="l_moe_4" x1="360" y1="50" x2="440" y2="150" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_moe_5" x1="360" y1="130" x2="440" y2="170" stroke="#000" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><text id="text_moe_router_selects" x="265" y="100" class="svg-text-label text-shape draggable" style="font-size:10px; writing-mode: tb;" transform="rotate(90 260 100)">Router selects e.g. 2 experts</text>`,
+            thinkingStep: `<g id="g_think_prompt" class="shape draggable" transform="translate(100,150)"><rect x="-65" y="-25" width="130" height="50" fill="#e0f2fe" stroke="#38bdf8"></rect><text x="0" y="0" class="svg-text-label">Complex Prompt</text></g><g id="g_think_llmplan" class="shape draggable" transform="translate(290,150)"><rect x="-65" y="-25" width="130" height="50" fill="#a5f3fc" stroke="#0891b2"></rect><text x="0" y="-5" class="svg-text-label">LLM</text><text x="0" y="10" class="svg-text-label" style="font-size:10px;">(Decomposition/Plan)</text></g><g id="g_think_sub1" class="shape draggable" transform="translate(460,50)"><rect x="-50" y="-25" width="100" height="50" fill="#fde68a" stroke="#f59e0b"></rect><text x="0" y="-5" class="svg-text-label" style="font-size:10px;">Sub-Task 1</text><text x="0" y="10" class="svg-text-label" style="font-size:9px;">(e.g., LLM call)</text></g><g id="g_think_sub2" class="shape draggable" transform="translate(460,150)"><rect x="-50" y="-25" width="100" height="50" fill="#fde68a" stroke="#f59e0b"></rect><text x="0" y="-5" class="svg-text-label" style="font-size:10px;">Sub-Task 2</text><text x="0" y="10" class="svg-text-label" style="font-size:9px;">(e.g., Tool Use)</text></g><g id="g_think_subN" class="shape draggable" transform="translate(460,250)"><rect x="-50" y="-25" width="100" height="50" fill="#fde68a" stroke="#f59e0b"></rect><text x="0" y="-5" class="svg-text-label" style="font-size:10px;">Sub-Task N</text><text x="0" y="10" class="svg-text-label" style="font-size:9px;">(e.g., LLM call)</text></g><g id="g_think_llmsynth" class="shape draggable" transform="translate(630,150)"><rect x="-65" y="-25" width="130" height="50" fill="#a5f3fc" stroke="#0891b2"></rect><text x="0" y="-5" class="svg-text-label">LLM</text><text x="0" y="10" class="svg-text-label" style="font-size:10px;">(Synthesis)</text></g><g id="g_think_answer" class="shape draggable" transform="translate(830,150)"><rect x="-75" y="-25" width="150" height="50" fill="#e0f2fe" stroke="#38bdf8"></rect><text x="0" y="0" class="svg-text-label">Coherent Answer</text></g><line id="l_think_1" x1="165" y1="150" x2="225" y2="150" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_think_2" x1="355" y1="140" x2="410" y2="65" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_think_3" x1="355" y1="150" x2="410" y2="150" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_think_4" x1="355" y1="160" x2="410" y2="235" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_think_5" x1="510" y1="65" x2="565" y2="135" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_think_6" x1="510" y1="150" x2="565" y2="150" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_think_7" x1="510" y1="235" x2="565" y2="165" class="svg-line line connectable" marker-end="url(#arrowEnd)"/><line id="l_think_8" x1="695" y1="150" x2="755" y2="150" class="svg-line line connectable" marker-end="url(#arrowEnd)"/>`
+        };
+
+        // --- Modal Dialog Functions ---
+        function showConfirmationModal(message, onConfirm) { modalMessage.textContent = message; confirmationModal.classList.remove('hidden'); currentModalAction = onConfirm; }
+        if (modalConfirmBtn) modalConfirmBtn.addEventListener('click', () => { if (currentModalAction) currentModalAction(); confirmationModal.classList.add('hidden'); currentModalAction = null; });
+        if (modalCancelBtn) modalCancelBtn.addEventListener('click', () => { confirmationModal.classList.add('hidden'); currentModalAction = null; if (diagramExamplesSelect) diagramExamplesSelect.value = ""; });
+
+        // --- History (Undo/Redo) Functions ---
+        function saveState(actionDescription = "action") {
+            // Temporarily remove handles from SVG string to avoid saving them as part of the drawing
+            const handlesToRemoveTemporarily = [];
+            svgCanvas.querySelectorAll('.line-handle, .line-center-handle').forEach(h => { handlesToRemoveTemporarily.push({ el: h, parent: h.parentNode, nextSibling: h.nextSibling }); h.remove(); });
+            const svgString = svgCanvas.innerHTML; // Get SVG content without handles
+            // Restore handles to the DOM
+            handlesToRemoveTemporarily.forEach(hInfo => { if (hInfo.parent) { if (hInfo.nextSibling && hInfo.nextSibling.parentNode === hInfo.parent) hInfo.parent.insertBefore(hInfo.el, hInfo.nextSibling); else hInfo.parent.appendChild(hInfo.el);}});
+            // Clone data, nullifying direct element references
+            const shapesDataClone = shapes.map(s => ({ ...s, element: null, shapeEl: null, textEl: null, connections: [...s.connections], ...(s.type === 'group' && { children: [...(s.children || [])] }) }));
+            const linesDataClone = lines.map(l => ({ ...l, element: null, textEl: null, centerHandleElement: null })); // Nullify handle reference
+            historyStack.push({ svgString, shapesDataClone, linesDataClone, selectionIds: selectedElements.map(el => el.id) });
+            if (historyStack.length > HISTORY_LIMIT) historyStack.shift();
+            redoStack = []; updateUndoRedoButtons();
+        }
+        function restoreState(stateToRestore, isUndoRedo = true) {
+            if (!stateToRestore) return;
+            clearCanvasAndState(false); // Clear without saving this intermediate clear action
+            svgCanvas.innerHTML = stateToRestore.svgString; // Restore SVG content
+            shapes = []; lines = []; // Reset internal data arrays
+            const allRestoredElements = {}; svgCanvas.querySelectorAll('[id]').forEach(el => { allRestoredElements[el.id] = el; }); // Map all elements by ID
+            // Rebuild shapes data from cloned data
+            stateToRestore.shapesDataClone.forEach(sData => { const gEl = allRestoredElements[sData.id]; if (gEl) { const sEl = (sData.type !== 'textShape' && sData.type !== 'group') ? gEl.querySelector('rect, circle, ellipse') : null; const tEl = gEl.querySelector('text.svg-text-label') || (sData.type === 'textShape' ? gEl : null); shapes.push({ ...sData, element: gEl, shapeEl: sEl, textEl: tEl }); }});
+            // Rebuild lines data from cloned data
+            stateToRestore.linesDataClone.forEach(lData => { const lEl = allRestoredElements[lData.id]; if (lEl) { const tEl = svgCanvas.querySelector(`text.svg-text-label[data-line-id="${lData.id}"]`); const nLD = { ...lData, element: lEl, textEl: tEl, centerHandleElement: null }; lines.push(nLD); recreateLineHandles(nLD); /* Recreate DOM handles */ }});
+            // Restore connections and handles for shapes
+            shapes.forEach(s => { s.connections = []; const oSD = stateToRestore.shapesDataClone.find(sd => sd.id === s.id); if (oSD?.connections) oSD.connections.forEach(conn => { s.connections.push({...conn}); }); if (s.type !== 'textShape' && s.type !== 'group') { addConnectionPoints(s); addResizeHandles(s); }});
+            // Restore selections
+            clearSelections(false); if (stateToRestore.selectionIds) { stateToRestore.selectionIds.forEach(id => { const elS = allRestoredElements[id]; if (elS) toggleSelection(elS); }); }
+            updateInspector(); updateUndoRedoButtons(); updateTextControlsForSelected();
+        }
+        function undo() { if (historyStack.length > 0) { const cS = historyStack.pop(); redoStack.push(cS); if (historyStack.length > 0) restoreState(historyStack[historyStack.length - 1]); else clearCanvasAndState(false); } updateUndoRedoButtons(); }
+        function redo() { if (redoStack.length > 0) { const nS = redoStack.pop(); historyStack.push(nS); restoreState(nS); } updateUndoRedoButtons(); }
+        function updateUndoRedoButtons() { undoBtn.disabled = historyStack.length === 0; redoBtn.disabled = redoStack.length === 0; }
+
+        // --- Coordinate Transformation Functions ---
+        function getSvgCoordinates(evt) { const CTM = svgCanvas.getScreenCTM(); if (!CTM) return { x: 0, y: 0 }; const iCTM = CTM.inverse(); const cX = evt.touches ? evt.touches[0].clientX : evt.clientX; const cY = evt.touches ? evt.touches[0].clientY : evt.clientY; let pt = svgCanvas.createSVGPoint(); pt.x = cX; pt.y = cY; return pt.matrixTransform(iCTM); }
+        function getContainerCoordinates(evt, contEl) { const r = contEl.getBoundingClientRect(); const cX = evt.touches ? evt.touches[0].clientX : evt.clientX; const cY = evt.touches ? evt.touches[0].clientY : evt.clientY; return { x: cX - r.left + contEl.scrollLeft, y: cY - r.top + contEl.scrollTop }; }
+        
+        // --- Utility Functions ---
+        function generateId(prefix = 'item') { return prefix + '_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9); }
+
+        // --- Data Management Functions (Shapes & Lines) ---
+        function addShapeData(gEl, sEl, type, txt = "") {
+            const tEl = (type === 'textShape') ? gEl : gEl.querySelector('text.svg-text-label');
+            const sD = { id: gEl.id, type, element: gEl, shapeEl: (type === 'textShape' ? null : sEl), textEl: tEl, connections: [], textContent: txt };
+            if (type === 'group') sD.children = Array.from(gEl.children).map(c => c.id).filter(id => id); // Store children IDs for groups
+            shapes.push(sD);
+            if (type !== 'textShape' && type !== 'group') { addConnectionPoints(sD); addResizeHandles(sD); }
+            return sD;
+        }
+        function addLineData(lEl, txt = "", startInfo = null, endInfo = null) {
+            const tEl = svgCanvas.querySelector(`text.svg-text-label[data-line-id="${lEl.id}"]`);
+            const lD = { id: lEl.id, element: lEl, textEl: tEl, centerHandleElement: null, startShapeId: startInfo?.elementId, endShapeId: endInfo?.elementId, startAnchor: startInfo?.anchorType, endAnchor: endInfo?.anchorType, textContent: txt };
+            lines.push(lD);
+            recreateLineHandles(lD); // Creates and positions all handles for the line
+            if (startInfo?.elementId) { const s = shapes.find(sh => sh.id === startInfo.elementId); if (s) s.connections.push({ lineId: lD.id, end: 'start' }); }
+            if (endInfo?.elementId) { const e = shapes.find(sh => sh.id === endInfo.elementId); if (e) e.connections.push({ lineId: lD.id, end: 'end' }); }
+            return lD;
+        }
+        function removeElementData(el) { // Removes element data and associated line/handle elements
+            const id = el.id;
+            const shapeIndex = shapes.findIndex(s => s.id === id);
+            if (shapeIndex > -1) { // It's a shape or group
+                const shapeData = shapes.splice(shapeIndex, 1)[0];
+                if (shapeData.type !== 'textShape' && shapeData.type !== 'group') { // Regular shape, remove connected lines
+                    [...shapeData.connections].forEach(conn => {
+                        const lineDataToRemove = lines.find(l => l.id === conn.lineId);
+                        if (lineDataToRemove) {
+                            if (lineDataToRemove.element.parentNode) lineDataToRemove.element.remove();
+                            if (lineDataToRemove.centerHandleElement?.parentNode) lineDataToRemove.centerHandleElement.remove();
+                            svgCanvas.querySelectorAll(`.line-handle[data-parent-id="${lineDataToRemove.id}"]`).forEach(h => h.remove());
+                            if (lineDataToRemove.textEl?.parentNode) lineDataToRemove.textEl.remove();
+                            lines = lines.filter(l => l.id !== lineDataToRemove.id);
+                        }
+                    });
+                }
+            } else { // It might be a line
+                const lineIndex = lines.findIndex(l => l.id === id);
+                if (lineIndex > -1) {
+                    const lineDataToRemove = lines.splice(lineIndex, 1)[0];
+                    // Remove DOM elements for handles and text associated with this line
+                    svgCanvas.querySelectorAll(`.line-handle[data-parent-id="${id}"], .line-center-handle[data-parent-id="${id}"]`).forEach(h => h.remove());
+                    if (lineDataToRemove.textEl?.parentNode) lineDataToRemove.textEl.remove();
+                    // Remove connections from shapes pointing to this line
+                    shapes.forEach(s => { s.connections = s.connections.filter(conn => conn.lineId !== id); });
+                }
+            }
+        }
+
+        // --- Element Creation Functions ---
+        function createShape(type,x,y,w,h,txt=""){const gId=generateId('group_'+type);const gEl=document.createElementNS(SVG_NAMESPACE,'g');gEl.id=gId;gEl.classList.add('shape','draggable');let sEl,gX=x,gY=y;if(type==='rect'){sEl=document.createElementNS(SVG_NAMESPACE,'rect');sEl.setAttribute('x',-w/2);sEl.setAttribute('y',-h/2);sEl.setAttribute('width',w);sEl.setAttribute('height',h);sEl.setAttribute('rx',5);sEl.setAttribute('ry',5);gX=x+w/2;gY=y+h/2;}else if(type==='circle'){sEl=document.createElementNS(SVG_NAMESPACE,'circle');const r=Math.min(w,h)/2;sEl.setAttribute('cx',0);sEl.setAttribute('cy',0);sEl.setAttribute('r',r);gX=x+w/2;gY=y+h/2;}else if(type==='ellipse'){sEl=document.createElementNS(SVG_NAMESPACE,'ellipse');sEl.setAttribute('cx',0);sEl.setAttribute('cy',0);sEl.setAttribute('rx',w/2);sEl.setAttribute('ry',h/2);gX=x+w/2;gY=y+h/2;}sEl.setAttribute('fill',nextFillColor);sEl.setAttribute('stroke',nextLineColor);sEl.setAttribute('stroke-width','1.5');gEl.appendChild(sEl);gEl.setAttribute('transform',`translate(${gX},${gY})`);const tEl=createTextLabel(txt,0,0);gEl.appendChild(tEl);svgCanvas.appendChild(gEl);return addShapeData(gEl,sEl,type,txt);}
+        function createTextShape(x,y,iTxt="Text"){const id=generateId('textshape');const el=document.createElementNS(SVG_NAMESPACE,'text');el.id=id;el.setAttribute('x',x);el.setAttribute('y',y);el.classList.add('text-shape','draggable');el.style.fontFamily=nextFontFamily;el.style.fontSize=nextFontSize+'px';el.style.fill=nextFontColor;if(nextFontBold)el.style.fontWeight='bold';if(nextFontItalic)el.style.fontStyle='italic';const lArr=iTxt.split('\n');if(lArr.length>1){lArr.forEach((l,i)=>{const ts=document.createElementNS(SVG_NAMESPACE,"tspan");ts.setAttribute("x",x);ts.setAttribute("dy",i===0?"0":"1.2em");ts.textContent=l;el.appendChild(ts);});}else{el.textContent=iTxt;}svgCanvas.appendChild(el);return addShapeData(el,null,'textShape',iTxt);}
+        
+        // --- Handle and Point Management Functions ---
+        function addConnectionPoints(sD){const gEl=sD.element;gEl.querySelectorAll('.connection-point').forEach(cp=>cp.remove());const sEl=sD.shapeEl;if(!sEl)return;const bbox=sEl.getBBox();const pD=[{type:'top',cx:bbox.x+bbox.width/2,cy:bbox.y},{type:'bottom',cx:bbox.x+bbox.width/2,cy:bbox.y+bbox.height},{type:'left',cx:bbox.x,cy:bbox.y+bbox.height/2},{type:'right',cx:bbox.x+bbox.width,cy:bbox.y+bbox.height/2}];pD.forEach(p=>{const pt=document.createElementNS(SVG_NAMESPACE,'circle');pt.setAttribute('cx',p.cx);pt.setAttribute('cy',p.cy);pt.setAttribute('r',connectionPointRadius);pt.classList.add('connection-point');pt.dataset.anchorType=p.type;pt.dataset.parentId=sD.id;gEl.appendChild(pt);});}
+        function updateConnectionPoints(sD){const gEl=sD.element;const sEl=sD.shapeEl;if(!sEl)return;const bbox=sEl.getBBox();const pts=gEl.querySelectorAll('.connection-point');pts.forEach(pt=>{const type=pt.dataset.anchorType;if(type==='top'){pt.setAttribute('cx',bbox.x+bbox.width/2);pt.setAttribute('cy',bbox.y);}else if(type==='bottom'){pt.setAttribute('cx',bbox.x+bbox.width/2);pt.setAttribute('cy',bbox.y+bbox.height);}else if(type==='left'){pt.setAttribute('cx',bbox.x);pt.setAttribute('cy',bbox.y+bbox.height/2);}else if(type==='right'){pt.setAttribute('cx',bbox.x+bbox.width);pt.setAttribute('cy',bbox.y+bbox.height/2);}}); }
+        function addResizeHandles(sD){const gEl=sD.element;gEl.querySelectorAll('.resize-handle').forEach(h=>h.remove());const hT=(sD.type==='rect')?['nw','n','ne','e','se','s','sw','w']:['n','e','s','w'];hT.forEach(type=>{const h=document.createElementNS(SVG_NAMESPACE,'circle');h.classList.add('resize-handle');h.dataset.handleType=type;h.setAttribute('r',resizeHandleRadius);gEl.appendChild(h);});updateResizeHandles(sD);}
+        function updateResizeHandles(sD){const gEl=sD.element;const sEl=sD.shapeEl;if(!sEl)return;const hs=gEl.querySelectorAll('.resize-handle');const bbox=sEl.getBBox();hs.forEach(h=>{const type=h.dataset.handleType;let cx,cy;if(sD.type==='rect'){if(type.includes('n'))cy=bbox.y;else if(type.includes('s'))cy=bbox.y+bbox.height;else cy=bbox.y+bbox.height/2;if(type.includes('w'))cx=bbox.x;else if(type.includes('e'))cx=bbox.x+bbox.width;else cx=bbox.x+bbox.width/2;}else{const scx=parseFloat(sEl.getAttribute('cx')||0);const scy=parseFloat(sEl.getAttribute('cy')||0);const rx=(sD.type==='circle')?parseFloat(sEl.getAttribute('r')):parseFloat(sEl.getAttribute('rx'));const ry=(sD.type==='circle')?parseFloat(sEl.getAttribute('r')):parseFloat(sEl.getAttribute('ry'));if(type==='n'){cx=scx;cy=scy-ry;}else if(type==='s'){cx=scx;cy=scy+ry;}else if(type==='w'){cx=scx-rx;cy=scy;}else if(type==='e'){cx=scx+rx;cy=scy;}} h.setAttribute('cx',cx);h.setAttribute('cy',cy);});}
+        
+        // --- Text and Label Functions ---
+        function createTextLabel(txt,x,y,lId=null){const el=document.createElementNS(SVG_NAMESPACE,"text");el.setAttribute("x",x);el.setAttribute("y",y);el.classList.add("svg-text-label");if(txt&&typeof txt==='string'){const ls=txt.split('\n');if(ls.length>1){ls.forEach((l,i)=>{const ts=document.createElementNS(SVG_NAMESPACE,"tspan");ts.setAttribute("x",x);ts.setAttribute("dy",i===0?"0":"1.2em");ts.textContent=l;el.appendChild(ts);});}else{el.textContent=txt;}}else{el.textContent=txt||"";}if(lId)el.dataset.lineId=lId;return el;}
+        function updateTextLabelPosition(elD){if(!elD||!elD.textEl)return;const tEl=elD.textEl;if(elD.type==='textShape'){const tX=tEl.getAttribute('x');Array.from(tEl.querySelectorAll('tspan')).forEach(ts=>ts.setAttribute('x',tX));}else if(elD.type==='rect'||elD.type==='circle'||elD.type==='ellipse'||elD.type==='group'){tEl.setAttribute("x",0);tEl.setAttribute("y",0);Array.from(tEl.children).forEach(ts=>{if(ts.tagName.toLowerCase()==='tspan')ts.setAttribute("x",0);});}else if(elD.element?.classList.contains('line')){const vEl=elD.element;const x1=parseFloat(vEl.getAttribute("x1")),y1=parseFloat(vEl.getAttribute("y1"));const x2=parseFloat(vEl.getAttribute("x2")),y2=parseFloat(vEl.getAttribute("y2"));const mX=(x1+x2)/2,mY=(y1+y2)/2-5;tEl.setAttribute("x",mX);tEl.setAttribute("y",mY);Array.from(tEl.children).forEach(ts=>{if(ts.tagName.toLowerCase()==='tspan')ts.setAttribute("x",mX);});}}
+        function showTextEditor(elD,bboxEl){textEditingElementData=elD;const bbox=bboxEl.getBBox();const CTM=svgCanvas.getScreenCTM();if(!CTM)return;let oX,oY,oW=150,oH=80;if(elD.type==='textShape'){let pt=svgCanvas.createSVGPoint();pt.x=parseFloat(bboxEl.getAttribute('x'));pt.y=parseFloat(bboxEl.getAttribute('y'));let sPt=pt.matrixTransform(CTM);oW=Math.max(120,bbox.width*CTM.a+30);oH=Math.max(60,bbox.height*CTM.d+40);oX=sPt.x-oW/2;oY=sPt.y-oH/2-(bbox.height/2*CTM.d);}else if(elD.element.classList.contains('shape')){const gT=elD.element.transform.baseVal.consolidate();const m=gT?gT.matrix:svgCanvas.createSVGMatrix();let pt=svgCanvas.createSVGPoint();pt.x=bbox.x+bbox.width/2;pt.y=bbox.y+bbox.height/2;let sPt=pt.matrixTransform(CTM.multiply(m));oW=Math.max(120,bbox.width*CTM.a*.8);oH=Math.max(60,bbox.height*CTM.d*.5,60);oX=sPt.x-oW/2;oY=sPt.y-oH/2;}else{const vEl=elD.element;const x1=parseFloat(vEl.getAttribute("x1")),y1=parseFloat(vEl.getAttribute("y1"));const x2=parseFloat(vEl.getAttribute("x2")),y2=parseFloat(vEl.getAttribute("y2"));let pS=svgCanvas.createSVGPoint();pS.x=x1;pS.y=y1;let sPS=pS.matrixTransform(CTM);let pE=svgCanvas.createSVGPoint();pE.x=x2;pE.y=y2;let sPE=pE.matrixTransform(CTM);let sPM=svgCanvas.createSVGPoint();sPM.x=(sPS.x+sPE.x)/2;sPM.y=(sPS.y+sPE.y)/2;oW=Math.max(120,Math.abs(sPE.x-sPS.x)*.5,100);oH=60;oX=sPM.x-oW/2;oY=sPM.y-oH/2-10;}const cR=svgCanvasContainer.getBoundingClientRect();textInputOverlay.style.left=Math.max(0,oX-cR.left+svgCanvasContainer.scrollLeft)+'px';textInputOverlay.style.top=Math.max(0,oY-cR.top+svgCanvasContainer.scrollTop)+'px';textInputOverlay.style.width=oW+'px';textInputOverlay.style.height=oH+'px';textEditorInput.value=elD.textContent||"";textInputOverlay.classList.remove('hidden');textEditorInput.focus();textEditorInput.select();updateTextControlsForSelected();}
+        function saveTextEdit(){if(textEditingElementData){const nT=textEditorInput.value;textEditingElementData.textContent=nT;const tEl=textEditingElementData.textEl||(textEditingElementData.type==='textShape'?textEditingElementData.element:null);if(!tEl){hideTextEditor();return;}while(tEl.firstChild)tEl.removeChild(tEl.firstChild);const lArr=nT.split('\n');const bX=(textEditingElementData.type==='textShape'||textEditingElementData.element.classList.contains('line'))?parseFloat(tEl.getAttribute('x')):0;if(lArr.length>1){lArr.forEach((l,i)=>{const ts=document.createElementNS(SVG_NAMESPACE,"tspan");ts.setAttribute("x",bX);ts.setAttribute("dy",i===0?"0":"1.2em");ts.textContent=l;tEl.appendChild(ts);});}else{tEl.textContent=nT;}updateTextLabelPosition(textEditingElementData);applyTextStylesToElement(tEl,{fontFamily:fontFamilyInput.value,fontSize:fontSizeInput.value+'px',fontWeight:fontBoldBtn.classList.contains('bg-blue-200')?'bold':'normal',fontStyle:fontItalicBtn.classList.contains('bg-blue-200')?'italic':'normal',fill:fontColorInput.value});if(selectedElements.length===1)updateInspector();saveState("save text edit");}hideTextEditor();}
+        function hideTextEditor(){textInputOverlay.classList.add('hidden');textEditingElementData=null;}
+        function updateTextControlsForSelected(){let dis=true;let cur={fontFamily:nextFontFamily,fontSize:nextFontSize,fontWeightBold:nextFontBold,fontStyleItalic:nextFontItalic,fill:nextFontColor};if(selectedElements.length===1){const sel=selectedElements[0];let elD;let txtElToInsp=null;if(sel.classList.contains('text-shape')){elD=shapes.find(s=>s.element===sel&&s.type==='textShape');txtElToInsp=elD?elD.element:null;}else if(sel.classList.contains('shape')){elD=shapes.find(s=>s.element===sel);txtElToInsp=elD?elD.textEl:null;}else if(sel.classList.contains('line')){elD=lines.find(l=>l.element===sel);txtElToInsp=elD?elD.textEl:null;}if(txtElToInsp){dis=false;const comp=getComputedStyle(txtElToInsp);cur.fontFamily=txtElToInsp.style.fontFamily||comp.fontFamily||nextFontFamily;cur.fontSize=parseInt(txtElToInsp.style.fontSize||comp.fontSize)||nextFontSize;cur.fontWeightBold=(txtElToInsp.style.fontWeight||comp.fontWeight)==='bold';cur.fontStyleItalic=(txtElToInsp.style.fontStyle||comp.fontStyle)==='italic';cur.fill=txtElToInsp.style.fill||comp.fill||nextFontColor;}}fontFamilyInput.value=cur.fontFamily;fontSizeInput.value=cur.fontSize;fontBoldBtn.classList.toggle('bg-blue-200',cur.fontWeightBold);fontItalicBtn.classList.toggle('bg-blue-200',cur.fontStyleItalic);fontColorInput.value=cur.fill;[fontFamilyInput,fontSizeInput,fontBoldBtn,fontItalicBtn,fontColorInput].forEach(el=>{if(el)el.disabled=dis;});}
+        function applyTextStyles(styles){selectedElements.forEach(sel=>{let elD;let tEl=null;if(sel.classList.contains('text-shape')){elD=shapes.find(s=>s.element===sel&&s.type==='textShape');tEl=elD?elD.element:null;}else if(sel.classList.contains('shape')){elD=shapes.find(s=>s.element===sel);tEl=elD?elD.textEl:null;}else if(sel.classList.contains('line')){elD=lines.find(l=>l.element===sel);tEl=elD?elD.textEl:null;}if(tEl){applyTextStylesToElement(tEl,styles);if(elD&&tEl.textContent!==elD.textContent)elD.textContent=tEl.textContent;}});if(selectedElements.length>0)saveState("apply text styles");if(selectedElements.length===1)updateInspector();}
+        function applyTextStylesToElement(tEl,styles){if(!tEl)return;if(styles.fontFamily!==undefined)tEl.style.fontFamily=styles.fontFamily;if(styles.fontSize!==undefined)tEl.style.fontSize=styles.fontSize;if(styles.fontWeight!==undefined)tEl.style.fontWeight=styles.fontWeight;if(styles.fontStyle!==undefined)tEl.style.fontStyle=styles.fontStyle;if(styles.fill!==undefined)tEl.style.fill=styles.fill;}
+        
+        // --- Line Specific Functions (Handles, Style, Connections) ---
+        function updateAllLineHandles(lD) { if (!lD?.element) return; updateLineEndHandles(lD); updateLineCenterHandlePosition(lD); }
+        function addLineEndHandles(lD) { const lEl = lD.element; svgCanvas.querySelectorAll(`.line-handle[data-parent-id="${lD.id}"]`).forEach(h => h.remove()); ['start', 'end'].forEach(type => { const h = document.createElementNS(SVG_NAMESPACE, 'circle'); h.classList.add('line-handle'); h.dataset.handleType = type; h.dataset.parentId = lD.id; h.setAttribute('r', lineHandleRadius); h.style.visibility = 'hidden'; svgCanvas.appendChild(h); }); }
+        function updateLineEndHandles(lD) { const lEl = lD.element; if(!lEl) return; const hs = Array.from(svgCanvas.querySelectorAll(`.line-handle[data-parent-id="${lD.id}"]`)); const x1=parseFloat(lEl.getAttribute('x1')), y1=parseFloat(lEl.getAttribute('y1')), x2=parseFloat(lEl.getAttribute('x2')), y2=parseFloat(lEl.getAttribute('y2')); hs.forEach(h => { if (h.dataset.handleType === 'start') { h.setAttribute('cx', x1); h.setAttribute('cy', y1); } else if (h.dataset.handleType === 'end') { h.setAttribute('cx', x2); h.setAttribute('cy', y2); }}); }
+        function addLineCenterHandle(lD) { if (lD.centerHandleElement?.parentNode) lD.centerHandleElement.remove(); const cH = document.createElementNS(SVG_NAMESPACE, 'circle'); cH.classList.add('line-center-handle'); cH.dataset.parentId = lD.id; cH.setAttribute('r', lineCenterHandleRadius); cH.style.visibility = 'hidden'; svgCanvas.appendChild(cH); lD.centerHandleElement = cH; }
+        function updateLineCenterHandlePosition(lD) { if (!lD?.element || !lD.centerHandleElement) return; const lEl = lD.element; const x1=parseFloat(lEl.getAttribute('x1')), y1=parseFloat(lEl.getAttribute('y1')), x2=parseFloat(lEl.getAttribute('x2')), y2=parseFloat(lEl.getAttribute('y2')); const mX=(x1+x2)/2, mY=(y1+y2)/2; lD.centerHandleElement.setAttribute('cx', mX); lD.centerHandleElement.setAttribute('cy', mY); }
+        function recreateLineHandles(lD) { addLineEndHandles(lD); addLineCenterHandle(lD); updateAllLineHandles(lD); }
+        function createLineElement(x1,y1,x2,y2){const id=generateId('line');const el=document.createElementNS(SVG_NAMESPACE,'line');el.id=id;el.setAttribute('x1',x1);el.setAttribute('y1',y1);el.setAttribute('x2',x2);el.setAttribute('y2',y2);el.setAttribute('stroke',nextLineColor);el.setAttribute('stroke-width','2');applyLineStyle(el,nextLineStyle);applyArrowStyle(el,nextArrowStyle);el.classList.add('line','connectable');const defs=svgCanvas.querySelector('defs');const iBT=(defs&&defs.nextSibling)?defs.nextSibling:svgCanvas.firstChild;svgCanvas.insertBefore(el,iBT);return el;}
+        function applyLineStyle(el,style){if(style==='dashed')el.setAttribute('stroke-dasharray','5,5');else if(style==='dotted')el.setAttribute('stroke-dasharray','2,2');else el.removeAttribute('stroke-dasharray');}
+        function applyArrowStyle(el,style){const mId="arrowEnd";if(style==='end'){el.setAttribute('marker-end',`url(#${mId})`);const mP=svgCanvas.querySelector(`#${mId}>path`);if(mP)mP.setAttribute('fill',el.getAttribute('stroke')||'currentColor');}else el.removeAttribute('marker-end');}
+        function updateLineConnections(sId){if(!sId)return;const sD=shapes.find(s=>s.id===sId);if(!sD||sD.type==='textShape')return;sD.connections.forEach(conn=>{const lD=lines.find(l=>l.id===conn.lineId);if(!lD||!lD.element)return;const lEl=lD.element;const gT=sD.element.transform.baseVal.consolidate();const gM=gT?gT.matrix:svgCanvas.createSVGMatrix();let cX1=parseFloat(lEl.getAttribute('x1')),cY1=parseFloat(lEl.getAttribute('y1'));let cX2=parseFloat(lEl.getAttribute('x2')),cY2=parseFloat(lEl.getAttribute('y2'));if(conn.end==='start'){const lAC=getAnchorCoords(sD.shapeEl,lD.startAnchor);let pt=svgCanvas.createSVGPoint();pt.x=lAC.x;pt.y=lAC.y;let gAC=pt.matrixTransform(gM);cX1=gAC.x;cY1=gAC.y;}else if(conn.end==='end'){const lAC=getAnchorCoords(sD.shapeEl,lD.endAnchor);let pt=svgCanvas.createSVGPoint();pt.x=lAC.x;pt.y=lAC.y;let gAC=pt.matrixTransform(gM);cX2=gAC.x;cY2=gAC.y;}lEl.setAttribute('x1',cX1);lEl.setAttribute('y1',cY1);lEl.setAttribute('x2',cX2);lEl.setAttribute('y2',cY2);updateAllLineHandles(lD);updateTextLabelPosition(lD);});}
+        function getAnchorCoords(sEl,type){if(!sEl)return{x:0,y:0};const bbox=sEl.getBBox();if(type==='top')return{x:bbox.x+bbox.width/2,y:bbox.y};if(type==='bottom')return{x:bbox.x+bbox.width/2,y:bbox.y+bbox.height};if(type==='left')return{x:bbox.x,y:bbox.y+bbox.height/2};if(type==='right')return{x:bbox.x+bbox.width,y:bbox.y+bbox.height/2};return{x:bbox.x+bbox.width/2,y:bbox.y+bbox.height/2};}
+        function getClosestPointOnShape(sEl,gX,gY){const sD=shapes.find(s=>s.element===sEl);if(!sD||sD.type==='textShape'||!sD.shapeEl)return{x:gX,y:gY,anchorType:null};const vS=sD.shapeEl;const gT=sD.element.transform.baseVal.consolidate();const gM=gT?gT.matrix:svgCanvas.createSVGMatrix();const iGM=gM.inverse();let pt=svgCanvas.createSVGPoint();pt.x=gX;pt.y=gY;const lPt=pt.matrixTransform(iGM);const bbox=vS.getBBox();let cX=Math.max(bbox.x,Math.min(lPt.x,bbox.x+bbox.width));let cY=Math.max(bbox.y,Math.min(lPt.y,bbox.y+bbox.height));let type='edge';if(vS.tagName.toLowerCase()==='circle'||vS.tagName.toLowerCase()==='ellipse'){const cx=parseFloat(vS.getAttribute('cx')||0);const cy=parseFloat(vS.getAttribute('cy')||0);const rx=parseFloat(vS.getAttribute(vS.tagName==='circle'?'r':'rx'));const ry=parseFloat(vS.getAttribute(vS.tagName==='circle'?'r':'ry'));const ang=Math.atan2(lPt.y-cy,lPt.x-cx);cX=cx+rx*Math.cos(ang);cY=cy+ry*Math.sin(ang);const PI4=Math.PI/4;if(ang>-PI4&&ang<=PI4)type='right';else if(ang>PI4&&ang<=3*PI4)type='bottom';else if(ang>3*PI4||ang<=-3*PI4)type='left';else type='top';}else{const dT=Math.abs(lPt.y-bbox.y);const dB=Math.abs(lPt.y-(bbox.y+bbox.height));const dL=Math.abs(lPt.x-bbox.x);const dR=Math.abs(lPt.x-(bbox.x+bbox.width));const mD=Math.min(dT,dB,dL,dR);if(mD===dT){cY=bbox.y;type='top';}else if(mD===dB){cY=bbox.y+bbox.height;type='bottom';}else if(mD===dL){cX=bbox.x;type='left';}else{cX=bbox.x+bbox.width;type='right';}}let gCPt=svgCanvas.createSVGPoint();gCPt.x=cX;gCPt.y=cY;gCPt=gCPt.matrixTransform(gM);return{x:gCPt.x,y:gCPt.y,anchorType:type};}
+        
+        // --- Selection and Inspector Functions ---
+        function clearSelections(save=true){selectedElements.forEach(el=>{el.classList.remove('selected');const lD=lines.find(l=>l.id===el.id);if(lD){if(lD.centerHandleElement)lD.centerHandleElement.style.visibility='hidden';svgCanvas.querySelectorAll(`.line-handle[data-parent-id="${lD.id}"]`).forEach(h=>h.style.visibility='hidden');}});selectedElements=[];updateInspector();updateTextControlsForSelected();}
+        function toggleSelection(el){if(!el)return;let actualElToSel=el;let lDForHandles=null;if(el.classList.contains('line-center-handle')||el.classList.contains('line-handle')){const pId=el.dataset.parentId;actualElToSel=document.getElementById(pId);if(!actualElToSel)return;}lDForHandles=lines.find(l=>l.id===actualElToSel.id);const idx=selectedElements.indexOf(actualElToSel);if(idx>-1){selectedElements.splice(idx,1);actualElToSel.classList.remove('selected');if(lDForHandles){if(lDForHandles.centerHandleElement)lDForHandles.centerHandleElement.style.visibility='hidden';svgCanvas.querySelectorAll(`.line-handle[data-parent-id="${lDForHandles.id}"]`).forEach(h=>h.style.visibility='hidden');}}else{selectedElements.push(actualElToSel);actualElToSel.classList.add('selected');if(lDForHandles){if(lDForHandles.centerHandleElement)lDForHandles.centerHandleElement.style.visibility='visible';svgCanvas.querySelectorAll(`.line-handle[data-parent-id="${lDForHandles.id}"]`).forEach(h=>h.style.visibility='visible');}if(actualElToSel.classList.contains('line')){lineColorCtrl.value=actualElToSel.getAttribute('stroke')||nextLineColor;const dA=actualElToSel.getAttribute('stroke-dasharray');if(dA==='5,5')lineStyleCtrl.value='dashed';else if(dA==='2,2')lineStyleCtrl.value='dotted';else lineStyleCtrl.value='solid';arrowStyleCtrl.value=actualElToSel.hasAttribute('marker-end')?'end':'none';}else if(actualElToSel.classList.contains('shape')&&!actualElToSel.classList.contains('text-shape')&&!actualElToSel.classList.contains('group')){const sV=actualElToSel.querySelector('rect,circle,ellipse');if(sV){lineColorCtrl.value=sV.getAttribute('stroke')||nextLineColor;fillColorCtrl.value=sV.getAttribute('fill')||nextFillColor;}}}updateInspector();updateTextControlsForSelected();}
+        function updateInspector(){svgInspectorPane.classList.remove('hidden');if(selectedElements.length===1){let elToInsp=selectedElements[0];svgCodeEditor.value=formatSVG(elToInsp.outerHTML);svgCodeEditor.disabled=false;applySvgChangesBtn.disabled=false;}else if(selectedElements.length>1){svgCodeEditor.value="Multiple elements selected.";svgCodeEditor.disabled=true;applySvgChangesBtn.disabled=true;}else{svgCodeEditor.value="Select an element...";svgCodeEditor.disabled=true;applySvgChangesBtn.disabled=true;}}
+        function formatSVG(svgStr){try{const p=new DOMParser();const x=p.parseFromString(svgStr,"image/svg+xml");const s=new XMLSerializer();let f=s.serializeToString(x.documentElement);f=f.replace(/>\s*</g,'>\n<').replace(/></g,'>\n<');const ls=f.split('\n');let iL=0;const iS="  ";return ls.map(l=>{let cI=iL;if(l.match(/^<\/\w/)&&iL>0){iL--;cI=iL;}const iLn=iS.repeat(cI)+l.trim();if(l.match(/^<\w/)&&!l.match(/\/>$/)&&!l.match(/^<\/\w/)){iL++;}return iLn;}).join('\n');}catch(e){return svgStr;}}
+
+        // --- Main Event Listeners for Canvas Interactions ---
+        svgCanvasContainer.addEventListener('pointerdown', (evt) => {
+            const sPos = getSvgCoordinates(evt);
+            const cPos = getContainerCoordinates(evt, svgCanvasContainer);
+            const target = evt.target;
+            const closestIntEl = target.closest('.shape,.line,.text-shape,.resize-handle,.connection-point,.line-handle,.line-center-handle');
+            // Reset interaction states
+            isDragging = false; isResizing = false; isDraggingLineEnd = null; isDraggingLineCenter = null;
+
+            // Text Tool Logic
+            if (currentTool === 'text') {
+                evt.preventDefault(); // Prevent default text selection behavior
+                const textLabelTarget = target.closest('.svg-text-label, .text-shape');
+                let elementToEdit = null; let svgElementForBBox = null;
+                if (textLabelTarget) {
+                    if (textLabelTarget.classList.contains('text-shape')) { elementToEdit = shapes.find(s => s.element === textLabelTarget && s.type === 'textShape'); if(elementToEdit) svgElementForBBox = elementToEdit.element; }
+                    else { const parentGroup = textLabelTarget.closest('g.shape'); const lineWithText = lines.find(l => l.textEl === textLabelTarget); if (parentGroup) { elementToEdit = shapes.find(s => s.element === parentGroup); if(elementToEdit) svgElementForBBox = elementToEdit.shapeEl || elementToEdit.element; } else if (lineWithText) { elementToEdit = lineWithText; if(elementToEdit) svgElementForBBox = elementToEdit.element;}}
+                }
+                if (elementToEdit && svgElementForBBox) { showTextEditor(elementToEdit, svgElementForBBox); }
+                else if (target === svgCanvas || target === svgCanvasContainer) { if (selectedElements.length > 0) clearSelections(false); const newTextData = createTextShape(sPos.x, sPos.y, "New Text"); clearSelections(false); toggleSelection(newTextData.element); showTextEditor(newTextData, newTextData.element); saveState("create text"); }
+                else { clearSelections(false); } // Clicked on non-interactive part, clear selection
+                return;
+            }
+            // Shape Drawing Tool Logic
+            if (currentTool === 'rect' || currentTool === 'circle' || currentTool === 'ellipse') {
+                evt.preventDefault(); isDrawingShape = true; shapeDrawStartPos = { svgX: sPos.x, svgY: sPos.y, containerX: cPos.x, containerY: cPos.y };
+                tempDrawShapeElement.style.left = cPos.x + 'px'; tempDrawShapeElement.style.top = cPos.y + 'px'; tempDrawShapeElement.style.width = '0px'; tempDrawShapeElement.style.height = '0px'; tempDrawShapeElement.style.display = 'block';
+                return;
+            }
+            // Select Tool Logic
+            if (currentTool === 'select') {
+                evt.preventDefault();
+                if (closestIntEl?.classList.contains('resize-handle')) { // Click on a shape's resize handle
+                    const pSG = closestIntEl.closest('.shape'); activeElement = pSG;
+                    if (activeElement && selectedElements.includes(activeElement)) { isResizing = true; resizeHandleType = closestIntEl.dataset.handleType; dragOffsetX = sPos.x; dragOffsetY = sPos.y; }
+                } else if (closestIntEl?.classList.contains('line-handle')) { // Click on a line's endpoint handle
+                    const pLEl = document.getElementById(closestIntEl.dataset.parentId); activeElement = pLEl;
+                    if (activeElement && selectedElements.includes(activeElement)) { isDraggingLineEnd = { lineData: lines.find(l => l.element === activeElement), endType: closestIntEl.dataset.handleType }; document.body.classList.add('dragging-line-end'); }
+                } else if (closestIntEl?.classList.contains('line-center-handle')) { // Click on a line's center move handle
+                    const pLId = closestIntEl.dataset.parentId; activeElement = document.getElementById(pLId);
+                    if (activeElement && selectedElements.includes(activeElement)) { isDraggingLineCenter = { lineData: lines.find(l => l.element === activeElement) }; lineDragStartCoords = { x1: parseFloat(activeElement.getAttribute('x1')), y1: parseFloat(activeElement.getAttribute('y1')), x2: parseFloat(activeElement.getAttribute('x2')), y2: parseFloat(activeElement.getAttribute('y2')) }; dragOffsetX = sPos.x; dragOffsetY = sPos.y; document.body.style.cursor = 'grabbing'; }
+                } else if (target === svgCanvas || target === svgCanvasContainer) { // Click on empty canvas for marquee selection
+                    isMarqueeSelecting = true; marqueeStartPos = cPos; selectionRectElement.style.left = marqueeStartPos.x + 'px'; selectionRectElement.style.top = marqueeStartPos.y + 'px'; selectionRectElement.style.width = '0px'; selectionRectElement.style.height = '0px'; selectionRectElement.style.display = 'block';
+                    if (!evt.shiftKey) clearSelections(false);
+                } else if (closestIntEl) { // Click on a draggable element (shape, text-shape, or line body if line dragging was enabled)
+                    const mainEl = closestIntEl.closest('.shape,.line,.text-shape');
+                    if (mainEl) {
+                        if (!selectedElements.includes(mainEl) && !evt.shiftKey) { clearSelections(false); toggleSelection(mainEl); }
+                        else if (evt.shiftKey) { toggleSelection(mainEl); }
+                        activeElement = mainEl;
+                        if (selectedElements.includes(activeElement) && !mainEl.classList.contains('line')) { // General drag for shapes/text, not lines (lines moved by handles)
+                            isDragging = true; multiDragInitialPositions = [];
+                            if (selectedElements.length > 1) { // Multi-select drag
+                                selectedElements.forEach(el => {
+                                    if (el.classList.contains('text-shape')) { multiDragInitialPositions.push({ el: el, x: parseFloat(el.getAttribute('x')), y: parseFloat(el.getAttribute('y')) }); }
+                                    else if (el.classList.contains('shape')) { const t = el.transform.baseVal.consolidate(); multiDragInitialPositions.push({ el: el, tx: t ? t.matrix.e : 0, ty: t ? t.matrix.f : 0 }); }
+                                });
+                                dragOffsetX = sPos.x; dragOffsetY = sPos.y;
+                            } else { // Single element drag
+                                if (activeElement.classList.contains('text-shape')) { dragOffsetX = sPos.x - parseFloat(activeElement.getAttribute('x')); dragOffsetY = sPos.y - parseFloat(activeElement.getAttribute('y')); }
+                                else if (activeElement.classList.contains('shape')) { const t = activeElement.transform.baseVal.consolidate(); const cT = t ? t.matrix : { e: 0, f: 0 }; dragOffsetX = sPos.x - cT.e; dragOffsetY = sPos.y - cT.f; }
+                            }
+                        }
+                    }
+                } else if (!evt.shiftKey) { // Clicked on non-interactive part of canvas, not shift-clicking
+                    clearSelections(false);
+                }
+                return;
+            }
+            // Line Drawing Tool Logic
+            if (currentTool === 'line') {
+                evt.preventDefault();
+                const aTSG = target.closest('.shape:not(.text-shape)'); // Actual Target Shape Group
+                const aCP = target.classList.contains('connection-point') ? target : null; // Actual Connection Point
+                if (aCP && aTSG) { // Started on a connection point of a shape
+                    const pSD = shapes.find(s => s.id === aTSG.id); // Parent Shape Data
+                    if (pSD) {
+                        const gT = pSD.element.transform.baseVal.consolidate(); // Group Transform
+                        const gM = gT ? gT.matrix : svgCanvas.createSVGMatrix(); // Group Matrix
+                        let pt = svgCanvas.createSVGPoint();
+                        pt.x = parseFloat(aCP.getAttribute('cx')); pt.y = parseFloat(aCP.getAttribute('cy'));
+                        const gAP = pt.matrixTransform(gM); // Global Anchor Position
+                        lineStartPoint = { x: gAP.x, y: gAP.y, elementId: pSD.id, anchorType: aCP.dataset.anchorType };
+                        const lineEl = createLineElement(lineStartPoint.x, lineStartPoint.y, sPos.x, sPos.y);
+                        tempLine = addLineData(lineEl, "Line", lineStartPoint);
+                    }
+                } else { // Started on empty canvas
+                    lineStartPoint = { x: sPos.x, y: sPos.y, elementId: null, anchorType: null };
+                    const lineEl = createLineElement(sPos.x, sPos.y, sPos.x, sPos.y);
+                    tempLine = addLineData(lineEl, "Line", lineStartPoint);
+                }
+                return;
+            }
+        }); // End of svgCanvasContainer 'pointerdown' listener
+
+        svgCanvasContainer.addEventListener('pointermove',(evt)=>{const sPos=getSvgCoordinates(evt);const cPos=getContainerCoordinates(evt, svgCanvasContainer);if(isDrawingShape){ evt.preventDefault(); const cContX=cPos.x; const cContY=cPos.y; const tRectX=Math.min(shapeDrawStartPos.containerX,cContX); const tRectY=Math.min(shapeDrawStartPos.containerY,cContY); const tRectW=Math.abs(cContX-shapeDrawStartPos.containerX); const tRectH=Math.abs(cContY-shapeDrawStartPos.containerY); tempDrawShapeElement.style.left=tRectX+'px';tempDrawShapeElement.style.top=tRectY+'px';tempDrawShapeElement.style.width=tRectW+'px';tempDrawShapeElement.style.height=tRectH+'px'; return;}if(isMarqueeSelecting){ evt.preventDefault(); const w=cPos.x-marqueeStartPos.x; const h=cPos.y-marqueeStartPos.y; selectionRectElement.style.width=Math.abs(w)+'px';selectionRectElement.style.height=Math.abs(h)+'px';selectionRectElement.style.left=(w<0?cPos.x:marqueeStartPos.x)+'px';selectionRectElement.style.top=(h<0?cPos.y:marqueeStartPos.y)+'px'; return;}if(isResizing&&activeElement){evt.preventDefault();const sD=shapes.find(s=>s.element===activeElement);if(!sD||!sD.shapeEl)return;const vSEl=sD.shapeEl;const gT=activeElement.transform.baseVal.consolidate();const gM=gT?gT.matrix:svgCanvas.createSVGMatrix();const iGM=gM.inverse();let lMPt=svgCanvas.createSVGPoint();lMPt.x=sPos.x;lMPt.y=sPos.y;lMPt=lMPt.matrixTransform(iGM);let lDOPt=svgCanvas.createSVGPoint();lDOPt.x=dragOffsetX;lDOPt.y=dragOffsetY;lDOPt=lDOPt.matrixTransform(iGM);const lDX=lMPt.x-lDOPt.x;const lDY=lMPt.y-lDOPt.y;if(sD.type==='rect'){let x=parseFloat(vSEl.getAttribute('x')),y=parseFloat(vSEl.getAttribute('y')),w=parseFloat(vSEl.getAttribute('width')),h=parseFloat(vSEl.getAttribute('height'));if(resizeHandleType.includes('e'))w+=lDX;if(resizeHandleType.includes('w')){x+=lDX;w-=lDX;}if(resizeHandleType.includes('s'))h+=lDY;if(resizeHandleType.includes('n')){y+=lDY;h-=lDY;}if(w>10){vSEl.setAttribute('x',x);vSEl.setAttribute('width',w);}if(h>10){vSEl.setAttribute('y',y);vSEl.setAttribute('height',h);}}else if(sD.type==='circle'){const cx=parseFloat(vSEl.getAttribute('cx')),cy=parseFloat(vSEl.getAttribute('cy'));const dist=Math.hypot(lMPt.x-cx,lMPt.y-cy);if(dist>5)vSEl.setAttribute('r',dist);}else if(sD.type==='ellipse'){let rx=parseFloat(vSEl.getAttribute('rx')),ry=parseFloat(vSEl.getAttribute('ry'));if(resizeHandleType==='n'||resizeHandleType==='s')ry=Math.abs(lMPt.y-parseFloat(vSEl.getAttribute('cy')));if(resizeHandleType==='w'||resizeHandleType==='e')rx=Math.abs(lMPt.x-parseFloat(vSEl.getAttribute('cx')));if(rx>5)vSEl.setAttribute('rx',rx);if(ry>5)vSEl.setAttribute('ry',ry);}dragOffsetX=sPos.x;dragOffsetY=sPos.y;addConnectionPoints(sD);addResizeHandles(sD);updateLineConnections(sD.id);updateTextLabelPosition(sD);if(selectedElements.length===1)updateInspector();}else if(isDraggingLineEnd&&isDraggingLineEnd.lineData){evt.preventDefault();const{lineData,endType}=isDraggingLineEnd;let cX1=parseFloat(lineData.element.getAttribute('x1')),cY1=parseFloat(lineData.element.getAttribute('y1'));let cX2=parseFloat(lineData.element.getAttribute('x2')),cY2=parseFloat(lineData.element.getAttribute('y2'));if(endType==='start'){cX1=sPos.x;cY1=sPos.y;}else{cX2=sPos.x;cY2=sPos.y;}lineData.element.setAttribute('x1',cX1);lineData.element.setAttribute('y1',cY1);lineData.element.setAttribute('x2',cX2);lineData.element.setAttribute('y2',cY2);updateAllLineHandles(lineData);updateTextLabelPosition(lineData);if(selectedElements.length===1)updateInspector();}else if(isDraggingLineCenter&&isDraggingLineCenter.lineData){evt.preventDefault();const{lineData}=isDraggingLineCenter;const dX=sPos.x-dragOffsetX;const dY=sPos.y-dragOffsetY;const nX1=lineDragStartCoords.x1+dX;const nY1=lineDragStartCoords.y1+dY;const nX2=lineDragStartCoords.x2+dX;const nY2=lineDragStartCoords.y2+dY;lineData.element.setAttribute('x1',nX1);lineData.element.setAttribute('y1',nY1);lineData.element.setAttribute('x2',nX2);lineData.element.setAttribute('y2',nY2);updateAllLineHandles(lineData);updateTextLabelPosition(lineData);if(lineData.startShapeId){const sS=shapes.find(s=>s.id===lineData.startShapeId);if(sS)sS.connections=sS.connections.filter(c=>!(c.lineId===lineData.id&&c.end==='start'));lineData.startShapeId=null;lineData.startAnchor=null;}if(lineData.endShapeId){const eS=shapes.find(s=>s.id===lineData.endShapeId);if(eS)eS.connections=eS.connections.filter(c=>!(c.lineId===lineData.id&&c.end==='end'));lineData.endShapeId=null;lineData.endAnchor=null;}if(selectedElements.length===1)updateInspector();}else if(isDragging&&(activeElement||selectedElements.length>0)){evt.preventDefault();if(selectedElements.length>1&&multiDragInitialPositions.length>0){const dx=sPos.x-dragOffsetX;const dy=sPos.y-dragOffsetY;multiDragInitialPositions.forEach(item=>{const el=item.el;if(el.classList.contains('text-shape')){const nX=item.x+dx,nY=item.y+dy;el.setAttribute('x',nX);el.setAttribute('y',nY);Array.from(el.querySelectorAll('tspan')).forEach(ts=>ts.setAttribute('x',nX));}else if(el.classList.contains('shape')){const nTX=item.tx+dx,nTY=item.ty+dy;el.setAttribute('transform',`translate(${nTX},${nTY})`);updateLineConnections(el.id);}});if(selectedElements.length>1)updateInspector();}else if(activeElement&&!activeElement.classList.contains('line')){if(activeElement.classList.contains('text-shape')){const nX=sPos.x-dragOffsetX,nY=sPos.y-dragOffsetY;activeElement.setAttribute('x',nX);activeElement.setAttribute('y',nY);Array.from(activeElement.querySelectorAll('tspan')).forEach(ts=>ts.setAttribute('x',nX));}else if(activeElement.classList.contains('shape')){const sD=shapes.find(s=>s.element===activeElement);if(sD){const nX=sPos.x-dragOffsetX,nY=sPos.y-dragOffsetY;activeElement.setAttribute('transform',`translate(${nX},${nY})`);updateLineConnections(sD.id);}}if(selectedElements.length===1)updateInspector();}}else if(tempLine?.element){evt.preventDefault();tempLine.element.setAttribute('x2',sPos.x);tempLine.element.setAttribute('y2',sPos.y);updateAllLineHandles(tempLine);updateTextLabelPosition(tempLine);}});
+        document.addEventListener('pointerup',(evt)=>{let action=null;if(isDrawingShape){isDrawingShape=false;tempDrawShapeElement.style.display='none';const sEndPos=getSvgCoordinates(evt);const sX=Math.min(shapeDrawStartPos.svgX,sEndPos.x);const sY=Math.min(shapeDrawStartPos.svgY,sEndPos.y);const w=Math.abs(sEndPos.x-shapeDrawStartPos.svgX);const h=Math.abs(sEndPos.y-shapeDrawStartPos.svgY);if(w>5&&h>5){let nSD;let defTxt="Shape";if(currentTool==='rect'){defTxt="Rectangle";nSD=createShape('rect',sX,sY,w,h,defTxt);}else if(currentTool==='circle'){defTxt="Circle";nSD=createShape('circle',sX,sY,w,h,defTxt);}else if(currentTool==='ellipse'){defTxt="Oval";nSD=createShape('ellipse',sX,sY,w,h,defTxt);}if(nSD){clearSelections(false);toggleSelection(nSD.element);}}shapeDrawStartPos={svgX:0,svgY:0,containerX:0,containerY:0};action=`create ${currentTool}`;setTool('select');}if(isMarqueeSelecting){isMarqueeSelecting=false;selectionRectElement.style.display='none';const svgContRect=svgCanvasContainer.getBoundingClientRect();const mRectInCont={x:parseFloat(selectionRectElement.style.left),y:parseFloat(selectionRectElement.style.top),width:parseFloat(selectionRectElement.style.width),height:parseFloat(selectionRectElement.style.height)};const elementsToCheck=[...shapes,...lines];elementsToCheck.forEach(item=>{const el=item.element;const elBBoxPage=el.getBoundingClientRect();const elContX=elBBoxPage.left-svgContRect.left+svgCanvasContainer.scrollLeft;const elContY=elBBoxPage.top-svgContRect.top+svgCanvasContainer.scrollTop;const elRectInCont={x:elContX,y:elContY,width:elBBoxPage.width,height:elBBoxPage.height};if(rectsIntersect(mRectInCont,elRectInCont)){if(!selectedElements.includes(el))toggleSelection(el);}});updateInspector();}if(isDragging){action="drag element(s)";isDragging=false;multiDragInitialPositions=[];}if(isResizing){action="resize element";isResizing=false;resizeHandleType=null;}if(isDraggingLineCenter){action="move line";isDraggingLineCenter=null;document.body.style.cursor='default';}if(isDraggingLineEnd?.lineData){const{lineData,endType}=isDraggingLineEnd;const sPos=getSvgCoordinates(evt);const targetShEl=document.elementFromPoint(evt.clientX,evt.clientY)?.closest('.shape:not(.text-shape)');let connected=false;if(endType==='start'&&lineData.startShapeId){const oS=shapes.find(s=>s.id===lineData.startShapeId);if(oS)oS.connections=oS.connections.filter(c=>!(c.lineId===lineData.id&&c.end==='start'));lineData.startShapeId=null;lineData.startAnchor=null;}else if(endType==='end'&&lineData.endShapeId){const oS=shapes.find(s=>s.id===lineData.endShapeId);if(oS)oS.connections=oS.connections.filter(c=>!(c.lineId===lineData.id&&c.end==='end'));lineData.endShapeId=null;lineData.endAnchor=null;}let fX,fY;if(targetShEl){const sD=shapes.find(s=>s.element===targetShEl);if(sD&&sD.type!=='textShape'){const cP=getClosestPointOnShape(sD.element,sPos.x,sPos.y);fX=cP.x;fY=cP.y;if(endType==='start'){lineData.startShapeId=sD.id;lineData.startAnchor=cP.anchorType;if(!sD.connections.find(c=>c.lineId===lineData.id&&c.end==='start')){sD.connections.push({lineId:lineData.id,end:'start'});}}else{lineData.endShapeId=sD.id;lineData.endAnchor=cP.anchorType;if(!sD.connections.find(c=>c.lineId===lineData.id&&c.end==='end')){sD.connections.push({lineId:lineData.id,end:'end'});}}connected=true;}}if(!connected){fX=sPos.x;fY=sPos.y;}if(endType==='start'){lineData.element.setAttribute('x1',fX);lineData.element.setAttribute('y1',fY);}else{lineData.element.setAttribute('x2',fX);lineData.element.setAttribute('y2',fY);}updateAllLineHandles(lineData);updateTextLabelPosition(lineData);action="resize line";isDraggingLineEnd=null;document.body.classList.remove('dragging-line-end');}if(tempLine){const sPos=getSvgCoordinates(evt);const targetShEl=document.elementFromPoint(evt.clientX,evt.clientY)?.closest('.shape:not(.text-shape)');const lD=tempLine;let x2=sPos.x,y2=sPos.y;if(targetShEl){const eSD=shapes.find(s=>s.element===targetShEl);if(eSD&&eSD.type!=='textShape'){const cP=getClosestPointOnShape(eSD.element,sPos.x,sPos.y);x2=cP.x;y2=cP.y;lD.endShapeId=eSD.id;lD.endAnchor=cP.anchorType;if(!eSD.connections.find(c=>c.lineId===lD.id&&c.end==='end')){eSD.connections.push({lineId:lD.id,end:'end'});}}}lD.element.setAttribute('x2',x2);lD.element.setAttribute('y2',y2);updateAllLineHandles(lD);updateTextLabelPosition(lD);clearSelections(false);toggleSelection(lD.element);action="create line";tempLine=null;lineStartPoint=null;setTool('select');}if(action)saveState(action);activeElement=null;});
+        function rectsIntersect(r1, r2) { return !(r2.x > r1.x + r1.width || r2.x + r2.width < r1.x || r2.y > r1.y + r1.height || r2.y + r2.height < r1.y); }
+        svgCanvas.addEventListener('dblclick',(evt)=>{if(currentTool==='select'){let target=evt.target;if(target.classList.contains('line-center-handle')||target.classList.contains('line-handle')){target=document.getElementById(target.dataset.parentId)||target;}target=target.closest('.shape,.line,.text-shape');if(target){let elD,bboxEl;if(target.classList.contains('text-shape')){elD=shapes.find(s=>s.element===target&&s.type==='textShape');bboxEl=elD?elD.element:null;}else if(target.classList.contains('shape')){elD=shapes.find(s=>s.element===target);bboxEl=elD?(elD.shapeEl||elD.element):null;}else if(target.classList.contains('line')){elD=lines.find(l=>l.element===target);bboxEl=elD?elD.element:null;}if(elD&&bboxEl){const tTarget=elD.textEl||(elD.type==='textShape'?elD.element:null);if(tTarget)showTextEditor(elD,bboxEl);}}}});
+        
+        // --- Tool Selection and UI Update Functions ---
+        function setTool(tool){currentTool=tool;document.body.classList.toggle('line-tool-active',tool==='line'||tool==='join');document.body.classList.toggle('join-tool-active',tool==='join');if(tool==='text'){svgCanvas.style.cursor='text';svgCanvas.querySelectorAll('.svg-text-label,.text-shape').forEach(l=>l.style.pointerEvents='auto');}else{svgCanvas.style.cursor=(tool==='select')?'default':(tool==='line'||tool==='rect'||tool==='circle'||tool==='ellipse'?'crosshair':'default');svgCanvas.querySelectorAll('.svg-text-label,.text-shape').forEach(l=>l.style.pointerEvents='none');}const allBtns=[selectToolBtn,textToolBtn,rectToolBtn,circleToolBtn,ovalToolBtn,lineToolBtn,joinToolBtn,unjoinToolBtn];allBtns.forEach(b=>{if(b)b.classList.remove('ring-2','ring-offset-2','ring-blue-500');});const btnMap={'select':selectToolBtn,'text':textToolBtn,'rect':rectToolBtn,'circle':circleToolBtn,'ellipse':ovalToolBtn,'line':lineToolBtn,'join':joinToolBtn,'unjoin':unjoinToolBtn};if(btnMap[tool])btnMap[tool].classList.add('ring-2','ring-offset-2','ring-blue-500');}
+        
+        // --- Toolbar Button Event Listeners ---
+        if(selectToolBtn)selectToolBtn.addEventListener('click',()=>setTool('select'));if(textToolBtn)textToolBtn.addEventListener('click',()=>setTool('text'));if(rectToolBtn)rectToolBtn.addEventListener('click',()=>setTool('rect'));if(circleToolBtn)circleToolBtn.addEventListener('click',()=>setTool('circle'));if(ovalToolBtn)ovalToolBtn.addEventListener('click',()=>setTool('ellipse'));if(lineToolBtn)lineToolBtn.addEventListener('click',()=>setTool('line'));
+        if(joinToolBtn)joinToolBtn.addEventListener('click',()=>{ if(selectedElements.length===2){const lineEl=selectedElements.find(el=>el.classList.contains('line'));const shapeEl=selectedElements.find(el=>el.classList.contains('shape')&&!el.classList.contains('text-shape')&&!el.classList.contains('group'));if(lineEl&&shapeEl){const lineData=lines.find(l=>l.element===lineEl);const shapeData=shapes.find(s=>s.element===shapeEl);if(lineData&&shapeData&&shapeData.shapeEl){const x1=parseFloat(lineEl.getAttribute('x1')),y1=parseFloat(lineEl.getAttribute('y1')),x2=parseFloat(lineEl.getAttribute('x2')),y2=parseFloat(lineEl.getAttribute('y2'));const sBBox=getGlobalBBox(shapeData.element);const sCX=sBBox.x+sBBox.width/2,sCY=sBBox.y+sBBox.height/2;const dStart=Math.hypot(x1-sCX,y1-sCY),dEnd=Math.hypot(x2-sCX,y2-sCY);const endToConnect=(dStart<dEnd)?'start':'end';const linePtToConnect={x:(endToConnect==='start'?x1:x2),y:(endToConnect==='start'?y1:y2)};const cPt=getClosestPointOnShape(shapeData.element,linePtToConnect.x,linePtToConnect.y);if(endToConnect==='start'){lineData.element.setAttribute('x1',cPt.x);lineData.element.setAttribute('y1',cPt.y);lineData.startShapeId=shapeData.id;lineData.startAnchor=cPt.anchorType;if(!shapeData.connections.find(c=>c.lineId===lineData.id&&c.end==='start'))shapeData.connections.push({lineId:lineData.id,end:'start'});}else{lineData.element.setAttribute('x2',cPt.x);lineData.element.setAttribute('y2',cPt.y);lineData.endShapeId=shapeData.id;lineData.endAnchor=cPt.anchorType;if(!shapeData.connections.find(c=>c.lineId===lineData.id&&c.end==='end'))shapeData.connections.push({lineId:lineData.id,end:'end'});}updateAllLineHandles(lineData);updateTextLabelPosition(lineData);saveState("join line");clearSelections(false);toggleSelection(lineEl);}}}else{alert("Select one line and one shape to join.");}setTool('select');});
+        if(unjoinToolBtn)unjoinToolBtn.addEventListener('click',()=>{if(selectedElements.length===1&&selectedElements[0].classList.contains('line')){const lineEl=selectedElements[0];const lineData=lines.find(l=>l.element===lineEl);if(lineData){let unjoined=false;if(lineData.startShapeId){const sS=shapes.find(s=>s.id===lineData.startShapeId);if(sS)sS.connections=sS.connections.filter(c=>!(c.lineId===lineData.id&&c.end==='start'));lineData.startShapeId=null;lineData.startAnchor=null;unjoined=true;}if(lineData.endShapeId){const eS=shapes.find(s=>s.id===lineData.endShapeId);if(eS)eS.connections=eS.connections.filter(c=>!(c.lineId===lineData.id&&c.end==='end'));lineData.endShapeId=null;lineData.endAnchor=null;unjoined=true;}if(unjoined){updateAllLineHandles(lineData);saveState("unjoin line");}}}else{alert("Select a line to unjoin.");}setTool('select');});
+        if(deleteBtn)deleteBtn.addEventListener('click',()=>{if(selectedElements.length>0){[...selectedElements].forEach(el=>{let elToRemove=el,visElForData=el;if(el.classList.contains('line-center-handle')||el.classList.contains('line-handle')){visElForData=document.getElementById(el.dataset.parentId)||el;}removeElementData(visElForData);if(el.parentNode)el.remove();if(visElForData!==el&&visElForData.parentNode)visElForData.remove();});saveState("delete elements");}clearSelections(false);});
+        lineColorCtrl.addEventListener('input',(e)=>{const nC=e.target.value;let ch=false;selectedElements.forEach(sel=>{let vEl=sel;if(sel.classList.contains('line-center-handle')||sel.classList.contains('line-handle'))vEl=document.getElementById(sel.dataset.parentId);if(!vEl)return;if(vEl.classList.contains('line')){vEl.setAttribute('stroke',nC);applyArrowStyle(vEl,vEl.hasAttribute('marker-end')?'end':'none');ch=true;}else if(vEl.classList.contains('shape')&&!vEl.classList.contains('text-shape')){const sV=vEl.querySelector('rect,circle,ellipse');if(sV){sV.setAttribute('stroke',nC);ch=true;}}});if(ch){saveState("change line/border color");}else{nextLineColor=nC;}});
+        fillColorCtrl.addEventListener('input',(e)=>{const nC=e.target.value;let ch=false;selectedElements.forEach(sel=>{if(sel.classList.contains('shape')&&!sel.classList.contains('text-shape')&&!sel.classList.contains('group')){const sV=sel.querySelector('rect,circle,ellipse');if(sV){sV.setAttribute('fill',nC);ch=true;}}});if(ch){saveState("change shape fill");}else{nextFillColor=nC;}});
+        lineStyleCtrl.addEventListener('change',(e)=>{const nS=e.target.value;let ch=false;selectedElements.forEach(sel=>{let vL=sel;if(sel.classList.contains('line-center-handle')||sel.classList.contains('line-handle'))vL=document.getElementById(sel.dataset.parentId);if(vL?.classList.contains('line')){applyLineStyle(vL,nS);ch=true;}});if(ch){saveState("change line style");}else{nextLineStyle=nS;}});
+        arrowStyleCtrl.addEventListener('change',(e)=>{const nS=e.target.value;let ch=false;selectedElements.forEach(sel=>{let vL=sel;if(sel.classList.contains('line-center-handle')||sel.classList.contains('line-handle'))vL=document.getElementById(sel.dataset.parentId);if(vL?.classList.contains('line')){applyArrowStyle(vL,nS);ch=true;}});if(ch){saveState("change arrow style");}else{nextArrowStyle=nS;}});
+        if(textEditorSave)textEditorSave.addEventListener('click',saveTextEdit);if(textInputOverlayCloseBtn)textInputOverlayCloseBtn.addEventListener('click',hideTextEditor);if(textEditorInput){textEditorInput.addEventListener('keydown',(e)=>{if(e.key==='Escape'){hideTextEditor();}else if(e.key==='Enter'&&(e.ctrlKey||e.metaKey||e.shiftKey)){e.preventDefault();const cP=textEditorInput.selectionStart;const t=textEditorInput.value;textEditorInput.value=t.slice(0,cP)+'\n'+t.slice(cP);textEditorInput.selectionStart=textEditorInput.selectionEnd=cP+1;}else if(e.key==='Enter'&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey){e.preventDefault();saveTextEdit();}});textEditorInput.addEventListener('blur',(e)=>{setTimeout(()=>{if(document.activeElement!==textEditorSave&&document.activeElement!==textEditorInput&&!textInputOverlay.classList.contains('hidden')){hideTextEditor();}},100);});}
+        fontFamilyInput.addEventListener('change',(e)=>{const nF=e.target.value;if(selectedElements.length>0){applyTextStyles({fontFamily:nF});}else{nextFontFamily=nF;}});fontSizeInput.addEventListener('change',(e)=>{const nS=e.target.value+'px';if(selectedElements.length>0){applyTextStyles({fontSize:nS});}else{nextFontSize=parseInt(e.target.value);}});fontBoldBtn.addEventListener('click',()=>{fontBoldBtn.classList.toggle('bg-blue-200');const iB=fontBoldBtn.classList.contains('bg-blue-200');if(selectedElements.length>0){applyTextStyles({fontWeight:iB?'bold':'normal'});}else{nextFontBold=iB;}});fontItalicBtn.addEventListener('click',()=>{fontItalicBtn.classList.toggle('bg-blue-200');const iI=fontItalicBtn.classList.contains('bg-blue-200');if(selectedElements.length>0){applyTextStyles({fontStyle:iI?'italic':'normal'});}else{nextFontItalic=iI;}});fontColorInput.addEventListener('input',(e)=>{const nC=e.target.value;if(selectedElements.length>0){applyTextStyles({fill:nC});}else{nextFontColor=nC;}});
+        zoomSlider.addEventListener('input',(e)=>{currentZoom=parseFloat(e.target.value);svgCanvas.style.transform=`scale(${currentZoom})`;zoomValueDisplay.textContent=`${Math.round(currentZoom*100)}%`;});
+        toggleTextVisibilityCheckbox.addEventListener('change',(e)=>{const iH=e.target.checked;svgCanvas.querySelectorAll('.svg-text-label,.text-shape').forEach(tEl=>tEl.classList.toggle('hidden-text',iH));saveState(iH?"hide all text":"show all text");});
+        if(bringForwardBtn)bringForwardBtn.addEventListener('click',()=>{if(selectedElements.length===1){const el=selectedElements[0];const p=el.parentNode;if(p&&el.nextSibling){p.insertBefore(el,el.nextSibling.nextSibling);}else if(p){p.appendChild(el);}if(el.classList.contains('line')){const lD=lines.find(l=>l.id===el.id);if(lD){if(lD.centerHandleElement)svgCanvas.appendChild(lD.centerHandleElement);svgCanvas.querySelectorAll(`.line-handle[data-parent-id='${el.id}']`).forEach(h=>svgCanvas.appendChild(h));}}saveState("bring forward");if(selectedElements.length===1)updateInspector();}});if(sendBackwardBtn)sendBackwardBtn.addEventListener('click',()=>{if(selectedElements.length===1){const el=selectedElements[0];const p=el.parentNode;const defs=svgCanvas.querySelector('defs');if(p&&el.previousSibling&&el.previousSibling!==defs){p.insertBefore(el,el.previousSibling);}if(el.classList.contains('line')){const lD=lines.find(l=>l.id===el.id);const firstElementAfterDefs=(defs&&defs.nextSibling)?defs.nextSibling:svgCanvas.firstChild;if(lD){svgCanvas.querySelectorAll(`.line-handle[data-parent-id='${el.id}']`).forEach(h=>svgCanvas.insertBefore(h,firstElementAfterDefs));if(lD.centerHandleElement)svgCanvas.insertBefore(lD.centerHandleElement,firstElementAfterDefs);}}saveState("send backward");if(selectedElements.length===1)updateInspector();}});
+        
+        // --- Keyboard Shortcuts ---
+        document.addEventListener('keydown',(e)=>{if(document.activeElement===svgCodeEditor||document.activeElement===textEditorInput){if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='g'){}else{return;}}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undo();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();redo();}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='g'&&!e.shiftKey){e.preventDefault();groupSelectedElements();}else if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='g'){e.preventDefault();ungroupSelectedElements();}else if(e.key==='Delete'||e.key==='Backspace'){if(selectedElements.length>0&&document.activeElement.tagName!=='TEXTAREA'&&document.activeElement.tagName!=='INPUT'){e.preventDefault();deleteBtn.click();}}else if(e.key.toLowerCase()==='v'){setTool('select');}else if(e.key.toLowerCase()==='t'){setTool('text');}else if(e.key.toLowerCase()==='r'){setTool('rect');}else if(e.key.toLowerCase()==='c'){setTool('circle');}else if(e.key.toLowerCase()==='e'){setTool('oval');}else if(e.key.toLowerCase()==='l'){setTool('line');}else if(e.key.toLowerCase()==='j'){if(joinToolBtn)joinToolBtn.click();}else if(e.key.toLowerCase()==='u'){if(unjoinToolBtn)unjoinToolBtn.click();}});
+        if(undoBtn)undoBtn.addEventListener('click',undo);if(redoBtn)redoBtn.addEventListener('click',redo);
+        
+        // --- SVG Inspector and File I/O Event Listeners ---
+        if(applySvgChangesBtn)applySvgChangesBtn.addEventListener('click',()=>{if(selectedElements.length===1){let cSelEl=selectedElements[0];const isTxtSh=cSelEl.classList.contains('text-shape');const isShGrp=cSelEl.classList.contains('shape')&&!isTxtSh;const isLn=cSelEl.classList.contains('line');let elD=isTxtSh?shapes.find(s=>s.element===cSelEl&&s.type==='textShape'):(isShGrp?shapes.find(s=>s.element===cSelEl):(isLn?lines.find(l=>l.element===cSelEl):null));if(!elD){alert("Element data not found.");return;}const nSvgStr=svgCodeEditor.value;try{const p=new DOMParser();const sDoc=p.parseFromString(nSvgStr,"image/svg+xml");const nEl=sDoc.documentElement;if(!nEl||nEl.nodeName==='parsererror'){alert("Error parsing SVG.");return;}if(nEl.tagName.toLowerCase()!==elD.element.tagName.toLowerCase()||nEl.id!==elD.id){alert("Cannot change tag or ID.");svgCodeEditor.value=formatSVG(cSelEl.outerHTML);return;}cSelEl.parentNode.replaceChild(nEl,cSelEl);elD.element=nEl;selectedElements[0]=nEl;if(activeElement===cSelEl)activeElement=nEl;if(isTxtSh){nEl.classList.add('text-shape','draggable');elD.textEl=nEl;elD.textContent=Array.from(nEl.querySelectorAll('tspan')).map(t=>t.textContent).join('\n')||nEl.textContent;}else if(isShGrp){nEl.classList.add('shape','draggable');elD.shapeEl=nEl.querySelector('rect,circle,ellipse');elD.textEl=nEl.querySelector('text.svg-text-label');if(elD.textEl)elD.textContent=Array.from(elD.textEl.querySelectorAll('tspan')).map(t=>t.textContent).join('\n')||elD.textEl.textContent;if(elD.type!=='group'){nEl.querySelectorAll('.connection-point,.resize-handle').forEach(p=>p.remove());addConnectionPoints(elD);addResizeHandles(elD);updateLineConnections(elD.id);}}else if(isLn){nEl.classList.add('line','connectable');elD.textEl=svgCanvas.querySelector(`text.svg-text-label[data-line-id="${nEl.id}"]`);if(elD.textEl)elD.textContent=Array.from(elD.textEl.querySelectorAll('tspan')).map(t=>t.textContent).join('\n')||elD.textEl.textContent;recreateLineHandles(elD);if(selectedElements[0].classList.contains('selected')){if(elD.centerHandleElement)elD.centerHandleElement.style.visibility='visible';svgCanvas.querySelectorAll(`.line-handle[data-parent-id="${elD.id}"]`).forEach(h=>h.style.visibility='visible');}}updateTextLabelPosition(elD);clearSelections(false);toggleSelection(nEl);saveState("apply SVG changes");alert("SVG changes applied.");}catch(e){alert("Error applying SVG: "+e.message);svgCodeEditor.value=formatSVG(elD.element.outerHTML);}}});
+        inspectorResizeHandle.addEventListener('pointerdown',(e)=>{isResizingInspector=true;inspectorResizeStartY=e.clientY;inspectorStartHeight=svgInspectorPane.offsetHeight;document.body.style.cursor='ns-resize';e.preventDefault();});
+        document.addEventListener('pointermove',(e)=>{if(!isResizingInspector)return;const dy=e.clientY-inspectorResizeStartY;let nH=inspectorStartHeight-dy;const minH=100;const maxH=window.innerHeight*.7;nH=Math.max(minH,Math.min(nH,maxH));svgInspectorPane.style.height=nH+'px';});
+        document.addEventListener('pointerup',()=>{if(isResizingInspector){isResizingInspector=false;document.body.style.cursor='default';}});
+        function loadDiagramExample(key){if(!diagramExamplesData[key]){if(diagramExamplesSelect)diagramExamplesSelect.value="";return;}const load=()=>{clearCanvasAndState(false);const p=new DOMParser();const sD=p.parseFromString(`<svg xmlns="${SVG_NAMESPACE}">${diagramExamplesData[key]}</svg>`,"image/svg+xml");Array.from(sD.documentElement.children).forEach(el=>svgCanvas.appendChild(el.cloneNode(true)));initializeElementsFromSVG(true);saveState(`load example ${key}`);updateInspector();updateUndoRedoButtons();updateTextControlsForSelected();if(diagramExamplesSelect)diagramExamplesSelect.value="";};if(historyStack.length>0||svgCanvas.querySelectorAll(':scope >*:not(defs)').length>0){showConfirmationModal("Replace current diagram?",load);}else{load();}}
+        if(diagramExamplesSelect)diagramExamplesSelect.addEventListener('change',(e)=>{const sel=e.target.value;if(sel)loadDiagramExample(sel);});
+        if(exportSVGBtn)exportSVGBtn.addEventListener('click',()=>{const selStore=[...selectedElements];clearSelections(false);const hToRemove=[];svgCanvas.querySelectorAll('.line-handle,.line-center-handle').forEach(h=>{hToRemove.push({el:h,parent:h.parentNode,nextSibling:h.nextSibling});h.remove();});const svgData=new XMLSerializer().serializeToString(svgCanvas);hToRemove.forEach(hI=>{if(hI.parent){if(hI.nextSibling&&hI.nextSibling.parentNode===hI.parent)hI.parent.insertBefore(hI.el,hI.nextSibling);else hI.parent.appendChild(hI.el);}});const blob=new Blob([svgData],{type:'image/svg+xml;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='diagram.svg';document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(url);selStore.forEach(el=>{if(document.getElementById(el.id))toggleSelection(el);});});
+        if(exportJSONBtn)exportJSONBtn.addEventListener('click',()=>{const expD={shapes:shapes.map(s=>({id:s.id,type:s.type,svgString:s.element.outerHTML,textContent:s.textContent,...(s.type==='group'&&{childrenIds:s.children||[]})})),lines:lines.map(l=>({id:l.id,startShapeId:l.startShapeId,endShapeId:l.endShapeId,startAnchor:l.startAnchor,endAnchor:l.endAnchor,svgString:l.element.outerHTML,textContent:l.textContent}))};const jsonD=JSON.stringify(expD,null,2);const blob=new Blob([jsonD],{type:'application/json;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='diagram_data.json';document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(url);});
+        if(importSVGFileBtn)importSVGFileBtn.addEventListener('change',function(evt){const f=evt.target.files[0];if(!f)return;const imp=()=>{const r=new FileReader();r.onload=function(e_r){clearCanvasAndState(false);const p=new DOMParser();const sD=p.parseFromString(e_r.target.result,"image/svg+xml");const iC=sD.documentElement;Array.from(iC.children).forEach(el=>{if(el.tagName.toLowerCase()==='defs'){const mD=svgCanvas.querySelector('defs');if(mD)Array.from(el.children).forEach(dC=>mD.appendChild(dC.cloneNode(true)));else svgCanvas.insertBefore(el.cloneNode(true),svgCanvas.firstChild);}else svgCanvas.appendChild(el.cloneNode(true));});initializeElementsFromSVG(true);saveState("import SVG");alert("SVG loaded.");};r.readAsText(f);importSVGFileBtn.value=null;};if(historyStack.length>0||svgCanvas.querySelectorAll(':scope >*:not(defs)').length>0){showConfirmationModal("Importing SVG will replace current diagram?",imp);}else{imp();}});
+        if(importJSONFileBtn)importJSONFileBtn.addEventListener('change',function(evt){const f=evt.target.files[0];if(!f)return;const imp=()=>{const r=new FileReader();r.onload=function(e_r){try{const iD=JSON.parse(e_r.target.result);clearCanvasAndState(false);if(iD.shapes){iD.shapes.forEach(sD=>{const tD=document.createElement('div');tD.innerHTML=sD.svgString;const iEl=tD.firstChild;if(iEl){svgCanvas.appendChild(iEl);let sDI;if(sD.type==='textShape'){sDI=addShapeData(iEl,null,'textShape',sD.textContent);}else if(iEl.tagName.toLowerCase()==='g'){const sEl=iEl.querySelector('rect,circle,ellipse');if(sD.type==='group'){sDI=addShapeData(iEl,null,'group',sD.textContent||"");sDI.children=sD.childrenIds||[];}else if(sEl){sDI=addShapeData(iEl,sEl,sD.type,sD.textContent);}}if(sDI&&sDI.id!==sD.id){iEl.id=sD.id;sDI.id=sD.id;}}});}if(iD.lines){iD.lines.forEach(lD=>{const tD=document.createElement('div');tD.innerHTML=lD.svgString;const lEl=tD.firstChild;if(lEl&&(lEl.tagName.toLowerCase()==='line'||lEl.tagName.toLowerCase()==='path')){const sI=lD.startShapeId?{elementId:lD.startShapeId,anchorType:lD.startAnchor}:null;const eI=lD.endShapeId?{elementId:lD.endShapeId,anchorType:lD.endAnchor}:null;const nLD=addLineData(lEl,lD.textContent,sI,eI);if(lD.textContent&&!nLD.textEl){nLD.textEl=createTextLabel(lD.textContent,0,0,nLD.id);svgCanvas.appendChild(nLD.textEl);updateTextLabelPosition(nLD);}if(nLD.id!==lD.id){nLD.id=lD.id;lEl.id=lD.id;if(nLD.centerHandleElement){nLD.centerHandleElement.id=lD.id+"_centerhandle";nLD.centerHandleElement.dataset.parentId=lD.id;}svgCanvas.querySelectorAll(`.line-handle[data-parent-id="${nLD.id}"]`).forEach(h=>h.dataset.parentId=lD.id);if(nLD.textEl)nLD.textEl.dataset.lineId=lD.id;}}});}shapes.forEach(s=>{if(s.type!=='textShape'&&s.type!=='group')updateLineConnections(s.id);});saveState("import JSON");alert("JSON imported.");}catch(err){alert("Error importing JSON: "+err.message);}};r.readAsText(f);importJSONFileBtn.value=null;};if(historyStack.length>0||svgCanvas.querySelectorAll(':scope >*:not(defs)').length>0){showConfirmationModal("Importing JSON will replace current diagram?",imp);}else{imp();}});
+        
+        // --- Canvas Initialization and Element Parsing ---
+        function clearCanvasAndState(save = true) { const elsToRemove = []; for (let i=0; i<svgCanvas.children.length; i++) { const child = svgCanvas.children[i]; if (child.tagName !== 'defs') elsToRemove.push(child); } elsToRemove.forEach(el => el.remove()); shapes = []; lines = []; clearSelections(false); if(save) saveState("clear canvas"); updateUndoRedoButtons(); }
+        function initializeElementsFromSVG(isImportOrRestore = false) {
+            if (!isImportOrRestore && svgCanvas.querySelectorAll(':scope > *:not(defs)').length === 0 && historyStack.length === 0) { const defaultKey = 'neuralNetwork'; if (diagramExamplesData[defaultKey]) { const p = new DOMParser(); const sD = p.parseFromString(`<svg xmlns="${SVG_NAMESPACE}">${diagramExamplesData[defaultKey]}</svg>`, "image/svg+xml"); Array.from(sD.documentElement.children).forEach(el => svgCanvas.appendChild(el.cloneNode(true)));}}
+            const exShapeIds = new Set(shapes.map(s => s.id)); const exLineIds = new Set(lines.map(l => l.id));
+            svgCanvas.querySelectorAll(':scope > g.shape.draggable, :scope > text.text-shape.draggable, :scope > rect.shape.draggable').forEach(el => { if (!el.id) el.id = generateId(el.classList.contains('text-shape') ? 'textshape' : (el.tagName.toLowerCase() === 'rect' ? 'rect_imp' : 'group_imp')); if (exShapeIds.has(el.id) && isImportOrRestore) return; let txt = ""; const tElInG = el.querySelector('text.svg-text-label'); if (el.classList.contains('text-shape')) { const tsp = el.querySelectorAll('tspan'); txt = (tsp.length > 0) ? Array.from(tsp).map(t => t.textContent).join('\n') : el.textContent; addShapeData(el, null, 'textShape', txt); } else if (el.tagName.toLowerCase() === 'rect' && el.classList.contains('shape')) { txt = tElInG ? (Array.from(tElInG.querySelectorAll('tspan')).map(t => t.textContent).join('\n') || tElInG.textContent) : ""; addShapeData(el, el, 'rect', txt); } else if (el.tagName.toLowerCase() === 'g') { const sEl = el.querySelector('rect, circle, ellipse'); if (sEl) { const type = sEl.tagName.toLowerCase(); txt = tElInG ? (Array.from(tElInG.querySelectorAll('tspan')).map(t => t.textContent).join('\n') || tElInG.textContent) : ""; addShapeData(el, sEl, type, txt); } else if (el.classList.contains('group')) { txt = tElInG ? (Array.from(tElInG.querySelectorAll('tspan')).map(t => t.textContent).join('\n') || tElInG.textContent) : ""; const gD = addShapeData(el, null, 'group', txt); gD.children = Array.from(el.children).filter(c => c.id && (shapes.find(s=>s.id === c.id) || lines.find(l=>l.id === c.id))).map(c => c.id);}}});
+            svgCanvas.querySelectorAll(':scope > line.line.connectable, :scope > path.line.connectable').forEach(lEl => { if (!lEl.id) lEl.id = generateId('line_imp'); if (exLineIds.has(lEl.id) && isImportOrRestore) return; const tEl = svgCanvas.querySelector(`text.svg-text-label[data-line-id="${lEl.id}"]`); let txt = ""; if (tEl) { const tsp = tEl.querySelectorAll('tspan'); txt = (tsp.length > 0) ? Array.from(tsp).map(t => t.textContent).join('\n') : tEl.textContent;} if (!lEl.getAttribute('stroke')) lEl.setAttribute('stroke', nextLineColor); addLineData(lEl, txt); });
+            shapes.forEach(s => { if(s.type !== 'textShape' && s.type !== 'group') updateLineConnections(s.id); });
+            if (!isImportOrRestore && historyStack.length === 0) saveState("initial diagram load");
+        }
+
+        // --- Grouping and Alignment Functions ---
+        function groupSelectedElements() {
+            const elementsToGroup = selectedElements.filter(el =>
+                ((el.classList.contains('shape') && !el.classList.contains('group')) ||
+                 el.classList.contains('text-shape') || el.classList.contains('line'))
+            );
+            if (elementsToGroup.length < 2) { alert("Select at least two items to group."); return; }
+            const groupId = generateId('group_abstract');
+            const groupElement = document.createElementNS(SVG_NAMESPACE, 'g');
+            groupElement.setAttribute('id', groupId);
+            groupElement.classList.add('shape', 'group', 'draggable');
+            let minX = Infinity, minY = Infinity;
+            elementsToGroup.forEach(el => { const bbox = getGlobalBBox(el); if (bbox) { minX = Math.min(minX, bbox.x); minY = Math.min(minY, bbox.y); }});
+            if (minX === Infinity) minX = 0; if (minY === Infinity) minY = 0;
+            const groupX = minX, groupY = minY;
+            groupElement.setAttribute('transform', `translate(${groupX}, ${groupY})`);
+            svgCanvas.appendChild(groupElement);
+            const childElementIds = [];
+            elementsToGroup.forEach(el => {
+                childElementIds.push(el.id);
+                let originalMatrix = el.getCTM() || svgCanvas.createSVGMatrix();
+                if (el.classList.contains('text-shape')) { const currentX = parseFloat(el.getAttribute('x')||0), currentY = parseFloat(el.getAttribute('y')||0); originalMatrix = svgCanvas.createSVGMatrix().translate(currentX, currentY); }
+                const newLocalX = originalMatrix.e - groupX, newLocalY = originalMatrix.f - groupY;
+                if (el.classList.contains('text-shape')) { el.setAttribute('x', newLocalX); el.setAttribute('y', newLocalY); Array.from(el.querySelectorAll('tspan')).forEach(ts => ts.setAttribute('x', newLocalX)); el.removeAttribute('transform');
+                } else if (el.classList.contains('line')) {
+                    const x1 = parseFloat(el.getAttribute('x1')) - groupX, y1 = parseFloat(el.getAttribute('y1')) - groupY;
+                    const x2 = parseFloat(el.getAttribute('x2')) - groupX, y2 = parseFloat(el.getAttribute('y2')) - groupY;
+                    const lineData = lines.find(l => l.id === el.id);
+                    if (lineData) { lineData.element.setAttribute('x1',x1); lineData.element.setAttribute('y1',y1); lineData.element.setAttribute('x2',x2); lineData.element.setAttribute('y2',y2); updateAllLineHandles(lineData); }
+                    el.removeAttribute('transform');
+                } else { const exT = el.transform.baseVal.consolidate(); const exM = exT ? exT.matrix : svgCanvas.createSVGMatrix(); const newCM = svgCanvas.createSVGMatrix().translate(newLocalX, newLocalY).multiply(exM); el.setAttribute('transform', `matrix(${newCM.a} ${newCM.b} ${newCM.c} ${newCM.d} ${newCM.e} ${newCM.f})`); }
+                groupElement.appendChild(el);
+                if (el.classList.contains('line')) { // Move handles into the group as well
+                    const lineData = lines.find(l => l.id === el.id);
+                    if (lineData?.centerHandleElement) groupElement.appendChild(lineData.centerHandleElement);
+                    svgCanvas.querySelectorAll(`.line-handle[data-parent-id="${el.id}"]`).forEach(h => groupElement.appendChild(h));
+                }
+            });
+            const groupData = { id: groupId, type: 'group', element: groupElement, shapeEl: null, textEl: null, children: childElementIds, connections: [] };
+            shapes.push(groupData);
+            elementsToGroup.forEach(el => { let idx = shapes.findIndex(s => s.id === el.id); if (idx > -1) shapes.splice(idx, 1); else { idx = lines.findIndex(l => l.id === el.id); if (idx > -1) lines.splice(idx, 1); }});
+            clearSelections(false); toggleSelection(groupElement); saveState("group elements");
+        }
+        function ungroupSelectedElements() {
+            const groupsToUngroup = selectedElements.filter(el => el.classList.contains('group'));
+            if (groupsToUngroup.length === 0) { alert("Select a group to ungroup."); return; }
+            const newSelections = [];
+            groupsToUngroup.forEach(groupEl => {
+                const groupData = shapes.find(s => s.element === groupEl && s.type === 'group');
+                if (!groupData) return;
+                const groupTransformMatrix = groupEl.transform.baseVal.consolidate()?.matrix || svgCanvas.createSVGMatrix();
+                const childrenToMove = Array.from(groupEl.children);
+
+                childrenToMove.forEach(childEl => {
+                    let isManagedChild = groupData.children.includes(childEl.id);
+                    let isAssociatedHandle = false;
+                    if (childEl.classList.contains('line-handle') || childEl.classList.contains('line-center-handle')) {
+                        if (groupData.children.includes(childEl.dataset.parentId)) isAssociatedHandle = true;
+                    }
+                    if (!isManagedChild && !isAssociatedHandle) return; // Skip non-data children or unrelated handles
+
+                    let childLocalTransformMatrix = svgCanvas.createSVGMatrix();
+                    if (childEl.classList.contains('text-shape')) { childLocalTransformMatrix = childLocalTransformMatrix.translate(parseFloat(childEl.getAttribute('x')||0), parseFloat(childEl.getAttribute('y')||0));
+                    } else if (childEl.transform.baseVal.length > 0) { childLocalTransformMatrix = childEl.transform.baseVal.consolidate().matrix; }
+
+                    const newGlobalMatrix = groupTransformMatrix.multiply(childLocalTransformMatrix);
+
+                    if (childEl.classList.contains('text-shape')) {
+                        childEl.setAttribute('x', newGlobalMatrix.e); childEl.setAttribute('y', newGlobalMatrix.f);
+                        Array.from(childEl.querySelectorAll('tspan')).forEach(ts => ts.setAttribute('x', newGlobalMatrix.e));
+                        childEl.removeAttribute('transform');
+                    } else if (childEl.classList.contains('line') || childEl.classList.contains('line-handle') || childEl.classList.contains('line-center-handle')) {
+                        const x1_attr = childEl.classList.contains('line') ? 'x1' : 'cx';
+                        const y1_attr = childEl.classList.contains('line') ? 'y1' : 'cy';
+                        const x1 = parseFloat(childEl.getAttribute(x1_attr)), y1 = parseFloat(childEl.getAttribute(y1_attr));
+                        let p1 = svgCanvas.createSVGPoint(); p1.x = x1; p1.y = y1;
+                        p1 = p1.matrixTransform(groupTransformMatrix); // Apply group's transform to local coords
+                        if (childEl.classList.contains('line-handle') || childEl.classList.contains('line-center-handle')) {
+                            childEl.setAttribute('cx', p1.x); childEl.setAttribute('cy', p1.y);
+                        } else { // Line element
+                            const x2 = parseFloat(childEl.getAttribute('x2')), y2 = parseFloat(childEl.getAttribute('y2'));
+                            let p2 = svgCanvas.createSVGPoint(); p2.x = x2; p2.y = y2;
+                            p2 = p2.matrixTransform(groupTransformMatrix);
+                            childEl.setAttribute('x1', p1.x); childEl.setAttribute('y1', p1.y);
+                            childEl.setAttribute('x2', p2.x); childEl.setAttribute('y2', p2.y);
+                        }
+                        childEl.removeAttribute('transform'); // Lines and handles don't use transform for position
+                    } else { // Other shapes
+                        childEl.setAttribute('transform', `matrix(${newGlobalMatrix.a} ${newGlobalMatrix.b} ${newGlobalMatrix.c} ${newGlobalMatrix.d} ${newGlobalMatrix.e} ${newGlobalMatrix.f})`);
+                    }
+                    const defs = svgCanvas.querySelector('defs'); // Ensure elements are placed after defs
+                    const insertBeforeTarget = (defs && defs.nextSibling) ? defs.nextSibling : svgCanvas.firstChild;
+                    svgCanvas.insertBefore(childEl, insertBeforeTarget);
+
+                    if (!childEl.classList.contains('line-handle') && !childEl.classList.contains('line-center-handle')) {
+                        newSelections.push(childEl); // Re-select ungrouped elements
+                        if (childEl.classList.contains('line')) {
+                            const lineData = lines.find(l => l.id === childEl.id);
+                            if (!lineData) { addLineData(childEl, childEl.textContent); } // Re-add to data if not present
+                            else { recreateLineHandles(lineData); updateTextLabelPosition(lineData); }
+                        } else {
+                             const shapeData = shapes.find(s => s.id === childEl.id);
+                             if(!shapeData) { const type = childEl.classList.contains('text-shape')?'textShape':(childEl.querySelector('rect,circle,ellipse')?.tagName.toLowerCase()||'unknown'); const vis = childEl.querySelector('rect,circle,ellipse'); addShapeData(childEl,vis,type,childEl.textContent);}
+                             else { updateLineConnections(shapeData.id); updateTextLabelPosition(shapeData); }
+                        }
+                    }
+                });
+                const groupIndex = shapes.findIndex(s => s.id === groupEl.id);
+                if (groupIndex > -1) shapes.splice(groupIndex, 1);
+                groupEl.remove();
+            });
+            clearSelections(false); newSelections.forEach(el => toggleSelection(el)); saveState("ungroup elements");
+        }
+        function getGlobalBBox(el){if(!el||typeof el.getBBox!=='function')return null;const bbox=el.getBBox();if(el.classList.contains('text-shape')&&!el.hasAttribute('transform')){const x=parseFloat(el.getAttribute('x')||0),y=parseFloat(el.getAttribute('y')||0);return{x:x+bbox.x,y:y+bbox.y,width:bbox.width,height:bbox.height,right:x+bbox.x+bbox.width,bottom:y+bbox.y+bbox.height};}let ctm=el.getCTM();if(!ctm){const t=el.transform.baseVal.consolidate();ctm=t?t.matrix:svgCanvas.createSVGMatrix();}const p1=svgCanvas.createSVGPoint();p1.x=bbox.x;p1.y=bbox.y;const p2=svgCanvas.createSVGPoint();p2.x=bbox.x+bbox.width;p2.y=bbox.y;const p3=svgCanvas.createSVGPoint();p3.x=bbox.x;p3.y=bbox.y+bbox.height;const p4=svgCanvas.createSVGPoint();p4.x=bbox.x+bbox.width;p4.y=bbox.y+bbox.height;const P1=p1.matrixTransform(ctm),P2=p2.matrixTransform(ctm),P3=p3.matrixTransform(ctm),P4=p4.matrixTransform(ctm);const mX=Math.min(P1.x,P2.x,P3.x,P4.x),mY=Math.min(P1.y,P2.y,P3.y,P4.y);const maX=Math.max(P1.x,P2.x,P3.x,P4.x),maY=Math.max(P1.y,P2.y,P3.y,P4.y);return{x:mX,y:mY,width:maX-mX,height:maY-mY,right:maX,bottom:maY};}
+
+        function alignElements(type) {
+            if (selectedElements.length < 2) { alert("Select at least two elements to align."); return; }
+            const bboxes = selectedElements.map(elRef => {
+                let el = elRef;
+                if (elRef.classList.contains('line-center-handle') || elRef.classList.contains('line-handle')) {
+                    el = document.getElementById(elRef.dataset.parentId);
+                }
+                return getGlobalBBox(el);
+            }).filter(b => b);
+            if (bboxes.length < 2) { console.warn("Not enough valid elements for alignment."); return; }
+
+            let targetPos;
+            switch (type) {
+                case 'left': targetPos = Math.min(...bboxes.map(b => b.x)); break;
+                case 'center': targetPos = bboxes.reduce((sum, b) => sum + b.x + b.width / 2, 0) / bboxes.length; break;
+                case 'right': targetPos = Math.max(...bboxes.map(b => b.right)); break;
+                case 'top': targetPos = Math.min(...bboxes.map(b => b.y)); break;
+                case 'middle': targetPos = bboxes.reduce((sum, b) => sum + b.y + b.height / 2, 0) / bboxes.length; break;
+                case 'bottom': targetPos = Math.max(...bboxes.map(b => b.bottom)); break;
+                default: return;
+            }
+
+            selectedElements.forEach((elRef, idx) => {
+                let el = elRef;
+                if (elRef.classList.contains('line-center-handle') || elRef.classList.contains('line-handle')) {
+                    el = document.getElementById(elRef.dataset.parentId);
+                }
+                if (!el) return;
+                const currentBBox = bboxes[idx];
+                if (!currentBBox) return;
+
+                let dx = 0, dy = 0;
+                if (type === 'left') dx = targetPos - currentBBox.x;
+                else if (type === 'center') dx = targetPos - (currentBBox.x + currentBBox.width / 2);
+                else if (type === 'right') dx = targetPos - currentBBox.right;
+                else if (type === 'top') dy = targetPos - currentBBox.y;
+                else if (type === 'middle') dy = targetPos - (currentBBox.y + currentBBox.height / 2);
+                else if (type === 'bottom') dy = targetPos - currentBBox.bottom;
+
+                if (el.classList.contains('text-shape')) {
+                    const currentX = parseFloat(el.getAttribute('x') || 0), currentY = parseFloat(el.getAttribute('y') || 0);
+                    el.setAttribute('x', currentX + dx); el.setAttribute('y', currentY + dy);
+                    Array.from(el.querySelectorAll('tspan')).forEach(ts => ts.setAttribute('x', currentX + dx));
+                } else if (el.classList.contains('shape') || el.classList.contains('group')) {
+                    const transform = el.transform.baseVal.consolidate();
+                    const currentMatrix = transform ? transform.matrix : svgCanvas.createSVGMatrix();
+                    el.setAttribute('transform', `translate(${currentMatrix.e + dx}, ${currentMatrix.f + dy})`);
+                    updateLineConnections(el.id);
+                } else if (el.classList.contains('line')) {
+                    const lineData = lines.find(l => l.element === el);
+                    if (lineData) {
+                        const x1 = parseFloat(el.getAttribute('x1')) + dx, y1 = parseFloat(el.getAttribute('y1')) + dy;
+                        const x2 = parseFloat(el.getAttribute('x2')) + dx, y2 = parseFloat(el.getAttribute('y2')) + dy;
+                        lineData.element.setAttribute('x1', x1); lineData.element.setAttribute('y1', y1);
+                        lineData.element.setAttribute('x2', x2); lineData.element.setAttribute('y2', y2);
+                        updateAllLineHandles(lineData);
+                        updateTextLabelPosition(lineData);
+                        if (lineData.startShapeId) { const sS = shapes.find(s=>s.id === lineData.startShapeId); if(sS)sS.connections = sS.connections.filter(c=>!(c.lineId === lineData.id && c.end === 'start')); lineData.startShapeId = null; lineData.startAnchor = null; }
+                        if (lineData.endShapeId) { const eS = shapes.find(s=>s.id === lineData.endShapeId); if(eS)eS.connections = eS.connections.filter(c=>!(c.lineId === lineData.id && c.end === 'end')); lineData.endShapeId = null; lineData.endAnchor = null; }
+                    }
+                }
+            });
+            saveState(`align ${type}`);
+        }
+
+        function distributeElements(axis) {
+            if (selectedElements.length < 3) { alert("Select at least three elements to distribute."); return; }
+            const elementsWithBBoxes = selectedElements.map(elRef => {
+                let el = elRef;
+                if (elRef.classList.contains('line-center-handle') || elRef.classList.contains('line-handle')) {
+                    el = document.getElementById(elRef.dataset.parentId);
+                }
+                return { element: el, bbox: getGlobalBBox(el) };
+            }).filter(item => item.bbox);
+
+            if (elementsWithBBoxes.length < 3) { console.warn("Not enough valid elements for distribution."); return; }
+
+            if (axis === 'horizontal') elementsWithBBoxes.sort((a, b) => a.bbox.x - b.bbox.x);
+            else elementsWithBBoxes.sort((a, b) => a.bbox.y - b.bbox.y);
+
+            const first = elementsWithBBoxes[0];
+            const last = elementsWithBBoxes[elementsWithBBoxes.length - 1];
+            let totalSpaceToDistributeIn, totalSizeOfInnerElements = 0;
+
+            if (axis === 'horizontal') {
+                totalSpaceToDistributeIn = last.bbox.x - (first.bbox.x + first.bbox.width);
+                for (let i = 1; i < elementsWithBBoxes.length - 1; i++) totalSizeOfInnerElements += elementsWithBBoxes[i].bbox.width;
+            } else {
+                totalSpaceToDistributeIn = last.bbox.y - (first.bbox.y + first.bbox.height);
+                 for (let i = 1; i < elementsWithBBoxes.length - 1; i++) totalSizeOfInnerElements += elementsWithBBoxes[i].bbox.height;
+            }
+            const numberOfGaps = elementsWithBBoxes.length - 1;
+            if (numberOfGaps <= 0) return;
+            const spacing = (totalSpaceToDistributeIn - totalSizeOfInnerElements) / numberOfGaps;
+
+            let currentPos;
+            if (axis === 'horizontal') currentPos = first.bbox.x + first.bbox.width;
+            else currentPos = first.bbox.y + first.bbox.height;
+
+            for (let i = 1; i < elementsWithBBoxes.length - 1; i++) {
+                const item = elementsWithBBoxes[i];
+                const el = item.element;
+                const currentBBox = item.bbox;
+                let dx = 0, dy = 0;
+
+                if (axis === 'horizontal') {
+                    dx = (currentPos + spacing) - currentBBox.x;
+                    currentPos += spacing + currentBBox.width;
+                } else {
+                    dy = (currentPos + spacing) - currentBBox.y;
+                    currentPos += spacing + currentBBox.height;
+                }
+
+                if (el.classList.contains('text-shape')) {
+                    const currentX = parseFloat(el.getAttribute('x') || 0), currentY = parseFloat(el.getAttribute('y') || 0);
+                    el.setAttribute('x', currentX + dx); el.setAttribute('y', currentY + dy);
+                    Array.from(el.querySelectorAll('tspan')).forEach(ts => ts.setAttribute('x', currentX + dx));
+                } else if (el.classList.contains('shape') || el.classList.contains('group')) {
+                    const transform = el.transform.baseVal.consolidate();
+                    const currentMatrix = transform ? transform.matrix : svgCanvas.createSVGMatrix();
+                    el.setAttribute('transform', `translate(${currentMatrix.e + dx}, ${currentMatrix.f + dy})`);
+                    updateLineConnections(el.id);
+                } else if (el.classList.contains('line')) {
+                    const lineData = lines.find(l => l.element === el);
+                    if (lineData) {
+                        const x1 = parseFloat(el.getAttribute('x1')) + dx, y1 = parseFloat(el.getAttribute('y1')) + dy;
+                        const x2 = parseFloat(el.getAttribute('x2')) + dx, y2 = parseFloat(el.getAttribute('y2')) + dy;
+                        lineData.element.setAttribute('x1', x1); lineData.element.setAttribute('y1', y1);
+                        lineData.element.setAttribute('x2', x2); lineData.element.setAttribute('y2', y2);
+                        updateAllLineHandles(lineData);
+                        updateTextLabelPosition(lineData);
+                        if (lineData.startShapeId) { const sS = shapes.find(s=>s.id === lineData.startShapeId); if(sS)sS.connections = sS.connections.filter(c=>!(c.lineId === lineData.id && c.end === 'start')); lineData.startShapeId = null; lineData.startAnchor = null; }
+                        if (lineData.endShapeId) { const eS = shapes.find(s=>s.id === lineData.endShapeId); if(eS)eS.connections = eS.connections.filter(c=>!(c.lineId === lineData.id && c.end === 'end')); lineData.endShapeId = null; lineData.endAnchor = null; }
+                    }
+                }
+            }
+            saveState(`distribute ${axis}`);
+        }
+
+        if(groupElementsBtn)groupElementsBtn.addEventListener('click',groupSelectedElements);if(ungroupElementsBtn)ungroupElementsBtn.addEventListener('click',ungroupSelectedElements);if(alignLeftBtn)alignLeftBtn.addEventListener('click',()=>alignElements('left'));if(alignCenterHorizontalBtn)alignCenterHorizontalBtn.addEventListener('click',()=>alignElements('center'));if(alignRightBtn)alignRightBtn.addEventListener('click',()=>alignElements('right'));if(alignTopBtn)alignTopBtn.addEventListener('click',()=>alignElements('top'));if(alignMiddleVerticalBtn)alignMiddleVerticalBtn.addEventListener('click',()=>alignElements('middle'));if(alignBottomBtn)alignBottomBtn.addEventListener('click',()=>alignElements('bottom'));if(distributeHorizontalBtn)distributeHorizontalBtn.addEventListener('click',()=>distributeElements('horizontal'));if(distributeVerticalBtn)distributeVerticalBtn.addEventListener('click',()=>distributeElements('vertical'));
+        
+        // --- Initial Setup ---
+        setTool('select');
+        initializeElementsFromSVG();
+        updateInspector();
+        updateTextControlsForSelected();
+        updateUndoRedoButtons();
+    });
+</script>
+</body>
+</html>

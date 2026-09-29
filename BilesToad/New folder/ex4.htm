@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Game Demo - Final Combat Polish</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f0f0f0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        h1, h2 {
+            margin-top: 10px;
+            color: #333;
+            text-align: center;
+        }
+        table {
+            border-collapse: collapse;
+            margin-top: 10px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+        }
+        td {
+            padding: 5px;
+            vertical-align: middle;
+            text-align: center;
+        }
+        canvas {
+            border: 1px solid #ccc;
+            background-color: #fff; 
+            display: block;
+        }
+        img.control-button {
+            cursor: pointer;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 2px;
+            background-color: #f9f9f9;
+        }
+        img.control-button-wide {
+            /* For wider preset button if needed */
+        }
+        img.control-button:hover {
+            border-color: #aaa;
+        }
+        #out, #zoom-controls, #health-hud, #game-actions, #ai-controls, #constraint-setter-panel {
+            margin-top: 10px;
+            padding: 8px;
+            background-color: #e9e9e9;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-size: 0.9em;
+            min-width: 600px;
+            max-width: 90%;
+            box-sizing: border-box;
+            text-align: center;
+        }
+        #health-hud div, #game-actions div, #ai-controls div, #constraint-setter-panel div {
+            margin: 5px 2px; 
+            display: inline-block; 
+        }
+         #constraint-setter-panel label {
+            margin-right: 5px;
+        }
+        #constraint-setter-panel select, #constraint-setter-panel button, #constraint-setter-panel input[type="checkbox"] {
+            padding: 5px;
+            margin-right: 10px;
+            border-radius: 3px;
+            border: 1px solid #bbb;
+            vertical-align: middle; /* Align checkbox with label */
+        }
+        #constraint-setter-panel textarea {
+            width: 95%;
+            min-height: 80px;
+            margin-top: 10px;
+            font-family: monospace;
+            font-size: 0.8em;
+            padding: 5px;
+            border-radius: 3px;
+            border: 1px solid #bbb;
+            display: block; /* Make textarea take full width in its container div */
+            margin-left: auto;
+            margin-right: auto;
+        }
+        .health-bar-container {
+            width: 100px;
+            height: 10px;
+            background-color: #ddd; /* This is the background of the empty part of the bar */
+            border: 1px solid #aaa;
+            border-radius: 3px;
+            display: inline-block;
+            margin-left: 5px;
+            overflow: hidden; /* Ensures the inner bar doesn't spill out */
+            position: relative; /* For potential absolute positioning of text if needed */
+        }
+        .health-bar {
+            height: 100%;
+            background-color: #4CAF50; /* Green part of the bar */
+            width: 100%; /* Starts full */
+            transition: width 0.2s ease-out;
+            display: block; /* Ensures it behaves like a block element */
+            float: left; /* Ensures it shrinks from the right */
+        }
+        .controls-column img.control-button {
+            display: block;
+            margin-bottom: 5px;
+        }
+        .bottom-controls td {
+            padding-top: 10px;
+        }
+        .debug-controls, .player-select-controls, #zoom-controls div, 
+        #health-hud, #game-actions, #ai-controls, #constraint-setter-panel { 
+            margin-top: 10px;
+            padding: 8px;
+            background-color: #f8f8f8;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            display: flex; 
+            gap: 10px; 
+            justify-content: center;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .player-select-controls button, #restartButton, #toggleAIButton, #constraint-setter-panel button {
+            padding: 8px 15px;
+            font-size: 0.9em;
+            cursor: pointer;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            background-color: #e9e9e9;
+        }
+        .player-select-controls button.active, #restartButton:hover, #toggleAIButton:hover, #constraint-setter-panel button:hover {
+            background-color: #4CAF50;
+            color: white;
+            border-color: #4CAF50;
+        }
+         #restartButton {
+            background-color: #f44336; 
+            border-color: #d32f2f;
+        }
+        #restartButton:hover {
+            background-color: #ba000d;
+        }
+        #toggleAIButton.active {
+             background-color: #008CBA; 
+             border-color: #007ba7;
+        }
+        #zoomSlider {
+            width: 200px;
+        }
+        #constraint-setter-panel .textarea-container {
+            width: 100%; 
+            text-align: center; 
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body>
+<h1>Game Demo - Final Combat Polish</h1>
+<h2>Controls &amp; View</h2>
+(C) 2020 Bernie Wieser, All Rights Reserved!
+<br>
+
+<div id="constraint-setter-panel">
+    <div>
+        <label for="constraintPlayerSelect">Player:</label>
+        <select id="constraintPlayerSelect">
+            <option value="0">Player 1</option>
+            <option value="1">Player 2</option>
+        </select>
+    </div>
+    <div>
+        <label for="constraintPartSelect">Part:</label>
+        <select id="constraintPartSelect">
+            <option value="leftUpperArm">Left Upper Arm</option>
+            <option value="leftLowerArm">Left Lower Arm</option>
+            <option value="leftHand">Left Hand</option>
+            <option value="rightUpperArm">Right Upper Arm</option>
+            <option value="rightLowerArm">Right Lower Arm</option>
+            <option value="rightHand">Right Hand</option>
+        </select>
+    </div>
+    <div>
+        <button id="setConstraintMinButton">Set Min Angle</button>
+        <button id="setConstraintMaxButton">Set Max Angle</button>
+    </div>
+    <div>
+        <button id="toggleProjectionLineButton">Toggle Projection Line</button>
+    </div>
+     <div>
+        <input type="checkbox" id="enableConstraintsCheckbox" checked>
+        <label for="enableConstraintsCheckbox">Enable Arm Constraints</label>
+    </div>
+    <div class="textarea-container"> 
+        <textarea id="constraintsJsonOutput" readonly placeholder="Constraints JSON will appear here..."></textarea>
+    </div>
+    <div>
+        <button id="exportConstraintsButton">Export to Console</button>
+    </div>
+</div>
+
+
+<div id="health-hud">
+    <div>Player 1 HP: <div class="health-bar-container"><div id="player1HealthBar" class="health-bar"></div></div></div>
+    <div>Player 2 HP: <div class="health-bar-container"><div id="player2HealthBar" class="health-bar"></div></div></div>
+</div>
+<div class="player-select-controls">
+    <button id="selectPlayer1Button" class="active">Control Player 1</button>
+    <button id="selectPlayer2Button">Control Player 2</button>
+</div>
+<div id="ai-controls">
+    <button id="toggleAIButton">Enable P2 AI</button>
+</div>
+<div id="game-actions">
+    <button id="restartButton">Restart Game</button>
+</div>
+<div id="zoom-controls">
+    <div>
+        <label for="zoomSlider">Zoom:</label>
+        <input type="range" id="zoomSlider" min="0.5" max="3" value="1" step="0.1">
+        <span id="zoomValue">1.0x</span>
+    </div>
+</div>
+<div class="debug-controls">
+    <div>
+        <label for="debugToggle">Use Rectangle Debugging:</label>
+        <input type="checkbox" id="debugToggle" checked>
+    </div>
+    <div>
+        <label for="backgroundGridToggle">Show Background/Grid:</label>
+        <input type="checkbox" id="backgroundGridToggle" checked>
+    </div>
+</div>
+<table>
+    <tr>
+        <td class="controls-column">
+            <img class="control-button" src="images/leftUpperArmButton.png" alt="L.Upper" title="Left Upper Arm (Q/W)" onmousemove="turnLeftUpperArmOn(event);" onmouseleave="turnLeftUpperArmOff(event);" onerror="this.src='https://placehold.co/64x32/aabbcc/ffffff?text=L.Up';"/>
+            <img class="control-button" src="images/leftLowerArmButton.png" alt="L.Lower" title="Left Lower Arm (A/S)" onmousemove="turnLeftLowerArmOn(event);" onmouseleave="turnLeftLowerArmOff(event);" onerror="this.src='https://placehold.co/64x32/aabbcc/ffffff?text=L.Low';"/>
+            <img class="control-button" src="images/shieldButton.png" alt="Shield" title="Shield Control (Left Hand) (Z/X)" onmousemove="turnLeftHandOn(event);" onmouseleave="turnLeftHandOff(event);" onerror="this.src='https://placehold.co/64x32/aabbcc/ffffff?text=Shld';"/>
+        </td>
+        <td><canvas id="DemoCanvas" width="600" height="600"></canvas></td>
+        <td class="controls-column">
+            <img class="control-button" src="images/rightUpperArmButton.png" alt="R.Upper" title="Right Upper Arm ([/])" onmousemove="turnRightUpperArmOn(event);" onmouseleave="turnRightUpperArmOff(event);" onerror="this.src='https://placehold.co/64x32/ccaabb/ffffff?text=R.Up';"/>
+            <img class="control-button" src="images/rightLowerArmButton.png" alt="R.Lower" title="Right Lower Arm (;/')" onmousemove="turnRightLowerArmOn(event);" onmouseleave="turnRightLowerArmOff(event);" onerror="this.src='https://placehold.co/64x32/ccaabb/ffffff?text=R.Low';"/>
+            <img class="control-button" src="images/axeButton.png" alt="Axe" title="Axe Control (Right Hand) (./?)" onmousemove="turnRightHandOn(event);" onmouseleave="turnRightHandOff(event);" onerror="this.src='https://placehold.co/64x32/ccaabb/ffffff?text=Axe';"/>
+        </td>
+    </tr>
+    <tr class="bottom-controls">
+    <td style="vertical-align:middle; text-align:center;">
+        <img class="control-button" src="images/moveButton.png" alt="Move" title="Move Player (Arrows)" onmousemove="turnMoveOn(event);" onmouseleave="turnMoveOff(event);" onerror="this.src='https://placehold.co/64x32/abcabc/ffffff?text=Move';"/>
+    </td>
+        <td style="vertical-align:middle; text-align:center;">
+            <img id="presetsButton" class="control-button control-button-wide" src="images/presets.png" alt="Presets" title="Select Preset (1-8)" onerror="this.src='https://placehold.co/128x32/abcabc/ffffff?text=Presets';"/>
+        </td>
+        <td style="vertical-align:middle; text-align:center;">
+            <img class="control-button" src="images/bodyButton.png" alt="Body" title="Rotate Body (Arrows L/R)" onmousemove="turnBodyOn(event);" onmouseleave="turnBodyOff(event);" onerror="this.src='https://placehold.co/64x32/abcabc/ffffff?text=Body';"/>
+        </td>
+    </tr>
+</table>
+<div id="out">
+    Player Status: X: 0 Y: 0 | Body Angle: 0 | Arms: LUA:0 LLA:0 LH:0 | RUA:0 RLA:0 RH:0
+</div>
+<script>
+    // --- Global Settings ---
+    var useRectanglesDebugging = true;
+    var showBackgroundAndGrid = true;
+    var gameScale = 1.0; 
+    const AXE_DAMAGE = 10; 
+    const AXE_HIT_COOLDOWN_FRAMES = 5; 
+    const SHORT_CLICK_THRESHOLD = 300; 
+    const LONG_CLICK_THRESHOLD = 1000; 
+    const WALL_COLOR = "#404040"; 
+    const PROJECTION_LINE_LENGTH = 75; 
+
+    // --- Constraint UI Globals ---
+    var showProjectionLineFor = null; 
+    var manualConstraints = { 0: {}, 1: {} }; 
+    var constraintsEnabled = true; 
+
+    // --- Event Listeners & Input Handling ---
+    window.addEventListener("keydown", function(e){ onkeyDown(e); });
+    window.addEventListener("keyup", function(e){ onkeyUp(e); });
+    document.getElementById('debugToggle').addEventListener('change', function() { useRectanglesDebugging = this.checked; });
+    document.getElementById('backgroundGridToggle').addEventListener('change', function() { showBackgroundAndGrid = this.checked; });
+    const selectP1Button = document.getElementById('selectPlayer1Button');
+    const selectP2Button = document.getElementById('selectPlayer2Button');
+    const zoomSlider = document.getElementById('zoomSlider');
+    const zoomValueDisplay = document.getElementById('zoomValue');
+    const restartButton = document.getElementById('restartButton');
+    const toggleAIButton = document.getElementById('toggleAIButton');
+    const presetsButton = document.getElementById('presetsButton');
+    const constraintPlayerSelect = document.getElementById('constraintPlayerSelect');
+    const constraintPartSelect = document.getElementById('constraintPartSelect');
+    const setConstraintMinButton = document.getElementById('setConstraintMinButton');
+    const setConstraintMaxButton = document.getElementById('setConstraintMaxButton');
+    const toggleProjectionLineButton = document.getElementById('toggleProjectionLineButton');
+    const constraintsJsonOutput = document.getElementById('constraintsJsonOutput');
+    const exportConstraintsButton = document.getElementById('exportConstraintsButton');
+    const enableConstraintsCheckbox = document.getElementById('enableConstraintsCheckbox');
+
+    let presetMouseDownTime = 0;
+    let presetMouseUpTime = 0;
+    let presetTimeoutId = null;
+
+    selectP1Button.addEventListener('click', () => setActivePlayer(0));
+    selectP2Button.addEventListener('click', () => setActivePlayer(1));
+    zoomSlider.addEventListener('input', function() { gameScale = parseFloat(this.value); zoomValueDisplay.textContent = gameScale.toFixed(1) + 'x'; });
+    restartButton.addEventListener('click', restartGame);
+    toggleAIButton.addEventListener('click', togglePlayer2AI);
+    presetsButton.addEventListener('mousedown', function(evt) { presetMouseDownTime = performance.now(); presetTimeoutId = setTimeout(() => { const rect = evt.target.getBoundingClientRect(); const offsetX = evt.clientX - rect.left; let presetButtonWidth = evt.target.width / 8; let presetToSet = 1 + Math.floor(offsetX / presetButtonWidth); presetToSet = Math.min(Math.max(presetToSet, 1), 8); setPreset(presetToSet); presetTimeoutId = null; }, LONG_CLICK_THRESHOLD); });
+    presetsButton.addEventListener('mouseup', function(evt) { presetMouseUpTime = performance.now(); if (presetTimeoutId) { clearTimeout(presetTimeoutId); presetTimeoutId = null; if (presetMouseUpTime - presetMouseDownTime < LONG_CLICK_THRESHOLD) { const rect = evt.target.getBoundingClientRect(); const offsetX = evt.clientX - rect.left; turnPresetOn(offsetX, evt.target.width); } } presetMouseDownTime = 0; });
+    presetsButton.addEventListener('mouseleave', function(evt) { if (presetTimeoutId) { clearTimeout(presetTimeoutId); presetTimeoutId = null; } buttons.button = 0; });
+    setConstraintMinButton.addEventListener('click', () => setManualConstraint('min'));
+    setConstraintMaxButton.addEventListener('click', () => setManualConstraint('max'));
+    toggleProjectionLineButton.addEventListener('click', toggleProjectionVis);
+    exportConstraintsButton.addEventListener('click', exportManualConstraints);
+    enableConstraintsCheckbox.addEventListener('change', function() {
+        constraintsEnabled = this.checked;
+        console.log("Arm constraints " + (constraintsEnabled ? "ENABLED" : "DISABLED"));
+    });
+
+    var buttons = { body: 0, move: 0, rightUpperArm: 0, rightLowerArm: 0, rightHand: 0, leftUpperArm: 0, leftLowerArm: 0, leftHand: 0, button: 0 };
+    var player2Buttons = { body: 0, move: 0, rightUpperArm: 0, rightLowerArm: 0, rightHand: 0, leftUpperArm: 0, leftLowerArm: 0, leftHand: 0, button: 0 };
+    var player2AIEnabled = false;
+
+    function onkeyDown( evt ) {
+        let keyProcessedForGame = false;
+        switch( evt.key )   {
+            case 'ArrowUp': buttons.move = 1; keyProcessedForGame = true; break;
+            case 'ArrowDown': buttons.move = -1; keyProcessedForGame = true; break;
+            case 'ArrowLeft': buttons.body = -1; keyProcessedForGame = true; break; 
+            case 'ArrowRight': buttons.body = 1; keyProcessedForGame = true; break; 
+            case '1': buttons.button = 1; keyProcessedForGame = true; break; 
+            case '2': buttons.button = 2; keyProcessedForGame = true; break; 
+            case '3': buttons.button = 3; keyProcessedForGame = true; break; 
+            case '4': buttons.button = 4; keyProcessedForGame = true; break; 
+            case '5': buttons.button = 5; keyProcessedForGame = true; break; 
+            case '6': buttons.button = 6; keyProcessedForGame = true; break; 
+            case '7': buttons.button = 7; keyProcessedForGame = true; break; 
+            case '8': buttons.button = 8; keyProcessedForGame = true; break; 
+            case 'q': buttons.leftUpperArm = -1; keyProcessedForGame = true; break; 
+            case 'w': buttons.leftUpperArm = 1; keyProcessedForGame = true; break; 
+            case 'a': buttons.leftLowerArm = -1; keyProcessedForGame = true; break; 
+            case 's': buttons.leftLowerArm = 1; keyProcessedForGame = true; break; 
+            case 'z': buttons.leftHand = -1; keyProcessedForGame = true; break; 
+            case 'x': buttons.leftHand = 1; keyProcessedForGame = true; break; 
+            case '[': buttons.rightUpperArm = -1; keyProcessedForGame = true; break; 
+            case ']': buttons.rightUpperArm = 1; keyProcessedForGame = true; break; 
+            case ';': buttons.rightLowerArm = -1; keyProcessedForGame = true; break; 
+            case '\'': buttons.rightLowerArm = 1; keyProcessedForGame = true; break; 
+            case '.': buttons.rightHand = -1; keyProcessedForGame = true; break; 
+            case '/': buttons.rightHand = 1; keyProcessedForGame = true; break; 
+        }
+        if (keyProcessedForGame) {
+            evt.preventDefault(); 
+        }
+    }
+    function onkeyUp( evt ) { switch( evt.key )   { case 'ArrowUp': if(buttons.move === 1) buttons.move = 0; break; case 'ArrowDown': if(buttons.move === -1) buttons.move = 0; break; case 'ArrowLeft': if(buttons.body === -1) buttons.body = 0; break; case 'ArrowRight': if(buttons.body === 1) buttons.body = 0; break; case '1': case '2': case '3': case '4': case '5': case '6': case '7': case '8': if(buttons.button === parseInt(evt.key)) buttons.button = 0; break; case 'q': if(buttons.leftUpperArm === -1) buttons.leftUpperArm = 0; break; case 'w': if(buttons.leftUpperArm === 1) buttons.leftUpperArm = 0; break; case 'a': if(buttons.leftLowerArm === -1) buttons.leftLowerArm = 0; break; case 's': if(buttons.leftLowerArm === 1) buttons.leftLowerArm = 0; break; case 'z': if(buttons.leftHand === -1) buttons.leftHand = 0; break; case 'x': if(buttons.leftHand === 1) buttons.leftHand = 0; break; case '[': if(buttons.rightUpperArm === -1) buttons.rightUpperArm = 0; break; case ']': if(buttons.rightUpperArm === 1 ) buttons.rightUpperArm = 0; break; case ';': if( buttons.rightLowerArm === -1) buttons.rightLowerArm = 0; break; case '\'': if(buttons.rightLowerArm === 1) buttons.rightLowerArm = 0; break; case '.': if(buttons.rightHand === -1) buttons.rightHand = 0; break; case '/': if(buttons.rightHand === 1) buttons.rightHand = 0; break; } }
+    function turnBodyOn( evt ) { buttons.body =  (evt.offsetX / (evt.target.width / 2)) <= 1 ? -1 : 1 ; } function turnBodyOff( evt ) { buttons.body = 0; }
+    function turnMoveOn( evt ) { buttons.move = (evt.offsetY / (evt.target.height / 2)) <= 1 ? 1 : -1 ; } function turnMoveOff( evt ) { buttons.move = 0; }
+    function turnRightUpperArmOn( evt ){ buttons.rightUpperArm =  (evt.offsetX / (evt.target.width / 2)) <= 1 ? -1 : 1 ; } function turnRightUpperArmOff( evt ) { buttons.rightUpperArm = 0; }
+    function turnRightLowerArmOn( evt ) { buttons.rightLowerArm =  (evt.offsetX / (evt.target.width / 2)) <= 1 ? -1 : 1 ; } function turnRightLowerArmOff( evt ) { buttons.rightLowerArm =  0; }
+    function turnRightHandOn( evt ) { buttons.rightHand =  (evt.offsetX / (evt.target.width / 2)) <= 1 ? -1 : 1 ; } function turnRightHandOff( evt ) { buttons.rightHand =  0; }
+    function turnLeftUpperArmOn( evt ){ buttons.leftUpperArm =  (evt.offsetX / (evt.target.width / 2)) <= 1 ? -1 : 1 ; } function turnLeftUpperArmOff( evt ) { buttons.leftUpperArm = 0; }
+    function turnLeftLowerArmOn( evt ) { buttons.leftLowerArm =  (evt.offsetX / (evt.target.width / 2)) <= 1 ? -1 : 1 ; } function turnLeftLowerArmOff( evt ) { buttons.leftLowerArm =  0; }
+    function turnLeftHandOn( evt ) { buttons.leftHand =  (evt.offsetX / (evt.target.width / 2)) <= 1 ? -1 : 1 ; } function turnLeftHandOff( evt ) { buttons.leftHand =  0; }
+    function turnPresetOn(offsetX, targetWidth) { let presetButtonWidth = targetWidth / 8; let theButtonNumber = 1 + Math.floor(offsetX / presetButtonWidth); buttons.button = Math.min(Math.max(theButtonNumber, 1), 8); }
+
+    var canvas = document.getElementById('DemoCanvas');
+    var context = null;
+    if (canvas.getContext) { context = canvas.getContext('2d'); }
+    else { var msgBox = document.createElement("div"); msgBox.textContent = "Canvas not supported! Please use a modern browser."; Object.assign(msgBox.style, { position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', padding: '20px', backgroundColor: 'lightcoral', border: '2px solid red', borderRadius: '8px', zIndex: '1000', textAlign: 'center', fontSize: '1.2em' }); document.body.appendChild(msgBox); }
+
+    const globalImageSources = { background: 'images/repeatback.jpg', axeHead: 'images/axeHead.png', rightHand: 'images/rightHand.png', rightUpperArm: 'images/rightUpperArm.png', rightLowerArm: 'images/rightLowerArm.png', leftHand: 'images/leftHand.png', leftUpperArm: 'images/leftUpperArm.png', leftLowerArm: 'images/leftLowerArm.png', body: 'images/body.png', axeShaft: 'images/axeShaft.png', shield: 'images/shield.png', leftFoot: 'images/leftFoot.png', rightFoot: 'images/rightFoot.png', leg: 'images/leg.png', head: 'images/head.png' };
+    const globalPartVisuals = { background: { label: 'BG', color: '#222222'}, axeHead: { label: 'AxeH', color: '#D3A158' }, rightHand: { label: 'RH', color: '#FFC0CB' }, rightUpperArm: { label: 'RUA', color: '#ADD8E6' }, rightLowerArm:{ label: 'RLA', color: '#90EE90' }, leftHand: { label: 'LH', color: '#FFC0CB' }, leftUpperArm: { label: 'LUA', color: '#ADD8E6' }, leftLowerArm:  { label: 'LLA', color: '#90EE90' }, body: { label: 'Body', color: '#A9A9A9' }, axeShaft: { label: 'AxeS', color: '#8B4513' }, shield: { label: 'Shld', color: '#C0C0C0' }, leftFoot: { label: 'LFt', color: '#D2B48C' }, rightFoot: { label: 'RFt', color: '#D2B48C' }, leg: { label: 'Leg', color: '#F5DEB3' }, head: { label: 'Head', color: '#FFE4C4' }};
+    const defaultTextColor = '#000000'; const defaultTextFont = 'bold 10px Arial';
+    
+    function dtor(angle) { return angle * Math.PI / 180.0; }
+    function rotatePoint(point, anchor, angle) { let rads = dtor(angle); let cosAngle = Math.cos(rads); let sinAngle = Math.sin(rads); let dx = (point.x - anchor.x); let dy = (point.y - anchor.y); var pt = {}; pt.x = anchor.x + (dx * cosAngle - dy * sinAngle); pt.y = anchor.y - (dx * sinAngle + dy * cosAngle); return pt; }
+    function rotateRect(rect, anchor, angle) { for(let i=0; i < rect.length; i++) { rect[i] = rotatePoint(rect[i], anchor, angle); } }
+    
+    const baseScale = 3; 
+    var extents = { 
+        axDamage: 5, 
+        body: { width: 18, height: 8, length: 16, hitPoints: 100 },
+        rightUpperArm: { width: 12, height: 6, length: 10, hitPoints: 50, limitA: -90, limitB: 70 }, // Covers presets & user values
+        rightLowerArm: { width: 12, height: 4, length: 10, hitPoints: 30, limitA: -100, limitB: 150 },// Covers presets & user values
+        rightHand:     { width: 5,  height: 5, length: 3,  hitPoints: 20, limitA: -65, limitB: 90 },  // Covers presets & user values
+        axeShaft: { width: 20, height: 2 }, axeHead: { width: 12, height: 12 },
+        leftUpperArm:  { width: 12, height: 6, length: 10, hitPoints: 50, limitA: -190, limitB: 270 }, // Covers presets & user values
+        leftLowerArm:  { width: 12, height: 4, length: 10, hitPoints: 30, limitA: 0, limitB: 90 },    // Covers presets & user values
+        leftHand:      { width: 5,  height: 5, length: 3,  hitPoints: 20, limitA: -75, limitB: 65 },   // Covers presets & user values
+        shield: { height: 20, width: 2, hitPoints: 100 }, 
+        leg: { width: 14, height: 28 }, foot: { width: 12, height: 22 }, 
+        head: { width: 18, height: 26, hitPoints: 75 }  
+    };
+
+    for (const partKey in extents) { if (extents.hasOwnProperty(partKey)) { const part = extents[partKey]; for (const dimKey in part) { if (part.hasOwnProperty(dimKey) && typeof part[dimKey] === 'number' && !['hitPoints', 'limitA', 'limitB', 'axDamage'].includes(dimKey)) { if (dimKey === 'length') {  part[dimKey] *= baseScale; } else if (['width', 'height'].includes(dimKey)) { if (!['leg', 'foot', 'head'].includes(partKey)) { part[dimKey] *= baseScale; } } } } } }
+
+    const walkAnimation = [ [0,0,0,0], [0,4,-20,-30], [0,6,-30,-35], [0,4,-20,-30], [0,0,0,0], [-20,-30,0,4], [-30,-35,0,6], [-20,-30,0,4], ];
+    var presets = [ 
+        [0,0,180,0,0,0,0],                  // Preset 1 (Original)
+        [0,0,180,0,-90,0,0],                // Preset 2 (Original)
+        [0,90,180,0,-90,0,0],               // Preset 3 (Original)
+        [-25,30,265,0,-55,-70,35],          // Preset 4 (Original)
+        [10,20,230,0,-45,-30,-10],          // Preset 5 (Original)
+        [-75,75,270,0,0,0,0],              // Preset 6 (Original)
+        [-10, 30, 145, 0, -20, -60, 15],   // Preset 7 (New Defensive)
+        [45, 90, 220, 0, 70, 150, 90]      // Preset 8 (New Offensive - Overhead Chop)
+    ];
+    function getPresetData(buttonIndex, presetsArray) { let i = buttonIndex - 1; if (i < 0 || i >= presetsArray.length) return null; return presetsArray[i]; }
+    function getRect(width, height, x, y, angle) { var rect = []; let hw = width / 2; let hh = height / 2; rect[0] = {x: x - hw, y: y - hh}; rect[1] = {x: x + hw, y: y - hh}; rect[2] = {x: x + hw, y: y + hh}; rect[3] = {x: x - hw, y: y + hh}; rotateRect(rect, {x: x, y: y}, angle); return rect; }
+    function getAxes(polygon) { const axes = []; for (let i = 0; i < polygon.length; i++) { const p1 = polygon[i]; const p2 = polygon[(i + 1) % polygon.length]; const edge = { x: p2.x - p1.x, y: p2.y - p1.y }; const normal = { x: -edge.y, y: edge.x }; axes.push(normal); } return axes; }
+    function projectPolygon(axis, polygon) { let min = Infinity; let max = -Infinity; for (const point of polygon) { const dotProduct = point.x * axis.x + point.y * axis.y; min = Math.min(min, dotProduct); max = Math.max(max, dotProduct); } return { min, max }; }
+    function checkPolygonCollision(poly1, poly2) { if (!poly1 || !poly2 || poly1.length < 3 || poly2.length < 3) return false; const axes1 = getAxes(poly1); const axes2 = getAxes(poly2); for (const axis of axes1.concat(axes2)) { const proj1 = projectPolygon(axis, poly1); const proj2 = projectPolygon(axis, poly2); if (proj1.max < proj2.min || proj2.max < proj1.min) { return false; } } return true; }
+    
+    let particles = []; let bloodPools = []; let detachedLimbs = []; let sparkleParticles = [];
+    function createBloodSplatter(x, y) { for (let i = 0; i < 10; i++) { particles.push({ x: x, y: y, vx: (Math.random() - 0.5) * 4, vy: (Math.random() - 0.5) * 4, radius: Math.random() * 3 + 1, color: `rgba(200, 0, 0, ${Math.random() * 0.5 + 0.5})`, life: 20 + Math.random() * 20 }); } }
+    function updateAndDrawParticles(ctx) { for (let i = particles.length - 1; i >= 0; i--) { const p = particles[i]; p.x += p.vx; p.y += p.vy; p.life--; if (p.life <= 0) { particles.splice(i, 1); } else { ctx.beginPath(); ctx.arc(p.x, p.y, p.radius * (p.life / 30), 0, Math.PI * 2); ctx.fillStyle = p.color.replace(/,\s*\d?\.?\d*\)$/, `, ${p.life / 40})`); ctx.fill(); } } }
+    function addBloodPool(x, y, radius = 5, isLimbLoss = false, isDeathExplosion = false, isTrail = false) { 
+        const numPools = isTrail ? 1 : (isDeathExplosion ? (Math.floor(Math.random() * 5) + 8) : (isLimbLoss ? (Math.floor(Math.random() * 3) + 3) : (Math.floor(Math.random() * 2) + 1))); 
+        for (let i = 0; i < numPools; i++) {
+            let poolX = x + (Math.random() - 0.5) * (isTrail ? 5 : (isDeathExplosion ? 40 : (isLimbLoss ? 20 : 10))); 
+            let poolY = y + (Math.random() - 0.5) * (isTrail ? 5 : (isDeathExplosion ? 40 : (isLimbLoss ? 20 : 10)));
+            bloodPools.push({ 
+                x: poolX, y: poolY, 
+                radius: isTrail ? radius * (Math.random() * 0.3 + 0.3) : (isDeathExplosion ? radius * (Math.random() * 0.5 + 0.5) : (isLimbLoss ? radius * (Math.random() * 0.4 + 0.3) : radius + Math.random() * 2)), 
+                maxRadius: isTrail ? radius + Math.random() * 3 : (isDeathExplosion ? radius + Math.random() * 25 : (isLimbLoss ? radius + Math.random() * 8 : radius + Math.random() * 15)) , 
+                growth: isTrail ? 0.02 + Math.random() * 0.03 : (0.03 + Math.random() * (isDeathExplosion ? 0.1 : 0.07)), 
+                opacity: isTrail ? 0.25 + Math.random() * 0.15 : (isDeathExplosion ? 0.5 + Math.random() * 0.3 : (isLimbLoss ? 0.25 + Math.random() * 0.25 : 0.4 + Math.random() * 0.2)) 
+            });
+        }
+    }
+    function updateAndDrawBloodPools(ctx) { bloodPools.forEach(pool => { if (pool.radius < pool.maxRadius) { pool.radius += pool.growth; } ctx.beginPath(); ctx.arc(pool.x, pool.y, pool.radius, 0, Math.PI * 2); ctx.fillStyle = `rgba(139, 0, 0, ${pool.opacity})`; ctx.fill(); }); }
+    function createSparkleEffect(x, y) { for (let i = 0; i < 15; i++) { sparkleParticles.push({ x: x, y: y, vx: (Math.random() - 0.5) * 5, vy: (Math.random() - 0.5) * 5, radius: Math.random() * 2 + 1, color: Math.random() > 0.5 ? 'rgba(255, 255, 100, 0.9)' : 'rgba(173, 216, 230, 0.9)', life: 10 + Math.random() * 10, type: 'sparkle' }); } }
+    function updateAndDrawSparkleParticles(ctx) { for (let i = sparkleParticles.length - 1; i >= 0; i--) { const p = sparkleParticles[i]; p.x += p.vx; p.y += p.vy; p.life--; p.vx *= 0.95; p.vy *= 0.95; if (p.life <= 0) { sparkleParticles.splice(i, 1); } else { ctx.beginPath(); const length = p.radius * (p.life / 15); ctx.moveTo(p.x - length, p.y); ctx.lineTo(p.x + length, p.y); ctx.moveTo(p.x, p.y - length); ctx.lineTo(p.x, p.y + length); ctx.strokeStyle = p.color.replace(/,\s*\d?\.?\d*\)$/, `, ${p.life / 15})`); ctx.lineWidth = p.radius * 0.5; ctx.stroke(); } } }
+    function drawDetachedLimbs(ctx) { detachedLimbs.forEach(limb => { ctx.save(); ctx.translate(limb.x, limb.y); ctx.rotate(limb.rads); if (players[limb.playerIndex] && players[limb.playerIndex].images && players[limb.playerIndex].extents) { const image = players[limb.playerIndex].images[limb.imageKey]; const extent = players[limb.playerIndex].extents[limb.imageKey]; const visual = globalPartVisuals[limb.imageKey]; if (!extent) { console.warn("Detached limb missing extent:", limb.imageKey); ctx.restore(); return; } if (!useRectanglesDebugging && image && image.complete && !image.failedToLoad) { ctx.drawImage(image, -extent.width / 2, -extent.height / 2, extent.width, extent.height); } else if (useRectanglesDebugging && visual) { ctx.fillStyle = visual.color; ctx.fillRect(-extent.width / 2, -extent.height / 2, extent.width, extent.height); ctx.fillStyle = defaultTextColor; ctx.font = defaultTextFont; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(visual.label, 0, 0); } } else { console.warn("Detached limb references invalid playerIndex or player data:", limb.playerIndex); } ctx.restore(); }); }
+
+    class Player {
+        constructor(initialX, initialY, initialAngle, playerId, playerExtents, baseImageSources, basePartVisuals) {
+            this.id = playerId || crypto.randomUUID(); 
+            this.bodyData = { attached: true, x: initialX, y: initialY, angle: initialAngle, hp: playerExtents.body.hitPoints, maxHp: playerExtents.body.hitPoints };
+            this.rightUpperArmData = { attached: true, angle: -45, hp: playerExtents.rightUpperArm.hitPoints, maxHp: playerExtents.rightUpperArm.hitPoints }; 
+            this.rightLowerArmData = { attached: true, angle: -30, hp: playerExtents.rightLowerArm.hitPoints, maxHp: playerExtents.rightLowerArm.hitPoints };
+            this.rightHandData =     { attached: true, angle: -10, hp: playerExtents.rightHand.hitPoints,     maxHp: playerExtents.rightHand.hitPoints }; 
+            this.leftUpperArmData =  { attached: true, angle: 230,  hp: playerExtents.leftUpperArm.hitPoints,  maxHp: playerExtents.leftUpperArm.hitPoints }; 
+            this.leftLowerArmData =  { attached: true, angle: 20,  hp: playerExtents.leftLowerArm.hitPoints,  maxHp: playerExtents.leftLowerArm.hitPoints };  
+            this.leftHandData =      { attached: true, angle: 10,  hp: playerExtents.leftHand.hitPoints,      maxHp: playerExtents.leftHand.hitPoints };
+            this.headData = { attached: true, direction : 5, angle: 0, hp: playerExtents.head.hitPoints, maxHp: playerExtents.head.hitPoints }; 
+            this.shieldData = { hp: playerExtents.shield.hitPoints, maxHp: playerExtents.shield.hitPoints }; 
+            this.body = {}; this.rightUpperArm = {}; this.rightLowerArm = {}; this.rightHand = {}; this.leftUpperArm = {}; this.leftLowerArm = {}; this.leftHand = {}; this.head = {}; this.shield = {}; this.axeShaft = {}; this.axeHead = {};
+            this.isAlive = true; this.axeHitCooldown = 0; this.extents = playerExtents; this.imageSources = { ...baseImageSources }; this.images = {}; this.partVisuals = { ...basePartVisuals }; this.imagesLoadedCount = 0; this.totalImagesToLoad = Object.keys(this.imageSources).length; this.allAssetsLoaded = false; this.activePresetData = null; this.walkFrame = 0; this.aiMode = 'idle'; this.aiTargetPos = null; this.aiAttackFrame = 0; 
+            this.bloodTrailCooldown = 0; this.bloodTrailInterval = 5; 
+            this.calculatePosition(); 
+        }
+        getPartData(partName) { switch(partName) { case 'body': return this.bodyData; case 'head': return this.headData; case 'leftUpperArm': return this.leftUpperArmData; case 'leftLowerArm': return this.leftLowerArmData; case 'leftHand': return this.leftHandData; case 'rightUpperArm': return this.rightUpperArmData; case 'rightLowerArm': return this.rightLowerArmData; case 'rightHand': return this.rightHandData; case 'shield': return this.shieldData; default: return null;} }
+        getPartRelativeAngle(partName) { switch(partName) { case 'leftUpperArm': return this.leftUpperArmData.angle; case 'leftLowerArm': return this.leftLowerArmData.angle; case 'leftHand': return this.leftHandData.angle; case 'rightUpperArm': return this.rightUpperArmData.angle; case 'rightLowerArm': return this.rightLowerArmData.angle; case 'rightHand': return this.rightHandData.angle; default: return null; } }
+        takeDamage(partName, amount, playerIndex) { if (!this.isAlive && partName !== 'body' && partName !== 'head') return; const partDataObj = this.getPartData(partName); if (partDataObj && (partDataObj.attached === undefined || partDataObj.attached) && partDataObj.hp > 0) { partDataObj.hp = Math.max(0, partDataObj.hp - amount); const splatterX = this[partName] && this[partName].x !== undefined ? this[partName].x : this.body.x; const splatterY = this[partName] && this[partName].y !== undefined ? this[partName].y : this.body.y; if (partName !== 'shield') { createBloodSplatter(splatterX, splatterY); addBloodPool(splatterX, splatterY, 2 + Math.random() * 3, false); } if (partDataObj.hp <= 0) { let newlyDetachedParts = []; if ((partName === 'head' || partName === 'body') && this.isAlive) { this.isAlive = false; addBloodPool(this.body.x, this.body.y, 25, false, true); const allPartsToDetach = [ { name: 'head', dataObj: this.headData, currentPos: this.head }, { name: 'body', dataObj: this.bodyData, currentPos: this.body }, { name: 'leftUpperArm', dataObj: this.leftUpperArmData, currentPos: this.leftUpperArm }, { name: 'leftLowerArm', dataObj: this.leftLowerArmData, currentPos: this.leftLowerArm }, { name: 'leftHand', dataObj: this.leftHandData, currentPos: this.leftHand }, { name: 'rightUpperArm', dataObj: this.rightUpperArmData, currentPos: this.rightUpperArm }, { name: 'rightLowerArm', dataObj: this.rightLowerArmData, currentPos: this.rightLowerArm }, { name: 'rightHand', dataObj: this.rightHandData, currentPos: this.rightHand }, ]; allPartsToDetach.forEach(partInfo => { if (partInfo.dataObj && partInfo.dataObj.attached && partInfo.currentPos && partInfo.currentPos.x !== undefined) { partInfo.dataObj.attached = false; detachedLimbs.push({ x: partInfo.currentPos.x + (Math.random() - 0.5) * 50, y: partInfo.currentPos.y + (Math.random() - 0.5) * 50, rads: partInfo.currentPos.rads + (Math.random() - 0.5) * Math.PI, imageKey: partInfo.name, playerIndex: playerIndex, width: this.extents[partInfo.name] ? this.extents[partInfo.name].width : 10, height: this.extents[partInfo.name] ? this.extents[partInfo.name].height : 10 }); addBloodPool(partInfo.currentPos.x, partInfo.currentPos.y, 5 + Math.random() * 8, true); } }); if (this.shield.bounds && this.shieldData.hp > 0) { detachedLimbs.push({ x: this.shield.x + (Math.random()-0.5)*30, y: this.shield.y + (Math.random()-0.5)*30, rads: this.shield.rads + (Math.random()-0.5) * Math.PI, imageKey: 'shield', playerIndex: playerIndex, width: this.extents.shield.width, height: this.extents.shield.height }); } if (this.axeShaft.bounds) { detachedLimbs.push({ x: this.axeShaft.x + (Math.random()-0.5)*30, y: this.axeShaft.y + (Math.random()-0.5)*30, rads: this.axeShaft.rads + (Math.random()-0.5) * Math.PI, imageKey: 'axeShaft', playerIndex: playerIndex, width: this.extents.axeShaft.width, height: this.extents.axeShaft.height }); if (this.axeHead.bounds) { detachedLimbs.push({ x: this.axeHead.x + (Math.random()-0.5)*30, y: this.axeHead.y + (Math.random()-0.5)*30, rads: this.axeHead.rads + (Math.random()-0.5) * Math.PI, imageKey: 'axeHead', playerIndex: playerIndex, width: this.extents.axeHead.width, height: this.extents.axeHead.height }); } } } else if (partName === 'leftLowerArm' && this.leftLowerArmData.attached) { this.leftLowerArmData.attached = false; newlyDetachedParts.push({ name: 'leftLowerArm', data: this.leftLowerArm}); if (this.leftHandData.attached) { this.leftHandData.attached = false; newlyDetachedParts.push({ name: 'leftHand', data: this.leftHand}); if (this.shield.bounds && this.shieldData.hp > 0) newlyDetachedParts.push({name: 'shield', data: this.shield}); } } else if (partName === 'rightLowerArm' && this.rightLowerArmData.attached) { this.rightLowerArmData.attached = false; newlyDetachedParts.push({ name: 'rightLowerArm', data: this.rightLowerArm}); if (this.rightHandData.attached) { this.rightHandData.attached = false; newlyDetachedParts.push({ name: 'rightHand', data: this.rightHand}); if (this.axeShaft.bounds) newlyDetachedParts.push({name: 'axeShaft', data: this.axeShaft}); if (this.axeHead.bounds) newlyDetachedParts.push({name: 'axeHead', data: this.axeHead}); } } else if (partName === 'leftUpperArm' && this.leftUpperArmData.attached) { this.leftUpperArmData.attached = false; newlyDetachedParts.push({ name: 'leftUpperArm', data: this.leftUpperArm}); if (this.leftLowerArmData.attached) { this.leftLowerArmData.attached = false; newlyDetachedParts.push({ name: 'leftLowerArm', data: this.leftLowerArm}); if (this.leftHandData.attached) { this.leftHandData.attached = false; newlyDetachedParts.push({ name: 'leftHand', data: this.leftHand}); if (this.shield.bounds && this.shieldData.hp > 0) newlyDetachedParts.push({name: 'shield', data: this.shield}); } } } else if (partName === 'rightUpperArm' && this.rightUpperArmData.attached) { this.rightUpperArmData.attached = false; newlyDetachedParts.push({ name: 'rightUpperArm', data: this.rightUpperArm}); if (this.rightLowerArmData.attached) { this.rightLowerArmData.attached = false; newlyDetachedParts.push({ name: 'rightLowerArm', data: this.rightLowerArm}); if (this.rightHandData.attached) { this.rightHandData.attached = false; newlyDetachedParts.push({ name: 'rightHand', data: this.rightHand}); if (this.axeShaft.bounds) newlyDetachedParts.push({name: 'axeShaft', data: this.axeShaft}); if (this.axeHead.bounds) newlyDetachedParts.push({name: 'axeHead', data: this.axeHead}); } } } else if (partName === 'shield') { if (this.shield.bounds) { detachedLimbs.push({ x: this.shield.x + (Math.random()-0.5)*10, y: this.shield.y + (Math.random()-0.5)*10, rads: this.shield.rads + (Math.random()-0.5) * Math.PI/4, imageKey: 'shield', playerIndex: playerIndex, width: this.extents.shield.width, height: this.extents.shield.height }); } } newlyDetachedParts.forEach(info => { if (info.data && info.data.x !== undefined) { addBloodPool(info.data.x + (Math.random()-0.5)*15, info.data.y + (Math.random()-0.5)*15, 4 + Math.random() * 5, true); detachedLimbs.push({ x: info.data.x + (Math.random()-0.5)*20, y: info.data.y + (Math.random()-0.5)*20, rads: info.data.rads + (Math.random()-0.5) * Math.PI/2, imageKey: info.name, playerIndex: playerIndex, width: this.extents[info.name] ? this.extents[info.name].width : 10, height: this.extents[info.name] ? this.extents[info.name].height : 10 }); } }); } } }
+        
+        getTotalHpPercent() {
+            if (!this.isAlive) return 0;
+            let currentTotalHp = 0;
+            let maxTotalHp = 0;
+            const criticalPartNames = ['body', 'head', 'leftUpperArm', 'leftLowerArm', 'leftHand', 'rightUpperArm', 'rightLowerArm', 'rightHand'];
+            
+            criticalPartNames.forEach(partName => {
+                if (this.extents[partName] && this.extents[partName].hitPoints) {
+                    maxTotalHp += this.extents[partName].hitPoints; 
+                }
+                const partData = this.getPartData(partName);
+                if (partData && (partData.attached === undefined || partData.attached)) { 
+                    currentTotalHp += Math.max(0, partData.hp);
+                }
+            });
+            return maxTotalHp > 0 ? (currentTotalHp / maxTotalHp) * 100 : 0;
+        }
+
+        loadAssets(onCompleteCallback) { this.imagesLoadedCount = 0; this.allAssetsLoaded = false; this.totalImagesToLoad = Object.keys(this.imageSources).length; if (this.totalImagesToLoad === 0) { this.allAssetsLoaded = true; if (onCompleteCallback) onCompleteCallback(this.id); return; } for (const key in this.imageSources) { if (this.imageSources.hasOwnProperty(key)) { this.images[key] = new Image(); this.images[key].onload = () => { this.imagesLoadedCount++; if (this.imagesLoadedCount === this.totalImagesToLoad) { this.allAssetsLoaded = true; if (onCompleteCallback) onCompleteCallback(this.id); } }; this.images[key].onerror = (e) => { e.target.failedToLoad = true; this.imagesLoadedCount++; if (this.imagesLoadedCount === this.totalImagesToLoad) { this.allAssetsLoaded = true; if (onCompleteCallback) onCompleteCallback(this.id); } }; this.images[key].src = this.imageSources[key]; } } }
+        calculatePosition() { let p = this; let midBody = p.extents.body.length / 2; let bodyRads = dtor(p.bodyData.angle); let bodyCos = Math.cos(bodyRads); let bodySin = Math.sin(bodyRads); p.body.x = p.bodyData.x; p.body.y = p.bodyData.y; p.body.angle = p.bodyData.angle; p.body.x1 = p.body.x - midBody * bodyCos; p.body.y1 = p.body.y - midBody * bodySin; p.body.x2 = p.body.x + midBody * bodyCos; p.body.y2 = p.body.y + midBody * bodySin; p.body.rads = bodyRads; p.body.bounds = getRect(p.extents.body.width, p.extents.body.height, p.body.x, p.body.y, p.body.angle); if (p.rightUpperArmData.attached) { let ruaAngleAbs = p.body.angle + p.rightUpperArmData.angle; let ruaRads = dtor(ruaAngleAbs); let ruaCos = Math.cos(ruaRads); let ruaSin = Math.sin(ruaRads); p.rightUpperArm.x1 = p.body.x2; p.rightUpperArm.y1 = p.body.y2; p.rightUpperArm.x2 = p.body.x2 + p.extents.rightUpperArm.length * ruaCos; p.rightUpperArm.y2 = p.body.y2 + p.extents.rightUpperArm.length * ruaSin; p.rightUpperArm.x = (p.rightUpperArm.x1 + p.rightUpperArm.x2) / 2; p.rightUpperArm.y = (p.rightUpperArm.y1 + p.rightUpperArm.y2) / 2; p.rightUpperArm.rads = ruaRads; p.rightUpperArm.angle = ruaAngleAbs; p.rightUpperArm.bounds = getRect(p.extents.rightUpperArm.width, p.extents.rightUpperArm.height, p.rightUpperArm.x, p.rightUpperArm.y, ruaAngleAbs); if (p.rightLowerArmData.attached) { let rlaAngleAbs = ruaAngleAbs + p.rightLowerArmData.angle; let rlaRads = dtor(rlaAngleAbs); let rlaCos = Math.cos(rlaRads); let rlaSin = Math.sin(rlaRads); p.rightLowerArm.x1 = p.rightUpperArm.x2; p.rightLowerArm.y1 = p.rightUpperArm.y2; p.rightLowerArm.x2 = p.rightUpperArm.x2 + p.extents.rightLowerArm.length * rlaCos; p.rightLowerArm.y2 = p.rightUpperArm.y2 + p.extents.rightLowerArm.length * rlaSin; p.rightLowerArm.x = (p.rightLowerArm.x1 + p.rightLowerArm.x2) / 2; p.rightLowerArm.y = (p.rightLowerArm.y1 + p.rightLowerArm.y2) / 2; p.rightLowerArm.rads = rlaRads; p.rightLowerArm.angle = rlaAngleAbs; p.rightLowerArm.bounds = getRect(p.extents.rightLowerArm.width, p.extents.rightLowerArm.height, p.rightLowerArm.x, p.rightLowerArm.y, rlaAngleAbs); if (p.rightHandData.attached) { let rhAngleAbs = rlaAngleAbs + p.rightHandData.angle; let rhRads = dtor(rhAngleAbs); let rhCos = Math.cos(rhRads); let rhSin = Math.sin(rhRads); p.rightHand.x1 = p.rightLowerArm.x2; p.rightHand.y1 = p.rightLowerArm.y2; p.rightHand.x2 = p.rightLowerArm.x2 + p.extents.rightHand.length * rhCos; p.rightHand.y2 = p.rightLowerArm.y2 + p.extents.rightHand.length * rhSin; p.rightHand.x = (p.rightHand.x1 + p.rightHand.x2) / 2; p.rightHand.y = (p.rightHand.y1 + p.rightHand.y2) / 2; p.rightHand.rads = rhRads; p.rightHand.angle = rhAngleAbs; p.rightHand.bounds = getRect(p.extents.rightHand.width, p.extents.rightHand.height, p.rightHand.x, p.rightHand.y, rhAngleAbs); p.axeShaft.x = p.rightHand.x2 + (p.extents.axeShaft.width / 2) * rhCos; p.axeShaft.y = p.rightHand.y2 + (p.extents.axeShaft.width / 2) * rhSin; p.axeShaft.rads = rhRads; p.axeShaft.angle = rhAngleAbs; p.axeShaft.bounds = getRect(p.extents.axeShaft.width, p.extents.axeShaft.height, p.axeShaft.x, p.axeShaft.y, rhAngleAbs); let shaftEndX = p.rightHand.x2 + p.extents.axeShaft.width * rhCos; let shaftEndY = p.rightHand.y2 + p.extents.axeShaft.width * rhSin; p.axeHead.x = shaftEndX + (p.extents.axeHead.width / 2) * rhCos; p.axeHead.y = shaftEndY + (p.extents.axeHead.width / 2) * rhSin; p.axeHead.rads = rhRads; p.axeHead.angle = rhAngleAbs; p.axeHead.bounds = getRect(p.extents.axeHead.width, p.extents.axeHead.height, p.axeHead.x, p.axeHead.y, rhAngleAbs); } else { p.axeShaft = {}; p.axeHead = {};} } else { p.rightHand = {}; p.axeShaft = {}; p.axeHead = {}; } } else { p.rightLowerArm = {}; p.rightHand = {}; p.axeShaft = {}; p.axeHead = {};} if (p.leftUpperArmData.attached) { let luaAngleAbs = p.body.angle + p.leftUpperArmData.angle; let luaRads = dtor(luaAngleAbs); let luaCos = Math.cos(luaRads); let luaSin = Math.sin(luaRads); p.leftUpperArm.x1 = p.body.x1; p.leftUpperArm.y1 = p.body.y1; p.leftUpperArm.x2 = p.body.x1 + p.extents.leftUpperArm.length * luaCos; p.leftUpperArm.y2 = p.body.y1 + p.extents.leftUpperArm.length * luaSin; p.leftUpperArm.x = (p.leftUpperArm.x1 + p.leftUpperArm.x2) / 2; p.leftUpperArm.y = (p.leftUpperArm.y1 + p.leftUpperArm.y2) / 2; p.leftUpperArm.rads = luaRads; p.leftUpperArm.angle = luaAngleAbs; p.leftUpperArm.bounds = getRect(p.extents.leftUpperArm.width, p.extents.leftUpperArm.height, p.leftUpperArm.x, p.leftUpperArm.y, luaAngleAbs); if (p.leftLowerArmData.attached) { let llaAngleAbs = luaAngleAbs + p.leftLowerArmData.angle; let llaRads = dtor(llaAngleAbs); let llaCos = Math.cos(llaRads); let llaSin = Math.sin(llaRads); p.leftLowerArm.x1 = p.leftUpperArm.x2; p.leftLowerArm.y1 = p.leftUpperArm.y2; p.leftLowerArm.x2 = p.leftUpperArm.x2 + p.extents.leftLowerArm.length * llaCos; p.leftLowerArm.y2 = p.leftUpperArm.y2 + p.extents.leftLowerArm.length * llaSin; p.leftLowerArm.x = (p.leftLowerArm.x1 + p.leftLowerArm.x2) / 2; p.leftLowerArm.y = (p.leftLowerArm.y1 + p.leftLowerArm.y2) / 2; p.leftLowerArm.rads = llaRads; p.leftLowerArm.angle = llaAngleAbs; p.leftLowerArm.bounds = getRect(p.extents.leftLowerArm.width, p.extents.leftLowerArm.height, p.leftLowerArm.x, p.leftLowerArm.y, llaAngleAbs); if (p.leftHandData.attached) { let lhAngleAbs = llaAngleAbs + p.leftHandData.angle; let lhRads = dtor(lhAngleAbs); let lhCos = Math.cos(lhRads); let lhSin = Math.sin(lhRads); p.leftHand.x1 = p.leftLowerArm.x2; p.leftHand.y1 = p.leftLowerArm.y2; p.leftHand.x2 = p.leftLowerArm.x2 + p.extents.leftHand.length * lhCos; p.leftHand.y2 = p.leftLowerArm.y2 + p.extents.leftHand.length * lhSin; p.leftHand.x = (p.leftHand.x1 + p.leftHand.x2) / 2; p.leftHand.y = (p.leftHand.y1 + p.leftHand.y2) / 2; p.leftHand.rads = lhRads; p.leftHand.angle = lhAngleAbs; p.leftHand.bounds = getRect(p.extents.leftHand.width, p.extents.leftHand.height, p.leftHand.x, p.leftHand.y, lhAngleAbs); if (p.shieldData.hp > 0) { p.shield.x = p.leftHand.x2 + (p.extents.shield.width / 2) * lhCos; p.shield.y = p.leftHand.y2 + (p.extents.shield.width / 2) * lhSin; p.shield.rads = lhRads; p.shield.angle = lhAngleAbs; p.shield.bounds = getRect(p.extents.shield.width, p.extents.shield.height, p.shield.x, p.shield.y, lhAngleAbs); } else { p.shield = {}; } } else { p.shield = {}; } } else { p.leftHand = {}; p.shield = {}; } } else { p.leftLowerArm = {}; p.leftHand = {}; p.shield = {};} if (p.headData.attached) { p.head.x = p.body.x; p.head.y = p.body.y; p.head.angle = p.body.angle + p.headData.angle; p.head.rads = dtor(p.head.angle); p.head.bounds = getRect(p.extents.head.width, p.extents.head.height, p.head.x, p.head.y, p.head.angle); } else { p.head = {}; } }
+        
+        updateState(inputButtons, globalPresetsArray, globalWalkAnimation) { 
+            if (!this.isAlive) return false; 
+            let speedFactor = Math.max(0.3, this.getTotalHpPercent() / 100);
+            let manualInputDetected = inputButtons.leftUpperArm !== 0 || inputButtons.leftLowerArm !== 0 || inputButtons.leftHand !== 0 ||
+                                  inputButtons.rightUpperArm !== 0 || inputButtons.rightLowerArm !== 0 || inputButtons.rightHand !== 0;
+
+            if (manualInputDetected && this.activePresetData) { 
+                this.activePresetData = null; 
+            }
+
+            if (inputButtons.button > 0 && !this.activePresetData) { 
+                this.activePresetData = getPresetData(inputButtons.button, globalPresetsArray);
+            } 
+            
+            if (this.activePresetData != null) { 
+                let speed = 5; 
+                let allPartsAtTarget = true;
+                function adjustAngle(current, target, maxDelta) { 
+                    let delta = target - current; 
+                    while (delta > 180) delta -= 360; 
+                    while (delta < -180) delta += 360; 
+                    if (Math.abs(delta) < maxDelta) return target; 
+                    allPartsAtTarget = false; 
+                    return current + Math.sign(delta) * maxDelta;
+                } 
+                this.leftHandData.angle = adjustAngle(this.leftHandData.angle, this.activePresetData[0], speed); 
+                this.leftLowerArmData.angle = adjustAngle(this.leftLowerArmData.angle, this.activePresetData[1], speed); 
+                this.leftUpperArmData.angle = adjustAngle(this.leftUpperArmData.angle, this.activePresetData[2], speed); 
+                this.rightUpperArmData.angle = adjustAngle(this.rightUpperArmData.angle, this.activePresetData[4], speed); 
+                this.rightLowerArmData.angle = adjustAngle(this.rightLowerArmData.angle, this.activePresetData[5], speed); 
+                this.rightHandData.angle = adjustAngle(this.rightHandData.angle, this.activePresetData[6], speed); 
+                
+                if (allPartsAtTarget) { 
+                    this.activePresetData = null; 
+                }
+            } else { 
+                let angleChangeSpeed = 5; 
+                this.rightUpperArmData.angle += angleChangeSpeed * inputButtons.rightUpperArm; 
+                this.rightLowerArmData.angle += angleChangeSpeed * inputButtons.rightLowerArm; 
+                this.rightHandData.angle += angleChangeSpeed * inputButtons.rightHand; 
+                this.leftUpperArmData.angle += angleChangeSpeed * inputButtons.leftUpperArm; 
+                this.leftLowerArmData.angle += angleChangeSpeed * inputButtons.leftLowerArm; 
+                this.leftHandData.angle += angleChangeSpeed * inputButtons.leftHand; 
+            } 
+            
+            if (constraintsEnabled) { 
+                const partsToConstrain = [
+                    { data: this.rightUpperArmData, ext: this.extents.rightUpperArm }, { data: this.rightLowerArmData, ext: this.extents.rightLowerArm }, { data: this.rightHandData, ext: this.extents.rightHand },
+                    { data: this.leftUpperArmData,  ext: this.extents.leftUpperArm },  { data: this.leftLowerArmData,  ext: this.extents.leftLowerArm },  { data: this.leftHandData, ext: this.extents.leftHand }
+                ];
+
+                partsToConstrain.forEach(item => {
+                    if (item.ext && item.ext.limitA !== undefined && item.ext.limitB !== undefined) {
+                        let angle = item.data.angle; 
+                        const limitA = item.ext.limitA; 
+                        const limitB = item.ext.limitB; 
+
+                        if (angle < limitA) {
+                            item.data.angle = limitA;
+                        } else if (angle > limitB) {
+                            item.data.angle = limitB;
+                        }
+                    }
+                });
+            }
+
+            this.bodyData.angle += 5 * inputButtons.body; this.bodyData.angle = (this.bodyData.angle % 360 + 360) % 360; 
+            let moved = false; 
+            if (inputButtons.move !== 0) { 
+                let dist = inputButtons.move * 10 * speedFactor; 
+                let moveRads = dtor(this.bodyData.angle); let dx = dist * Math.sin(moveRads); let dy = -dist * Math.cos(moveRads); 
+                const worldMinX = 20, worldMaxX = canvas.width * 5 - 20; const worldMinY = 20, worldMaxY = canvas.height * 5 - 20; 
+                let newx = this.bodyData.x + dx; let newy = this.bodyData.y + dy; 
+                if (newx > worldMinX && newx < worldMaxX) { this.bodyData.x = newx; moved = true; } 
+                if (newy > worldMinY && newy < worldMaxY) { this.bodyData.y = newy; moved = true; } 
+            } 
+            
+            if (moved) {
+                this.walkFrame = (this.walkFrame + 1) % globalWalkAnimation.length;
+                if (this.isAlive && this.getTotalHpPercent() < 50) { 
+                    if (this.bloodTrailCooldown <= 0) {
+                        if (Math.random() < 0.4) { 
+                           addBloodPool(this.bodyData.x + (Math.random()-0.5)*10, this.bodyData.y + (Math.random()-0.5)*10, 2, false, false, true); 
+                        }
+                        this.bloodTrailCooldown = this.bloodTrailInterval + Math.floor(Math.random() * 3) -1; 
+                    }
+                }
+            } else if (this.walkFrame !== 0 && this.walkFrame !== globalWalkAnimation.length / 2) { 
+                 this.walkFrame = (this.walkFrame + 1) % globalWalkAnimation.length; 
+            }
+
+            if (this.bloodTrailCooldown > 0) { 
+                this.bloodTrailCooldown--;
+            }
+
+            if (this.headData.attached) { this.headData.angle += this.headData.direction; if (this.headData.angle < -45 || this.headData.angle > 45) this.headData.direction *= -1; }
+            this.calculatePosition(); return moved; 
+        }
+        
+        draw(ctx, passedViewX_is_0, passedViewY_is_0, debugRects, animWalk, drawPartFunc, txtColor, txtFont) {
+            if (!this.isAlive) { return; }
+            let legAnimData = animWalk[this.walkFrame];
+            if (this.leftHandData.attached || this.rightHandData.attached) { ctx.save(); ctx.translate(this.body.x, this.body.y); ctx.rotate(this.body.rads); const bodyScaledWidth = this.extents.body.width; const legSprite = this.images['leg']; const leftFootSprite = this.images['leftFoot']; const rightFootSprite = this.images['rightFoot']; const legSpriteWidth = this.extents.leg.width; const footSpriteWidth = this.extents.foot.width; let leftAnchorX = -bodyScaledWidth * 0.25; let rightAnchorX = bodyScaledWidth * 0.25; let xLLegDraw = leftAnchorX - legSpriteWidth / 2; let xRLegDraw = rightAnchorX - legSpriteWidth / 2; let xLFootDraw = leftAnchorX - footSpriteWidth / 2; let xRFootDraw = rightAnchorX - footSpriteWidth / 2; if (useRectanglesDebugging) { if (legAnimData[1] !== 0 && this.leftHandData.attached) drawPartFunc(ctx, 'leftFoot', {x: leftAnchorX, y: legAnimData[1]}, 0, 0,0, true, this.images, this.extents, this.partVisuals, txtColor, txtFont, false); if (legAnimData[0] !== 0 && this.leftHandData.attached) drawPartFunc(ctx, 'leg', {x: leftAnchorX, y: legAnimData[0]}, 0, 0,0, true, this.images, this.extents, this.partVisuals, txtColor, txtFont, false); if (legAnimData[3] !== 0 && this.rightHandData.attached) drawPartFunc(ctx, 'rightFoot', {x: rightAnchorX, y: legAnimData[3]}, 0, 0,0, true, this.images, this.extents, this.partVisuals, txtColor, txtFont, false); if (legAnimData[2] !== 0 && this.rightHandData.attached) drawPartFunc(ctx, 'leg', {x: rightAnchorX, y: legAnimData[2]}, 0, 0,0, true, this.images, this.extents, this.partVisuals, txtColor, txtFont, false); } else { if (legAnimData[1] !== 0 && this.leftHandData.attached && leftFootSprite && leftFootSprite.complete && !leftFootSprite.failedToLoad) { ctx.drawImage(leftFootSprite, xLFootDraw, legAnimData[1]); } if (legAnimData[0] !== 0 && this.leftHandData.attached && legSprite && legSprite.complete && !legSprite.failedToLoad) { ctx.drawImage(legSprite, xLLegDraw, legAnimData[0]); } if (legAnimData[3] !== 0 && this.rightHandData.attached && rightFootSprite && rightFootSprite.complete && !rightFootSprite.failedToLoad) { ctx.drawImage(rightFootSprite, xRFootDraw, legAnimData[3]); } if (legAnimData[2] !== 0 && this.rightHandData.attached && legSprite && legSprite.complete && !legSprite.failedToLoad) { ctx.drawImage(legSprite, xRLegDraw, legAnimData[2]); } } ctx.restore(); }
+            if (this.bodyData.attached && this.bodyData.hp > 0) { drawPartFunc(ctx, 'body', this.body, this.body.rads, 0, 0, debugRects, this.images, this.extents, this.partVisuals, txtColor, txtFont, true); }
+            if(this.leftUpperArmData.attached) drawPartFunc(ctx, 'leftUpperArm', this.leftUpperArm, this.leftUpperArm.rads, 0, 0, debugRects, this.images, this.extents, this.partVisuals, txtColor, txtFont, true);
+            if(this.leftLowerArmData.attached) drawPartFunc(ctx, 'leftLowerArm', this.leftLowerArm, this.leftLowerArm.rads, 0, 0, debugRects, this.images, this.extents, this.partVisuals, txtColor, txtFont, true);
+            if(this.leftHandData.attached) { drawPartFunc(ctx, 'leftHand', this.leftHand, this.leftHand.rads, 0, 0, debugRects, this.images, this.extents, this.partVisuals, txtColor, txtFont, true); if (this.shieldData.hp > 0 && this.shield.bounds) { drawPartFunc(ctx, 'shield', this.shield, this.leftHand.rads, 0, 0, debugRects, this.images, this.extents, this.partVisuals, txtColor, txtFont, true); } }
+            if(this.rightUpperArmData.attached) drawPartFunc(ctx, 'rightUpperArm', this.rightUpperArm, this.rightUpperArm.rads, 0, 0, debugRects, this.images, this.extents, this.partVisuals, txtColor, txtFont, true);
+            if(this.rightLowerArmData.attached) drawPartFunc(ctx, 'rightLowerArm', this.rightLowerArm, this.rightLowerArm.rads, 0, 0, debugRects, this.images, this.extents, this.partVisuals, txtColor, txtFont, true);
+            if(this.rightHandData.attached) { drawPartFunc(ctx, 'rightHand', this.rightHand, this.rightHand.rads, 0, 0, debugRects, this.images, this.extents, this.partVisuals, txtColor, txtFont, true); if (this.axeShaft.bounds) drawPartFunc(ctx, 'axeShaft', this.axeShaft, this.rightHand.rads, 0, 0, debugRects, this.images, this.extents, this.partVisuals, txtColor, txtFont, true); if (this.axeHead.bounds) drawPartFunc(ctx, 'axeHead', this.axeHead, this.rightHand.rads, 0, 0, debugRects, this.images, this.extents, this.partVisuals, txtColor, txtFont, true); }
+            if (this.headData.attached && this.headData.hp > 0) { let totalHeadRads = dtor(this.body.angle + this.headData.angle); let headDrawData = this.head.bounds ? this.head : { x: this.body.x, y: this.body.y, rads: totalHeadRads }; drawPartFunc(ctx, 'head', headDrawData, totalHeadRads, 0, 0, debugRects, this.images, this.extents, this.partVisuals, txtColor, txtFont, true); }
+        
+            if (showProjectionLineFor && players[showProjectionLineFor.playerIndex] === this) { const partName = showProjectionLineFor.partName; let partToProject = null; let jointPos = null; let partLength = 0; switch(partName) { case 'leftUpperArm': partToProject = this.leftUpperArm; jointPos = this.body; partLength = this.extents.leftUpperArm.length; break; case 'leftLowerArm': partToProject = this.leftLowerArm; jointPos = this.leftUpperArm; partLength = this.extents.leftLowerArm.length; break; case 'leftHand': partToProject = this.leftHand; jointPos = this.leftLowerArm; partLength = this.extents.leftHand.length; break; case 'rightUpperArm': partToProject = this.rightUpperArm; jointPos = this.body; partLength = this.extents.rightUpperArm.length; break; case 'rightLowerArm': partToProject = this.rightLowerArm; jointPos = this.rightUpperArm; partLength = this.extents.rightLowerArm.length; break; case 'rightHand': partToProject = this.rightHand; jointPos = this.rightLowerArm; partLength = this.extents.rightHand.length; break; } if (partToProject && partToProject.rads !== undefined && jointPos && jointPos.x2 !== undefined && jointPos.y2 !== undefined) { ctx.save(); ctx.strokeStyle = 'lime'; ctx.lineWidth = 2 / gameScale; ctx.beginPath(); let startX, startY; if (partName === 'leftUpperArm') { startX = this.body.x1; startY = this.body.y1; } else if (partName === 'rightUpperArm') { startX = this.body.x2; startY = this.body.y2; } else if (jointPos.x2 !== undefined && jointPos.y2 !== undefined) { startX = jointPos.x2; startY = jointPos.y2; } else { startX = jointPos.x; startY = jointPos.y; } ctx.moveTo(startX, startY); const endX = startX + PROJECTION_LINE_LENGTH * Math.cos(partToProject.rads); const endY = startY + PROJECTION_LINE_LENGTH * Math.sin(partToProject.rads); ctx.lineTo(endX, endY); ctx.stroke(); ctx.restore(); } }
+        }
+    }
+
+    function drawPart(context, partNameKey, partData, rotationRads, viewX_is_now_0, viewY_is_now_0, useRects, currentImages, currentExtents, currentPartVisuals, textColor, textFont, isWorldSpace = true) { if (!partData || Object.keys(partData).length === 0 || partData.x === undefined) return; const visual = currentPartVisuals[partNameKey]; const extent = currentExtents[partNameKey]; const image = currentImages[partNameKey]; if (!extent) { console.warn(`Extent undefined for ${partNameKey}`); return; } context.save(); if (isWorldSpace) { context.translate(partData.x, partData.y);  } else { context.translate(partData.x, partData.y); } context.rotate(rotationRads); if (!useRects && image && image.complete && !image.failedToLoad && image.naturalWidth > 0) { context.drawImage(image, -extent.width / 2, -extent.height / 2, extent.width, extent.height); } else { if (!visual) { context.fillStyle = 'magenta'; context.fillRect(-extent.width / 2, -extent.height / 2, extent.width, extent.height); context.fillStyle = 'white'; context.font = 'bold 8px Arial'; context.textAlign = 'center'; context.textBaseline = 'middle'; context.fillText(partNameKey.substring(0,4) + '!', 0, 0); } else { context.fillStyle = visual.color; context.fillRect(-extent.width / 2, -extent.height / 2, extent.width, extent.height); context.fillStyle = textColor; context.font = textFont; context.textAlign = 'center'; context.textBaseline = 'middle'; context.fillText(visual.label, 0, 0); } } context.restore(); }
+    var players = []; var activePlayerIndex = 0; var gameLoopInterval = null; var assetsLoadStatus = { p1Loaded: false, p2Loaded: false };
+    const PLAYER_SEPARATION_DISTANCE = 400; const WORLD_MIN_X = 20; const WORLD_MAX_X = (600 * 5) - 20; const WORLD_MIN_Y = 20; const WORLD_MAX_Y = (600 * 5) - 20; 
+    const MAP_CONFIG = { x: 475, y: 5, width: 120, height: 120, backgroundColor: 'rgba(50, 50, 50, 0.7)', borderColor: '#CCCCCC', worldBorderColor: '#FF6347', player1Color: '#007BFF', player2Color: '#DC3545', activePlayerOutlineColor: '#FFFFFF', playerTriangleBase: 8, playerTriangleHeight: 10 };
+    function setActivePlayer(index) { if (index < 0 || index >= players.length) return; activePlayerIndex = index; selectP1Button.classList.toggle('active', index === 0); selectP2Button.classList.toggle('active', index === 1); if (gameLoopInterval && players[activePlayerIndex]) updateDebugInfo(); }
+    function checkAllAssetsLoaded() { return assetsLoadStatus.p1Loaded && assetsLoadStatus.p2Loaded; }
+    function resetPlayer(playerInstance, initialX, initialY, initialAngle) {
+        playerInstance.bodyData = { attached: true, x: initialX, y: initialY, angle: initialAngle, hp: playerInstance.extents.body.hitPoints, maxHp: playerInstance.extents.body.hitPoints };
+        playerInstance.rightUpperArmData = { attached: true, angle: -45, hp: playerInstance.extents.rightUpperArm.hitPoints, maxHp: playerInstance.extents.rightUpperArm.hitPoints }; 
+        playerInstance.rightLowerArmData = { attached: true, angle: -30, hp: playerInstance.extents.rightLowerArm.hitPoints, maxHp: playerInstance.extents.rightLowerArm.hitPoints };
+        playerInstance.rightHandData =     { attached: true, angle: -10, hp: playerInstance.extents.rightHand.hitPoints,     maxHp: playerInstance.extents.rightHand.hitPoints }; 
+        playerInstance.leftUpperArmData =  { attached: true, angle: 230,   hp: playerInstance.extents.leftUpperArm.hitPoints,  maxHp: playerInstance.extents.leftUpperArm.hitPoints }; 
+        playerInstance.leftLowerArmData =  { attached: true, angle: 20,  hp: playerInstance.extents.leftLowerArm.hitPoints,  maxHp: playerInstance.extents.leftLowerArm.hitPoints };  
+        playerInstance.leftHandData =      { attached: true, angle: 10,  hp: playerInstance.extents.leftHand.hitPoints,      maxHp: playerInstance.extents.leftHand.hitPoints };
+        playerInstance.headData = { attached: true, direction : 5, angle: 0, hp: playerInstance.extents.head.hitPoints, maxHp: playerInstance.extents.head.hitPoints };
+        playerInstance.shieldData = { hp: playerInstance.extents.shield.hitPoints, maxHp: playerInstance.extents.shield.hitPoints }; 
+        playerInstance.isAlive = true; playerInstance.axeHitCooldown = 0; playerInstance.walkFrame = 0; playerInstance.activePresetData = null; playerInstance.aiMode = 'idle'; playerInstance.aiTargetPos = null; playerInstance.aiAttackFrame = 0;
+        playerInstance.bloodTrailCooldown = 0; 
+        playerInstance.body = {}; playerInstance.rightUpperArm = {}; playerInstance.rightLowerArm = {}; playerInstance.rightHand = {}; playerInstance.leftUpperArm = {}; playerInstance.leftLowerArm = {}; playerInstance.leftHand = {}; playerInstance.head = {}; playerInstance.shield = {}; playerInstance.axeShaft = {}; playerInstance.axeHead = {};
+        playerInstance.calculatePosition(); 
+    }
+    function initializeGameAssets(isRestart = false) { if (!context) { console.error("Canvas context not available."); return; } const initialX_P1 = canvas.width / 2; const initialY_P1 = canvas.height / 2; const initialX_P2 = initialX_P1 + PLAYER_SEPARATION_DISTANCE; const initialY_P2 = initialY_P1; if (!isRestart || players.length < 2) { players[0] = new Player( initialX_P1, initialY_P1, 0, 'player1', extents, globalImageSources, globalPartVisuals ); players[1] = new Player( initialX_P2, initialY_P2, 180, 'player2', extents, globalImageSources, globalPartVisuals ); assetsLoadStatus.p1Loaded = false; assetsLoadStatus.p2Loaded = false; let p1LoadCallback = (playerId) => { assetsLoadStatus.p1Loaded = true; if (checkAllAssetsLoaded() && !gameLoopInterval) startGameLoop(); }; let p2LoadCallback = (playerId) => { assetsLoadStatus.p2Loaded = true; if (checkAllAssetsLoaded() && !gameLoopInterval) startGameLoop(); }; players[0].loadAssets(p1LoadCallback); players[1].loadAssets(p2LoadCallback); } else { resetPlayer(players[0], initialX_P1, initialY_P1, 0); resetPlayer(players[1], initialX_P2, initialY_P2, 180); if (!gameLoopInterval) startGameLoop(); } manualConstraints = { 0: {}, 1: {} }; updateConstraintsJsonOutput(); showProjectionLineFor = null; constraintsEnabled = true; enableConstraintsCheckbox.checked = true; setActivePlayer(0); }
+    function restartGame() { particles = []; bloodPools = []; detachedLimbs = []; sparkleParticles = []; activePlayerIndex = 0; gameScale = 1.0; zoomSlider.value = 1.0; zoomValueDisplay.textContent = "1.0x"; player2AIEnabled = false; toggleAIButton.textContent = "Enable P2 AI"; toggleAIButton.classList.remove('active'); initializeGameAssets(true); if (!gameLoopInterval && checkAllAssetsLoaded()) { startGameLoop(); } updateDebugInfo(); }
+    function togglePlayer2AI() { player2AIEnabled = !player2AIEnabled; toggleAIButton.textContent = player2AIEnabled ? "Disable P2 AI" : "Enable P2 AI"; toggleAIButton.classList.toggle('active', player2AIEnabled); if (!player2AIEnabled && players[1]) { Object.keys(player2Buttons).forEach(key => player2Buttons[key] = 0); players[1].aiMode = 'idle'; } }
+    function setPreset(presetNumber) { if (activePlayerIndex < 0 || activePlayerIndex >= players.length) return; const player = players[activePlayerIndex]; if (!player || !player.isAlive) return; const presetIndex = presetNumber - 1; if (presetIndex < 0 || presetIndex >= presets.length) return; presets[presetIndex] = [ player.leftHandData.attached ? player.leftHandData.angle : 0, player.leftLowerArmData.attached ? player.leftLowerArmData.angle : 0, player.leftUpperArmData.attached ? player.leftUpperArmData.angle : 180, 0,  player.rightUpperArmData.attached ? player.rightUpperArmData.angle : 0, player.rightLowerArmData.attached ? player.rightLowerArmData.angle : 0, player.rightHandData.attached ? player.rightHandData.angle : 0 ]; }
+    function startGameLoop() { if (!context || !checkAllAssetsLoaded() || gameLoopInterval) { return; } players.forEach(p => p.calculatePosition()); gameLoopInterval = setInterval(updateGame, 100); }
+    function updateDebugInfo() { 
+        if (players.length < 2) return; 
+        const p = players[activePlayerIndex];
+        if (!p) return; 
+
+        document.getElementById("out").innerHTML =  `P${activePlayerIndex+1} (${p.isAlive ? 'Alive' : 'DEAD'}) X: ${Math.trunc(p.bodyData.x)} Y: ${Math.trunc(p.bodyData.y)} ` + `LH: ${p.leftHandData.attached ? Math.trunc(p.leftHandData.angle) : 'N/A'} LLA: ${p.leftLowerArmData.attached ? Math.trunc(p.leftLowerArmData.angle) : 'N/A'} LUA: ${p.leftUpperArmData.attached ? Math.trunc(p.leftUpperArmData.angle) : 'N/A'} ` + `Body: ${p.bodyData.attached ? Math.trunc(p.bodyData.angle) : 'N/A'} ` + `RUA: ${p.rightUpperArmData.attached ? Math.trunc(p.rightUpperArmData.angle) : 'N/A'} RLA: ${p.rightLowerArmData.attached ? Math.trunc(p.rightLowerArmData.angle) : 'N/A'} RH: ${p.rightHandData.attached ? Math.trunc(p.rightHandData.angle) : 'N/A'}`; 
+        
+        const p1Hp = players[0] ? players[0].getTotalHpPercent() : 0;
+        const p2Hp = players[1] ? players[1].getTotalHpPercent() : 0;
+        document.getElementById('player1HealthBar').style.width = p1Hp + '%';
+        document.getElementById('player2HealthBar').style.width = p2Hp + '%';
+        // console.log("P1 HP%:", p1Hp.toFixed(2), "P2 HP%:", p2Hp.toFixed(2)); 
+    }
+    function drawMapOverlay(ctx) { const mapX = MAP_CONFIG.x; const mapY = MAP_CONFIG.y; const mapWidth = MAP_CONFIG.width; const mapHeight = MAP_CONFIG.height; ctx.fillStyle = MAP_CONFIG.backgroundColor; ctx.fillRect(mapX, mapY, mapWidth, mapHeight); ctx.strokeStyle = MAP_CONFIG.borderColor; ctx.lineWidth = 1; ctx.strokeRect(mapX, mapY, mapWidth, mapHeight); const worldTotalWidth = WORLD_MAX_X - WORLD_MIN_X; const worldTotalHeight = WORLD_MAX_Y - WORLD_MIN_Y; const mapScaleX = mapWidth / worldTotalWidth; const mapScaleY = mapHeight / worldTotalHeight; players.forEach((player, index) => { if (player && player.allAssetsLoaded && player.isAlive) { const playerMapX = mapX + (player.bodyData.x - WORLD_MIN_X) * mapScaleX; const playerMapY = mapY + (player.bodyData.y - WORLD_MIN_Y) * mapScaleY; ctx.save(); ctx.translate(playerMapX, playerMapY); ctx.rotate(player.body.rads); ctx.fillStyle = (index === 0) ? MAP_CONFIG.player1Color : MAP_CONFIG.player2Color; const triHeight = MAP_CONFIG.playerTriangleHeight; const triBaseHalf = MAP_CONFIG.playerTriangleBase / 2; ctx.beginPath(); ctx.moveTo(0, -triHeight / 2); ctx.lineTo(triBaseHalf, triHeight / 2); ctx.lineTo(-triBaseHalf, triHeight / 2); ctx.closePath(); ctx.fill(); if (index === activePlayerIndex) { ctx.strokeStyle = MAP_CONFIG.activePlayerOutlineColor; ctx.lineWidth = 1; ctx.stroke(); } ctx.restore(); } }); }
+    function runPlayer2AI() { if (!player2AIEnabled || !players[1] || !players[1].isAlive || !players[0]) return; const aiPlayer = players[1]; const humanPlayer = players[0]; const aiButtons = player2Buttons; Object.keys(aiButtons).forEach(key => aiButtons[key] = 0); const distToHuman = Math.sqrt(Math.pow(humanPlayer.bodyData.x - aiPlayer.bodyData.x, 2) + Math.pow(humanPlayer.bodyData.y - aiPlayer.bodyData.y, 2)); const angleToHuman = Math.atan2(humanPlayer.bodyData.y - aiPlayer.bodyData.y, humanPlayer.bodyData.x - aiPlayer.bodyData.x); let targetBodyAngleDeg = (angleToHuman * 180 / Math.PI + 90 + 360) % 360; const hpPercent = aiPlayer.getTotalHpPercent(); const hasAxe = aiPlayer.rightHandData.attached; if (hpPercent > 30 && hasAxe && humanPlayer.isAlive) { aiPlayer.aiMode = 'attacking'; let angleDiff = targetBodyAngleDeg - aiPlayer.bodyData.angle; while (angleDiff > 180) angleDiff -= 360; while (angleDiff < -180) angleDiff += 360; if (Math.abs(angleDiff) > 15) { aiButtons.body = Math.sign(angleDiff); } else { aiButtons.body = 0; if (distToHuman > 120) { aiButtons.move = 1; } else if (distToHuman < 80) { aiButtons.move = -1; } else { aiButtons.move = 0; aiPlayer.aiAttackFrame = (aiPlayer.aiAttackFrame + 1) % 40; if (aiPlayer.aiAttackFrame < 10) { aiButtons.rightUpperArm = 1; aiButtons.rightLowerArm = 1; } else if (aiPlayer.aiAttackFrame < 20) { aiButtons.rightUpperArm = -1; aiButtons.rightLowerArm = -1; aiButtons.rightHand = -1; } else { aiButtons.rightUpperArm = 0; aiButtons.rightLowerArm = 0; aiButtons.rightHand = 0; } } } } else if (humanPlayer.isAlive) { aiPlayer.aiMode = 'fleeing'; let fleeAngleDeg = (targetBodyAngleDeg + 180) % 360; let angleDiff = fleeAngleDeg - aiPlayer.bodyData.angle; while (angleDiff > 180) angleDiff -= 360; while (angleDiff < -180) angleDiff += 360; if (Math.abs(angleDiff) > 15) { aiButtons.body = Math.sign(angleDiff); } aiButtons.move = 1; } else { aiPlayer.aiMode = 'idle'; } }
+    function setManualConstraint(type) { const playerIdx = parseInt(constraintPlayerSelect.value); const partName = constraintPartSelect.value; if (players[playerIdx] && players[playerIdx].isAlive) { const player = players[playerIdx]; const relativeAngle = player.getPartRelativeAngle(partName); if (relativeAngle === null) { console.error("Could not get relative angle for part:", partName); return; } if (!manualConstraints[playerIdx][partName]) { manualConstraints[playerIdx][partName] = { min: null, max: null }; } manualConstraints[playerIdx][partName][type] = Math.round(relativeAngle); updateConstraintsJsonOutput(); } else { console.warn("Selected player for constraint setting is not available or not alive."); } }
+    function toggleProjectionVis() { const playerIdx = parseInt(constraintPlayerSelect.value); const partName = constraintPartSelect.value; if (showProjectionLineFor && showProjectionLineFor.playerIndex === playerIdx && showProjectionLineFor.partName === partName) { showProjectionLineFor = null; } else { showProjectionLineFor = { playerIndex: playerIdx, partName: partName }; } }
+    function updateConstraintsJsonOutput() { constraintsJsonOutput.value = JSON.stringify(manualConstraints, null, 2); }
+    function exportManualConstraints() { let exportObj = {}; for (const playerIdx in manualConstraints) { exportObj[`player${parseInt(playerIdx) + 1}`] = {}; for (const partName in manualConstraints[playerIdx]) { const cons = manualConstraints[playerIdx][partName]; if (cons.min !== null && cons.max !== null) { exportObj[`player${parseInt(playerIdx) + 1}`][partName] = { limitA: Math.min(cons.min, cons.max), limitB: Math.max(cons.min, cons.max) }; } else if (cons.min !== null) { exportObj[`player${parseInt(playerIdx) + 1}`][partName] = { limitA: cons.min, limitB: "NOT SET" }; } else if (cons.max !== null) { exportObj[`player${parseInt(playerIdx) + 1}`][partName] = { limitA: "NOT SET", limitB: cons.max }; } } } console.log("--- Manual Constraints for Extents Object ---"); console.log(JSON.stringify(exportObj, null, 2)); alert("Constraints exported to browser console. Open developer tools (F12) to view."); }
+
+    function updateGame() {
+        if (!context || !checkAllAssetsLoaded() || players.length < 2) { return; }
+        const player1 = players[0]; const player2 = players[1]; const activeP = players[activePlayerIndex]; if (!activeP) return;
+        players.forEach(p => { if (p.axeHitCooldown > 0) p.axeHitCooldown--; });
+        if (player1.isAlive) { if (activePlayerIndex === 0) { player1.updateState(buttons, presets, walkAnimation); } }
+        if (player2.isAlive) { if (player2AIEnabled) { runPlayer2AI(); player2.updateState(player2Buttons, presets, walkAnimation); } else if (activePlayerIndex === 1) { player2.updateState(buttons, presets, walkAnimation); } }
+        // Reset preset button after processing in updateState
+        if (buttons.button > 0 && players[activePlayerIndex] && players[activePlayerIndex].activePresetData === null) {
+             buttons.button = 0; 
+        }
+
+        for (let i = 0; i < players.length; i++) { const attacker = players[i]; const defender = players[(i + 1) % players.length]; if (!attacker.isAlive || !defender.isAlive || attacker.axeHitCooldown > 0) continue; if (attacker.rightHandData.attached && attacker.axeHead.bounds) { let shieldBlocked = false; if (defender.leftHandData.attached && defender.shieldData.hp > 0 && defender.shield.bounds) { if (checkPolygonCollision(attacker.axeHead.bounds, defender.shield.bounds)) { shieldBlocked = true; defender.takeDamage('shield', AXE_DAMAGE / 2, (i + 1) % players.length); createSparkleEffect( (attacker.axeHead.x + defender.shield.x)/2, (attacker.axeHead.y + defender.shield.y)/2 ); attacker.axeHitCooldown = AXE_HIT_COOLDOWN_FRAMES; } } if (!shieldBlocked) { const partsToHit = ['head', 'body', 'leftUpperArm', 'leftLowerArm', 'leftHand', 'rightUpperArm', 'rightLowerArm', 'rightHand']; for (const partName of partsToHit) { const defenderPartData = defender.getPartData(partName); if (defenderPartData && (defenderPartData.attached === undefined || defenderPartData.attached) && defender[partName] && defender[partName].bounds) { if (checkPolygonCollision(attacker.axeHead.bounds, defender[partName].bounds)) { defender.takeDamage(partName, AXE_DAMAGE, (i + 1) % players.length); attacker.axeHitCooldown = AXE_HIT_COOLDOWN_FRAMES; break; } } } } if (defender.rightHandData.attached && defender.axeHead.bounds && checkPolygonCollision(attacker.axeHead.bounds, defender.axeHead.bounds)) { createSparkleEffect((attacker.axeHead.x + defender.axeHead.x) / 2, (attacker.axeHead.y + defender.axeHead.y) / 2); attacker.axeHitCooldown = AXE_HIT_COOLDOWN_FRAMES; defender.axeHitCooldown = AXE_HIT_COOLDOWN_FRAMES; } } if (attacker.leftHandData.attached && attacker.shieldData.hp > 0 && attacker.shield.bounds && defender.leftHandData.attached && defender.shieldData.hp > 0 && defender.shield.bounds) { if (checkPolygonCollision(attacker.shield.bounds, defender.shield.bounds)) { createSparkleEffect((attacker.shield.x + defender.shield.x) / 2, (attacker.shield.y + defender.shield.y) / 2); } } }
+        context.clearRect(0, 0, canvas.width, canvas.height); context.fillStyle = '#202020'; context.fillRect(0,0, canvas.width, canvas.height);
+        context.save(); context.translate(canvas.width / 2, canvas.height / 2); context.scale(gameScale, gameScale); const cameraFocusPlayer = (activeP && activeP.isAlive) ? activeP : player1; context.translate(-cameraFocusPlayer.bodyData.x, -cameraFocusPlayer.bodyData.y);
+        let worldViewLeft = cameraFocusPlayer.bodyData.x - (canvas.width / (2 * gameScale)); let worldViewTop = cameraFocusPlayer.bodyData.y - (canvas.height / (2 * gameScale)); let worldViewRight = cameraFocusPlayer.bodyData.x + (canvas.width / (2 * gameScale)); let worldViewBottom = cameraFocusPlayer.bodyData.y + (canvas.height / (2 * gameScale));
+        const bgImage = player1.images['background']; if (!useRectanglesDebugging && bgImage && bgImage.complete && !bgImage.failedToLoad) { const patternWidth = bgImage.width; const patternHeight = bgImage.height; if (patternWidth > 0 && patternHeight > 0) { let startTileXIndex = Math.floor(worldViewLeft / patternWidth); let endTileXIndex = Math.ceil(worldViewRight / patternWidth); let startTileYIndex = Math.floor(worldViewTop / patternHeight); let endTileYIndex = Math.ceil(worldViewBottom / patternHeight); for (let i = startTileXIndex; i < endTileXIndex; i++) { for (let j = startTileYIndex; j < endTileYIndex; j++) { context.drawImage(bgImage, i * patternWidth, j * patternHeight, patternWidth, patternHeight); } } } }
+        if (showBackgroundAndGrid) { let gridSize = 32 * baseScale; context.strokeStyle = '#dedede'; context.lineWidth = 1 / gameScale; context.beginPath(); for (let x = Math.floor(worldViewLeft / gridSize) * gridSize; x < worldViewRight; x += gridSize) { context.moveTo(x, worldViewTop); context.lineTo(x, worldViewBottom); } for (let y = Math.floor(worldViewTop / gridSize) * gridSize; y < worldViewBottom; y += gridSize) { context.moveTo(worldViewLeft, y); context.lineTo(worldViewRight, y); } context.stroke(); }
+        context.fillStyle = WALL_COLOR; context.fillRect(worldViewLeft, worldViewTop, worldViewRight - worldViewLeft, WORLD_MIN_Y - worldViewTop); context.fillRect(worldViewLeft, WORLD_MAX_Y, worldViewRight - worldViewLeft, worldViewBottom - WORLD_MAX_Y); context.fillRect(worldViewLeft, WORLD_MIN_Y, WORLD_MIN_X - worldViewLeft, WORLD_MAX_Y - WORLD_MIN_Y); context.fillRect(WORLD_MAX_X, WORLD_MIN_Y, worldViewRight - WORLD_MAX_X, WORLD_MAX_Y - WORLD_MIN_Y);
+        context.strokeStyle = '#cc0000'; context.lineWidth = 2 / gameScale; context.strokeRect(WORLD_MIN_X, WORLD_MIN_Y, WORLD_MAX_X - WORLD_MIN_X, WORLD_MAX_Y - WORLD_MIN_Y);
+        updateAndDrawBloodPools(context); drawDetachedLimbs(context); 
+        players.forEach(player => { if (player && player.allAssetsLoaded) { player.draw(context, 0, 0, useRectanglesDebugging, walkAnimation, drawPart, defaultTextColor, defaultTextFont); } });
+        updateAndDrawParticles(context); updateAndDrawSparkleParticles(context);
+        context.restore(); 
+        drawMapOverlay(context); updateDebugInfo();
+    }
+
+    window.onload = function() { if (context) { initializeGameAssets(); } else { console.error("Cannot initialize game: Canvas context not found."); var msgBox = document.createElement("div"); msgBox.textContent = "Error: Canvas 2D context could not be created. Your browser might not support it or it's disabled."; Object.assign(msgBox.style, { position: 'fixed', top: '10px', left: '10px', padding: '15px', backgroundColor: 'red', color: 'white', zIndex: '1001', borderRadius: '5px' }); document.body.appendChild(msgBox); } };
+</script>
+</body>
+</html>

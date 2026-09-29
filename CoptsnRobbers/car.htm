@@ -1,0 +1,1214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Copts and Robbers - Map Developer Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Press Start 2P', cursive;
+            background-color: #111;
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 10px;
+            box-sizing: border-box;
+        }
+        
+        .toolbar {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+            background: #222;
+            padding: 10px;
+            border-radius: 8px;
+            border: 2px solid #555;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        
+        .btn-mode {
+            background-color: #333; border: 2px solid #666; color: white;
+            padding: 10px 15px; font-family: 'Press Start 2P', cursive; font-size: 0.6em;
+            cursor: pointer; border-radius: 4px; transition: 0.2s;
+        }
+        .btn-mode.active { background-color: #4CAF50; border-color: #81c784; }
+        .btn-mode:hover:not(.active) { background-color: #444; }
+
+        .btn-action {
+            background-color: #008CBA; border: none; color: white;
+            padding: 8px; font-family: 'Press Start 2P', cursive; font-size: 0.6em;
+            cursor: pointer; border-radius: 4px;
+        }
+        .btn-action.danger { background-color: #f44336; }
+        .btn-action:hover { filter: brightness(1.2); }
+
+        #gameContainer {
+            background-color: #000; border: 4px solid #555; border-radius: 8px;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.1); padding: 10px;
+            display: flex; flex-direction: row; gap: 20px; align-items: flex-start;
+            flex-wrap: wrap; justify-content: center; position: relative;
+        }
+        
+        canvas {
+            display: block; background-color: #000; border: 2px solid #444;
+            image-rendering: pixelated; cursor: crosshair;
+        }
+        
+        .side-panel {
+            display: flex; flex-direction: column; gap: 15px; width: 360px;
+        }
+        
+        .panel-content { display: none; flex-direction: column; gap: 15px; }
+        .panel-content.active { display: flex; }
+
+        .game-ui, .editor-ui {
+            padding: 15px; background-color: #222; border-radius: 6px;
+            border: 2px solid #555; text-align: left; width: 100%; box-sizing: border-box;
+        }
+        .game-ui p, .editor-ui label { margin: 8px 0; font-size: 0.7em; line-height: 1.4; display: block;}
+        .highlight { color: #FFD700; }
+        
+        .editor-ui input, .editor-ui select {
+            width: 100%; padding: 6px; margin-top: 4px; margin-bottom: 8px;
+            background: #111; color: #fff; border: 1px solid #666; font-family: sans-serif;
+            border-radius: 4px; box-sizing: border-box;
+        }
+
+        #minimap { background-color: #000; border: 2px solid #555; border-radius: 4px; width: 360px; height: 240px; }
+        
+        #exportOverlay {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8); z-index: 100; justify-content: center; align-items: center;
+        }
+        #exportBox {
+            background: #222; padding: 20px; border-radius: 8px; border: 2px solid #FFD700;
+            width: 80%; max-width: 800px; display: flex; flex-direction: column; gap: 10px;
+        }
+        #exportBox textarea {
+            width: 100%; height: 400px; background: #111; color: #0f0;
+            font-family: monospace; padding: 10px; border: 1px solid #444; white-space: pre;
+        }
+    </style>
+</head>
+<body>
+    <div class="toolbar">
+        <button class="btn-mode active" id="modePlay" onclick="setMode('PLAY')">PLAY GAME</button>
+        <button class="btn-mode" id="modeTemplate" onclick="setMode('TEMPLATE')">TEMPLATE EDITOR</button>
+        <button class="btn-mode" id="modeMap" onclick="setMode('MAP')">MAP EDITOR</button>
+        <button class="btn-mode highlight" style="border-color:#FFD700" onclick="showExport()">DUMP CONFIG</button>
+    </div>
+
+    <div id="gameContainer">
+        <div class="main-col">
+            <canvas id="gameCanvas" width="576" height="360"></canvas>
+        </div>
+        
+        <div class="side-panel">
+            <!-- PLAY PANEL -->
+            <div id="panelPlay" class="panel-content active">
+                <canvas id="minimap" width="360" height="240"></canvas>
+                <div style="font-size: 0.55em; color: #aaa; text-align: left; line-height: 1.8;">
+                    <span style="display:inline-block; width:32%;"><span style="color:#FF0">■</span> Player</span>
+                    <span style="display:inline-block; width:32%;"><span style="color:#F00">■</span> Mummy</span>
+                    <span style="display:inline-block; width:32%;"><span style="color:#FFF">■</span> Ghost/Key</span>
+                    <span style="display:inline-block; width:32%;"><span style="color:#A0522D">■</span> Coffin</span>
+                    <span style="display:inline-block; width:32%;"><span style="color:#FFD700">■</span> Vase</span>
+                    <span style="display:inline-block; width:32%;"><span style="color:#0080FF">■</span> Magnet</span>
+                </div>
+                <div class="game-ui">
+                    <p id="message" style="color: #00FFFF; font-size: 0.9em; text-align: center; margin-bottom: 15px; min-height: 30px;">Welcome, Explorer!</p>
+                    <p>Holding: <span id="inventory" class="highlight">Empty</span></p>
+                    <p>Vault Stars: <span id="jewelsDeposited" class="highlight">0</span>/4</p>
+                    <p>Room ID: <span id="currentRoomId" class="highlight">0</span></p>
+                </div>
+                <button class="btn-action" onclick="setupLevel()" style="padding:15px; width:100%">Restart Game</button>
+            </div>
+
+            <!-- TEMPLATE EDITOR PANEL -->
+            <div id="panelTemplate" class="panel-content">
+                <div class="editor-ui">
+                    <p style="color:#FFD700; text-align:center; font-size:0.9em;">Template Tools</p>
+                    <p style="color:#888; margin-bottom: 15px;">Arrows: Move Cursor<br>Space: Toggle Wall</p>
+                    
+                    <label>Edit Template:</label>
+                    <select id="tplSelect" onchange="changeTemplate(this.value)"></select>
+
+                    <div style="display:flex; gap:10px; margin-top:15px;">
+                        <button class="btn-action" style="flex:1" onclick="addTemplate()">+ New</button>
+                        <button class="btn-action danger" style="flex:1" onclick="deleteTemplate()">- Del</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- MAP EDITOR PANEL -->
+            <div id="panelMap" class="panel-content">
+                <div class="editor-ui" id="nodeEditorForm" style="display:none;">
+                    <p style="color:#FFD700; text-align:center; font-size:0.9em;">Node Properties</p>
+                    <p style="color:#888; font-size:0.6em; margin-bottom: 10px;">Drag anchors to link.<br>Select line & press DEL to remove.</p>
+                    
+                    <label>Node ID: <span id="propNodeId" class="highlight"></span></label>
+                    
+                    <label>Template:</label>
+                    <select id="propTemplate" onchange="updateNodeProp('templateId', this.value)"></select>
+                    
+                    <label>Color (Hex):</label>
+                    <input type="text" id="propColor" onchange="updateNodeProp('color', this.value)">
+
+                    <div style="display:flex; gap:10px;">
+                        <div style="flex:1"><label>North (ID):</label><input type="number" id="propN" onchange="updateNodeProp('n', this.value)"></div>
+                        <div style="flex:1"><label>South (ID):</label><input type="number" id="propS" onchange="updateNodeProp('s', this.value)"></div>
+                    </div>
+                    <div style="display:flex; gap:10px;">
+                        <div style="flex:1"><label>East (ID):</label><input type="number" id="propE" onchange="updateNodeProp('e', this.value)"></div>
+                        <div style="flex:1"><label>West (ID):</label><input type="number" id="propW" onchange="updateNodeProp('w', this.value)"></div>
+                    </div>
+                </div>
+                <div class="editor-ui" id="nodeEditorEmpty">
+                    <p style="text-align:center; color:#888; padding: 20px 0;">Click a node on the canvas to edit its properties.</p>
+                    <button class="btn-action" style="width:100%" onclick="addMapNode()">+ Add New Node</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Export Overlay -->
+    <div id="exportOverlay">
+        <div id="exportBox">
+            <h2 style="color:#FFD700; margin:0; font-size:1.2em;">JSON Configuration</h2>
+            <p style="font-size:0.6em; color:#aaa; margin:0;">Copy this data and replace the constants in the source code to save your changes.</p>
+            <textarea id="exportText" readonly></textarea>
+            <div style="display:flex; gap:10px; justify-content:flex-end;">
+                <button class="btn-action" onclick="copyConfig()">Copy to Clipboard</button>
+                <button class="btn-action danger" onclick="document.getElementById('exportOverlay').style.display='none'">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- BASE DATA (Mutable in Editor) ---
+        let LEVEL_TEMPLATES = [
+          {"id":"Template_1","data":[[1,1,1,1,1,1,0,0,0,0,1,1,1,1,1,1],[1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1],[1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1],[1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1],[1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1],[1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1],[1,1,1,1,1,1,0,0,0,0,1,1,1,1,1,1]]},
+          {"id":"Template_2","data":[[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1]]},
+          {"id":"Template_3","data":[[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1],[1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1]]},
+          {"id":"Template_4","data":[[1,1,1,1,1,1,0,0,0,0,1,1,1,1,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]]},
+          {"id":"Template_5","data":[[1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,1,1,1,1,1,1,1,1,0,0,0,0,1,1],[1,1,1,1,1,1,1,1,1,1,0,0,0,0,1,1],[0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1],[0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,1,1,0,0,0,0,1,1]]},
+          {"id":"Template_6","data":[[1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]]},
+          {"id":"Template_7","data":[[1,1,1,1,1,1,0,0,0,0,1,1,1,1,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,0,0,0,0,0,0,0,0,1,1,1,1,1,1]]},
+          {"id":"Template_8","data":[[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,1,1,1,1,0,0,0,0,0,0,0,0,1,1]]},
+          {"id":"Template_9","data":[[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0],[1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0],[1,1,1,1,0,0,0,0,1,1,0,0,0,0,0,0],[0,0,0,0,1,1,1,1,1,1,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0],[1,1,0,0,0,0,0,0,1,1,0,0,0,0,0,0]]},
+          {"id":"Template_10","data":[[0,0,0,0,0,0,0,0,1,1,0,0,0,0,1,1],[0,0,0,0,0,0,0,0,1,1,0,0,0,0,1,1],[0,0,0,0,0,0,0,0,1,1,0,0,0,0,1,1],[0,0,0,0,0,0,0,0,1,1,0,0,0,0,1,1],[0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1]]},
+          {"id":"Template_11","data":[[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1,1,1,1,0,0,1,1,1,1,0,0,1,1,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1],[1,1,1,1,0,0,1,1,1,1,0,0,1,1,1,1],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]]},
+          {"id":"Template_12","data":[[1,1,0,0,0,0,0,0,0,0,1,1,1,1,1,1],[1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,1,1,1,1,0,0,0,0,1,1,1,1,1,1]]},
+          {"id":"Template_13","data":[[1,1,1,1,1,1,0,0,0,0,0,0,0,0,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0],[1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,1,1,1,1,0,0,0,0,1,1,1,1,1,1]]},
+          {"id":"Template_14","data":[[1,1,0,0,0,0,0,0,1,1,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1],[1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1]]},
+          {"id":"Template_15","data":[[1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1],[1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0],[1,1,0,0,0,0,0,0,0,0,0,0,1,1,1,1],[1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]]},
+          {"id":"Template_16","data":[[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1],[0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1],[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]]}
+        ];
+
+        let MAP_STATE = [
+          {"id": 0, "templateId": "Template_1", "color": "#31b52d", "n": 5, "e": 1, "s": 5, "w": 4},
+          {"id": 1, "templateId": "Template_2", "color": "#4066e5", "n": 11, "e": 2, "s": 6, "w": 0},
+          {"id": 2, "templateId": "Template_3", "color": "#f26d21", "n": 12, "e": 3, "s": 7, "w": 1},
+          {"id": 3, "templateId": "Template_1", "color": "#4066e5", "n": 16, "e": 4, "s": 8, "w": 2},
+          {"id": 4, "templateId": "Template_1", "color": "#31b52d", "n": 17, "e": 0, "s": 9, "w": 3},
+          {"id": 5, "templateId": "Template_4", "color": "#f26d21", "n": 0, "e": 6, "s": 0, "w": 10},
+          {"id": 6, "templateId": "Template_5", "color": "#31b52d", "n": 1, "e": 7, "s": 11, "w": 5},
+          {"id": 7, "templateId": "Template_6", "color": "#4066e5", "n": 2, "e": 8, "s": 12, "w": 6},
+          {"id": 8, "templateId": "Template_7", "color": "#c247a8", "n": 3, "e": 9, "s": 13, "w": 7},
+          {"id": 9, "templateId": "Template_8", "color": "#f26d21", "n": 4, "e": 10, "s": 14, "w": 8},
+          {"id": 10, "templateId": "Template_9", "color": "#31b52d", "n": 18, "e": 5, "s": 15, "w": 9},
+          {"id": 11, "templateId": "Template_10", "color": "#c247a8", "n": 6, "e": 12, "s": 1, "w": 15},
+          {"id": 12, "templateId": "Template_11", "color": "#c247a8", "n": 7, "e": 13, "s": 2, "w": 11},
+          {"id": 13, "templateId": "Template_12", "color": "#31b52d", "n": 8, "e": 14, "s": 16, "w": 12},
+          {"id": 14, "templateId": "Template_13", "color": "#c247a8", "n": 9, "e": 15, "s": 17, "w": 13},
+          {"id": 15, "templateId": "Template_14", "color": "#c247a8", "n": 10, "e": 11, "s": 18, "w": 14},
+          {"id": 16, "templateId": "Template_1", "color": "#f26d21", "n": 13, "e": 17, "s": 3, "w": 20},
+          {"id": 17, "templateId": "Template_1", "color": "#c247a8", "n": 14, "e": 18, "s": 4, "w": 16},
+          {"id": 18, "templateId": "Template_15", "color": "#f26d21", "n": 15, "e": 19, "s": 10, "w": 17},
+          {"id": 19, "templateId": "Template_16", "color": "#31b52d", "n": 19, "e": 20, "s": 19, "w": 18},
+          {"id": 20, "templateId": "Template_1", "color": "#f26d21", "n": 20, "e": 16, "s": 20, "w": 19}
+        ];
+
+        // Ensure nodes have editor positions
+        MAP_STATE.forEach((n, idx) => {
+            if (n.edX === undefined) n.edX = 50 + (idx % 5) * 100;
+            if (n.edY === undefined) n.edY = 50 + Math.floor(idx / 5) * 80;
+        });
+
+        // Application State
+        let APP_MODE = 'PLAY'; // PLAY, TEMPLATE, MAP
+        const TILE_SIZE = 36;
+        const ROOM_COLS = 16;
+        const ROOM_ROWS = 10;
+        const VAULT_ROOM_ID = 12;
+
+        let canvas, ctx, miniCanvas, miniCtx;
+        let stripePatterns = {};
+
+        // Play State
+        const EMPTY = 0, WALL = 1, DEPOSIT = 2, FILLED_DEPOSIT = 3, BARRIER_1 = 7, BARRIER_2 = 8, WIN_DEPOSIT = 9;
+        const KEY = 'Key', STAR = 'Star', VASE = 'Vase', RING = 'Ring', STONE = 'Stone', MAGNET = 'Magnet';
+        let player, mummies, ghosts, items, coffins, maze = [], currentRoomId = 0;
+        let isGameOver = false, hasWon = false;
+        let lastMoveTime = 0, moveDelay = 120, lastMummyMove = 0, lastGhostMove = 0, lastMagnetTick = 0;
+        let gameMessageEl;
+
+        // Template Editor State
+        let tplCurrentId = 'Template_1';
+        let tplCursor = {x: 7, y: 5};
+
+        // Map Editor State
+        let mapCam = {x:0, y:0};
+        let isDraggingCam = false;
+        let selectedNode = null;
+        let draggingNode = null;
+        let draggingAnchor = null; // {nodeId, dir}
+        let mousePos = {x:0, y:0};
+        let hoverElement = null; // {type:'node'|'anchor'|'line', ...}
+        let selectedLine = null; // {fromNodeId, fromDir, toNodeId, toDir}
+
+        // --- AUDIO ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            if (APP_MODE !== 'PLAY') return; // Silence in editors
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            const now = audioCtx.currentTime;
+
+            if (type === 'pickup') {
+                osc.type = 'square'; osc.frequency.setValueAtTime(440, now); osc.frequency.exponentialRampToValueAtTime(880, now + 0.1);
+                gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0, now + 0.1);
+                osc.start(now); osc.stop(now + 0.1);
+            } else if (type === 'drop') {
+                osc.type = 'square'; osc.frequency.setValueAtTime(300, now); osc.frequency.exponentialRampToValueAtTime(150, now + 0.1);
+                gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0, now + 0.1);
+                osc.start(now); osc.stop(now + 0.1);
+            } else if (type === 'open') {
+                osc.type = 'sawtooth'; osc.frequency.setValueAtTime(100, now); osc.frequency.linearRampToValueAtTime(300, now + 0.2);
+                gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0, now + 0.2);
+                osc.start(now); osc.stop(now + 0.2);
+            } else if (type === 'hit') {
+                osc.type = 'sawtooth'; osc.frequency.setValueAtTime(150, now); osc.frequency.exponentialRampToValueAtTime(40, now + 0.3);
+                gain.gain.setValueAtTime(0.2, now); gain.gain.linearRampToValueAtTime(0, now + 0.3);
+                osc.start(now); osc.stop(now + 0.3);
+            } else if (type === 'win') {
+                osc.type = 'square'; [523.25, 659.25, 783.99, 1046.50].forEach((freq, i) => { osc.frequency.setValueAtTime(freq, now + i * 0.15); });
+                gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0, now + 0.6);
+                osc.start(now); osc.stop(now + 0.6);
+            } else if (type === 'deposit') {
+                osc.type = 'sine'; osc.frequency.setValueAtTime(600, now); osc.frequency.linearRampToValueAtTime(1200, now + 0.2);
+                gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0, now + 0.2);
+                osc.start(now); osc.stop(now + 0.2);
+            }
+        }
+
+        function initGame() {
+            canvas = document.getElementById('gameCanvas');
+            ctx = canvas.getContext('2d');
+            miniCanvas = document.getElementById('minimap');
+            miniCtx = miniCanvas.getContext('2d');
+            gameMessageEl = document.getElementById('message');
+
+            document.addEventListener('keydown', handleInput);
+            
+            // Mouse events for map editor
+            canvas.addEventListener('mousedown', handleMouseDown);
+            canvas.addEventListener('mousemove', handleMouseMove);
+            canvas.addEventListener('mouseup', handleMouseUp);
+            canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+            refreshTemplateSelects();
+            setMode('PLAY');
+            requestAnimationFrame(gameLoop);
+        }
+
+        // --- MODE MANAGEMENT ---
+        function setMode(mode) {
+            APP_MODE = mode;
+            document.querySelectorAll('.btn-mode').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.panel-content').forEach(p => p.classList.remove('active'));
+            
+            if (mode === 'PLAY') {
+                document.getElementById('modePlay').classList.add('active');
+                document.getElementById('panelPlay').classList.add('active');
+                setupLevel();
+            } else if (mode === 'TEMPLATE') {
+                document.getElementById('modeTemplate').classList.add('active');
+                document.getElementById('panelTemplate').classList.add('active');
+                refreshTemplateSelects();
+            } else if (mode === 'MAP') {
+                document.getElementById('modeMap').classList.add('active');
+                document.getElementById('panelMap').classList.add('active');
+                refreshTemplateSelects();
+                selectedNode = null;
+                updateNodePropertiesUI();
+            }
+        }
+
+        // --- GAME LOOP ---
+        function gameLoop(timestamp) {
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            if (APP_MODE === 'PLAY') {
+                updatePlay(timestamp);
+                renderPlay();
+            } else if (APP_MODE === 'TEMPLATE') {
+                renderTemplateEditor();
+            } else if (APP_MODE === 'MAP') {
+                renderMapEditor();
+            }
+            requestAnimationFrame(gameLoop);
+        }
+
+        function getMousePos(e) {
+            const rect = canvas.getBoundingClientRect();
+            return {
+                x: (e.clientX - rect.left) * (canvas.width / rect.width),
+                y: (e.clientY - rect.top) * (canvas.height / rect.height)
+            };
+        }
+
+        // --- MAP EDITOR LOGIC ---
+        function getAnchorPos(node, dir) {
+            const w = ROOM_COLS * 4; const h = ROOM_ROWS * 4;
+            const x = node.edX + mapCam.x; const y = node.edY + mapCam.y;
+            if(dir==='n') return {x: x+w/2, y: y};
+            if(dir==='s') return {x: x+w/2, y: y+h};
+            if(dir==='e') return {x: x+w, y: y+h/2};
+            if(dir==='w') return {x: x, y: y+h/2};
+            return {x,y};
+        }
+
+        function distToSegment(p, v, w) {
+            let l2 = (v.x - w.x)**2 + (v.y - w.y)**2;
+            if (l2 === 0) return Math.sqrt((p.x - v.x)**2 + (p.y - v.y)**2);
+            let t = ((p.x - v.x) * (w.x - v.x) + (p.y - v.y) * (w.y - v.y)) / l2;
+            t = Math.max(0, Math.min(1, t));
+            return Math.sqrt((p.x - (v.x + t * (w.x - v.x)))**2 + (p.y - (v.y + t * (w.y - v.y)))**2);
+        }
+
+        function getLines() {
+            let lines = [];
+            MAP_STATE.forEach(n => {
+                ['n','e','s','w'].forEach(dir => {
+                    let targetId = n[dir];
+                    if (targetId !== null && targetId !== undefined && targetId !== "") {
+                        let targetNode = MAP_STATE.find(m => m.id == targetId);
+                        if (targetNode) {
+                            let opp = {n:'s', s:'n', e:'w', w:'e'}[dir];
+                            let start = getAnchorPos(n, dir);
+                            let end = getAnchorPos(targetNode, opp);
+                            lines.push({from: n.id, fromDir: dir, to: targetNode.id, toDir: opp, p1: start, p2: end});
+                        }
+                    }
+                });
+            });
+            return lines;
+        }
+
+        function handleMouseDown(e) {
+            if (APP_MODE !== 'MAP') return;
+            mousePos = getMousePos(e);
+            const w = ROOM_COLS * 4; const h = ROOM_ROWS * 4;
+            
+            // Check Anchors First
+            for (let n of MAP_STATE) {
+                for (let dir of ['n','e','s','w']) {
+                    let p = getAnchorPos(n, dir);
+                    if (Math.hypot(mousePos.x - p.x, mousePos.y - p.y) < 8) {
+                        draggingAnchor = {nodeId: n.id, dir: dir};
+                        return;
+                    }
+                }
+            }
+
+            // Check Nodes
+            for (let i = MAP_STATE.length-1; i>=0; i--) {
+                let n = MAP_STATE[i];
+                let nx = n.edX + mapCam.x; let ny = n.edY + mapCam.y;
+                if (mousePos.x >= nx && mousePos.x <= nx+w && mousePos.y >= ny && mousePos.y <= ny+h) {
+                    selectedNode = n.id;
+                    draggingNode = n.id;
+                    updateNodePropertiesUI();
+                    return;
+                }
+            }
+
+            // Check Lines
+            let lines = getLines();
+            selectedLine = null;
+            for (let l of lines) {
+                if (distToSegment(mousePos, l.p1, l.p2) < 5) {
+                    selectedLine = l;
+                    return;
+                }
+            }
+
+            selectedNode = null;
+            updateNodePropertiesUI();
+            isDraggingCam = true;
+        }
+
+        function handleMouseMove(e) {
+            if (APP_MODE !== 'MAP') return;
+            let p = getMousePos(e);
+            let dx = p.x - mousePos.x;
+            let dy = p.y - mousePos.y;
+            mousePos = p;
+
+            if (isDraggingCam) {
+                mapCam.x += dx; mapCam.y += dy;
+            } else if (draggingNode !== null) {
+                let n = MAP_STATE.find(m => m.id === draggingNode);
+                n.edX += dx; n.edY += dy;
+            }
+        }
+
+        function handleMouseUp(e) {
+            if (APP_MODE !== 'MAP') return;
+            if (draggingAnchor) {
+                // Find drop target
+                let dropped = false;
+                for (let n of MAP_STATE) {
+                    for (let dir of ['n','e','s','w']) {
+                        let p = getAnchorPos(n, dir);
+                        if (Math.hypot(mousePos.x - p.x, mousePos.y - p.y) < 10) {
+                            // Link them!
+                            let nodeA = MAP_STATE.find(m=>m.id === draggingAnchor.nodeId);
+                            let nodeB = n;
+                            nodeA[draggingAnchor.dir] = nodeB.id;
+                            nodeB[dir] = nodeA.id;
+                            dropped = true;
+                            if (selectedNode === nodeA.id || selectedNode === nodeB.id) updateNodePropertiesUI();
+                            break;
+                        }
+                    }
+                    if (dropped) break;
+                }
+            }
+            draggingAnchor = null;
+            draggingNode = null;
+            isDraggingCam = false;
+        }
+
+        function addMapNode() {
+            let maxId = Math.max(-1, ...MAP_STATE.map(n => n.id));
+            let newId = maxId + 1;
+            MAP_STATE.push({
+                id: newId, templateId: LEVEL_TEMPLATES[0].id, color: '#ff0000',
+                n:null, e:null, s:null, w:null,
+                edX: 100 - mapCam.x, edY: 100 - mapCam.y
+            });
+            selectedNode = newId;
+            updateNodePropertiesUI();
+        }
+
+        function updateNodePropertiesUI() {
+            let form = document.getElementById('nodeEditorForm');
+            let empty = document.getElementById('nodeEditorEmpty');
+            if (selectedNode === null) {
+                form.style.display = 'none'; empty.style.display = 'block';
+                return;
+            }
+            let n = MAP_STATE.find(m=>m.id === selectedNode);
+            if(!n) return;
+            form.style.display = 'block'; empty.style.display = 'none';
+            
+            document.getElementById('propNodeId').textContent = n.id;
+            document.getElementById('propTemplate').value = n.templateId;
+            document.getElementById('propColor').value = n.color || '#ffffff';
+            document.getElementById('propN').value = n.n !== null ? n.n : "";
+            document.getElementById('propS').value = n.s !== null ? n.s : "";
+            document.getElementById('propE').value = n.e !== null ? n.e : "";
+            document.getElementById('propW').value = n.w !== null ? n.w : "";
+        }
+
+        function updateNodeProp(prop, val) {
+            if (selectedNode === null) return;
+            let n = MAP_STATE.find(m=>m.id === selectedNode);
+            if (prop === 'n' || prop === 's' || prop === 'e' || prop === 'w') {
+                n[prop] = val === "" ? null : parseInt(val);
+            } else {
+                n[prop] = val;
+            }
+        }
+
+        function renderMapEditor() {
+            // Draw background grid
+            ctx.strokeStyle = '#222'; ctx.lineWidth = 1;
+            let ox = mapCam.x % 40; let oy = mapCam.y % 40;
+            for(let x=ox; x<canvas.width; x+=40) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,canvas.height); ctx.stroke(); }
+            for(let y=oy; y<canvas.height; y+=40) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(canvas.width,y); ctx.stroke(); }
+
+            // Draw Lines
+            let lines = getLines();
+            lines.forEach(l => {
+                ctx.strokeStyle = (selectedLine && selectedLine.from === l.from && selectedLine.to === l.to && selectedLine.fromDir === l.fromDir) ? '#FFD700' : '#888';
+                ctx.lineWidth = selectedLine && selectedLine.from === l.from ? 4 : 2;
+                ctx.beginPath();
+                ctx.moveTo(l.p1.x, l.p1.y);
+                
+                // Curve magic
+                let cp1x = l.p1.x + (l.fromDir==='e'?40:l.fromDir==='w'?-40:0);
+                let cp1y = l.p1.y + (l.fromDir==='s'?40:l.fromDir==='n'?-40:0);
+                let cp2x = l.p2.x + (l.toDir==='e'?40:l.toDir==='w'?-40:0);
+                let cp2y = l.p2.y + (l.toDir==='s'?40:l.toDir==='n'?-40:0);
+                
+                ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, l.p2.x, l.p2.y);
+                ctx.stroke();
+            });
+
+            if (draggingAnchor) {
+                let p1 = getAnchorPos(MAP_STATE.find(m=>m.id === draggingAnchor.nodeId), draggingAnchor.dir);
+                ctx.strokeStyle = '#0f0'; ctx.lineWidth = 2; ctx.beginPath();
+                ctx.moveTo(p1.x, p1.y); ctx.lineTo(mousePos.x, mousePos.y); ctx.stroke();
+            }
+
+            // Draw Nodes
+            const nw = ROOM_COLS * 4; const nh = ROOM_ROWS * 4;
+            MAP_STATE.forEach(n => {
+                let tpl = LEVEL_TEMPLATES.find(t => t.id === n.templateId);
+                let nx = n.edX + mapCam.x; let ny = n.edY + mapCam.y;
+                
+                ctx.fillStyle = '#000'; ctx.fillRect(nx, ny, nw, nh);
+                ctx.strokeStyle = selectedNode === n.id ? '#FFF' : n.color;
+                ctx.lineWidth = selectedNode === n.id ? 3 : 2;
+                ctx.strokeRect(nx, ny, nw, nh);
+
+                // Draw mini template
+                if(tpl) {
+                    ctx.fillStyle = n.color;
+                    for(let r=0; r<ROOM_ROWS; r++){
+                        for(let c=0; c<ROOM_COLS; c++){
+                            if(tpl.data[r][c] === WALL) {
+                                ctx.fillRect(nx + c*4, ny + r*4, 4, 4);
+                            }
+                        }
+                    }
+                }
+
+                // ID text
+                ctx.fillStyle = '#FFF'; ctx.font = "10px sans-serif";
+                ctx.fillText(`ID:${n.id}`, nx + 2, ny - 5);
+
+                // Draw Anchors
+                ['n','e','s','w'].forEach(dir => {
+                    let p = getAnchorPos(n, dir);
+                    ctx.fillStyle = n[dir] !== null ? '#0f0' : '#888';
+                    ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI*2); ctx.fill();
+                    ctx.strokeStyle = '#000'; ctx.lineWidth=1; ctx.stroke();
+                });
+            });
+        }
+
+        // --- TEMPLATE EDITOR LOGIC ---
+        function refreshTemplateSelects() {
+            let tplSel = document.getElementById('tplSelect');
+            let propTpl = document.getElementById('propTemplate');
+            tplSel.innerHTML = ''; propTpl.innerHTML = '';
+            
+            LEVEL_TEMPLATES.forEach(t => {
+                let opt1 = document.createElement('option'); opt1.value = t.id; opt1.textContent = t.id;
+                let opt2 = document.createElement('option'); opt2.value = t.id; opt2.textContent = t.id;
+                tplSel.appendChild(opt1); propTpl.appendChild(opt2);
+            });
+            tplSel.value = tplCurrentId;
+            if(selectedNode !== null) {
+                let n = MAP_STATE.find(m=>m.id === selectedNode);
+                if(n) propTpl.value = n.templateId;
+            }
+        }
+
+        function changeTemplate(id) {
+            tplCurrentId = id;
+            tplCursor = {x: 7, y: 5};
+        }
+
+        function addTemplate() {
+            let num = LEVEL_TEMPLATES.length + 1;
+            let newId = "Template_" + num;
+            while(LEVEL_TEMPLATES.find(t=>t.id===newId)) { num++; newId = "Template_"+num; }
+            
+            let emptyData = [];
+            for(let r=0; r<ROOM_ROWS; r++) {
+                let row = [];
+                for(let c=0; c<ROOM_COLS; c++) {
+                    row.push((r===0||r===ROOM_ROWS-1||c===0||c===ROOM_COLS-1)?1:0);
+                }
+                emptyData.push(row);
+            }
+            LEVEL_TEMPLATES.push({id: newId, data: emptyData});
+            refreshTemplateSelects();
+            changeTemplate(newId);
+        }
+
+        function deleteTemplate() {
+            if(LEVEL_TEMPLATES.length <= 1) return alert("Cannot delete the last template!");
+            let uses = MAP_STATE.filter(m=>m.templateId === tplCurrentId);
+            if (uses.length > 0) return alert(`Cannot delete! Used by Map Nodes: ${uses.map(u=>u.id).join(',')}`);
+            
+            LEVEL_TEMPLATES = LEVEL_TEMPLATES.filter(t=>t.id !== tplCurrentId);
+            refreshTemplateSelects();
+            changeTemplate(LEVEL_TEMPLATES[0].id);
+        }
+
+        function renderTemplateEditor() {
+            let tpl = LEVEL_TEMPLATES.find(t => t.id === tplCurrentId);
+            if(!tpl) return;
+
+            let wp = getStripePattern('#888');
+            for(let r=0; r<ROOM_ROWS; r++){
+                for(let c=0; c<ROOM_COLS; c++){
+                    let x = c * TILE_SIZE, y = r * TILE_SIZE;
+                    ctx.strokeStyle = '#222'; ctx.strokeRect(x,y,TILE_SIZE,TILE_SIZE);
+                    if(tpl.data[r][c] === WALL) {
+                        ctx.fillStyle = wp; ctx.fillRect(x,y,TILE_SIZE,TILE_SIZE);
+                    }
+                }
+            }
+
+            // Draw cursor
+            ctx.strokeStyle = Math.floor(Date.now()/300)%2===0 ? '#FFD700' : '#fff';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(tplCursor.x * TILE_SIZE, tplCursor.y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+        }
+
+        // --- INPUT ROUTING ---
+        function handleInput(e) {
+            // Check Map Editor Delete
+            if (APP_MODE === 'MAP' && selectedLine && (e.key === 'Delete' || e.key === 'Backspace')) {
+                let nA = MAP_STATE.find(m => m.id === selectedLine.from);
+                let nB = MAP_STATE.find(m => m.id === selectedLine.to);
+                if (nA && nA[selectedLine.fromDir] === selectedLine.to) nA[selectedLine.fromDir] = null;
+                if (nB && nB[selectedLine.toDir] === selectedLine.from) nB[selectedLine.toDir] = null;
+                selectedLine = null;
+                if(selectedNode) updateNodePropertiesUI();
+                return;
+            }
+
+            if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+
+            if (APP_MODE === 'PLAY') handlePlayInput(e);
+            else if (APP_MODE === 'TEMPLATE') handleTemplateInput(e);
+        }
+
+        function handleTemplateInput(e) {
+            let tpl = LEVEL_TEMPLATES.find(t => t.id === tplCurrentId);
+            if(!tpl) return;
+
+            if(e.key === 'ArrowUp' && tplCursor.y > 0) tplCursor.y--;
+            if(e.key === 'ArrowDown' && tplCursor.y < ROOM_ROWS-1) tplCursor.y++;
+            if(e.key === 'ArrowLeft' && tplCursor.x > 0) tplCursor.x--;
+            if(e.key === 'ArrowRight' && tplCursor.x < ROOM_COLS-1) tplCursor.x++;
+            
+            if(e.key === ' ') {
+                tpl.data[tplCursor.y][tplCursor.x] = tpl.data[tplCursor.y][tplCursor.x] === WALL ? EMPTY : WALL;
+            }
+        }
+
+        // --- EXPORT CONFIG ---
+        function showExport() {
+            let configStr = `// --- COPY THESE ARRAYS INTO THE SOURCE CODE ---\n\n`;
+            configStr += `const LEVEL_TEMPLATES = ${JSON.stringify(LEVEL_TEMPLATES, null, 2)};\n\n`;
+            configStr += `const MAP_STATE = ${JSON.stringify(MAP_STATE, null, 2)};\n`;
+            document.getElementById('exportText').value = configStr;
+            document.getElementById('exportOverlay').style.display = 'flex';
+        }
+
+        function copyConfig() {
+            let text = document.getElementById('exportText');
+            text.select(); text.setSelectionRange(0, 99999);
+            navigator.clipboard.writeText(text.value);
+            alert("Copied to clipboard!");
+        }
+
+        // --- PLAY LOGIC (PRESERVED & ADAPTED) ---
+        function getStripePattern(color) {
+            if (stripePatterns[color]) return stripePatterns[color];
+            const pCanv = document.createElement('canvas'); pCanv.width = 4; pCanv.height = 4;
+            const pCtx = pCanv.getContext('2d');
+            pCtx.fillStyle = color; pCtx.fillRect(0,0,2,4); pCtx.fillStyle = '#000'; pCtx.fillRect(2,0,2,4);
+            stripePatterns[color] = ctx.createPattern(pCanv, 'repeat');
+            return stripePatterns[color];
+        }
+
+        function buildMaze() {
+            maze = [];
+            MAP_STATE.forEach(roomState => {
+                let template = LEVEL_TEMPLATES.find(t => t.id === roomState.templateId);
+                let roomGrid = [];
+                for (let r = 0; r < ROOM_ROWS; r++) {
+                    roomGrid[r] = [];
+                    for (let c = 0; c < ROOM_COLS; c++) {
+                        roomGrid[r][c] = template ? template.data[r][c] : 0;
+                    }
+                }
+                maze[roomState.id] = roomGrid;
+            });
+
+            let vault = maze[VAULT_ROOM_ID];
+            if(vault) {
+                vault[4][6] = BARRIER_1; vault[5][6] = BARRIER_1;
+                vault[4][10] = BARRIER_2; vault[5][10] = BARRIER_2;
+                vault[4][2] = DEPOSIT; vault[5][2] = DEPOSIT;
+                vault[4][3] = DEPOSIT; vault[5][3] = DEPOSIT;
+                vault[4][8] = WIN_DEPOSIT; vault[5][8] = WIN_DEPOSIT;
+            }
+        }
+
+        function setupLevel() {
+            buildMaze();
+            isGameOver = false; hasWon = false; currentRoomId = 0;
+            player = { roomId: 0, x: 7, y: 5, inventory: null, deposited: 0, mTouch: false };
+            items = []; coffins = []; mummies = []; ghosts = [];
+
+            const clearTile = (roomId, x, y) => { if(maze[roomId]) maze[roomId][y][x] = EMPTY; };
+
+            items.push({ roomId: 0, x: 7, y: 4, type: KEY }); clearTile(0, 7, 4);
+
+            const addGhost = (roomId, x, y) => ghosts.push({roomId, x, y, vx: 1, vy: 1, carrying: null});
+            addGhost(2, 5, 5); addGhost(6, 8, 2); addGhost(15, 4, 7);
+
+            const placements = [
+                {roomId: 1, x: 7, y: 4, item: STAR}, {roomId: 4, x: 7, y: 4, item: STAR},
+                {roomId: 8, x: 7, y: 4, item: STAR}, {roomId: 18, x: 7, y: 4, item: STAR},
+                {roomId: 2, x: 7, y: 4, item: RING}, {roomId: 7, x: 7, y: 4, item: MAGNET},
+                {roomId: 10, x: 7, y: 4, item: VASE}, {roomId: 14, x: 7, y: 4, item: STONE},
+                {roomId: 3, x: 7, y: 4, item: 'Mummy'}, {roomId: 5, x: 7, y: 4, item: 'Mummy'},
+                {roomId: 16, x: 7, y: 4, item: 'Mummy'}
+            ];
+
+            placements.forEach(p => {
+                if(MAP_STATE.find(m=>m.id===p.roomId)) {
+                    coffins.push({ roomId: p.roomId, x: p.x, y: p.y, isOpen: false, content: p.item });
+                    clearTile(p.roomId, p.x, p.y); 
+                }
+            });
+
+            updateUI();
+            document.getElementById('message').textContent = "Find the Key and explore the map graph!";
+            document.getElementById('message').style.color = '#FFD700';
+        }
+
+        function updatePlay(timestamp) {
+            if (isGameOver || hasWon) return;
+            if (timestamp - lastGhostMove > 90) { updateGhosts(); lastGhostMove = timestamp; }
+            if (timestamp - lastMummyMove > 450) { updateMummies(); lastMummyMove = timestamp; }
+            if (timestamp - lastMagnetTick > 200) { updateMagnet(); lastMagnetTick = timestamp; }
+        }
+
+        function handleTransition(entity, nx, ny) {
+            let state = MAP_STATE.find(m=>m.id === entity.roomId);
+            if(!state) return { roomId: entity.roomId, x: entity.x, y: entity.y };
+
+            let nextRoomId = entity.roomId;
+            let finalX = nx, finalY = ny;
+
+            if (nx < 0) { nextRoomId = state.w !== null ? state.w : nextRoomId; finalX = ROOM_COLS - 1; }
+            else if (nx >= ROOM_COLS) { nextRoomId = state.e !== null ? state.e : nextRoomId; finalX = 0; }
+            else if (ny < 0) { nextRoomId = state.n !== null ? state.n : nextRoomId; finalY = ROOM_ROWS - 1; }
+            else if (ny >= ROOM_ROWS) { nextRoomId = state.s !== null ? state.s : nextRoomId; finalY = 0; }
+
+            // Bounce back if no transition mapped
+            if (nx < 0 && state.w === null) finalX = 0;
+            if (nx >= ROOM_COLS && state.e === null) finalX = ROOM_COLS - 1;
+            if (ny < 0 && state.n === null) finalY = 0;
+            if (ny >= ROOM_ROWS && state.s === null) finalY = ROOM_ROWS - 1;
+
+            return { roomId: nextRoomId, x: finalX, y: finalY };
+        }
+
+        function canMove(x, y, roomId, allowTransition) {
+            if (x < 0 || x >= ROOM_COLS || y < 0 || y >= ROOM_ROWS) return allowTransition; 
+            if (!maze || !maze[roomId] || !maze[roomId][y]) return false;
+            
+            let tile = maze[roomId][y][x];
+            if (tile === WALL || tile === BARRIER_1 || tile === BARRIER_2) return false;
+            let coffinHit = coffins.find(c => c.roomId === roomId && c.x === x && c.y === y && !c.isOpen);
+            if (coffinHit) return false;
+
+            return true;
+        }
+
+        function handlePlayInput(e) {
+            if (isGameOver || hasWon) return;
+            const now = Date.now();
+            if (e.key !== ' ' && now - lastMoveTime < moveDelay) return;
+            if (e.key !== ' ') lastMoveTime = now;
+
+            let nx = player.x, ny = player.y;
+            switch(e.key.toLowerCase()) {
+                case 'arrowup': case 'w': ny--; break;
+                case 'arrowdown': case 's': ny++; break;
+                case 'arrowleft': case 'a': nx--; break;
+                case 'arrowright': case 'd': nx++; break;
+                case ' ': handleAction(); return;
+                default: return;
+            }
+
+            if (canMove(nx, ny, currentRoomId, true)) {
+                let next = handleTransition(player, nx, ny);
+
+                if (next.roomId !== currentRoomId) {
+                    if (!canMove(next.x, next.y, next.roomId, true)) return;
+                    player.mTouch = false;
+                }
+                
+                currentRoomId = next.roomId;
+                player.roomId = currentRoomId;
+                player.x = next.x; player.y = next.y;
+
+                let tile = maze[currentRoomId] ? maze[currentRoomId][player.y][player.x] : EMPTY;
+                
+                if (tile === DEPOSIT && player.inventory === STAR) {
+                    player.inventory = null; maze[currentRoomId][player.y][player.x] = FILLED_DEPOSIT;
+                    player.deposited++; playSound('deposit');
+                    
+                    if (player.deposited === 2) {
+                        for(let r=0; r<ROOM_ROWS; r++) for(let c=0; c<ROOM_COLS; c++) 
+                            if (maze[VAULT_ROOM_ID][r][c] === BARRIER_1) maze[VAULT_ROOM_ID][r][c] = EMPTY;
+                        gameMessageEl.textContent = "First barrier cleared! Two more stars needed.";
+                    } else if (player.deposited === 4) {
+                        for(let r=0; r<ROOM_ROWS; r++) for(let c=0; c<ROOM_COLS; c++)
+                            if (maze[VAULT_ROOM_ID][r][c] === BARRIER_2) maze[VAULT_ROOM_ID][r][c] = EMPTY;
+                        gameMessageEl.textContent = "Vault fully open! Bring the Vase inside to win!";
+                    } else {
+                        gameMessageEl.textContent = `Star Deposited! (${player.deposited}/4)`;
+                    }
+                } else if (tile === WIN_DEPOSIT && player.inventory === VASE) {
+                    player.inventory = null; hasWon = true;
+                    playSound('win'); gameMessageEl.textContent = "YOU PLACED THE VASE! YOU ESCAPED! YOU WIN!";
+                    gameMessageEl.style.color = '#FFD700';
+                }
+
+                let hitMummy = mummies.find(m => m.roomId === currentRoomId && m.x === player.x && m.y === player.y);
+                if (hitMummy) checkMummyCollision(hitMummy);
+
+                updateUI();
+            }
+        }
+
+        function handleAction() {
+            let itemOnGroundIndex = items.findIndex(i => i.roomId === currentRoomId && i.x === player.x && i.y === player.y);
+            
+            if (itemOnGroundIndex !== -1) {
+                let item = items[itemOnGroundIndex];
+                let oldInv = player.inventory;
+                player.inventory = item.type;
+                items.splice(itemOnGroundIndex, 1);
+                playSound('pickup'); gameMessageEl.textContent = `Picked up ${item.type}.`;
+
+                if (oldInv) items.push({roomId: currentRoomId, x: player.x, y: player.y, type: oldInv});
+                updateUI(); return;
+            }
+
+            let isNearCoffin = false;
+            const dirs = [[0,-1], [0,1], [-1,0], [1,0]];
+            for (let [dx, dy] of dirs) {
+                let tx = player.x + dx, ty = player.y + dy;
+                let coffin = coffins.find(c => c.roomId === currentRoomId && c.x === tx && c.y === ty && !c.isOpen);
+                
+                if (coffin) {
+                    isNearCoffin = true;
+                    if (player.inventory === KEY) {
+                        coffin.isOpen = true; playSound('open');
+                        if (coffin.content === 'Mummy') {
+                            mummies.push({roomId: currentRoomId, x: tx, y: ty}); gameMessageEl.textContent = "A Mummy awoke!";
+                        } else {
+                            items.push({roomId: currentRoomId, x: tx, y: ty, type: coffin.content});
+                            gameMessageEl.textContent = `Opened coffin! Found a ${coffin.content}.`;
+                        }
+                        return;
+                    }
+                }
+            }
+
+            if (isNearCoffin) { gameMessageEl.textContent = "You need the Key to open Coffins!"; return; }
+
+            if (player.inventory) {
+                items.push({roomId: currentRoomId, x: player.x, y: player.y, type: player.inventory});
+                gameMessageEl.textContent = `Dropped ${player.inventory}.`;
+                player.inventory = null; playSound('drop'); updateUI(); return;
+            }
+            gameMessageEl.textContent = "Nothing to do here.";
+        }
+
+        function updateGhosts() {
+            ghosts.forEach(g => {
+                if (Math.random() < 0.1) {
+                    g.vx = Math.floor(Math.random() * 3) - 1; g.vy = Math.floor(Math.random() * 3) - 1;
+                }
+                let next = handleTransition(g, g.x + g.vx, g.y + g.vy);
+                g.roomId = next.roomId; g.x = next.x; g.y = next.y;
+
+                if (!g.carrying) {
+                    let itemIdx = items.findIndex(i => i.roomId === g.roomId && i.x === g.x && i.y === g.y);
+                    if (itemIdx !== -1) { g.carrying = items[itemIdx].type; items.splice(itemIdx, 1); } 
+                    else {
+                        let mummyIdx = mummies.findIndex(m => m.roomId === g.roomId && m.x === g.x && m.y === g.y);
+                        if (mummyIdx !== -1) { g.carrying = 'Mummy'; mummies.splice(mummyIdx, 1); }
+                    }
+                }
+
+                if (!g.carrying && player.inventory && g.roomId === currentRoomId && 
+                    Math.abs(g.x - player.x) <= 1 && Math.abs(g.y - player.y) <= 1) {
+                    g.carrying = player.inventory; player.inventory = null;
+                    gameMessageEl.textContent = "A Ghost stole your item!"; gameMessageEl.style.color = '#FFD700';
+                    playSound('hit'); updateUI();
+                }
+
+                if (g.carrying && Math.random() < 0.05) {
+                    if (g.carrying === 'Mummy') mummies.push({ roomId: g.roomId, x: g.x, y: g.y });
+                    else items.push({ roomId: g.roomId, x: g.x, y: g.y, type: g.carrying });
+                    g.carrying = null;
+                }
+            });
+        }
+
+        function updateMummies() {
+            let ringX = null, ringY = null;
+            if (player.inventory === RING) { ringX = player.x; ringY = player.y; }
+            else {
+                let ringOnGround = items.find(i => i.type === RING && i.roomId === currentRoomId);
+                if (ringOnGround) { ringX = ringOnGround.x; ringY = ringOnGround.y; }
+                else {
+                    let ghostWithRing = ghosts.find(g => g.carrying === RING && g.roomId === currentRoomId);
+                    if (ghostWithRing) { ringX = ghostWithRing.x; ringY = ghostWithRing.y; }
+                }
+            }
+
+            mummies.forEach(m => {
+                if (m.roomId !== currentRoomId) return;
+
+                if (ringX !== null && ringY !== null) {
+                    let dx = Math.sign(m.x - ringX), dy = Math.sign(m.y - ringY);
+                    if (dx === 0 && dy === 0) { dx = Math.random() < 0.5 ? 1 : -1; dy = Math.random() < 0.5 ? 1 : -1; }
+                    let next = handleTransition(m, m.x + dx, m.y + dy);
+                    m.roomId = next.roomId; m.x = next.x; m.y = next.y;
+                } else {
+                    let dx = Math.sign(player.x - m.x), dy = Math.sign(player.y - m.y);
+                    if (dx !== 0 && canMove(m.x + dx, m.y, m.roomId, false)) { m.x += dx; }
+                    else if (dy !== 0 && canMove(m.x, m.y + dy, m.roomId, false)) { m.y += dy; }
+                }
+
+                let next = handleTransition(m, m.x, m.y);
+                m.roomId = next.roomId; m.x = next.x; m.y = next.y;
+
+                checkMummyCollision(m);
+            });
+        }
+
+        function updateMagnet() {
+            if (player.inventory === MAGNET) {
+                items.forEach(item => {
+                    if (item.roomId === currentRoomId && item.type !== RING) {
+                        if (item.x < player.x) item.x++; else if (item.x > player.x) item.x--;
+                        if (item.y < player.y) item.y++; else if (item.y > player.y) item.y--;
+                    }
+                });
+            }
+        }
+
+        function checkMummyCollision(m) {
+            if (m.x === player.x && m.y === player.y && m.roomId === currentRoomId) {
+                if (player.inventory === RING) return;
+                else if (player.inventory === STONE) {
+                    mummies = mummies.filter(mu => mu !== m); 
+                    playSound('hit'); gameMessageEl.textContent = "You smashed a Mummy with the Stone!";
+                } else {
+                    if (!player.mTouch) {
+                        player.mTouch = true;
+                        playSound('hit'); gameMessageEl.textContent = "Mummy touched you! RUN!"; gameMessageEl.style.color = '#FFD700';
+                    } else {
+                        isGameOver = true;
+                        playSound('hit'); gameMessageEl.textContent = "A Mummy killed you! GAME OVER."; gameMessageEl.style.color = '#FFD700';
+                    }
+                }
+            }
+        }
+
+        function updateUI() {
+            document.getElementById('inventory').textContent = player.inventory || 'Empty';
+            document.getElementById('inventory').style.color = player.inventory ? '#FFD700' : '#aaa';
+            document.getElementById('jewelsDeposited').textContent = player.deposited;
+            document.getElementById('currentRoomId').textContent = currentRoomId;
+            let rmState = MAP_STATE.find(m=>m.id === currentRoomId);
+            if (rmState) document.getElementById('currentRoomId').style.color = rmState.color || '#fff';
+        }
+
+        function drawEntity(ctx, x, y, type, isPlayerHit = false) {
+            const px = x * TILE_SIZE; const py = y * TILE_SIZE;
+            const w = TILE_SIZE; const h = TILE_SIZE;
+
+            ctx.save(); ctx.translate(px, py);
+
+            switch(type) {
+                case 'Player': case 'Mummy':
+                    ctx.strokeStyle = (isPlayerHit && Math.floor(Date.now() / 150) % 2 === 0) ? '#FF0000' : (type === 'Mummy' ? '#3399FF' : '#FFFFFF');
+                    ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(w/2, h*0.25, w*0.15, 0, Math.PI*2); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(w*0.3, h*0.5); ctx.lineTo(w*0.7, h*0.5);
+                    ctx.moveTo(w*0.3, h*0.6); ctx.lineTo(w*0.7, h*0.6); ctx.moveTo(w*0.3, h*0.7); ctx.lineTo(w*0.7, h*0.7); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(w*0.4, h*0.7); ctx.lineTo(w*0.3, h*0.9); ctx.moveTo(w*0.6, h*0.7); ctx.lineTo(w*0.7, h*0.9); ctx.stroke();
+                    if (type === 'Mummy') { ctx.fillStyle = '#FF0000'; ctx.fillRect(w*0.4, h*0.2, 2, 2); ctx.fillRect(w*0.55, h*0.2, 2, 2); }
+                    break;
+                case 'Ghost':
+                    ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(w*0.5, h*0.4, w*0.3, Math.PI, 0); 
+                    ctx.lineTo(w*0.8, h*0.8); ctx.lineTo(w*0.7, h*0.7); ctx.lineTo(w*0.6, h*0.8);
+                    ctx.lineTo(w*0.5, h*0.7); ctx.lineTo(w*0.4, h*0.8); ctx.lineTo(w*0.3, h*0.7); ctx.lineTo(w*0.2, h*0.8); ctx.closePath(); ctx.fill();
+                    ctx.fillStyle = '#000000'; ctx.beginPath(); ctx.moveTo(w*0.35, h*0.35); ctx.lineTo(w*0.45, h*0.45); ctx.lineTo(w*0.35, h*0.45); ctx.fill();
+                    ctx.beginPath(); ctx.moveTo(w*0.65, h*0.35); ctx.lineTo(w*0.55, h*0.45); ctx.lineTo(w*0.65, h*0.45); ctx.fill();
+                    break;
+                case KEY:
+                    ctx.fillStyle = '#FFFFFF'; ctx.fillRect(w*0.2, h*0.4, w*0.3, h*0.2); ctx.fillRect(w*0.5, h*0.45, w*0.4, h*0.05); 
+                    ctx.fillRect(w*0.7, h*0.5, w*0.05, h*0.15); ctx.fillRect(w*0.85, h*0.5, w*0.05, h*0.15); 
+                    break;
+                case STAR:
+                    ctx.strokeStyle = '#FF4500'; ctx.lineWidth = 2; ctx.beginPath();
+                    ctx.moveTo(w/2, h*0.1); ctx.lineTo(w/2, h*0.9); ctx.moveTo(w*0.1, h/2); ctx.lineTo(w*0.9, h/2); 
+                    ctx.moveTo(w*0.2, h*0.2); ctx.lineTo(w*0.8, h*0.8); ctx.moveTo(w*0.2, h*0.8); ctx.lineTo(w*0.8, h*0.2); ctx.stroke();
+                    break;
+                case RING:
+                    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(w/2, h*0.6, w*0.2, 0, Math.PI*2); ctx.stroke();
+                    ctx.fillStyle = '#00FFFF'; ctx.beginPath(); ctx.moveTo(w/2, h*0.2); ctx.lineTo(w*0.6, h*0.3); ctx.lineTo(w/2, h*0.4); ctx.lineTo(w*0.4, h*0.3); ctx.fill();
+                    break;
+                case MAGNET:
+                    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(w/2, h*0.6, w*0.25, Math.PI, 0); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(w*0.25, h*0.6); ctx.lineTo(w*0.25, h*0.2); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(w*0.75, h*0.6); ctx.lineTo(w*0.75, h*0.2); ctx.stroke();
+                    ctx.fillStyle = '#0080FF'; ctx.fillRect(w*0.15, h*0.15, w*0.2, h*0.1); ctx.fillRect(w*0.65, h*0.15, w*0.2, h*0.1);
+                    break;
+                case STONE: 
+                    ctx.fillStyle = '#00BFFF'; ctx.beginPath(); ctx.moveTo(w/2, h*0.2); ctx.lineTo(w*0.8, h*0.5); ctx.lineTo(w/2, h*0.8); ctx.lineTo(w*0.2, h*0.5); ctx.fill();
+                    ctx.strokeStyle = '#FFF'; ctx.stroke();
+                    break;
+                case VASE:
+                    ctx.fillStyle = '#FFD700'; ctx.beginPath(); ctx.moveTo(w*0.2, h*0.2); ctx.lineTo(w*0.8, h*0.2); ctx.lineTo(w*0.6, h*0.6); ctx.lineTo(w*0.4, h*0.6); ctx.fill();
+                    ctx.fillRect(w*0.45, h*0.6, w*0.1, h*0.2); ctx.fillRect(w*0.3, h*0.8, w*0.4, h*0.1);
+                    break;
+                case 'CoffinClosed': case 'CoffinOpen':
+                    ctx.strokeStyle = (type === 'CoffinOpen') ? '#555' : '#FFF'; ctx.lineWidth = 2;
+                    ctx.beginPath(); ctx.moveTo(w*0.3, h*0.1); ctx.lineTo(w*0.7, h*0.1); ctx.lineTo(w*0.9, h*0.3); ctx.lineTo(w*0.7, h*0.9);
+                    ctx.lineTo(w*0.3, h*0.9); ctx.lineTo(w*0.1, h*0.3); ctx.closePath(); ctx.stroke();
+                    if (type === 'CoffinClosed') { ctx.beginPath(); ctx.moveTo(w/2, h*0.1); ctx.lineTo(w/2, h*0.9); ctx.stroke(); }
+                    break;
+            }
+            ctx.restore();
+        }
+
+        function renderPlayMinimap() {
+            miniCtx.fillStyle = '#111'; miniCtx.fillRect(0, 0, miniCanvas.width, miniCanvas.height);
+            const ts = 4;
+            MAP_STATE.forEach(roomState => {
+                const id = roomState.id;
+                const gridX = roomState.edX !== undefined ? roomState.edX / 100 : (id % 5) * 1.5;
+                const gridY = roomState.edY !== undefined ? roomState.edY / 80 : Math.floor(id / 5) * 1.5;
+                const offsetX = gridX * ROOM_COLS * ts;
+                const offsetY = gridY * ROOM_ROWS * ts;
+                const roomGrid = maze[id];
+                if(!roomGrid) return;
+
+                for (let r = 0; r < ROOM_ROWS; r++) {
+                    for (let c = 0; c < ROOM_COLS; c++) {
+                        const tile = roomGrid[r][c];
+                        if (tile === WALL) { miniCtx.fillStyle = roomState.color || '#555'; miniCtx.fillRect(offsetX + c*ts, offsetY + r*ts, ts, ts); } 
+                        else if (tile === DEPOSIT || tile === WIN_DEPOSIT) { miniCtx.fillStyle = '#32CD32'; miniCtx.fillRect(offsetX + c*ts, offsetY + r*ts, ts, ts); } 
+                        else if (tile === FILLED_DEPOSIT) { miniCtx.fillStyle = '#FF4500'; miniCtx.fillRect(offsetX + c*ts, offsetY + r*ts, ts, ts); } 
+                        else if (tile === BARRIER_1 || tile === BARRIER_2) { miniCtx.fillStyle = '#FF00FF'; miniCtx.fillRect(offsetX + c*ts, offsetY + r*ts, ts, ts); }
+                    }
+                }
+            });
+
+            const getMapPos = (id, x, y) => {
+                let n = MAP_STATE.find(m=>m.id === id);
+                let gx = n && n.edX !== undefined ? n.edX/100 : (id % 5)*1.5;
+                let gy = n && n.edY !== undefined ? n.edY/80 : Math.floor(id / 5)*1.5;
+                return { x: (gx * ROOM_COLS + x) * ts, y: (gy * ROOM_ROWS + y) * ts };
+            };
+
+            miniCtx.fillStyle = '#A0522D'; coffins.forEach(c => { let p = getMapPos(c.roomId, c.x, c.y); miniCtx.fillRect(p.x, p.y, ts, ts); });
+            items.forEach(i => {
+                if (i.type === MAGNET) miniCtx.fillStyle = '#0080FF'; else if (i.type === STONE) miniCtx.fillStyle = '#00BFFF';
+                else if (i.type === RING) miniCtx.fillStyle = '#00FFFF'; else if (i.type === VASE) miniCtx.fillStyle = '#FFD700';
+                else if (i.type === KEY) miniCtx.fillStyle = '#FFF'; else if (i.type === STAR) miniCtx.fillStyle = '#FF4500';
+                let p = getMapPos(i.roomId, i.x, i.y); miniCtx.fillRect(p.x, p.y, ts, ts);
+            });
+            miniCtx.fillStyle = '#F00'; mummies.forEach(m => { let p = getMapPos(m.roomId, m.x, m.y); miniCtx.fillRect(p.x, p.y, ts, ts); });
+            miniCtx.fillStyle = '#FFF'; ghosts.forEach(g => {
+                let p = getMapPos(g.roomId, g.x, g.y); miniCtx.fillRect(p.x, p.y, ts, ts);
+                if (g.carrying) {
+                    let col = '#FFF';
+                    if (g.carrying === MAGNET) col = '#0080FF'; else if (g.carrying === STONE) col = '#00BFFF';
+                    else if (g.carrying === RING) col = '#00FFFF'; else if (g.carrying === VASE) col = '#FFD700';
+                    else if (g.carrying === STAR) col = '#FF4500'; else if (g.carrying === 'Mummy') col = '#F00';
+                    miniCtx.fillStyle = col; miniCtx.fillRect(p.x + 1, p.y + 1, ts-2, ts-2); miniCtx.fillStyle = '#FFF';
+                }
+            });
+            miniCtx.fillStyle = '#FF0'; let pp = getMapPos(currentRoomId, player.x, player.y); miniCtx.fillRect(pp.x, pp.y, ts, ts);
+            miniCtx.strokeStyle = 'rgba(255, 255, 255, 0.6)'; miniCtx.lineWidth = 1;
+            let n = MAP_STATE.find(m=>m.id === currentRoomId);
+            let gx = n && n.edX !== undefined ? n.edX/100 : (currentRoomId % 5)*1.5;
+            let gy = n && n.edY !== undefined ? n.edY/80 : Math.floor(currentRoomId / 5)*1.5;
+            miniCtx.strokeRect(gx * ROOM_COLS * ts, gy * ROOM_ROWS * ts, ROOM_COLS * ts, ROOM_ROWS * ts);
+        }
+
+        function renderPlay() {
+            if (!maze || !maze[currentRoomId]) return;
+            const roomState = MAP_STATE.find(m=>m.id===currentRoomId);
+            const roomGrid = maze[currentRoomId];
+            const wallPattern = getStripePattern(roomState ? roomState.color : '#555');
+
+            for (let r = 0; r < ROOM_ROWS; r++) {
+                for (let c = 0; c < ROOM_COLS; c++) {
+                    const tile = roomGrid[r][c];
+                    let x = c * TILE_SIZE, y = r * TILE_SIZE;
+                    if (tile === WALL) { ctx.fillStyle = wallPattern; ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE); } 
+                    else if (tile === BARRIER_1 || tile === BARRIER_2) {
+                        ctx.fillStyle = getStripePattern('#FF8000'); ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+                        ctx.fillStyle = '#fff'; ctx.font = `14px 'Press Start 2P'`; ctx.fillText('~', x+10, y+24);
+                    } else if (tile === DEPOSIT) {
+                        ctx.fillStyle = '#113311'; ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE); 
+                        ctx.fillStyle = '#006400'; ctx.font = `18px 'Press Start 2P'`; ctx.fillText('X', x+9, y+26);
+                    } else if (tile === WIN_DEPOSIT) {
+                        ctx.fillStyle = '#331111'; ctx.fillRect(x + 4, y + 4, TILE_SIZE - 8, TILE_SIZE - 8); 
+                        ctx.strokeStyle = '#FFD700'; ctx.strokeRect(x + 4, y + 4, TILE_SIZE - 8, TILE_SIZE - 8);
+                        ctx.fillStyle = '#FFD700'; ctx.font = `14px 'Press Start 2P'`; ctx.fillText('V', x+12, y+24);
+                    } else if (tile === FILLED_DEPOSIT) {
+                        ctx.fillStyle = '#113311'; ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE); drawEntity(ctx, c, r, STAR); 
+                    }
+                }
+            }
+
+            coffins.forEach(c => { if (c.roomId === currentRoomId) drawEntity(ctx, c.x, c.y, c.isOpen ? 'CoffinOpen' : 'CoffinClosed'); });
+            items.forEach(i => { if (i.roomId === currentRoomId) drawEntity(ctx, i.x, i.y, i.type); });
+            ghosts.forEach(g => { 
+                if (g.roomId === currentRoomId) {
+                    drawEntity(ctx, g.x, g.y, 'Ghost'); 
+                    if (g.carrying) {
+                        ctx.save(); ctx.translate((g.x + 0.4) * TILE_SIZE, (g.y - 0.4) * TILE_SIZE); ctx.scale(0.5, 0.5);
+                        drawEntity(ctx, 0, 0, g.carrying); ctx.restore();
+                    }
+                } 
+            });
+            mummies.forEach(m => { if (m.roomId === currentRoomId) drawEntity(ctx, m.x, m.y, 'Mummy'); });
+            drawEntity(ctx, player.x, player.y, 'Player', player.mTouch);
+            
+            if (player.inventory) {
+                ctx.save(); ctx.translate((player.x + 0.4) * TILE_SIZE, (player.y - 0.4) * TILE_SIZE); ctx.scale(0.6, 0.6);
+                drawEntity(ctx, 0, 0, player.inventory); ctx.restore();
+            }
+            renderPlayMinimap();
+        }
+
+        window.onload = initGame;
+    </script>
+</body>
+</html>

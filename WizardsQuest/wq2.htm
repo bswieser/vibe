@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wizard's Quest Prototype</title>
+    <style>
+        :root {
+            --bg-color: #2c3e50;
+            --text-color: #ecf0f1;
+            --region-1: #f1c40f; /* Golden Dunes */
+            --region-2: #2ecc71; /* Whispery Meadow */
+            --region-3: #27ae60; /* Misty Forest */
+            --region-4: #e74c3c; /* Field of Fallen */
+            --region-5: #8e44ad; /* Ancient Forest */
+            --region-6: #95a5a6; /* Crystal Mountains */
+            --water: #3498db;
+            --castle: #34495e;
+            --hover: rgba(255,255,255,0.3);
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        header {
+            padding: 10px 20px;
+            background: rgba(0,0,0,0.2);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        h1 { margin: 0; font-size: 1.2rem; }
+
+        #game-container {
+            flex: 1;
+            display: flex;
+            position: relative;
+            overflow: hidden;
+        }
+
+        #map-container {
+            flex: 1;
+            background-color: var(--water);
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Container for the layers */
+        #map-layers {
+            position: relative;
+            width: 95vh; /* Maintain Aspect Ratio approx */
+            height: 83.125vh; /* 80:70 ratio roughly */
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            background: #222;
+        }
+
+        #map-image {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image: url('wizardsquest.png');
+            background-size: 100% 100%;
+            background-repeat: no-repeat;
+            opacity: 0.5; /* Default background opacity */
+            pointer-events: none;
+        }
+
+        svg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            /* overflow: visible allows us to pan the map outside the viewBox if needed */
+            overflow: visible; 
+        }
+
+        /* Map Styling */
+        .territory {
+            stroke: rgba(0,0,0,0.5);
+            stroke-width: 0.5;
+            transition: fill 0.2s, stroke 0.2s, fill-opacity 0.2s;
+            cursor: pointer;
+            fill-opacity: 0.7; /* Allow seeing map underneath */
+        }
+        .territory:hover {
+            stroke: white;
+            stroke-width: 1;
+            filter: brightness(1.2);
+            fill-opacity: 0.9;
+        }
+
+        .castle {
+            fill: var(--castle);
+            stroke: #fff;
+            stroke-width: 0.5;
+            cursor: pointer;
+        }
+        .castle:hover {
+            fill: #2c3e50;
+            stroke-width: 1;
+        }
+
+        /* Labels on map */
+        text.label {
+            font-size: 1.5px;
+            fill: rgba(0,0,0,0.8);
+            pointer-events: none;
+            text-anchor: middle;
+            font-weight: bold;
+            text-shadow: 0px 0px 1px white;
+        }
+        
+        text.castle-label {
+            font-size: 2px;
+            fill: white;
+            pointer-events: none;
+            text-anchor: middle;
+            font-weight: bold;
+            text-shadow: 0px 0px 2px black;
+        }
+
+        /* Sidebar UI */
+        #sidebar {
+            width: 300px;
+            background: rgba(0,0,0,0.3);
+            border-left: 1px solid rgba(255,255,255,0.1);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            overflow-y: auto;
+        }
+
+        .panel {
+            background: rgba(0,0,0,0.2);
+            padding: 15px;
+            border-radius: 8px;
+        }
+
+        .panel h2 {
+            margin-top: 0;
+            font-size: 1rem;
+            color: #bdc3c7;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            padding-bottom: 5px;
+        }
+        
+        .control-group {
+            margin-bottom: 10px;
+        }
+        .control-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 0.8rem;
+            color: #ccc;
+        }
+        input[type=range] {
+            width: 100%;
+        }
+        
+        .row {
+            display: flex;
+            gap: 10px;
+        }
+        .row input { flex: 1; }
+
+        #info-content p {
+            margin: 5px 0;
+            font-size: 0.9rem;
+        }
+
+        .tag {
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            margin-right: 5px;
+            background: #555;
+        }
+        .tag.plain { background: #d4ac0d; color: #000; }
+        .tag.forest { background: #27ae60; }
+        .tag.mountain { background: #7f8c8d; }
+        .tag.castle { background: #fff; color: #000; }
+
+        button {
+            background: #e67e22;
+            color: white;
+            border: none;
+            padding: 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            width: 100%;
+        }
+        button:hover { background: #d35400; }
+        
+        .btn-reset {
+            background-color: #7f8c8d;
+            font-size: 0.8rem;
+            padding: 5px;
+        }
+
+        /* Tokens */
+        .token {
+            pointer-events: none; 
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>Wizard's Quest: Prototype</h1>
+    <div id="game-phase">Phase: Setup</div>
+</header>
+
+<div id="game-container">
+    <div id="map-container">
+        <div id="map-layers">
+            <div id="map-image"></div>
+            <div id="svg-layer"></div>
+        </div>
+    </div>
+
+    <div id="sidebar">
+        <div class="panel">
+            <h2>Alignment & Calibration</h2>
+            <div class="control-group">
+                <label>X Offset (Pan Left/Right)</label>
+                <input id="input-offset-x" type="range" min="-200" max="200" step="1" value="0" oninput="Game.setOffset('x', this.value)">
+            </div>
+            <div class="control-group">
+                <label>Y Offset (Pan Up/Down)</label>
+                <input id="input-offset-y" type="range" min="-200" max="200" step="1" value="0" oninput="Game.setOffset('y', this.value)">
+            </div>
+            <div class="control-group">
+                <label>Vector Scale (Fine Tune)</label>
+                <input id="input-scale" type="range" min="8" max="12" step="0.1" value="10" oninput="Game.setScale(this.value)">
+            </div>
+             <div class="control-group">
+                <label>
+                    <input type="checkbox" id="flipYCheck" checked onchange="Game.toggleFlipY(this.checked)"> 
+                    Flip Y-Axis (Cartesian)
+                </label>
+            </div>
+             <button class="btn-reset" onclick="Game.resetCalibration()">Reset Calibration</button>
+        </div>
+
+        <div class="panel">
+            <h2>Display Options</h2>
+            <div class="control-group">
+                <label>Vector Opacity</label>
+                <input id="input-vec-opacity" type="range" min="0" max="1" step="0.1" value="0.7" oninput="Game.setVectorOpacity(this.value)">
+            </div>
+            <div class="control-group">
+                 <label>Map Image Opacity</label>
+                 <input id="input-img-opacity" type="range" min="0" max="1" step="0.1" value="0.5" oninput="Game.setImageOpacity(this.value)">
+            </div>
+        </div>
+
+        <div class="panel">
+            <h2>Selected Location</h2>
+            <div id="info-content">
+                <p><i>Click a territory to inspect.</i></p>
+            </div>
+        </div>
+        
+        <div class="panel">
+            <h2>Game Log</h2>
+            <div id="log" style="height: 150px; overflow-y: auto; font-size: 0.85rem; font-family: monospace; color: #aaa;">
+                > System initialized.<br>
+                > Map data loaded.<br>
+            </div>
+        </div>
+
+        <div class="panel">
+            <h2>Actions</h2>
+            <button onclick="Game.populateOrcs()">Test: Spawn Random Orcs</button>
+            <button onclick="Game.resetBoard()" style="margin-top: 10px; background-color: #c0392b;">Reset Board</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    /**
+     * WIZARD'S QUEST DATA ENGINE
+     * Converted from user provided XML to JSON
+     */
+    
+    const MAP_DATA = {
+        regions: [
+            {
+                id: 1, name: "Golden Dunes", type: "plain", color: "var(--region-1)",
+                territories: [
+                    { id: "1,1", name: "Lair of the Lizard", poly: "4,57 7,60 12,60 11,54 4,50" },
+                    { id: "1,2", name: "Dewbury", poly: "4,50 11,54 14,52 10,44 10,37 7,36 3,36 2,42 5,45" },
+                    { id: "1,3", name: "Hidden Hollow", poly: "14,52 17,52 17,47 15,43 17,39 10,37 10,44" },
+                    { id: "1,4", name: "Melting Sands", poly: "4,32 9,33 17,36 17,33 15,29 6,26" },
+                    { id: "1,5", name: "Britton", poly: "6,26 15,29 16,23 13,19 5,21" },
+                    { id: "1,6", name: "Red Dune", poly: "5,21 13,19 14,15 12,8 2,17" }
+                ]
+            },
+            {
+                id: 2, name: "Whispery Meadow", type: "plain", color: "var(--region-2)",
+                territories: [
+                    { id: "2,1", name: "Heatherlawn", poly: "15,43 17,47 21,48 24,40 17,39" },
+                    { id: "2,2", name: "Portston Moor", poly: "21,48 26,51 30,60 36,59 36,55 30,48 31,43 28,42 24,40" },
+                    { id: "2,3", name: "Sheep Meade", poly: "17,33 12,36 29,39 32,41 32,39 32,35 28,34 29,30 25,31" },
+                    { id: "2,4", name: "Gaudy Greene", poly: "17,33 25,31 29,30 31,28 29,24 24,23 16,23 15,29" },
+                    { id: "2,5", name: "Oxleaf", poly: "13,19 16,23 24,23 25,20 29,15 26,15 22,16 14,15" },
+                    { id: "2,6", name: "Orc Hill", poly: "14,15 22,16 22,10 18,8 12,8" }
+                ]
+            },
+            {
+                id: 3, name: "Misty Forest", type: "forest", color: "var(--region-3)",
+                territories: [
+                    { id: "3,1", name: "Moss Glen", poly: "31,28 39,29 42,28 43,26 38,20 34,22 29,24" },
+                    { id: "3,2", name: "Marls Gate", poly: "24,23 29,24 34,22 38,20 39,17 37,12 32,10 31,13 29,15 25,20" },
+                    { id: "3,3", name: "Maplevale", poly: "32,10 37,12 42,10 42,8 42,4 40,2 36,1 32,4" },
+                    { id: "3,4", name: "Pembroke", poly: "38,20 43,26 45,25 47,25 47,21 45,19 46,15 42,10 37,12 39,17" },
+                    { id: "3,5", name: "North Hemp", poly: "42,8 42,10 46,15 50,13 52,14 54,11 52,8" },
+                    { id: "3,6", name: "South Hemp", poly: "42,8 52,8 55,2 46,3 42,4" }
+                ]
+            },
+            {
+                id: 4, name: "Field of the Fallen", type: "plain", color: "var(--region-4)",
+                territories: [
+                    { id: "4,1", name: "Cattle Meade", poly: "45,19 47,21 53,20 59,18 52,14 50,13 46,15" },
+                    { id: "4,2", name: "Dread Moor", poly: "52,14 59,18 66,18 69,15 62,11 57,12 54,11" },
+                    { id: "4,3", name: "Dragonhead", poly: "62,11 69,15 72,14 73,9 72,4 68,8 63,7" },
+                    { id: "4,4", name: "Radner Fen", poly: "66,18 69,15 72,14 76,17 76,23 78,27 78,33 79,38 76,38 72,33 73,27 70,24 71,19" },
+                    { id: "4,5", name: "Sadbury", poly: "65,36 70,24 73,27 72,33 69,39 66,39" },
+                    { id: "4,6", name: "Fernham", poly: "72,33 76,38 74,41 74,46 72,46 71,42 69,39" }
+                ]
+            },
+            {
+                id: 5, name: "Ancient Forest", type: "forest", color: "var(--region-5)",
+                territories: [
+                    { id: "5,1", name: "Spruceton", poly: "17,47 21,48 26,51 30,60 30,66 25,64 20,63 21,54 17,52" },
+                    { id: "5,2", name: "Fingel", poly: "30,60 36,59 46,59 53,62 53,66 30,66" },
+                    { id: "5,3", name: "Sunken Dale", poly: "46,59 46,55 51,49 55,50 59,52 57,57 53,62" },
+                    { id: "5,4", name: "Bentwood", poly: "53,62 57,57 59,52 55,50 58,46 64,44 65,48 66,54 65,60 58,64 53,66" },
+                    { id: "5,5", name: "Castleton", poly: "65,48 64,44 66,39 69,39 71,42" },
+                    { id: "5,6", name: "Earthen Pass", poly: "65,48 71,42 72,46 74,46 77,47 76,52 71,54 66,54" }
+                ]
+            },
+            {
+                id: 6, name: "Crystal Mountains", type: "mountain", color: "var(--region-6)",
+                territories: [
+                    { id: "6,1", name: "Blood Rock", poly: "32,35 32,39 36,39 42,33 42,28 39,29 37,33" },
+                    { id: "6,2", name: "Haven", poly: "32,39 32,41 37,42 31,43 30,48 36,45 43,40 46,33 45,25 43,26 42,28 42,33 36,39" },
+                    { id: "6,3", name: "Kilgarren", poly: "30,48 36,45 41,48 49,42 53,40 51,49 46,55 41,53 36,55" },
+                    { id: "6,4", name: "Flintshire", poly: "36,45 41,48 49,42 50,33 50,28 48,28 47,25 45,25 46,33 43,40" },
+                    { id: "6,5", name: "Windfor", poly: "49,42 50,33 50,28 53,27 54,32 58,33 53,40" },
+                    { id: "6,6", name: "Brecknock", poly: "53,40 58,33 59,36 57,43 58,46 55,50 51,49" }
+                ]
+            }
+        ],
+        castles: [
+            { id: "C1", poly: "12,60 16,63 20,63 21,54 17,52 14,52 11,54" },
+            { id: "C2", poly: "23,6 22,10 22,16 26,15 29,15 31,13 32,10 32,4" },
+            { id: "C3", poly: "29,30 28,34 32,35 37,33 39,29 31,28" },
+            { id: "C4", poly: "36,59 46,59 46,55 41,53 36,55" },
+            { id: "C5", poly: "47,21 47,25 48,28 50,28 53,27 54,23 53,20" },
+            { id: "C6", poly: "52,8 55,2 57,5 63,7 62,11 57,12 54,11" },
+            { id: "C7", poly: "57,43 59,36 65,36 66,39 64,44 58,46" },
+            { id: "C8", poly: "74,46 74,41 76,38 79,38 80,43 77,47" }
+        ]
+    };
+
+    /**
+     * GAME ENGINE
+     */
+    const Game = {
+        // Calibration State
+        scale: 10, 
+        offsetX: 0,
+        offsetY: 0,
+        flipY: true, 
+        maxY: 70, // XML Max Height
+
+        init: function() {
+            this.renderMap();
+        },
+        
+        log: function(msg) {
+            const el = document.getElementById('log');
+            if (el) {
+                el.innerHTML += `> ${msg}<br>`;
+                el.scrollTop = el.scrollHeight;
+            } else {
+                console.log(`[Game Log] ${msg}`);
+            }
+        },
+
+        // Display Controls
+        setVectorOpacity: function(val) {
+            document.querySelectorAll('.territory').forEach(el => el.setAttribute('fill-opacity', val));
+        },
+        setImageOpacity: function(val) {
+            const img = document.getElementById('map-image');
+            if(img) img.style.opacity = val;
+        },
+
+        // Calibration Controls
+        setOffset: function(axis, val) {
+            if(axis === 'x') this.offsetX = parseInt(val);
+            if(axis === 'y') this.offsetY = parseInt(val);
+            this.renderMap();
+        },
+        setScale: function(val) {
+            this.scale = parseFloat(val);
+            this.renderMap();
+        },
+        toggleFlipY: function(isChecked) {
+            this.flipY = isChecked;
+            this.renderMap();
+        },
+        resetCalibration: function() {
+            this.scale = 10;
+            this.offsetX = 0;
+            this.offsetY = 0;
+            this.flipY = true;
+            
+            // Update UI Robustly
+            const inputX = document.getElementById('input-offset-x');
+            const inputY = document.getElementById('input-offset-y');
+            const inputScale = document.getElementById('input-scale');
+            const checkFlip = document.getElementById('flipYCheck');
+            
+            if(inputX) inputX.value = 0;
+            if(inputY) inputY.value = 0;
+            if(inputScale) inputScale.value = 10;
+            if(checkFlip) checkFlip.checked = true;
+            
+            this.renderMap();
+        },
+
+        renderMap: function() {
+            const container = document.getElementById('svg-layer');
+            if (!container) return; // Guard
+            container.innerHTML = ''; 
+
+            const svgNS = "http://www.w3.org/2000/svg";
+            const svg = document.createElementNS(svgNS, "svg");
+            
+            const baseWidth = 800;
+            const baseHeight = 700;
+            
+            svg.setAttribute("viewBox", `0 0 ${baseWidth} ${baseHeight}`);
+            svg.setAttribute("width", "100%");
+            svg.setAttribute("height", "100%");
+
+            // Helper to transform points based on calibration
+            const transformPoly = (polyStr) => {
+                return polyStr.split(' ').map(pair => {
+                    let [x, y] = pair.split(',').map(Number);
+                    
+                    // 1. Scale
+                    x = x * this.scale;
+                    y = y * this.scale;
+
+                    // 2. Flip
+                    if (this.flipY) {
+                        y = (this.maxY * this.scale) - y; 
+                    }
+
+                    // 3. Pan/Offset
+                    x += this.offsetX;
+                    y += this.offsetY;
+
+                    return `${x},${y}`;
+                }).join(' ');
+            };
+
+            // Render Territories
+            MAP_DATA.regions.forEach(region => {
+                const group = document.createElementNS(svgNS, "g");
+                group.setAttribute("class", "region-group");
+                
+                region.territories.forEach(terr => {
+                    const poly = document.createElementNS(svgNS, "polygon");
+                    const points = transformPoly(terr.poly);
+
+                    poly.setAttribute("points", points);
+                    poly.setAttribute("fill", region.color);
+                    poly.setAttribute("class", "territory");
+                    poly.setAttribute("id", `terr-${terr.id}`);
+                    poly.dataset.name = terr.name;
+                    poly.dataset.region = region.name;
+                    poly.dataset.type = region.type;
+                    
+                    poly.onclick = (e) => this.handleTerritoryClick(e, terr, region);
+
+                    // Label
+                    const bbox = this.calculateCentroid(points);
+                    const text = document.createElementNS(svgNS, "text");
+                    text.setAttribute("x", bbox.x);
+                    text.setAttribute("y", bbox.y);
+                    text.setAttribute("class", "label");
+                    text.textContent = terr.id.split(',')[1]; 
+
+                    group.appendChild(poly);
+                    group.appendChild(text);
+                });
+                svg.appendChild(group);
+            });
+
+            // Render Castles
+            MAP_DATA.castles.forEach(castle => {
+                const poly = document.createElementNS(svgNS, "polygon");
+                const points = transformPoly(castle.poly);
+
+                poly.setAttribute("points", points);
+                poly.setAttribute("class", "castle");
+                poly.setAttribute("id", castle.id);
+                poly.dataset.name = "Castle " + castle.id;
+                
+                poly.onclick = (e) => this.handleCastleClick(e, castle);
+                
+                // Label
+                const bbox = this.calculateCentroid(points);
+                const text = document.createElementNS(svgNS, "text");
+                text.setAttribute("x", bbox.x);
+                text.setAttribute("y", bbox.y + 10); 
+                text.setAttribute("class", "castle-label");
+                text.textContent = castle.id.replace('C','');
+
+                svg.appendChild(poly);
+                svg.appendChild(text);
+            });
+
+            container.appendChild(svg);
+        },
+
+        calculateCentroid: function(polyStr) {
+            const points = polyStr.split(' ').map(p => {
+                const [x,y] = p.split(',').map(Number);
+                return {x,y};
+            });
+            let x = 0, y = 0;
+            points.forEach(p => { x += p.x; y += p.y; });
+            return { x: x/points.length, y: y/points.length };
+        },
+
+        handleTerritoryClick: function(e, terr, region) {
+            const content = document.getElementById('info-content');
+            if (content) {
+                content.innerHTML = `
+                    <h3>${terr.name}</h3>
+                    <p><span class="tag ${region.type}">${region.type}</span></p>
+                    <p><strong>Region:</strong> ${region.name}</p>
+                    <p><strong>ID:</strong> ${terr.id}</p>
+                    <hr/>
+                    <p><strong>Occupants:</strong> None</p>
+                `;
+            }
+            
+            document.querySelectorAll('.territory').forEach(el => el.style.stroke = "rgba(0,0,0,0.5)");
+            e.target.style.stroke = "white";
+            this.log(`Selected ${terr.name} (${region.name})`);
+        },
+
+        handleCastleClick: function(e, castle) {
+             const content = document.getElementById('info-content');
+             if (content) {
+                content.innerHTML = `
+                    <h3>Castle ${castle.id.replace('C','')}</h3>
+                    <p><span class="tag castle">Castle</span></p>
+                    <hr/>
+                    <p><strong>Occupants:</strong> None</p>
+                `;
+             }
+             this.log(`Selected Castle ${castle.id.replace('C','')}`);
+        },
+
+        populateOrcs: function() {
+            this.log("Rolling dice for Orc Placement...");
+            
+            document.querySelectorAll('.token').forEach(el => el.remove());
+
+            MAP_DATA.regions.forEach(region => {
+                const t1 = region.territories[Math.floor(Math.random() * region.territories.length)];
+                let t2 = region.territories[Math.floor(Math.random() * region.territories.length)];
+                while(t1 === t2) {
+                     t2 = region.territories[Math.floor(Math.random() * region.territories.length)];
+                }
+                
+                this.addToken(t1);
+                this.addToken(t1);
+                this.addToken(t2);
+                this.addToken(t2);
+                
+                this.log(`Orcs spotted in ${region.name}: ${t1.name} and ${t2.name}`);
+            });
+        },
+
+        addToken: function(terrObj) {
+            const poly = document.getElementById(`terr-${terrObj.id}`);
+            if(poly) {
+                // Flash effect
+                const originalFill = poly.getAttribute("fill");
+                poly.style.fill = "#333"; 
+                setTimeout(() => {
+                   const region = MAP_DATA.regions.find(r => r.name === poly.dataset.region);
+                   if (region) poly.style.fill = region.color; 
+                }, 200);
+                
+                // Calculate position based on current Polygon points in DOM
+                const pointsStr = poly.getAttribute("points");
+                const center = this.calculateCentroid(pointsStr);
+                
+                const svg = document.querySelector('svg');
+                if(svg) {
+                    const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                    
+                    circle.setAttribute("cx", center.x + (Math.random()*20 - 10));
+                    circle.setAttribute("cy", center.y + (Math.random()*20 - 10));
+                    circle.setAttribute("r", 4);
+                    circle.setAttribute("fill", "black");
+                    circle.setAttribute("stroke", "white");
+                    circle.setAttribute("stroke-width", "1");
+                    circle.setAttribute("class", "token");
+                    
+                    svg.appendChild(circle);
+                }
+            }
+        },
+        
+        resetBoard: function() {
+            document.querySelectorAll('.token').forEach(el => el.remove());
+            this.log("Board reset.");
+        }
+    };
+
+    // Use DOMContentLoaded to safely access DOM
+    document.addEventListener('DOMContentLoaded', () => {
+        Game.init();
+    });
+
+</script>
+</body>
+</html>

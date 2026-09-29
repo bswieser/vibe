@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mimus AI: Vocal Mimicry</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0f172a; color: #e2e8f0; font-family: 'Inter', sans-serif; }
+        canvas { background-color: #1e293b; border-radius: 0.5rem; box-shadow: inset 0 2px 4px 0 rgb(0 0 0 / 0.05); }
+        .btn { transition: all 0.2s; }
+        .btn:active { transform: scale(0.95); }
+        .disabled { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-8 flex flex-col items-center">
+
+    <div class="max-w-4xl w-full space-y-6">
+        <div class="text-center space-y-2">
+            <h1 class="text-4xl font-bold text-teal-400 tracking-tight">Mimus AI v2</h1>
+            <p class="text-slate-400">Self-Supervised Mimicry with Cadence & Auditory Feedback</p>
+        </div>
+
+        <!-- Controls -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 bg-slate-800 p-4 rounded-xl border border-slate-700">
+            <button id="btnInit" class="btn bg-indigo-600 hover:bg-indigo-500 text-white py-3 px-4 rounded-lg font-semibold flex flex-col items-center justify-center">
+                <span>1. Init Mic</span>
+                <span class="text-xs font-normal text-indigo-200">Start AudioContext</span>
+            </button>
+            <button id="btnRecord" class="btn disabled bg-red-600 hover:bg-red-500 text-white py-3 px-4 rounded-lg font-semibold flex flex-col items-center justify-center">
+                <span id="recordText">2. Record</span>
+                <span class="text-xs font-normal text-red-200">Whistle a sequence</span>
+            </button>
+            <button id="btnTrain" class="btn disabled bg-amber-500 hover:bg-amber-400 text-slate-900 py-3 px-4 rounded-lg font-semibold flex flex-col items-center justify-center">
+                <span>3. Babble</span>
+                <span class="text-xs font-normal text-amber-900">Audio Self-Tuning</span>
+            </button>
+            <button id="btnPlay" class="btn disabled bg-teal-500 hover:bg-teal-400 text-slate-900 py-3 px-4 rounded-lg font-semibold flex flex-col items-center justify-center">
+                <span>4. Mimic</span>
+                <span class="text-xs font-normal text-teal-900">Play Learned Sequence</span>
+            </button>
+        </div>
+
+        <!-- Visualizer -->
+        <div class="relative w-full aspect-video md:aspect-[21/9]">
+            <canvas id="visualizer" class="absolute inset-0 w-full h-full border border-slate-700"></canvas>
+            
+            <div class="absolute top-4 left-4 right-4 flex justify-between pointer-events-none">
+                <div id="statusBadge" class="bg-slate-900/80 backdrop-blur text-xs font-mono text-slate-300 py-1 px-3 rounded-full border border-slate-600">
+                    Status: Idle
+                </div>
+                <div id="metricBadge" class="bg-slate-900/80 backdrop-blur text-xs font-mono text-teal-300 py-1 px-3 rounded-full border border-slate-600 hidden">
+                    Pitch: -- Hz
+                </div>
+            </div>
+            
+            <!-- Training Overlay -->
+            <div id="trainingOverlay" class="absolute inset-0 bg-slate-900/80 backdrop-blur-sm hidden flex-col items-center justify-center rounded-lg border border-slate-700">
+                <h3 class="text-xl font-bold text-amber-400 mb-2">Module D: Auditory Self-Feedback</h3>
+                <div class="w-64 bg-slate-800 rounded-full h-2.5 mb-2 overflow-hidden">
+                    <div id="trainProgress" class="bg-amber-500 h-2.5 rounded-full" style="width: 0%"></div>
+                </div>
+                <p id="trainLog" class="text-sm font-mono text-slate-400">Generation 0 / Syllable 1</p>
+                <p id="plasticityLog" class="text-xs font-mono text-indigo-400 mt-2">Plasticity (η): 1.00</p>
+            </div>
+        </div>
+
+        <!-- Logic Explainers -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm text-slate-400">
+            <div class="bg-slate-800 p-4 rounded-lg border border-slate-700">
+                <strong class="text-slate-200 block mb-1">Cadence & Slides</strong>
+                The "Ear" now captures start/end pitch trajectories and exact timing gaps, allowing it to record "cat call" slides and proper rhythms.
+            </div>
+            <div class="bg-slate-800 p-4 rounded-lg border border-slate-700">
+                <strong class="text-slate-200 block mb-1">Self-Supervised Listening</strong>
+                During babbling, it renders its attempt to a hidden audio buffer, runs pitch detection on its *own* voice, and compares it to memory.
+            </div>
+            <div class="bg-slate-800 p-4 rounded-lg border border-slate-700">
+                <strong class="text-slate-200 block mb-1">Lifecycle Aging</strong>
+                As generations pass, mutation plasticity decays. The pathway "hardens," moving from random exploration to fixed mimicking.
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Core Application State ---
+        let audioCtx;
+        let micStream;
+        let analyser;
+        let isRecording = false;
+        
+        // Modules B & C Memories
+        let targetSequence = []; 
+        let learnedMotorSequence = []; 
+        
+        // Recording State
+        let currentSyllable = [];
+        let isSounding = false;
+        let silenceStartTime = 0;
+        let syllableStartTime = 0;
+        let gapDuration = 0;
+        
+        const VOLUME_THRESHOLD = 0.03; // More sensitive to catch slides
+        
+        // UI Elements
+        const canvas = document.getElementById('visualizer');
+        const ctx = canvas.getContext('2d');
+        const btnInit = document.getElementById('btnInit');
+        const btnRecord = document.getElementById('btnRecord');
+        const recordText = document.getElementById('recordText');
+        const btnTrain = document.getElementById('btnTrain');
+        const btnPlay = document.getElementById('btnPlay');
+        const statusBadge = document.getElementById('statusBadge');
+        const metricBadge = document.getElementById('metricBadge');
+        
+        function resizeCanvas() {
+            canvas.width = canvas.clientWidth;
+            canvas.height = canvas.clientHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // --- Utility: Pitch Detection (Autocorrelation) ---
+        function autoCorrelate(buf, sampleRate) {
+            let SIZE = buf.length;
+            let rms = 0;
+            for (let i = 0; i < SIZE; i++) rms += buf[i] * buf[i];
+            rms = Math.sqrt(rms / SIZE);
+            if (rms < VOLUME_THRESHOLD) return -1;
+
+            let r1 = 0, r2 = SIZE - 1, thres = 0.2;
+            for (let i = 0; i < SIZE / 2; i++) if (Math.abs(buf[i]) < thres) { r1 = i; break; }
+            for (let i = 1; i < SIZE / 2; i++) if (Math.abs(buf[SIZE - i]) < thres) { r2 = SIZE - i; break; }
+
+            buf = buf.slice(r1, r2);
+            SIZE = buf.length;
+
+            let c = new Array(SIZE).fill(0);
+            for (let i = 0; i < SIZE; i++)
+                for (let j = 0; j < SIZE - i; j++)
+                    c[i] = c[i] + buf[j] * buf[j + i];
+
+            let d = 0; while (c[d] > c[d + 1]) d++;
+            let maxval = -1, maxpos = -1;
+            for (let i = d; i < SIZE; i++) {
+                if (c[i] > maxval) { maxval = c[i]; maxpos = i; }
+            }
+            return sampleRate / maxpos;
+        }
+
+        // --- Module C: The Synthesizer (Motor Output) ---
+        class FMSynth {
+            // Core synthesis algorithm shared between Live and Offline rendering
+            static setupNodes(context, cFreqStart, cFreqEnd, mFreq, mIndex, durationMs) {
+                const t = context.currentTime;
+                const dur = durationMs / 1000;
+                
+                const carrier = context.createOscillator();
+                const modulator = context.createOscillator();
+                const modGain = context.createGain();
+                const mainGain = context.createGain();
+
+                modulator.connect(modGain);
+                modGain.connect(carrier.frequency);
+                carrier.connect(mainGain);
+                mainGain.connect(context.destination);
+
+                carrier.type = 'sine';
+                modulator.type = 'sine';
+                
+                // Slide Support (Glissando)
+                carrier.frequency.setValueAtTime(cFreqStart, t);
+                carrier.frequency.linearRampToValueAtTime(cFreqEnd, t + dur);
+                
+                modulator.frequency.setValueAtTime(mFreq, t);
+                modGain.gain.setValueAtTime(mFreq * mIndex, t);
+
+                // Envelope
+                mainGain.gain.setValueAtTime(0, t);
+                mainGain.gain.linearRampToValueAtTime(0.5, t + dur * 0.1);
+                mainGain.gain.linearRampToValueAtTime(0.3, t + dur * 0.8);
+                mainGain.gain.linearRampToValueAtTime(0, t + dur);
+
+                carrier.start(t); modulator.start(t);
+                carrier.stop(t + dur); modulator.stop(t + dur);
+            }
+
+            // Live playback for "babbling" and "mimic"
+            static playLive(audioCtx, cFreqStart, cFreqEnd, mFreq, mIndex, durationMs) {
+                return new Promise(resolve => {
+                    this.setupNodes(audioCtx, cFreqStart, cFreqEnd, mFreq, mIndex, durationMs);
+                    setTimeout(resolve, durationMs);
+                });
+            }
+
+            // Offline rendering to allow the algorithm to "listen" to itself
+            static async renderOffline(sampleRate, cFreqStart, cFreqEnd, mFreq, mIndex, durationMs) {
+                const dur = Math.max(0.05, durationMs / 1000); // min length for buffer
+                const offlineCtx = new OfflineAudioContext(1, sampleRate * dur, sampleRate);
+                this.setupNodes(offlineCtx, cFreqStart, cFreqEnd, mFreq, mIndex, durationMs);
+                const buffer = await offlineCtx.startRendering();
+                return buffer.getChannelData(0);
+            }
+        }
+
+        // --- UI & Event Listeners ---
+
+        btnInit.addEventListener('click', async () => {
+            try {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+                const source = audioCtx.createMediaStreamSource(micStream);
+                analyser = audioCtx.createAnalyser();
+                analyser.fftSize = 2048;
+                source.connect(analyser);
+
+                btnInit.classList.add('hidden');
+                btnRecord.classList.remove('disabled');
+                statusBadge.innerText = "Status: Listening (Mic Active)";
+                metricBadge.classList.remove('hidden');
+                
+                drawIdleLoop();
+            } catch (err) {
+                alert("Microphone access required for Module A (The Ear).");
+            }
+        });
+
+        let animationId;
+        function drawIdleLoop() {
+            if (isRecording) return; 
+            
+            const buf = new Float32Array(analyser.fftSize);
+            analyser.getFloatTimeDomainData(buf);
+            let pitch = autoCorrelate(buf, audioCtx.sampleRate);
+            
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            if (pitch > -1) {
+                metricBadge.innerText = `Pitch: ${Math.round(pitch)} Hz`;
+                let y = canvas.height - (pitch / 2500) * canvas.height;
+                ctx.fillStyle = '#14b8a6'; 
+                ctx.beginPath(); ctx.arc(canvas.width/2, y, 10, 0, Math.PI * 2); ctx.fill();
+            } else {
+                metricBadge.innerText = `Pitch: -- Hz`;
+            }
+            animationId = requestAnimationFrame(drawIdleLoop);
+        }
+
+        btnRecord.addEventListener('click', () => {
+            if (!isRecording) {
+                cancelAnimationFrame(animationId);
+                isRecording = true;
+                targetSequence = [];
+                learnedMotorSequence = [];
+                recordText.innerText = "Stop Recording";
+                btnRecord.classList.replace('bg-red-600', 'bg-slate-600');
+                btnRecord.classList.add('animate-pulse');
+                btnTrain.classList.add('disabled');
+                btnPlay.classList.add('disabled');
+                statusBadge.innerText = "Status: Module A Active (Extracting)";
+                
+                isSounding = false;
+                silenceStartTime = performance.now();
+                recordLoop();
+            } else {
+                isRecording = false;
+                recordText.innerText = "Record";
+                btnRecord.classList.replace('bg-slate-600', 'bg-red-600');
+                btnRecord.classList.remove('animate-pulse');
+                
+                if (targetSequence.length > 0) btnTrain.classList.remove('disabled');
+                
+                statusBadge.innerText = `Status: Extracted ${targetSequence.length} Syllables`;
+                drawSequence(targetSequence, '#3b82f6'); 
+                drawIdleLoop();
+            }
+        });
+
+        function recordLoop() {
+            if (!isRecording) return;
+            const buf = new Float32Array(analyser.fftSize);
+            analyser.getFloatTimeDomainData(buf);
+            let pitch = autoCorrelate(buf, audioCtx.sampleRate);
+            let now = performance.now();
+
+            if (pitch > 200 && pitch < 3000) { 
+                if (!isSounding) {
+                    isSounding = true;
+                    gapDuration = targetSequence.length === 0 ? 0 : now - silenceStartTime;
+                    currentSyllable = [];
+                    syllableStartTime = now;
+                }
+                currentSyllable.push(pitch);
+                silenceStartTime = now; // reset silence counter
+            } else {
+                // If silent for 100ms, finalize the syllable
+                if (isSounding && (now - silenceStartTime > 100)) {
+                    isSounding = false;
+                    if (currentSyllable.length >= 3) {
+                        // Average ends to smooth noise
+                        let sArr = currentSyllable.slice(0, 3);
+                        let eArr = currentSyllable.slice(-3);
+                        let startPitch = sArr.reduce((a,b)=>a+b,0)/sArr.length;
+                        let endPitch = eArr.reduce((a,b)=>a+b,0)/eArr.length;
+                        
+                        targetSequence.push({
+                            startPitch: startPitch,
+                            endPitch: endPitch,
+                            duration: now - syllableStartTime - 100, // actual sound length
+                            gapBefore: gapDuration
+                        });
+                    }
+                    currentSyllable = [];
+                }
+            }
+
+            // Real-time drawing
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            if (currentSyllable.length > 0) {
+                let curP = currentSyllable[currentSyllable.length-1];
+                let y = canvas.height - (curP / 2500) * canvas.height;
+                ctx.fillStyle = '#ef4444'; 
+                ctx.beginPath(); ctx.arc(canvas.width - 50, y, 10, 0, Math.PI*2); ctx.fill();
+            }
+            requestAnimationFrame(recordLoop);
+        }
+
+        // Draws timeline respecting duration and cadence
+        function drawSequence(seq, color) {
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            if (seq.length === 0) return;
+            
+            let totalTime = seq.reduce((acc, syl) => acc + syl.duration + syl.gapBefore, 0);
+            if (totalTime === 0) totalTime = 1;
+
+            let currentX = 0;
+            
+            seq.forEach((syl, i) => {
+                let fStart = syl.startPitch || syl.carrierStart; 
+                let fEnd = syl.endPitch || syl.carrierEnd;
+                
+                let yStart = canvas.height - (fStart / 2500) * canvas.height;
+                let yEnd = canvas.height - (fEnd / 2500) * canvas.height;
+                
+                let gapW = (syl.gapBefore / totalTime) * canvas.width;
+                let durW = (syl.duration / totalTime) * canvas.width;
+                
+                currentX += gapW; // advance past silence
+
+                // Draw background target if applicable
+                if (targetSequence[i] && seq !== targetSequence) {
+                    let tyStart = canvas.height - (targetSequence[i].startPitch / 2500) * canvas.height;
+                    let tyEnd = canvas.height - (targetSequence[i].endPitch / 2500) * canvas.height;
+                    ctx.beginPath();
+                    ctx.moveTo(currentX, tyStart); ctx.lineTo(currentX + durW, tyEnd);
+                    ctx.lineWidth = 20; ctx.lineCap = 'round';
+                    ctx.strokeStyle = 'rgba(59, 130, 246, 0.2)'; ctx.stroke();
+                }
+
+                ctx.beginPath();
+                ctx.moveTo(currentX, yStart);
+                ctx.lineTo(currentX + durW, yEnd);
+                ctx.lineWidth = 10;
+                ctx.lineCap = 'round';
+                ctx.strokeStyle = color;
+                ctx.stroke();
+
+                currentX += durW;
+            });
+        }
+
+
+        // --- Module D: The Evolutionary Babbler (With Auditory Feedback) ---
+        
+        btnTrain.addEventListener('click', async () => {
+            if (targetSequence.length === 0) return;
+            
+            cancelAnimationFrame(animationId);
+            btnTrain.classList.add('disabled');
+            btnRecord.classList.add('disabled');
+            document.getElementById('trainingOverlay').classList.remove('hidden');
+            learnedMotorSequence = [];
+            
+            const POPULATION_SIZE = 12;
+            const GENERATIONS = 8;
+            
+            for (let i = 0; i < targetSequence.length; i++) {
+                const target = targetSequence[i];
+                
+                // Initialize Population (Random parameters)
+                let population = Array.from({length: POPULATION_SIZE}, () => ({
+                    carrierStart: Math.random() * 2000 + 200,
+                    carrierEnd: Math.random() * 2000 + 200,
+                    mod: Math.random() * 500,
+                    index: Math.random() * 10
+                }));
+                
+                let plasticity = 1.0; 
+
+                for (let gen = 0; gen < GENERATIONS; gen++) {
+                    // UI Update
+                    document.getElementById('trainLog').innerText = `Syllable ${i+1}/${targetSequence.length} | Gen ${gen+1}/${GENERATIONS}`;
+                    document.getElementById('plasticityLog').innerText = `Plasticity (η): ${plasticity.toFixed(3)}`;
+                    document.getElementById('trainProgress').style.width = `${((i * GENERATIONS + gen) / (targetSequence.length * GENERATIONS)) * 100}%`;
+                    
+                    // --- THE CHEAT: Auditory Self-Feedback Loop ---
+                    // Render the population's parameters to hidden audio buffers and run autocorrelation
+                    for (let ind of population) {
+                        let audioData = await FMSynth.renderOffline(audioCtx.sampleRate, ind.carrierStart, ind.carrierEnd, ind.mod, ind.index, target.duration);
+                        
+                        // Extract actual produced pitches (Start and End of the slide)
+                        let half = Math.floor(audioData.length / 2);
+                        let pStart = autoCorrelate(audioData.slice(0, half), audioCtx.sampleRate);
+                        let pEnd = autoCorrelate(audioData.slice(half), audioCtx.sampleRate);
+                        
+                        // Penalty if synthesis generated un-pitchable noise
+                        if (pStart === -1) pStart = 0;
+                        if (pEnd === -1) pEnd = 0;
+                        
+                        let diffStart = Math.abs(pStart - target.startPitch);
+                        let diffEnd = Math.abs(pEnd - target.endPitch);
+                        
+                        // Fitness based on actual auditory feedback
+                        ind.fitness = 10000 / ((diffStart + diffEnd) + 1);
+                        if (pStart === 0 || pEnd === 0) ind.fitness /= 10; // Severe noise penalty
+                    }
+                    
+                    population.sort((a, b) => b.fitness - a.fitness);
+                    let best = population[0];
+
+                    // Visual Feedback of Babble Attempt
+                    ctx.fillStyle = '#1e293b'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    
+                    let tyStart = canvas.height - (target.startPitch / 2500) * canvas.height;
+                    let tyEnd = canvas.height - (target.endPitch / 2500) * canvas.height;
+                    ctx.beginPath(); ctx.moveTo(0, tyStart); ctx.lineTo(canvas.width, tyEnd);
+                    ctx.lineWidth = 4; ctx.strokeStyle = '#3b82f6'; ctx.stroke();
+
+                    let byStart = canvas.height - (best.carrierStart / 2500) * canvas.height;
+                    let byEnd = canvas.height - (best.carrierEnd / 2500) * canvas.height;
+                    ctx.beginPath(); ctx.moveTo(0, byStart); ctx.lineTo(canvas.width, byEnd);
+                    ctx.lineWidth = 10; ctx.strokeStyle = '#f59e0b'; ctx.stroke();
+                    
+                    // Play babble sound occasionally to let user hear the tuning
+                    if (gen % 3 === 0 || gen === GENERATIONS - 1) {
+                        await FMSynth.playLive(audioCtx, best.carrierStart, best.carrierEnd, best.mod, best.index, 100);
+                        await new Promise(r => setTimeout(r, 50));
+                    }
+
+                    // Breed next generation
+                    let nextGen = [best]; 
+                    for(let p=1; p<POPULATION_SIZE; p++) {
+                        let r = 500 * plasticity;
+                        nextGen.push({
+                            carrierStart: Math.max(100, best.carrierStart + (Math.random() * 2 - 1) * r),
+                            carrierEnd: Math.max(100, best.carrierEnd + (Math.random() * 2 - 1) * r),
+                            mod: Math.max(10, best.mod + (Math.random() * 2 - 1) * (100 * plasticity)),
+                            index: Math.max(0, best.index + (Math.random() * 2 - 1) * (2 * plasticity))
+                        });
+                    }
+                    population = nextGen;
+                    plasticity *= 0.6; // Aging decay
+                }
+                
+                let finalBest = population[0];
+                learnedMotorSequence.push({
+                    carrierStart: finalBest.carrierStart,
+                    carrierEnd: finalBest.carrierEnd,
+                    mod: finalBest.mod,
+                    index: finalBest.index,
+                    duration: target.duration,
+                    gapBefore: target.gapBefore
+                });
+            }
+            
+            document.getElementById('trainingOverlay').classList.add('hidden');
+            btnPlay.classList.remove('disabled');
+            btnRecord.classList.remove('disabled');
+            btnTrain.classList.remove('disabled');
+            statusBadge.innerText = "Status: Motor Pathway Hardened";
+            
+            drawSequence(learnedMotorSequence, '#14b8a6');
+            drawIdleLoop();
+        });
+
+        // --- Module B -> C: The Playback (Mimicry) ---
+        
+        btnPlay.addEventListener('click', async () => {
+            if (learnedMotorSequence.length === 0) return;
+            
+            cancelAnimationFrame(animationId);
+            btnPlay.classList.add('disabled');
+            btnRecord.classList.add('disabled');
+            btnTrain.classList.add('disabled');
+            statusBadge.innerText = "Status: Mimicking (HVC->RA active)";
+            
+            drawSequence(learnedMotorSequence, '#14b8a6');
+            
+            for (let i = 0; i < learnedMotorSequence.length; i++) {
+                let note = learnedMotorSequence[i];
+                
+                // Wait for rhythmic gap
+                if (note.gapBefore > 0) {
+                    await new Promise(r => setTimeout(r, note.gapBefore));
+                }
+                
+                // Play specific cadence & slide
+                await FMSynth.playLive(audioCtx, note.carrierStart, note.carrierEnd, note.mod, note.index, note.duration);
+            }
+            
+            btnPlay.classList.remove('disabled');
+            btnRecord.classList.remove('disabled');
+            btnTrain.classList.remove('disabled');
+            statusBadge.innerText = "Status: Idle";
+            drawIdleLoop();
+        });
+
+    </script>
+</body>
+</html>

@@ -1,0 +1,179 @@
+# Sample JSnakeClient Config - v0.1 B.Wieser
+#
+# sundry settings
+#
+ROCKS    25,25,25,25       # distribution of obstacle images 1 to 4
+GRASS    60,25,10,5        # distribution of of default background
+#
+# images
+#
+IMAGES   "cycles/"         # path to the images
+#
+HAPPY1   "kill1.gif"      # name or URL of the first happy frame
+HAPPY2   "kill2.gif"
+HAPPY3   "kill3.gif"
+HAPPY4   "kill4.gif"
+ROCK1    "wall1.gif"       # name or URL of the first rock frame
+ROCK2    "wall2.gif"
+ROCK3    "wall3.gif"
+ROCK4    "wall4.gif"
+GRASS1   "bg1.gif"      # its getting obvious right?
+GRASS2   "bg2.gif"
+GRASS3   "bg3.gif"
+GRASS4   "bg4.gif"
+FRUIT11  "pp1.gif"        # fruit might animate in future
+FRUIT21  "pp2.gif"
+FRUIT31  "pp3.gif"
+FRUIT41  "pp4.gif"
+# s1
+SNAKE11  "s11.gif"       # head up
+SNAKE12  "s12.gif"       # head left
+SNAKE13  "s13.gif"       # head right
+SNAKE14  "s14.gif"       # head down
+SNAKE15  "s15.gif"       # bottom-right segment
+SNAKE16  "s16.gif"       # bottom-left segment
+SNAKE17  "s17.gif"       # top-right segment
+SNAKE18  "s18.gif"       # top-left segment
+SNAKE19  "s19.gif"       # horizontal segment
+SNAKE110 "s110.gif"      # vertical segment
+SNAKE111 "s111.gif"      # tail up (matches head direction)
+SNAKE112 "s112.gif"      # tail left
+SNAKE113 "s113.gif"      # tail right
+SNAKE114 "s114.gif"      # tail down
+# s2
+SNAKE21  "s21.gif"       # head up
+SNAKE22  "s22.gif"       # head left
+SNAKE23  "s23.gif"       # head right
+SNAKE24  "s24.gif"       # head down
+SNAKE25  "s25.gif"       # bottom-right segment
+SNAKE26  "s26.gif"       # bottom-left segment
+SNAKE27  "s27.gif"       # top-right segment
+SNAKE28  "s28.gif"       # top-left segment
+SNAKE29  "s29.gif"       # horizontal segment
+SNAKE210 "s210.gif"      # vertical segment
+SNAKE211 "s211.gif"      # tail up (matches head direction)
+SNAKE212 "s212.gif"      # tail left
+SNAKE213 "s213.gif"      # tail right
+SNAKE214 "s214.gif"      # tail down
+# s3
+SNAKE31  "s31.gif"       # head up
+SNAKE32  "s32.gif"       # head left
+SNAKE33  "s33.gif"       # head right
+SNAKE34  "s34.gif"       # head down
+SNAKE35  "s35.gif"       # bottom-right segment
+SNAKE36  "s36.gif"       # bottom-left segment
+SNAKE37  "s37.gif"       # top-right segment
+SNAKE38  "s38.gif"       # top-left segment
+SNAKE39  "s39.gif"       # horizontal segment
+SNAKE310 "s310.gif"      # vertical segment
+SNAKE311 "s311.gif"      # tail up (matches head direction)
+SNAKE312 "s312.gif"      # tail left
+SNAKE313 "s313.gif"      # tail right
+SNAKE314 "s314.gif"      # tail down
+# s4
+SNAKE41  "s41.gif"       # head up
+SNAKE42  "s42.gif"       # head left
+SNAKE43  "s43.gif"       # head right
+SNAKE44  "s44.gif"       # head down
+SNAKE45  "s45.gif"       # bottom-right segment
+SNAKE46  "s46.gif"       # bottom-left segment
+SNAKE47  "s47.gif"       # top-right segment
+SNAKE48  "s48.gif"       # top-left segment
+SNAKE49  "s49.gif"       # horizontal segment
+SNAKE410 "s410.gif"      # vertical segment
+SNAKE411 "s411.gif"      # tail up (matches head direction)
+SNAKE412 "s412.gif"      # tail left
+SNAKE413 "s413.gif"      # tail right
+SNAKE414 "s414.gif"      # tail down
+# s5
+SNAKE51  "s51.gif"       # head up
+SNAKE52  "s52.gif"       # head left
+SNAKE53  "s53.gif"       # head right
+SNAKE54  "s54.gif"       # head down
+SNAKE55  "s55.gif"       # bottom-right segment
+SNAKE56  "s56.gif"       # bottom-left segment
+SNAKE57  "s57.gif"       # top-right segment
+SNAKE58  "s58.gif"       # top-left segment
+SNAKE59  "s59.gif"       # horizontal segment
+SNAKE510 "s510.gif"      # vertical segment
+SNAKE511 "s511.gif"      # tail up (matches head direction)
+SNAKE512 "s512.gif"      # tail left
+SNAKE513 "s513.gif"      # tail right
+SNAKE514 "s514.gif"      # tail down
+# s6
+SNAKE61  "s61.gif"       # head up
+SNAKE62  "s62.gif"       # head left
+SNAKE63  "s63.gif"       # head right
+SNAKE64  "s64.gif"       # head down
+SNAKE65  "s65.gif"       # bottom-right segment
+SNAKE66  "s66.gif"       # bottom-left segment
+SNAKE67  "s67.gif"       # top-right segment
+SNAKE68  "s68.gif"       # top-left segment
+SNAKE69  "s69.gif"       # horizontal segment
+SNAKE610 "s610.gif"      # vertical segment
+SNAKE611 "s611.gif"      # tail up (matches head direction)
+SNAKE612 "s612.gif"      # tail left
+SNAKE613 "s613.gif"      # tail right
+SNAKE614 "s614.gif"      # tail down
+# s7
+SNAKE71  "s71.gif"       # head up
+SNAKE72  "s72.gif"       # head left
+SNAKE73  "s73.gif"       # head right
+SNAKE74  "s74.gif"       # head down
+SNAKE75  "s75.gif"       # bottom-right segment
+SNAKE76  "s76.gif"       # bottom-left segment
+SNAKE77  "s77.gif"       # top-right segment
+SNAKE78  "s78.gif"       # top-left segment
+SNAKE79  "s79.gif"       # horizontal segment
+SNAKE710 "s710.gif"      # vertical segment
+SNAKE711 "s711.gif"      # tail up (matches head direction)
+SNAKE712 "s712.gif"      # tail left
+SNAKE713 "s713.gif"      # tail right
+SNAKE714 "s714.gif"      # tail down
+# s8
+SNAKE81  "s81.gif"       # head up
+SNAKE82  "s82.gif"       # head left
+SNAKE83  "s83.gif"       # head right
+SNAKE84  "s84.gif"       # head down
+SNAKE85  "s85.gif"       # bottom-right segment
+SNAKE86  "s86.gif"       # bottom-left segment
+SNAKE87  "s87.gif"       # top-right segment
+SNAKE88  "s88.gif"       # top-left segment
+SNAKE89  "s89.gif"       # horizontal segment
+SNAKE810 "s810.gif"      # vertical segment
+SNAKE811 "s811.gif"      # tail up (matches head direction)
+SNAKE812 "s812.gif"      # tail left
+SNAKE813 "s813.gif"      # tail right
+SNAKE814 "s814.gif"      # tail down
+# dead
+DEAD1  "dead1.gif"       # head up
+DEAD2  "dead2.gif"       # head left
+DEAD3  "dead3.gif"       # head right
+DEAD4  "dead4.gif"       # head down
+DEAD5  "dead5.gif"       # bottom-right segment
+DEAD6  "dead6.gif"       # bottom-left segment
+DEAD7  "dead7.gif"       # top-right segment
+DEAD8  "dead8.gif"       # top-left segment
+DEAD9  "dead9.gif"       # horizontal segment
+DEAD10 "dead10.gif"      # vertical segment
+DEAD11 "dead11.gif"      # tail up (matches head direction)
+DEAD12 "dead12.gif"      # tail left
+DEAD13 "dead13.gif"      # tail right
+DEAD14 "dead14.gif"      # tail down
+#
+# keyboard config
+#
+#PLAYERS   1                # how many players (1 or 2)
+PLAYER1N 'w'               # nort
+PLAYER1E 'd'               # east
+PLAYER1W 'a'               # west
+PLAYER1S 's'               # south
+PLAYER1L 'z'               # turn left
+PLAYER1R 'x'               # turn right
+#PLAYER2U 'w'
+#PLAYER2L 'a'
+#PLAYER2R 'd'
+#PLAYER2D 's'
+#PLAYER2< 'z'
+#PLAYER2> 'x'
+

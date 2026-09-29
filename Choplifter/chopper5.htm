@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Apache - Advanced Animation Controls</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #000;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            font-family: 'Inter', sans-serif;
+            color: #fff;
+        }
+        #app-container {
+            display: flex;
+            flex-grow: 1; /* Main container for 3D/2D views and controls sidebar */
+            width: 100%;
+            min-height: 0;
+        }
+        #main-content-area {
+            display: flex;
+            flex-direction: column;
+            flex-grow: 1; /* Area for 3D and 2D views */
+            min-width: 0;
+        }
+        #top-view-container {
+            display: flex;
+            flex-grow: 1; /* Takes up available vertical space in main-content-area */
+            width: 100%;
+            min-height: 0;
+        }
+        .view-panel { /* For 3D and main 2D SVG render */
+            flex: 1;
+            position: relative;
+            border: 1px solid #222;
+            overflow: hidden;
+        }
+        .view-panel h3 {
+            position: absolute; top: 5px; left: 50%; transform: translateX(-50%);
+            margin: 0; padding: 5px 10px; background-color: rgba(0,0,0,0.7);
+            border-radius: 5px; font-size: 14px; z-index: 10;
+        }
+        canvas { display: block; width: 100%; height: 100%; }
+
+        #controls-sidebar {
+            width: 280px; /* Fixed width for the sidebar */
+            padding: 10px;
+            background-color: rgba(15,15,15,0.95);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            box-sizing: border-box;
+            overflow-y: auto;
+            height: 100%; /* Make sidebar take full height of app-container */
+            border-left: 2px solid #333;
+        }
+
+        #svg-text-output-panel { /* Panel for SVG text output */
+            height: 100px; /* Fixed height */
+            padding: 5px;
+            background-color: #0a0a0a;
+            border-top: 1px solid #222;
+        }
+        #svg-output { /* Textarea itself */
+            width: 100%; height: calc(100% - 10px); background-color: #111; color: #ddd;
+            border: 1px solid #444; border-radius: 5px; font-family: monospace;
+            font-size: 9px; padding: 5px; box-sizing: border-box; resize: none;
+        }
+
+        #film-strip-panel {
+            height: 150px; /* Fixed height for the film strip */
+            background-color: #101010;
+            border-top: 2px solid #333;
+            display: flex;
+            align-items: center;
+            padding: 5px;
+            overflow-x: auto; /* Horizontal scrolling for frames */
+            overflow-y: hidden;
+        }
+        #film-strip-playback-container {
+            min-width: 120px; height: 120px;
+            border: 1px dashed #444; margin-right: 10px;
+            display: flex; align-items: center; justify-content: center;
+            background-color: #181818;
+        }
+        #filmStripPlaybackCanvas { width: 100px; height: 100px; }
+
+        #film-strip-frames-container {
+            display: flex;
+            gap: 5px;
+            height: 100%;
+            align-items: center;
+        }
+        .film-strip-frame {
+            min-width: 100px; height: 100px;
+            border: 1px solid #555;
+            background-color: #222;
+            cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            overflow: hidden; /* Clip content if SVG is larger */
+        }
+        .film-strip-frame canvas { width: 90px; height: 90px; } /* Smaller canvas for thumbnail */
+        .film-strip-frame:hover { border-color: #888; }
+        .film-strip-frame.selected { border-color: #00aaff; border-width: 2px; }
+
+
+        /* Control Button Styling (mostly same) */
+        #file-io-container, #button-controls-container, #animation-controls-container, #svg-export-controls-container, #animation-io-container {
+            display: flex; flex-wrap: wrap; justify-content: center;
+            align-items: flex-start; gap: 8px; padding: 5px 0;
+        }
+        .control-button, #import-glb-label, #import-anim-label {
+            background-color: #333; color: #fff; border: 1px solid #555;
+            padding: 8px 10px; border-radius: 6px; font-size: 12px;
+            cursor: pointer; transition: background-color 0.2s ease;
+            min-width: 80px; text-align: center; width: calc(50% - 5px); /* For two buttons per row in sidebar */
+            box-sizing: border-box;
+        }
+         .control-button.full-width { width: calc(100% - 10px); }
+
+        .control-button:hover, #import-glb-label:hover, #import-anim-label:hover { background-color: #555; }
+        .control-button:active, #import-glb-label:active, #import-anim-label:active { background-color: #222; }
+
+        .button-group {
+            display: flex; flex-direction: column; align-items: center; width: 100%;
+            gap: 5px; padding: 8px; border: 1px solid #2a2a2a; border-radius: 5px;
+            background-color: #1c1c1c;
+        }
+        .button-group span { font-size: 11px; color: #ccc; margin-bottom: 3px; width:100%; text-align: center;}
+        .button-group div { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; width:100%;}
+        .button-group input[type="number"] {
+            width: 80px; padding: 5px; background-color: #222; color: #fff; border: 1px solid #555;
+            border-radius: 4px; text-align: center; font-size: 12px;
+        }
+
+        .hidden { display: none !important; }
+        #import-glb, #import-anim { display: none; }
+    </style>
+</head>
+<body>
+    <div id="app-container">
+        <div id="main-content-area">
+            <div id="top-view-container">
+                <div id="panel-3d" class="view-panel">
+                    <h3>3D View</h3>
+                </div>
+                <div id="panel-2d-svg-render" class="view-panel">
+                    <h3>2D SVG Render (Current/Selected/Animated)</h3>
+                    <canvas id="currentSvgRenderCanvas"></canvas>
+                </div>
+            </div>
+            <div id="svg-text-output-panel">
+                 <textarea id="svg-output" readonly placeholder="SVG code will appear here..."></textarea>
+            </div>
+        </div>
+
+        <div id="controls-sidebar">
+            <div id="file-io-container">
+                <div class="button-group">
+                    <span>3D Model I/O</span>
+                    <div>
+                        <input type="file" id="import-glb" accept=".glb,.gltf">
+                        <label for="import-glb" id="import-glb-label" class="control-button">Import GLB</label>
+                        <button id="export-glb" class="control-button">Export GLB</button>
+                    </div>
+                </div>
+            </div>
+            <div id="button-controls-container">
+                <div class="button-group">
+                    <span>Helicopter Controls</span>
+                    <div><button id="yaw-left" class="control-button">Yaw Left</button><button id="yaw-right" class="control-button">Yaw Right</button></div>
+                    <div><button id="pitch-up" class="control-button">Pitch Up</button><button id="pitch-down" class="control-button">Pitch Down</button></div>
+                    <div><button id="roll-left" class="control-button">Roll Left</button><button id="roll-right" class="control-button">Roll Right</button></div>
+                    <div><button id="zoom-in" class="control-button">Zoom In</button><button id="zoom-out" class="control-button">Zoom Out</button></div>
+                </div>
+            </div>
+            <div id="animation-controls-container">
+                 <div class="button-group">
+                    <span>Global Animation Control</span>
+                    <div><button id="toggle-animation" class="control-button">Pause Animation</button><button id="step-animation" class="control-button hidden">Step Rotors</button></div>
+                </div>
+            </div>
+            <div id="svg-export-controls-container">
+                <div class="button-group">
+                    <span>SVG Generation</span>
+                    <div>
+                        <button id="svg-full" class="control-button">SVG (Full)</button>
+                        <button id="svg-depth" class="control-button">SVG (Depth)</button>
+                    </div>
+                    <div>
+                        <button id="svg-simplified" class="control-button">SVG (Simplified)</button>
+                        <button id="export-svg-text" class="control-button">Export SVG File</button>
+                    </div>
+                </div>
+            </div>
+             <div id="animation-io-container">
+                <div class="button-group">
+                    <span>2D Animation Strip</span>
+                     <div><button id="add-animation-frame" class="control-button full-width">Add Current SVG to Film Strip</button></div>
+                     <div>
+                        <input type="file" id="import-anim" accept=".json">
+                        <label for="import-anim" id="import-anim-label" class="control-button">Load Anim (JSON)</label>
+                        <button id="export-anim" class="control-button">Save Anim (JSON)</button>
+                    </div>
+                    <div>
+                        <label for="animation-delay" style="font-size:11px; color: #ccc; margin-right: 5px;">Anim Delay (ms):</label>
+                        <input type="number" id="animation-delay" value="500" min="50" step="50">
+                    </div>
+                     <div><button id="toggle-main-2d-animation" class="control-button full-width">Play Full Anim in 2D View</button></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="film-strip-panel">
+        <div id="film-strip-playback-container">
+            <canvas id="filmStripPlaybackCanvas"></canvas>
+        </div>
+        <div id="film-strip-frames-container">
+            </div>
+    </div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/jsm/"
+            }
+        }
+    </script>
+    <script type="module">
+        import * as THREE from 'three';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+
+        let scene, camera, renderer, helicopter;
+        let mainRotorBladesGroup, tailRotorBladesGroup;
+        let currentSvgRenderCanvas, currentSvgRenderCtx;
+        let filmStripPlaybackCanvas, filmStripPlaybackCtx;
+        const rotationSpeed = 0.05, rotorSpinSpeed = 0.2, zoomSpeed = 0.5;
+        let isCtrlPressed = false;
+        let isGlobalAnimationPlaying = true; // For 3D rotors and film strip preview
+        const EPSILON = 0.1;
+
+        let animationFrames = []; 
+        let currentFilmStripPlaybackFrame = 0; 
+        let filmStripPlaybackTimeout;
+
+        let isMain2DAnimationPlaying = false; 
+        let main2DAnimationCurrentFrame = 0;  
+        let main2DAnimationTimeout;
+
+        function init() {
+            scene = new THREE.Scene();
+            const panel3d = document.getElementById('panel-3d');
+            camera = new THREE.PerspectiveCamera(75, panel3d.clientWidth / panel3d.clientHeight, 0.1, 1000);
+            camera.position.set(0, 7, 18);
+            camera.lookAt(scene.position);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(panel3d.clientWidth, panel3d.clientHeight);
+            panel3d.appendChild(renderer.domElement);
+
+            currentSvgRenderCanvas = document.getElementById('currentSvgRenderCanvas');
+            currentSvgRenderCtx = currentSvgRenderCanvas.getContext('2d');
+            filmStripPlaybackCanvas = document.getElementById('filmStripPlaybackCanvas');
+            filmStripPlaybackCtx = filmStripPlaybackCanvas.getContext('2d');
+
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
+            scene.add(ambientLight);
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.7);
+            directionalLight.position.set(5, 10, 7.5);
+            scene.add(directionalLight);
+
+            helicopter = createApacheHelicopter();
+            scene.add(helicopter);
+
+            setupEventListeners();
+            onWindowResize(); 
+            startFilmStripPlayback(); 
+        }
+
+        function createApacheHelicopter() {
+            const helicopterGroup = new THREE.Group();
+            helicopterGroup.name = "ApacheHelicopter_Original"; 
+            const wireframeMaterial = new THREE.LineBasicMaterial({ color: 0xff4500, linewidth: 1.5 });
+            const detailMaterial = new THREE.LineBasicMaterial({ color: 0xff6347, linewidth: 1 });
+
+            function createWireframeMesh(geometry, material = wireframeMaterial) {
+                const edges = new THREE.EdgesGeometry(geometry);
+                const lineSegments = new THREE.LineSegments(edges, material);
+                lineSegments.userData.isOriginalWireframe = true; 
+                return lineSegments;
+            }
+            // 1. Main Fuselage
+            const fuselageBaseGeometry = new THREE.BoxGeometry(7, 1.8, 2.2);
+            const fuselageBase = createWireframeMesh(fuselageBaseGeometry);
+            fuselageBase.position.y = 0.5; fuselageBase.name = "FuselageBase"; helicopterGroup.add(fuselageBase);
+            // 2. Cockpit Area
+            const cockpitFrontGeom = new THREE.BoxGeometry(2, 1.2, 1.3);
+            const cockpitFront = createWireframeMesh(cockpitFrontGeom, detailMaterial);
+            cockpitFront.position.set(2.8, 1.1, 0); cockpitFront.name = "CockpitFront"; helicopterGroup.add(cockpitFront);
+            const cockpitRearGeom = new THREE.BoxGeometry(1.8, 1.4, 1.2);
+            const cockpitRear = createWireframeMesh(cockpitRearGeom, detailMaterial);
+            cockpitRear.position.set(1.2, 1.3, 0); cockpitRear.name = "CockpitRear"; helicopterGroup.add(cockpitRear);
+            // 3. Engine Nacelles/Fairings
+            const engineNacelleGeom = new THREE.CylinderGeometry(0.6, 0.5, 3, 8);
+            const engineNacelleLeft = createWireframeMesh(engineNacelleGeom);
+            engineNacelleLeft.rotation.z = Math.PI / 2; engineNacelleLeft.position.set(0, 1.5, -1.2); engineNacelleLeft.name = "EngineNacelleLeft"; helicopterGroup.add(engineNacelleLeft);
+            const engineNacelleRight = createWireframeMesh(engineNacelleGeom);
+            engineNacelleRight.rotation.z = Math.PI / 2; engineNacelleRight.position.set(0, 1.5, 1.2); engineNacelleRight.name = "EngineNacelleRight"; helicopterGroup.add(engineNacelleRight);
+            // 4. Tail Boom
+            const tailBoomGeom = new THREE.CylinderGeometry(0.4, 0.25, 5.5, 8);
+            const tailBoom = createWireframeMesh(tailBoomGeom);
+            tailBoom.rotation.z = Math.PI / 2; tailBoom.position.set(-5.7, 1.0, 0); tailBoom.name = "TailBoom"; helicopterGroup.add(tailBoom);
+            // 5. Tail Fin
+            const tailFinShape = new THREE.Shape(); tailFinShape.moveTo(0,0); tailFinShape.lineTo(1.5,0); tailFinShape.lineTo(0.5,2.5); tailFinShape.lineTo(0,2); tailFinShape.lineTo(0,0);
+            const tailFinExtrudeSettings = { depth: 0.2, bevelEnabled: false }; const tailFinGeom = new THREE.ExtrudeGeometry(tailFinShape, tailFinExtrudeSettings);
+            const tailFin = createWireframeMesh(tailFinGeom, detailMaterial); tailFin.position.set(-8.2, 0.8, -0.1); tailFin.rotation.y = Math.PI; tailFin.name = "TailFin"; helicopterGroup.add(tailFin);
+            // 6. Tail Rotor
+            const tailRotorHubGeom = new THREE.CylinderGeometry(0.15, 0.15, 0.3, 6);
+            const tailRotorHub = createWireframeMesh(tailRotorHubGeom); tailRotorHub.rotation.x = Math.PI / 2; tailRotorHub.position.set(-8.3, 2.0, 0.2); tailRotorHub.name = "TailRotorHub"; helicopterGroup.add(tailRotorHub);
+            tailRotorBladesGroup = new THREE.Group(); tailRotorBladesGroup.name = "TailRotorBladesGroup"; tailRotorBladesGroup.position.copy(tailRotorHub.position); helicopterGroup.add(tailRotorBladesGroup);
+            const tailBladeGeom = new THREE.BoxGeometry(0.05, 1.2, 0.02);
+            for (let i = 0; i < 4; i++) { const tailBlade = createWireframeMesh(tailBladeGeom, detailMaterial); tailBlade.rotation.z = (Math.PI / 2) * i + Math.PI / 4; tailBlade.position.set(0,0,0); tailBlade.name = `TailBlade${i}`; tailRotorBladesGroup.add(tailBlade); }
+            // 7. Main Rotor
+            const mainRotorMastGeom = new THREE.CylinderGeometry(0.2, 0.2, 0.8, 8);
+            const mainRotorMast = createWireframeMesh(mainRotorMastGeom); mainRotorMast.position.set(0, 2.5, 0); mainRotorMast.name = "MainRotorMast"; helicopterGroup.add(mainRotorMast);
+            const mainRotorHubGeom = new THREE.CylinderGeometry(0.5, 0.4, 0.5, 12);
+            const mainRotorHub = createWireframeMesh(mainRotorHubGeom); mainRotorHub.position.set(0, 2.9 + 0.25, 0); mainRotorHub.name = "MainRotorHub"; helicopterGroup.add(mainRotorHub);
+            mainRotorBladesGroup = new THREE.Group(); mainRotorBladesGroup.name = "MainRotorBladesGroup"; mainRotorBladesGroup.position.copy(mainRotorHub.position); helicopterGroup.add(mainRotorBladesGroup);
+            const mastSightGeom = new THREE.CylinderGeometry(0.6, 0.7, 0.4, 12);
+            const mastSight = createWireframeMesh(mastSightGeom, detailMaterial); mastSight.position.set(0, 2.9 + 0.25 + 0.4, 0); mastSight.name = "MastSight"; helicopterGroup.add(mastSight);
+            const bladeGeom = new THREE.BoxGeometry(8, 0.1, 0.4);
+            for (let i = 0; i < 4; i++) { const blade = createWireframeMesh(bladeGeom); blade.rotation.y = (Math.PI / 2) * i; blade.position.set(0, 0, 0); blade.name = `MainBlade${i}`; mainRotorBladesGroup.add(blade); }
+            // 9. Stub Wings
+            const stubWingShape = new THREE.Shape(); stubWingShape.moveTo(0, 0.5); stubWingShape.lineTo(2.5, 0.2); stubWingShape.lineTo(2.5, -0.2); stubWingShape.lineTo(0, -0.5); stubWingShape.lineTo(0, 0.5);
+            const stubWingExtrudeSettings = { depth: 0.3, bevelEnabled: false }; const stubWingGeom = new THREE.ExtrudeGeometry(stubWingShape, stubWingExtrudeSettings);
+            const stubWingLeft = createWireframeMesh(stubWingGeom, detailMaterial); stubWingLeft.rotation.x = Math.PI / 2; stubWingLeft.position.set(0.5, 0.6, -1.1); stubWingLeft.name = "StubWingLeft"; helicopterGroup.add(stubWingLeft);
+            const stubWingRight = createWireframeMesh(stubWingGeom, detailMaterial); stubWingRight.rotation.x = Math.PI / 2; stubWingRight.rotation.z = Math.PI; stubWingRight.position.set(0.5, 0.6, 1.1); stubWingRight.name = "StubWingRight"; helicopterGroup.add(stubWingRight);
+            const pylonGeom = new THREE.BoxGeometry(0.2, 0.5, 0.2);
+            const pylon1L = createWireframeMesh(pylonGeom); pylon1L.position.set(0.5, 0.2, -1.1 - 0.8); pylon1L.name = "PylonLeft"; helicopterGroup.add(pylon1L);
+            const pylon1R = createWireframeMesh(pylonGeom); pylon1R.position.set(0.5, 0.2, 1.1 + 0.8); pylon1R.name = "PylonRight"; helicopterGroup.add(pylon1R);
+            // 10. Chin Turret
+            const chinTurretGeom = new THREE.SphereGeometry(0.5, 8, 6);
+            const chinTurret = createWireframeMesh(chinTurretGeom, detailMaterial); chinTurret.position.set(3.3, -0.3, 0); chinTurret.name = "ChinTurret"; helicopterGroup.add(chinTurret);
+            
+            helicopterGroup.scale.set(0.9, 0.9, 0.9);
+            helicopterGroup.position.y = 0.5;
+            return helicopterGroup;
+        }
+
+        function setupEventListeners() {
+            document.addEventListener('keydown', onKeyDown);
+            document.addEventListener('keyup', onKeyUp);
+            window.addEventListener('resize', onWindowResize);
+
+            document.getElementById('yaw-left').addEventListener('click', () => rotateHelicopter('yaw-left'));
+            document.getElementById('yaw-right').addEventListener('click', () => rotateHelicopter('yaw-right'));
+            document.getElementById('pitch-up').addEventListener('click', () => rotateHelicopter('pitch-up'));
+            document.getElementById('pitch-down').addEventListener('click', () => rotateHelicopter('pitch-down'));
+            document.getElementById('roll-left').addEventListener('click', () => rotateHelicopter('roll-left'));
+            document.getElementById('roll-right').addEventListener('click', () => rotateHelicopter('roll-right'));
+            document.getElementById('zoom-in').addEventListener('click', () => zoomCamera(1)); 
+            document.getElementById('zoom-out').addEventListener('click', () => zoomCamera(-1)); 
+            
+            document.getElementById('toggle-animation').addEventListener('click', toggleGlobalAnimation); 
+            document.getElementById('step-animation').addEventListener('click', stepRotorAnimation); 
+            
+            document.getElementById('svg-full').addEventListener('click', () => generateAndRenderSVG({ applyDepthEffect: false, applyHeuristics: false }));
+            document.getElementById('svg-depth').addEventListener('click', () => generateAndRenderSVG({ applyDepthEffect: true, applyHeuristics: false }));
+            document.getElementById('svg-simplified').addEventListener('click', () => generateAndRenderSVG({ applyDepthEffect: false, applyHeuristics: true }));
+            document.getElementById('export-svg-text').addEventListener('click', exportSVGTextFile);
+
+            document.getElementById('import-glb').addEventListener('change', importGLB);
+            document.getElementById('export-glb').addEventListener('click', exportGLB);
+
+            document.getElementById('add-animation-frame').addEventListener('click', addCurrentSVGToFilmStrip);
+            document.getElementById('import-anim').addEventListener('change', importAnimationJSON);
+            document.getElementById('export-anim').addEventListener('click', exportAnimationJSON);
+            document.getElementById('toggle-main-2d-animation').addEventListener('click', toggleMain2DAnimation);
+        }
+
+        function zoomCamera(direction) { 
+            if (!camera) return;
+            const lookAtVector = new THREE.Vector3();
+            camera.getWorldDirection(lookAtVector);
+            camera.position.addScaledVector(lookAtVector, direction * zoomSpeed);
+        }
+
+        function exportSVGTextFile() { 
+            const svgString = document.getElementById('svg-output').value;
+            if (!svgString) { alert("No SVG data to export. Please generate an SVG first."); return; }
+            const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = 'helicopter_view.svg';
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+        function exportGLB() { 
+            if (!helicopter || !scene) { alert("No 3D model to export."); return; }
+            const exporter = new GLTFExporter();
+            exporter.parse( helicopter, function (result) {
+                    const blob = new Blob([result], { type: 'model/gltf-binary' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url; a.download = (helicopter.name || 'helicopter_model') + '.glb';
+                    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                }, function (error) { console.error('GLTF export error:', error); alert('Error exporting GLB.'); }, { binary: true }
+            );
+        }
+        function importGLB(event) { 
+             const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                const contents = e.target.result;
+                const loader = new GLTFLoader();
+                loader.parse(contents, '', 
+                    function (gltf) {
+                        if (helicopter) { scene.remove(helicopter); }
+                        helicopter = gltf.scene;
+                        helicopter.name = file.name.replace(/\.(glb|gltf)$/i, "") || "ImportedModel";
+                        const box = new THREE.Box3().setFromObject(helicopter);
+                        const center = box.getCenter(new THREE.Vector3());
+                        const size = box.getSize(new THREE.Vector3());
+                        const maxDim = Math.max(size.x, size.y, size.z);
+                        let scale = 10 / maxDim; 
+                        if (!isFinite(scale) || scale <= 0) { scale = 1; }
+                        helicopter.scale.set(scale, scale, scale);
+                        helicopter.position.sub(center.multiplyScalar(scale)); 
+                        helicopter.position.y += (size.y * scale / 2);                
+                        scene.add(helicopter);
+                        mainRotorBladesGroup = null; tailRotorBladesGroup = null;
+                        helicopter.traverse(child => {
+                            if (child.isGroup && child.name.toLowerCase().includes("mainrotor")) mainRotorBladesGroup = child;
+                            if (child.isGroup && child.name.toLowerCase().includes("tailrotor")) tailRotorBladesGroup = child;
+                        });
+                        if(!mainRotorBladesGroup) console.warn("Could not find 'mainRotorBladesGroup' in imported model for animation.");
+                        if(!tailRotorBladesGroup) console.warn("Could not find 'tailRotorBladesGroup' in imported model for animation.");
+                    }, 
+                    function (error) { console.error('GLTF import error:', error); alert('Error importing GLB/glTF.'); }
+                );
+            };
+            reader.readAsArrayBuffer(file);
+            event.target.value = '';
+        }
+
+        // --- Global Animation Control ---
+        function toggleGlobalAnimation() {
+            isGlobalAnimationPlaying = !isGlobalAnimationPlaying;
+            const toggleButton = document.getElementById('toggle-animation');
+            const stepButton = document.getElementById('step-animation'); 
+            const main2DAnimButton = document.getElementById('toggle-main-2d-animation');
+
+            if (isGlobalAnimationPlaying) {
+                toggleButton.textContent = 'Pause Animation';
+                stepButton.classList.add('hidden');
+                startFilmStripPlayback(); 
+                if (isMain2DAnimationPlaying) { 
+                     animateMain2DRender();
+                     main2DAnimButton.textContent = 'Pause Full Anim in 2D View';
+                }
+            } else {
+                toggleButton.textContent = 'Play Animation';
+                stepButton.classList.remove('hidden');
+                clearTimeout(filmStripPlaybackTimeout); 
+                clearTimeout(main2DAnimationTimeout); 
+                if (isMain2DAnimationPlaying) { 
+                    main2DAnimButton.textContent = 'Play Full Anim in 2D View';
+                }
+            }
+        }
+
+        function stepRotorAnimation() { 
+            if (!isGlobalAnimationPlaying) {
+                animate3DRotors();
+            }
+        }
+        
+        function animate3DRotors() {
+            if (mainRotorBladesGroup && mainRotorBladesGroup.isGroup) mainRotorBladesGroup.rotation.y += rotorSpinSpeed;
+            if (tailRotorBladesGroup && tailRotorBladesGroup.isGroup) tailRotorBladesGroup.rotation.x += rotorSpinSpeed;
+        }
+
+
+        // --- Film Strip & Main 2D Animation Functions ---
+        function addCurrentSVGToFilmStrip() { 
+            const svgString = document.getElementById('svg-output').value;
+            if (!svgString) { alert("No SVG generated to add to film strip."); return; }
+            const frameId = `frame-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+            animationFrames.push({ id: frameId, svgString: svgString });
+            renderFilmStrip();
+            if (animationFrames.length === 1 && isGlobalAnimationPlaying) startFilmStripPlayback();
+        }
+
+        function renderFilmStrip() { 
+            const container = document.getElementById('film-strip-frames-container');
+            container.innerHTML = ''; 
+            animationFrames.forEach((frame, index) => {
+                const frameDiv = document.createElement('div');
+                frameDiv.classList.add('film-strip-frame');
+                frameDiv.dataset.frameId = frame.id; frameDiv.title = `Frame ${index + 1}`;
+                const frameCanvas = document.createElement('canvas');
+                frameDiv.appendChild(frameCanvas); container.appendChild(frameDiv);
+                const tempImg = new Image();
+                tempImg.onload = () => {
+                    const ctx = frameCanvas.getContext('2d');
+                    const hRatio = frameCanvas.width / tempImg.width; const vRatio = frameCanvas.height / tempImg.height;
+                    const ratio = Math.min(hRatio, vRatio);
+                    const centerShift_x = (frameCanvas.width - tempImg.width * ratio) / 2;
+                    const centerShift_y = (frameCanvas.height - tempImg.height * ratio) / 2;
+                    ctx.clearRect(0,0, frameCanvas.width, frameCanvas.height);
+                    ctx.drawImage(tempImg, 0, 0, tempImg.width, tempImg.height, centerShift_x, centerShift_y, tempImg.width * ratio, tempImg.height * ratio);
+                    URL.revokeObjectURL(tempImg.src); 
+                };
+                const svgBlob = new Blob([frame.svgString], {type: 'image/svg+xml;charset=utf-8'});
+                tempImg.src = URL.createObjectURL(svgBlob);
+                frameDiv.addEventListener('click', () => {
+                    document.getElementById('svg-output').value = frame.svgString;
+                    const lines = parseSVGStringForRendering(frame.svgString); 
+                    renderLinesToCanvas(lines, currentSvgRenderCtx, currentSvgRenderCanvas.width, currentSvgRenderCanvas.height);
+                    document.querySelectorAll('.film-strip-frame.selected').forEach(el => el.classList.remove('selected'));
+                    frameDiv.classList.add('selected');
+                    if (isMain2DAnimationPlaying) {
+                        toggleMain2DAnimation(); 
+                    }
+                });
+            });
+        }
+        
+        function getAnimationDelay() {
+            const delayInput = document.getElementById('animation-delay');
+            let delay = parseInt(delayInput.value, 10);
+            if (isNaN(delay) || delay < 50) delay = 500; 
+            return delay;
+        }
+
+        function startFilmStripPlayback() {
+            clearTimeout(filmStripPlaybackTimeout);
+            if (!isGlobalAnimationPlaying || animationFrames.length === 0) {
+                 filmStripPlaybackCtx.fillStyle = '#181818';
+                 filmStripPlaybackCtx.fillRect(0,0, filmStripPlaybackCanvas.width, filmStripPlaybackCanvas.height);
+                 filmStripPlaybackCtx.fillStyle = '#555';
+                 filmStripPlaybackCtx.font = '10px Inter';
+                 filmStripPlaybackCtx.textAlign = 'center';
+                 filmStripPlaybackCtx.fillText(isGlobalAnimationPlaying ? "No Frames" : "Paused", filmStripPlaybackCanvas.width/2, filmStripPlaybackCanvas.height/2);
+                return;
+            }
+
+            const frameData = animationFrames[currentFilmStripPlaybackFrame];
+            const tempImg = new Image();
+            tempImg.onload = () => {
+                const ctx = filmStripPlaybackCtx;
+                const hRatio = filmStripPlaybackCanvas.width / tempImg.width; const vRatio = filmStripPlaybackCanvas.height / tempImg.height;
+                const ratio = Math.min(hRatio, vRatio);
+                const centerShift_x = (filmStripPlaybackCanvas.width - tempImg.width * ratio) / 2;
+                const centerShift_y = (filmStripPlaybackCanvas.height - tempImg.height * ratio) / 2;
+                ctx.clearRect(0,0, filmStripPlaybackCanvas.width, filmStripPlaybackCanvas.height);
+                ctx.drawImage(tempImg, 0,0, tempImg.width, tempImg.height, centerShift_x, centerShift_y, tempImg.width * ratio, tempImg.height*ratio);
+                URL.revokeObjectURL(tempImg.src);
+            };
+            const svgBlob = new Blob([frameData.svgString], {type: 'image/svg+xml;charset=utf-8'});
+            tempImg.src = URL.createObjectURL(svgBlob);
+
+            currentFilmStripPlaybackFrame = (currentFilmStripPlaybackFrame + 1) % animationFrames.length;
+            filmStripPlaybackTimeout = setTimeout(startFilmStripPlayback, getAnimationDelay());
+        }
+
+        function toggleMain2DAnimation() {
+            isMain2DAnimationPlaying = !isMain2DAnimationPlaying;
+            const button = document.getElementById('toggle-main-2d-animation');
+            if (isMain2DAnimationPlaying) {
+                if (animationFrames.length === 0) {
+                    alert("No frames in film strip to animate.");
+                    isMain2DAnimationPlaying = false;
+                    return;
+                }
+                button.textContent = 'Pause Full Anim in 2D View';
+                main2DAnimationCurrentFrame = 0; 
+                if (isGlobalAnimationPlaying) { 
+                   animateMain2DRender();
+                }
+            } else {
+                button.textContent = 'Play Full Anim in 2D View';
+                clearTimeout(main2DAnimationTimeout);
+            }
+        }
+
+        function animateMain2DRender() {
+            clearTimeout(main2DAnimationTimeout);
+            if (!isMain2DAnimationPlaying || !isGlobalAnimationPlaying || animationFrames.length === 0) {
+                if (isMain2DAnimationPlaying && !isGlobalAnimationPlaying) {
+                     document.getElementById('toggle-main-2d-animation').textContent = 'Play Full Anim in 2D View (Global Paused)';
+                } else if (!isMain2DAnimationPlaying) {
+                     document.getElementById('toggle-main-2d-animation').textContent = 'Play Full Anim in 2D View';
+                }
+                return;
+            }
+            
+            const frameData = animationFrames[main2DAnimationCurrentFrame];
+            const lines = parseSVGStringForRendering(frameData.svgString);
+            renderLinesToCanvas(lines, currentSvgRenderCtx, currentSvgRenderCanvas.width, currentSvgRenderCanvas.height);
+            document.getElementById('svg-output').value = frameData.svgString; 
+
+            main2DAnimationCurrentFrame = (main2DAnimationCurrentFrame + 1) % animationFrames.length;
+            main2DAnimationTimeout = setTimeout(animateMain2DRender, getAnimationDelay());
+        }
+
+
+        function exportAnimationJSON() { 
+            if (animationFrames.length === 0) { alert("No animation frames to export."); return; }
+            const jsonString = JSON.stringify(animationFrames, null, 2);
+            const blob = new Blob([jsonString], { type: 'application/json;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = 'helicopter_animation.json';
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+        function importAnimationJSON(event) { 
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const importedFrames = JSON.parse(e.target.result);
+                    if (Array.isArray(importedFrames) && importedFrames.every(f => typeof f.svgString === 'string' && typeof f.id === 'string')) {
+                        animationFrames = importedFrames;
+                        renderFilmStrip();
+                        currentFilmStripPlaybackFrame = 0;
+                        if (isGlobalAnimationPlaying) startFilmStripPlayback();
+                        alert(`Imported ${animationFrames.length} animation frames.`);
+                    } else { alert("Invalid animation JSON format."); }
+                } catch (err) { console.error("Error parsing animation JSON:", err); alert("Error parsing animation JSON file."); }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        function simplifySVGData(lines) { 
+            console.log("Original lines for simplification:", lines.length);
+            let simplifiedLines = removeDuplicateLines(lines);
+            simplifiedLines = removeShortLines(simplifiedLines, 1.0); 
+            simplifiedLines = mergeCollinearLines(simplifiedLines);
+            return simplifiedLines;
+        }
+        function pointsEqual(p1, p2) { return Math.abs(p1.x - p2.x) < EPSILON && Math.abs(p1.y - p2.y) < EPSILON; }
+        function removeDuplicateLines(lines) { 
+            const uniqueLines = []; const seenLines = new Set(); 
+            for (const line of lines) {
+                let p1Str = `${line.x1.toFixed(1)},${line.y1.toFixed(1)}`; let p2Str = `${line.x2.toFixed(1)},${line.y2.toFixed(1)}`;
+                let lineKey = p1Str < p2Str ? `${p1Str};${p2Str}` : `${p2Str};${p1Str}`; lineKey += `;${line.color};${line.opacity.toFixed(2)}`;
+                if (!seenLines.has(lineKey)) { uniqueLines.push(line); seenLines.add(lineKey); }
+            } return uniqueLines;
+        }
+        function removeShortLines(lines, minLength) { return lines.filter(line => { const dx = line.x2 - line.x1; const dy = line.y2 - line.y1; return (dx * dx + dy * dy) >= minLength * minLength; }); }
+        function mergeCollinearLines(lines) { 
+            let mergedLines = [...lines]; let mergedSomething = true;
+            while (mergedSomething) {
+                mergedSomething = false; const newMergedLines = []; const usedIndices = new Set();
+                for (let i = 0; i < mergedLines.length; i++) {
+                    if (usedIndices.has(i)) continue;
+                    let currentLine = { ...mergedLines[i] }; let p1 = { x: currentLine.x1, y: currentLine.y1 }; let p2 = { x: currentLine.x2, y: currentLine.y2 };
+                    for (let j = i + 1; j < mergedLines.length; j++) {
+                        if (usedIndices.has(j)) continue;
+                        const otherLine = mergedLines[j];
+                        if (currentLine.color !== otherLine.color || Math.abs(currentLine.opacity - otherLine.opacity) > EPSILON) continue; 
+                        let op1 = { x: otherLine.x1, y: otherLine.y1 }; let op2 = { x: otherLine.x2, y: otherLine.y2 }; let merged = false;
+                        if (pointsEqual(p2, op1) && areCollinear(p1, p2, op2)) { p2 = op2; merged = true; }
+                        else if (pointsEqual(p2, op2) && areCollinear(p1, p2, op1)) { p2 = op1; merged = true; }
+                        else if (pointsEqual(p1, op1) && areCollinear(p2, p1, op2)) { p1 = op2; merged = true; }
+                        else if (pointsEqual(p1, op2) && areCollinear(p2, p1, op1)) { p1 = op1; merged = true; }
+                        if (merged) { usedIndices.add(j); mergedSomething = true; currentLine.x1 = p1.x; currentLine.y1 = p1.y; currentLine.x2 = p2.x; currentLine.y2 = p2.y; }
+                    } newMergedLines.push(currentLine); usedIndices.add(i);
+                } mergedLines = newMergedLines; if (!mergedSomething) break; 
+            } return mergedLines;
+        }
+        function areCollinear(p1, p2, p3) { const val = (p2.y - p1.y) * (p3.x - p2.x) - (p3.y - p2.y) * (p2.x - p1.x); return Math.abs(val) < EPSILON * 100; }
+
+        function parseSVGStringForRendering(svgString) { 
+            const lines = []; const lineRegex = /<line\s+x1="([^"]+)"\s+y1="([^"]+)"\s+x2="([^"]+)"\s+y2="([^"]+)"\s+stroke="([^"]+)"\s+stroke-opacity="([^"]+)"/g;
+            let match; while ((match = lineRegex.exec(svgString)) !== null) {
+                lines.push({ x1: parseFloat(match[1]), y1: parseFloat(match[2]), x2: parseFloat(match[3]), y2: parseFloat(match[4]), color: match[5], opacity: parseFloat(match[6]) });
+            } return lines;
+        }
+        
+        function generateAndRenderSVG(options = { applyDepthEffect: false, applyHeuristics: false }) { 
+            const svgOutput = document.getElementById('svg-output');
+            if (!helicopter || !camera || !renderer) { svgOutput.value = "Error: Scene not ready."; return; }
+            const targetCanvas = currentSvgRenderCanvas; const targetCtx = currentSvgRenderCtx;
+            const svgCanvasWidth = targetCanvas.width; const svgCanvasHeight = targetCanvas.height;
+            let lineData = []; scene.updateMatrixWorld(true); camera.updateMatrixWorld(true);
+            const objectToProcess = helicopter; 
+            objectToProcess.traverse((object) => {
+                if (object.visible === false) return;
+                let geometryForLines = null; let materialForLines = object.material;
+                let worldMatrixForLines = object.matrixWorld; let tempEdgesGeometry = null;
+                if (object.isLineSegments) { geometryForLines = object.geometry; } 
+                else if (object.isMesh) {
+                    if (object.geometry) {
+                        tempEdgesGeometry = new THREE.EdgesGeometry(object.geometry, 15);
+                        if (tempEdgesGeometry.attributes.position && tempEdgesGeometry.attributes.position.count > 0) { geometryForLines = tempEdgesGeometry; } 
+                        else { tempEdgesGeometry.dispose(); return; }
+                    }
+                }
+                if (geometryForLines && geometryForLines.attributes.position && geometryForLines.attributes.position.count > 0) {
+                    const positions = geometryForLines.attributes.position.array; let hexColor = 'cccccc'; 
+                    if (materialForLines) {
+                        if (Array.isArray(materialForLines)) { if (materialForLines.length > 0 && materialForLines[0].color) hexColor = materialForLines[0].color.getHexString(); } 
+                        else if (materialForLines.color) { hexColor = materialForLines.color.getHexString(); }
+                    }
+                    if (object.userData.isOriginalWireframe && materialForLines && materialForLines.color) { hexColor = materialForLines.color.getHexString(); }
+                    for (let i = 0; i < positions.length; i += 6) {
+                        const v1World = new THREE.Vector3(positions[i], positions[i+1], positions[i+2]).applyMatrix4(worldMatrixForLines);
+                        const v2World = new THREE.Vector3(positions[i+3], positions[i+4], positions[i+5]).applyMatrix4(worldMatrixForLines);
+                        const v1Projected = v1World.clone().project(camera); const v2Projected = v2World.clone().project(camera);
+                        if (v1Projected.z < 1 && v2Projected.z < 1) { 
+                            const x1 = (v1Projected.x * 0.5 + 0.5) * svgCanvasWidth; const y1 = (-v1Projected.y * 0.5 + 0.5) * svgCanvasHeight;
+                            const x2 = (v2Projected.x * 0.5 + 0.5) * svgCanvasWidth; const y2 = (-v2Projected.y * 0.5 + 0.5) * svgCanvasHeight;
+                            let opacity = 1.0;
+                            if (options.applyDepthEffect) {
+                                const avgNdcZ = (v1Projected.z + v2Projected.z) / 2;
+                                opacity = 1 - (avgNdcZ + 1) / 2; opacity = Math.max(0.1, Math.min(1.0, opacity * 0.9 + 0.1));
+                            } lineData.push({ x1, y1, x2, y2, color: `#${hexColor}`, opacity });
+                        }
+                    }
+                }
+                if (tempEdgesGeometry) { tempEdgesGeometry.dispose(); }
+            });
+            if (options.applyHeuristics) { lineData = simplifySVGData(lineData); }
+            renderLinesToCanvas(lineData, targetCtx, svgCanvasWidth, svgCanvasHeight); 
+            const svgLines = lineData.map(line => `<line x1="${line.x1.toFixed(2)}" y1="${line.y1.toFixed(2)}" x2="${line.x2.toFixed(2)}" y2="${line.y2.toFixed(2)}" stroke="${line.color}" stroke-opacity="${line.opacity.toFixed(2)}" stroke-width="1"/>`);
+            const svgString = `<svg width="${svgCanvasWidth}" height="${svgCanvasHeight}" xmlns="http://www.w3.org/2000/svg">\n  <rect width="100%" height="100%" fill="#101010"/>\n  ${svgLines.join('\n  ')}\n</svg>`;
+            svgOutput.value = svgString;
+        }
+
+        function renderLinesToCanvas(lines, ctx, canvasWidth, canvasHeight) { 
+            ctx.fillStyle = '#101010'; ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+            ctx.lineWidth = 1;
+            for (const line of lines) {
+                ctx.beginPath(); ctx.strokeStyle = line.color; ctx.globalAlpha = line.opacity;
+                ctx.moveTo(line.x1, line.y1); ctx.lineTo(line.x2, line.y2); ctx.stroke();
+            } ctx.globalAlpha = 1.0; 
+        }
+
+        function rotateHelicopter(action) { 
+            if (!helicopter) return;
+            switch (action) {
+                case 'yaw-left': helicopter.rotation.y -= rotationSpeed; break;
+                case 'yaw-right': helicopter.rotation.y += rotationSpeed; break;
+                case 'pitch-up': helicopter.rotation.x -= rotationSpeed; break;
+                case 'pitch-down': helicopter.rotation.x += rotationSpeed; break;
+                case 'roll-left': helicopter.rotateZ(rotationSpeed); break;
+                case 'roll-right': helicopter.rotateZ(-rotationSpeed); break;
+            }
+        }
+        
+        function onKeyDown(event) { 
+            if (event.key === 'Control') isCtrlPressed = true;
+            if (!helicopter) return;
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) event.preventDefault();
+            switch (event.key) {
+                case 'ArrowUp': if (isCtrlPressed) rotateHelicopter('roll-left'); else rotateHelicopter('pitch-up'); break;
+                case 'ArrowDown': if (isCtrlPressed) rotateHelicopter('roll-right'); else rotateHelicopter('pitch-down'); break;
+                case 'ArrowLeft': if (isCtrlPressed) zoomCamera(-1); else rotateHelicopter('yaw-left'); break;
+                case 'ArrowRight': if (isCtrlPressed) zoomCamera(1); else rotateHelicopter('yaw-right'); break;
+            }
+        }
+        function onKeyUp(event) { if (event.key === 'Control') isCtrlPressed = false; }
+
+        function onWindowResize() { 
+            const panel3d = document.getElementById('panel-3d'); const panel2dSvgRender = document.getElementById('panel-2d-svg-render');
+            const w3d = panel3d.clientWidth; const h3d = panel3d.clientHeight;
+            const w2d = panel2dSvgRender.clientWidth; const h2d = panel2dSvgRender.clientHeight;
+            if (camera && renderer) { camera.aspect = w3d / h3d; camera.updateProjectionMatrix(); renderer.setSize(w3d, h3d); }
+            if (currentSvgRenderCanvas && currentSvgRenderCtx) {
+                currentSvgRenderCanvas.width = w2d; currentSvgRenderCanvas.height = h2d;
+                currentSvgRenderCtx.fillStyle = '#101010'; currentSvgRenderCtx.fillRect(0, 0, w2d, h2d);
+                if (document.getElementById('svg-output').value) {
+                     const lines = parseSVGStringForRendering(document.getElementById('svg-output').value);
+                     renderLinesToCanvas(lines, currentSvgRenderCtx, w2d, h2d);
+                }
+            }
+        }
+        function animate() {
+            requestAnimationFrame(animate);
+            if (isGlobalAnimationPlaying) { 
+                animate3DRotors();
+            }
+            if (renderer && scene && camera) renderer.render(scene, camera);
+        }
+
+        window.onload = function() { init(); animate(); }
+    </script>
+</body>
+</html>

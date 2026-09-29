@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JSnakes - HTML Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Press Start 2P', cursive;
+            background-color: #1a1a1a; /* Dark background for the page */
+            color: #e0e0e0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        .game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+            width: 100%;
+            max-width: 1000px; /* Max width for larger screens */
+        }
+        .controls-panel {
+            display: flex;
+            flex-wrap: wrap; /* Allow controls to wrap on smaller screens */
+            justify-content: center;
+            align-items: center;
+            gap: 15px; /* Spacing between control elements */
+            padding: 15px;
+            background-color: #2a2a2a;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            width: 100%;
+        }
+        .control-group {
+            display: flex;
+            flex-direction: column; /* Stack label and select/button */
+            align-items: center;
+            gap: 5px;
+        }
+        label {
+            font-size: 0.8rem; /* Smaller labels */
+            color: #a0a0a0;
+        }
+        select, button {
+            font-family: 'Press Start 2P', cursive;
+            padding: 10px 15px;
+            border: 2px solid #4f4f4f;
+            background-color: #333;
+            color: #e0e0e0;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background-color 0.3s, border-color 0.3s;
+            font-size: 0.9rem; /* Slightly smaller font for controls */
+        }
+        select:hover, button:hover {
+            background-color: #444;
+            border-color: #666;
+        }
+        button:active {
+            background-color: #555;
+        }
+        #gameCanvas {
+            border: 5px solid #4f4f4f;
+            background-color: #000; /* Black background for the canvas */
+            border-radius: 8px;
+            box-shadow: 0 0 20px rgba(0,255,0,0.3); /* Greenish glow, like an old monitor */
+            max-width: 100%; /* Ensure canvas is responsive */
+            height: auto; /* Maintain aspect ratio */
+        }
+        .info-panel {
+            display: flex;
+            justify-content: space-around;
+            width: 100%;
+            padding: 10px;
+            background-color: #2a2a2a;
+            border-radius: 12px;
+            margin-top: 10px;
+        }
+        .score, .message-area {
+            font-size: 1rem;
+        }
+        .message-area {
+            color: #ffcc00; /* Yellow for messages */
+            min-height: 24px; /* Ensure space for messages */
+            text-align: center;
+        }
+
+        /* Styling for modal dialog */
+        .modal {
+            display: none; /* Hidden by default */
+            position: fixed; 
+            z-index: 1000; /* Sit on top */
+            left: 0;
+            top: 0;
+            width: 100%; 
+            height: 100%; 
+            overflow: auto; /* Enable scroll if needed */
+            background-color: rgba(0,0,0,0.7); /* Black w/ opacity */
+            justify-content: center;
+            align-items: center;
+        }
+        .modal-content {
+            background-color: #2a2a2a;
+            margin: auto;
+            padding: 30px;
+            border: 3px solid #4f4f4f;
+            border-radius: 12px;
+            width: 80%;
+            max-width: 500px;
+            text-align: center;
+            box-shadow: 0 5px 25px rgba(0,0,0,0.7);
+        }
+        .modal-content h2 {
+            font-size: 1.5rem;
+            margin-bottom: 20px;
+            color: #00ff00; /* Green title */
+        }
+        .modal-content p {
+            font-size: 1rem;
+            margin-bottom: 25px;
+        }
+        .modal-button {
+             font-family: 'Press Start 2P', cursive;
+            padding: 12px 20px;
+            border: 2px solid #00ff00;
+            background-color: #1a1a1a;
+            color: #00ff00;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background-color 0.3s, color 0.3s;
+            font-size: 1rem;
+        }
+        .modal-button:hover {
+            background-color: #00ff00;
+            color: #1a1a1a;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1 class="text-4xl mb-6 text-green-400 tracking-wider">JSnakes</h1>
+
+        <div class="controls-panel">
+            <div class="control-group">
+                <label for="aiOpponents">AI Opponents:</label>
+                <select id="aiOpponents">
+                    <option value="1">1 AI</option>
+                    <option value="2">2 AI</option>
+                    <option value="3" selected>3 AI</option>
+                    <option value="4">4 AI</option>
+                    <option value="5">5 AI</option>
+                    <option value="6">6 AI</option>
+                    <option value="7">7 AI</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label for="gameTheme">Theme:</label>
+                <select id="gameTheme">
+                    <option value="cycles">Cycles</option>
+                    <option value="snakes" selected>Snakes</option>
+                </select>
+            </div>
+            <div class="control-group">
+                 <label for="gameSpeed">Speed:</label>
+                <select id="gameSpeed">
+                    <option value="150">Slow</option>
+                    <option value="100" selected>Normal</option>
+                    <option value="60">Fast</option>
+                    <option value="30">Insane</option>
+                </select>
+            </div>
+            <button id="startButton">Start Game</button>
+        </div>
+
+        <canvas id="gameCanvas"></canvas>
+
+        <div class="info-panel">
+            <div class="score">Score: <span id="scoreDisplay">0</span></div>
+        </div>
+        <div class="message-area" id="messageArea">Select options and press Start!</div>
+    </div>
+
+    <div id="gameOverModal" class="modal">
+        <div class="modal-content">
+            <h2 id="gameOverTitle">Game Over!</h2>
+            <p id="gameOverMessage">Your final score was <span id="finalScore">0</span>.</p>
+            <button id="restartButton" class="modal-button">Play Again</button>
+        </div>
+    </div>
+
+    <script>
+        // Game Constants
+        const CELL_SIZE = 20; // Size of each grid cell in pixels
+        const GRID_WIDTH = 30; // Number of cells horizontally
+        const GRID_HEIGHT = 20; // Number of cells vertically
+
+        const CANVAS_WIDTH = GRID_WIDTH * CELL_SIZE;
+        const CANVAS_HEIGHT = GRID_HEIGHT * CELL_SIZE;
+
+        // Directions
+        const DIR_UP = { x: 0, y: -1, name: 'UP' };
+        const DIR_DOWN = { x: 0, y: 1, name: 'DOWN' };
+        const DIR_LEFT = { x: -1, y: 0, name: 'LEFT' };
+        const DIR_RIGHT = { x: 1, y: 0, name: 'RIGHT' };
+
+        // Colors for fallback
+        const PLAYER_COLOR = '#00FF00'; // Green
+        const AI_COLORS = ['#FF0000', '#0000FF', '#FFFF00', '#FF00FF', '#00FFFF', '#FFA500', '#FFFFFF']; // Red, Blue, Yellow, Magenta, Cyan, Orange, White
+        const FOOD_COLOR = '#FF69B4'; // Hot Pink for snakes theme food (fallback)
+
+        // Game state variables
+        let canvas, ctx;
+        let playerSnake;
+        let aiSnakes = [];
+        let food; // Only used in 'snakes' theme
+        let score; // Only used in 'snakes' theme for player
+        let gameLoopTimeout;
+        let currentTheme = 'snakes'; // Default theme
+        let numAIOpponents = 3;    // Default AI opponents
+        let gameSpeed = 100;       // Default game speed
+        let gameOver = false;
+        let gameRunning = false;
+
+        // Sprite images and paths
+        const sprites = {}; // Holds loaded Image objects
+        const spritePaths = {}; // Holds paths to sprites, generated by setupSpritePaths
+
+        // Helper function to generate SNAKE sprite definitions for the parsedGameConfigs object
+        function generateSnakeSpriteSet(snakeNumber) {
+            const parts = {};
+            const prefix = `SNAKE${snakeNumber}`;
+            const filePrefix = `s${snakeNumber}`;
+            const suffixes = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14'];
+            suffixes.forEach(suffix => {
+                parts[`${prefix}${suffix}`] = `${filePrefix}${suffix}.gif`;
+            });
+            return parts;
+        }
+
+        // Parsed configurations from JSnakeClient.txt and JCycleClient.txt
+        const parsedGameConfigs = {
+            snakes: {
+                imagePath: "snakes/", // From IMAGES line in JSnakeClient.txt
+                sprites: {
+                    ...generateSnakeSpriteSet(1), ...generateSnakeSpriteSet(2),
+                    ...generateSnakeSpriteSet(3), ...generateSnakeSpriteSet(4),
+                    ...generateSnakeSpriteSet(5), ...generateSnakeSpriteSet(6),
+                    ...generateSnakeSpriteSet(7), ...generateSnakeSpriteSet(8),
+                    FRUIT11: "lime.gif", // From FRUIT11 line in JSnakeClient.txt
+                    // Other fruits like FRUIT21: "cherries.gif" could be added if multiple food types are desired
+                }
+            },
+            cycles: {
+                imagePath: "cycles/", // From IMAGES line in JCycleClient.txt
+                sprites: {
+                    // Snake/Cycle sprites are the same filenames, path differs
+                    ...generateSnakeSpriteSet(1), ...generateSnakeSpriteSet(2),
+                    ...generateSnakeSpriteSet(3), ...generateSnakeSpriteSet(4),
+                    ...generateSnakeSpriteSet(5), ...generateSnakeSpriteSet(6),
+                    ...generateSnakeSpriteSet(7), ...generateSnakeSpriteSet(8),
+                    // No FRUIT for cycles as per user instructions and game logic.
+                    // No HAPPY/KILL sprites for cycles as per user instructions.
+                }
+            }
+        };
+
+        // Mapping from game's internal entity ID to config's snake number prefix
+        function getEntityConfigPrefix(entityId) {
+            if (entityId === 'player') return 'SNAKE1';
+            const aiNum = parseInt(entityId.replace('ai', ''), 10);
+            return `SNAKE${aiNum + 1}`; // ai1 -> SNAKE2, ai2 -> SNAKE3, ...
+        }
+
+        // Mapping from game's internal part name to config's sprite suffix number
+        const partToConfigSuffix = {
+            'head_up': '1', 'head_left': '2', 'head_right': '3', 'head_down': '4',
+            'body_bend_se': '5', // SE (South-East) in canvas coords is bottom-right on screen
+            'body_bend_sw': '6', // SW (South-West) -> bottom-left
+            'body_bend_ne': '7', // NE (North-East) -> top-right
+            'body_bend_nw': '8', // NW (North-West) -> top-left
+            'body_horizontal': '9',
+            'body_vertical': '10',
+            'tail_up': '11', 'tail_left': '12', 'tail_right': '13', 'tail_down': '14'
+        };
+        // The list of part names the game uses internally
+        const gameSpriteParts = Object.keys(partToConfigSuffix);
+
+
+        function setupSpritePaths() {
+            // Clear existing paths from previous theme/game
+            for (const key in spritePaths) {
+                delete spritePaths[key];
+            }
+
+            const activeConfig = (currentTheme === 'snakes') ? parsedGameConfigs.snakes : parsedGameConfigs.cycles;
+            const basePath = activeConfig.imagePath;
+
+            // Setup food sprite for 'snakes' theme
+            if (currentTheme === 'snakes') {
+                if (activeConfig.sprites.FRUIT11) {
+                    spritePaths['food'] = basePath + activeConfig.sprites.FRUIT11;
+                } else {
+                    // Fallback if FRUIT11 is somehow not in parsed config (it should be)
+                    // This could be a placeholder or a generic food item if specific one fails
+                    console.warn("Snakes theme: FRUIT11 sprite not found in config, using fallback.");
+                    spritePaths['food'] = 'images/apple.gif'; // A generic fallback
+                }
+            }
+            // Note: 'happy' enemy sprites are intentionally not loaded based on user instructions.
+
+            // Define entities: player and current number of AI opponents
+            const entities = ['player'];
+            // Max 7 AI opponents (SNAKE2 to SNAKE8 in config)
+            for (let i = 0; i < Math.min(numAIOpponents, 7); i++) {
+                entities.push(`ai${i + 1}`);
+            }
+
+            entities.forEach(entityId => { // e.g., 'player', 'ai1'
+                const entityConfigPrefix = getEntityConfigPrefix(entityId); // e.g., SNAKE1, SNAKE2
+
+                gameSpriteParts.forEach(partName => { // e.g., 'head_up', 'body_vertical'
+                    const configSuffix = partToConfigSuffix[partName]; // e.g., '1', '10'
+                    const configSpriteKey = entityConfigPrefix + configSuffix; // e.g., SNAKE11, SNAKE210
+
+                    if (activeConfig.sprites[configSpriteKey]) {
+                        const filename = activeConfig.sprites[configSpriteKey]; // e.g., "s11.gif", "s210.gif"
+                        
+                        // Construct the key for the spritePaths object, matching how drawSpriteEntity looks them up
+                        let gameSpriteMapKey = `${entityId}_${partName}`;
+                        if (currentTheme === 'cycles') {
+                            // For cycles, drawing functions expect keys like 'player_cycle_head_up'
+                            gameSpriteMapKey = `${entityId}_cycle_${partName}`;
+                        }
+                        spritePaths[gameSpriteMapKey] = basePath + filename; // e.g., "images/s11.gif" or "cycles/s210.gif"
+                    } else {
+                        console.warn(`Sprite key ${configSpriteKey} (for ${entityId}, ${partName}) not found in parsed config for theme: ${currentTheme}`);
+                    }
+                });
+            });
+            // For debugging: console.log("Initialized spritePaths for theme " + currentTheme + ":", JSON.stringify(spritePaths));
+        }
+
+
+        // Snake Class
+        class Snake {
+            constructor(startX, startY, startDir, color, isAI = false, id = 'player') {
+                this.body = [{ x: startX, y: startY }];
+                this.direction = startDir;
+                this.newDirection = startDir;
+                this.color = color; // Fallback color
+                this.isAI = isAI;
+                this.id = id; // 'player', 'ai1', 'ai2', ...
+                this.alive = true;
+                this.lengthScore = 1; 
+            }
+
+            move() {
+                if (!this.alive) return;
+                this.direction = this.newDirection;
+                const head = { ...this.body[0] };
+                head.x += this.direction.x;
+                head.y += this.direction.y;
+                this.body.unshift(head);
+                this.lengthScore = this.body.length;
+            }
+
+            grow() { 
+                this.lengthScore++;
+            }
+
+            removeTail() { 
+                 if (this.body.length > 1) {
+                    this.body.pop();
+                    this.lengthScore = this.body.length;
+                }
+            }
+
+            draw(ctx) {
+                if (!this.alive) return;
+                this.drawSpriteEntity(ctx);
+            }
+            
+            drawSpriteEntity(ctx) { 
+                let spriteKeyPrefix = this.id; // 'player', 'ai1', etc.
+                if (currentTheme === 'cycles') {
+                    spriteKeyPrefix += '_cycle'; // 'player_cycle', 'ai1_cycle', etc.
+                }
+
+                const head = this.body[0];
+                // e.g., 'player_head_up' or 'ai1_cycle_head_left'
+                let headSpriteName = `${spriteKeyPrefix}_head_${this.direction.name.toLowerCase()}`;
+                let headSprite = sprites[headSpriteName]; // sprites is the global cache of loaded Image objects
+
+                if (headSprite && headSprite.loaded) {
+                    ctx.drawImage(headSprite, head.x * CELL_SIZE, head.y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+                } else { 
+                    ctx.fillStyle = getHeadColor(this.color); 
+                    ctx.fillRect(head.x * CELL_SIZE, head.y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+                    if(!headSprite) console.warn(`Sprite not found or not loaded for key: ${headSpriteName}`);
+                }
+
+                for (let i = 1; i < this.body.length; i++) {
+                    const segment = this.body[i];
+                    const prevSegment = this.body[i-1]; // Segment closer to head
+                    let segmentSpriteName; // This will be the key for the sprites object
+
+                    if (i === this.body.length - 1) { // Tail segment
+                        const tailDirection = getSegmentDirection(segment, prevSegment); // Direction tail is pointing
+                        // e.g., 'player_tail_up' or 'ai1_cycle_tail_down'
+                        segmentSpriteName = `${spriteKeyPrefix}_tail_${tailDirection.name.toLowerCase()}`;
+                    } else { // Body segment
+                        const nextSegment = this.body[i+1]; // Segment further from head
+                        // This function determines bend type or straight (horizontal/vertical)
+                        // and returns a full key like 'player_body_bend_ne' or 'ai1_cycle_body_horizontal'
+                        segmentSpriteName = getBodySpriteName(segment, prevSegment, nextSegment, spriteKeyPrefix);
+                    }
+                    
+                    let segmentSprite = sprites[segmentSpriteName];
+                    if (segmentSprite && segmentSprite.loaded) {
+                        ctx.drawImage(segmentSprite, segment.x * CELL_SIZE, segment.y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+                    } else { 
+                        ctx.fillStyle = this.color; 
+                        ctx.fillRect(segment.x * CELL_SIZE, segment.y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+                         if(!segmentSprite) console.warn(`Sprite not found or not loaded for key: ${segmentSpriteName}`);
+                    }
+                }
+            }
+
+            checkSelfCollision(gridWidth, gridHeight) {
+                if (!this.alive) return false;
+                const head = this.body[0];
+
+                if (head.x < 0 || head.x >= gridWidth || head.y < 0 || head.y >= gridHeight) {
+                    this.alive = false;
+                    return true;
+                }
+                for (let i = 1; i < this.body.length; i++) {
+                    if (head.x === this.body[i].x && head.y === this.body[i].y) {
+                        this.alive = false;
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            aiMove(foodToTarget, allSnakes) { 
+                if (!this.alive) return;
+                const head = this.body[0];
+                let bestMove = this.direction;
+                let minDistanceToFood = Infinity;
+
+                const possibleMoves = [DIR_UP, DIR_DOWN, DIR_LEFT, DIR_RIGHT].filter(move => 
+                    !(move.x === -this.direction.x && move.y === -this.direction.y)
+                );
+                
+                if (foodToTarget && currentTheme === 'snakes') { 
+                    possibleMoves.forEach(move => {
+                        const nextX = head.x + move.x;
+                        const nextY = head.y + move.y;
+                        if (isSafe(nextX, nextY, this, allSnakes)) {
+                            const distance = Math.hypot(foodToTarget.x - nextX, foodToTarget.y - nextY);
+                            if (distance < minDistanceToFood) {
+                                minDistanceToFood = distance;
+                                bestMove = move;
+                            }
+                        }
+                    });
+                }
+
+                if (bestMove === this.direction || !isSafe(head.x + bestMove.x, head.y + bestMove.y, this, allSnakes)) {
+                    const safeMoves = possibleMoves.filter(move => isSafe(head.x + move.x, head.y + move.y, this, allSnakes));
+                    if (safeMoves.length > 0) {
+                        if (safeMoves.includes(this.direction) && isSafe(head.x + this.direction.x, head.y + this.direction.y, this, allSnakes) ) { // Prefer to continue straight if safe
+                             bestMove = this.direction;
+                        } else { // Pick another safe move, try to avoid corners if multiple choices
+                            if (safeMoves.length > 1) {
+                                safeMoves.sort((a, b) => isCorner(head.x + a.x, head.y + a.y) - isCorner(head.x + b.x, head.y + b.y));
+                            }
+                            bestMove = safeMoves[0];
+                        }
+                    } else { // No safe moves, will crash, pick any possible (non-reverse) move
+                        if (possibleMoves.length > 0) bestMove = possibleMoves[0];
+                        // else, if no possible moves (should not happen unless trapped in 1x1), it will use current direction and crash.
+                    }
+                }
+                this.newDirection = bestMove;
+            }
+        }
+
+        // Food Class (only for 'snakes' theme)
+        class Food {
+            constructor() {
+                this.color = FOOD_COLOR; // Fallback color
+                if (currentTheme === 'snakes') {
+                    this.spawn();
+                } else {
+                    this.x = -1; 
+                    this.y = -1;
+                }
+            }
+
+            spawn(allSnakes = []) {
+                if (currentTheme !== 'snakes') return;
+                let newPos;
+                let onSnake;
+                do {
+                    onSnake = false;
+                    newPos = {
+                        x: Math.floor(Math.random() * GRID_WIDTH),
+                        y: Math.floor(Math.random() * GRID_HEIGHT)
+                    };
+                    for (const snake of allSnakes) {
+                        if (snake.body.some(segment => segment.x === newPos.x && segment.y === newPos.y)) {
+                            onSnake = true;
+                            break;
+                        }
+                    }
+                } while (onSnake);
+                this.x = newPos.x;
+                this.y = newPos.y;
+            }
+
+            draw(ctx) {
+                if (currentTheme !== 'snakes' || this.x === -1) return; 
+
+                const foodSpriteKey = 'food'; // Key used in setupSpritePaths
+                const foodSprite = sprites[foodSpriteKey]; // sprites is the global cache of loaded Image objects
+
+                if (foodSprite && foodSprite.loaded) {
+                    ctx.drawImage(foodSprite, this.x * CELL_SIZE, this.y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+                } else { 
+                    ctx.fillStyle = this.color;
+                    ctx.beginPath();
+                    ctx.arc(this.x * CELL_SIZE + CELL_SIZE / 2, this.y * CELL_SIZE + CELL_SIZE / 2, CELL_SIZE / 2.5, 0, 2 * Math.PI);
+                    ctx.fill();
+                    if(!foodSprite) console.warn(`Sprite not found or not loaded for key: ${foodSpriteKey}`);
+                }
+            }
+        }
+
+        function getHeadColor(baseColor) {
+            // Makes head slightly lighter than body for fallback drawing
+            if (baseColor.startsWith('#')) {
+                try {
+                    let r = parseInt(baseColor.slice(1, 3), 16);
+                    let g = parseInt(baseColor.slice(3, 5), 16);
+                    let b = parseInt(baseColor.slice(5, 7), 16);
+                    r = Math.min(255, r + 50); 
+                    g = Math.min(255, g + 50);
+                    b = Math.min(255, b + 50);
+                    return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+                } catch (e) { return baseColor; }
+            }
+            return baseColor;
+        }
+
+        function isSafe(x, y, currentSnake, allSnakes) {
+            if (x < 0 || x >= GRID_WIDTH || y < 0 || y >= GRID_HEIGHT) return false; // Wall collision
+            for (const snake of allSnakes) {
+                 if (!snake.alive) continue; // Ignore dead snakes for collision checks
+                // In cycles mode, any part of any snake is an obstacle.
+                // In snakes mode, only collide with other snakes' bodies, or own body (excluding head for next move).
+                const bodyToCheck = (snake === currentSnake && currentTheme === 'snakes') ? snake.body.slice(1) : snake.body;
+                if (bodyToCheck.some(segment => segment.x === x && segment.y === y)) {
+                    return false; // Collision with a snake body/trail
+                }
+            }
+            return true;
+        }
+
+        function isCorner(x,y) { // Helper for AI to potentially avoid corners
+            return (x === 0 && y === 0) || (x === GRID_WIDTH -1 && y === 0) ||
+                   (x === 0 && y === GRID_HEIGHT -1) || (x === GRID_WIDTH -1 && y === GRID_HEIGHT -1);
+        }
+
+        // Determines direction from 'from' segment to 'to' segment
+        function getSegmentDirection(from, to) {
+            if (to.x > from.x) return DIR_RIGHT; if (to.x < from.x) return DIR_LEFT;
+            if (to.y > from.y) return DIR_DOWN; if (to.y < from.y) return DIR_UP;
+            // Should not happen if segments are adjacent, but return a default
+            return DIR_RIGHT; 
+        }
+
+        // Determines the correct body sprite name (bend, horizontal, vertical)
+        // spriteKeyPrefix will be like 'player', 'ai1_cycle', etc.
+        function getBodySpriteName(currentSeg, prevSeg, nextSeg, spriteKeyPrefix) {
+            const dirToPrev = getSegmentDirection(currentSeg, prevSeg); // Direction from current to segment towards head
+            const dirFromNext = getSegmentDirection(nextSeg, currentSeg); // Direction from segment towards tail to current
+
+            // Check for bends
+            if (dirToPrev.x !== dirFromNext.x && dirToPrev.y !== dirFromNext.y) { 
+                // Bend occurred. Determine type based on directions.
+                // Example: Moving UP (dirToPrev) then turning RIGHT (dirFromNext is LEFT relative to current)
+                // prevSeg is above currentSeg. nextSeg is to the left of currentSeg. This is a NW bend.
+                if ((dirToPrev === DIR_UP && dirFromNext === DIR_RIGHT) || (dirToPrev === DIR_LEFT && dirFromNext === DIR_DOWN)) return `${spriteKeyPrefix}_body_bend_nw`;
+                if ((dirToPrev === DIR_UP && dirFromNext === DIR_LEFT) || (dirToPrev === DIR_RIGHT && dirFromNext === DIR_DOWN)) return `${spriteKeyPrefix}_body_bend_ne`;
+                if ((dirToPrev === DIR_DOWN && dirFromNext === DIR_RIGHT) || (dirToPrev === DIR_LEFT && dirFromNext === DIR_UP)) return `${spriteKeyPrefix}_body_bend_sw`;
+                if ((dirToPrev === DIR_DOWN && dirFromNext === DIR_LEFT) || (dirToPrev === DIR_RIGHT && dirFromNext === DIR_UP)) return `${spriteKeyPrefix}_body_bend_se`;
+            }
+            // Straight segment
+            if (dirToPrev === DIR_UP || dirToPrev === DIR_DOWN) return `${spriteKeyPrefix}_body_vertical`;
+            return `${spriteKeyPrefix}_body_horizontal`;
+        }
+
+        function loadSprites(callback) {
+            // This function is critical. It ensures spritePaths is populated for the current theme *before* loading.
+            setupSpritePaths(); 
+
+            let loadedCount = 0;
+            const spriteKeysToLoad = Object.keys(spritePaths); // spritePaths is now populated by setupSpritePaths
+            const totalSprites = spriteKeysToLoad.length;
+
+            if (totalSprites === 0) { // No sprites to load (e.g. if config was empty, or for a theme with no sprites)
+                if (callback) callback();
+                return;
+            }
+            
+            // Clear previously loaded sprites from the global 'sprites' cache
+            // This is important if themes change and have different sprite sets
+            for (const key in sprites) {
+                delete sprites[key];
+            }
+
+            spriteKeysToLoad.forEach(keyName => { // keyName is e.g. 'player_head_up', 'food'
+                const path = spritePaths[keyName]; // path is e.g. 'images/s11.gif'
+                const img = new Image();
+                img.onerror = function() {
+                    console.warn(`Sprite not found or error loading: ${path}. Fallback drawing will be used for ${keyName}.`);
+                    sprites[keyName] = { loaded: false, path: path }; // Mark as attempted but failed, store path for debugging
+                    loadedCount++;
+                    if (loadedCount === totalSprites && callback) callback();
+                };
+                img.onload = () => {
+                    img.loaded = true; // Add a property to the Image object itself
+                    sprites[keyName] = img; // Store the loaded Image object in the global 'sprites' cache
+                    loadedCount++;
+                    if (loadedCount === totalSprites && callback) callback();
+                };
+                img.src = path;
+            });
+        }
+
+        function initGame() {
+            gameOver = false;
+            gameRunning = true;
+            document.getElementById('startButton').textContent = 'Restart Game';
+            document.getElementById('messageArea').textContent = 'Game On!';
+            document.getElementById('gameOverModal').style.display = 'none';
+
+            score = 0; 
+            updateScoreDisplay();
+
+            // Player snake initialization (center-ish, moving right)
+            playerSnake = new Snake( Math.floor(GRID_WIDTH / 4), Math.floor(GRID_HEIGHT / 2), DIR_RIGHT, PLAYER_COLOR, false, 'player');
+            
+            aiSnakes = [];
+            const startingPositions = new Set(); // To avoid spawning snakes on top of each other
+            startingPositions.add(`${playerSnake.body[0].x},${playerSnake.body[0].y}`);
+
+            for (let i = 0; i < numAIOpponents; i++) {
+                let startX, startY, startDir, collision, attempts = 0;
+                do {
+                    collision = false;
+                    // Try to spawn AI snakes away from player and other AIs, not too close to edges
+                    startX = Math.floor(Math.random() * (GRID_WIDTH - 6)) + 3; // Avoid edges
+                    startY = Math.floor(Math.random() * (GRID_HEIGHT - 6)) + 3; // Avoid edges
+                    const dirs = [DIR_UP, DIR_DOWN, DIR_LEFT, DIR_RIGHT];
+                    startDir = dirs[Math.floor(Math.random() * dirs.length)];
+                    
+                    if (startingPositions.has(`${startX},${startY}`)) {
+                        collision = true;
+                    }
+                    attempts++;
+                } while (collision && attempts < 100); // Limit attempts to prevent infinite loop
+                
+                if (!collision) { // Only add AI if a non-colliding spot was found
+                    startingPositions.add(`${startX},${startY}`);
+                    aiSnakes.push(new Snake( startX, startY, startDir, AI_COLORS[i % AI_COLORS.length], true, `ai${i + 1}`));
+                } else {
+                    console.warn(`Could not find a unique starting position for AI ${i+1} after ${attempts} attempts.`);
+                }
+            }
+
+            if (currentTheme === 'snakes') {
+                const allSnakesForFoodSpawn = [playerSnake, ...aiSnakes.filter(s => s.alive)];
+                food = new Food(); 
+                food.spawn(allSnakesForFoodSpawn);
+            } else {
+                food = null; 
+            }
+
+            if (gameLoopTimeout) clearTimeout(gameLoopTimeout);
+            gameLoop();
+        }
+
+        function gameLoop() {
+            if (gameOver) {
+                showGameOverModal(playerSnake.alive && aiSnakes.filter(ai => ai.alive).length === 0 && numAIOpponents > 0);
+                return;
+            }
+            updateGame();
+            drawGame();
+            gameLoopTimeout = setTimeout(gameLoop, gameSpeed);
+        }
+
+        function updateGame() {
+            const allSnakes = [playerSnake, ...aiSnakes].filter(s => s.alive); // Process only live snakes
+
+            if (playerSnake.alive) playerSnake.move();
+            aiSnakes.forEach(ai => { if (ai.alive) { ai.aiMove(food, allSnakes); ai.move(); }});
+            
+            const liveSnakesAfterMove = [playerSnake, ...aiSnakes].filter(s => s.alive);
+
+            liveSnakesAfterMove.forEach((snake) => {
+                // snake already moved, head is at new position
+                const head = snake.body[0];
+
+                // Food consumption (Snakes theme only)
+                if (currentTheme === 'snakes' && food && head.x === food.x && head.y === food.y) {
+                    snake.grow(); // Snake grows by not removing tail this turn
+                    if (snake === playerSnake) { score++; updateScoreDisplay(); }
+                    food.spawn(liveSnakesAfterMove); // Respawn food, considering all current snake positions
+                } else if (currentTheme === 'snakes') {
+                    snake.removeTail(); // No food eaten, snake moves (removes tail)
+                }
+                // In 'cycles' theme, trails persist (no tail removal, no growth from food)
+
+                // Check for wall collision or self-collision
+                if (snake.checkSelfCollision(GRID_WIDTH, GRID_HEIGHT)) { // Also handles wall collision
+                    // snake.alive is set to false inside checkSelfCollision
+                    if (snake === playerSnake) gameOver = true; // Player collision ends game for player
+                    document.getElementById('messageArea').textContent = `${snake.id.toUpperCase()} crashed!`;
+                }
+            });
+
+            // Check for collisions between different snakes (after all have moved)
+            const stillAliveSnakes = [playerSnake, ...aiSnakes].filter(s => s.alive); // Re-filter after self-collisions
+            for (let i = 0; i < stillAliveSnakes.length; i++) {
+                const snakeA = stillAliveSnakes[i];
+                if (!snakeA.alive) continue; // Skip if already marked dead this cycle
+                const headA = snakeA.body[0];
+
+                for (let j = 0; j < stillAliveSnakes.length; j++) {
+                    if (i === j) continue; // Don't check a snake against itself here
+                    const snakeB = stillAliveSnakes[j];
+                    if (!snakeB.alive) continue;
+
+                    const headB = snakeB.body[0];
+
+                    // Head-on collision
+                    if (headA.x === headB.x && headA.y === headB.y) {
+                        snakeA.alive = false;
+                        snakeB.alive = false;
+                        document.getElementById('messageArea').textContent = `Head-on: ${snakeA.id.toUpperCase()} & ${snakeB.id.toUpperCase()}`;
+                        if (snakeA === playerSnake || snakeB === playerSnake) gameOver = true;
+                        continue; // Move to next snakeA
+                    }
+
+                    // Snake A's head hits Snake B's body/trail
+                    // For cycles, check entire body (k=0). For snakes, check from 2nd segment (k=1).
+                    const startK = (currentTheme === 'cycles' || snakeA === snakeB) ? 0 : 1; // If checking own trail (cycles), start at 0.
+                    for (let k = startK; k < snakeB.body.length; k++) {
+                        if (headA.x === snakeB.body[k].x && headA.y === snakeB.body[k].y) {
+                            snakeA.alive = false;
+                            document.getElementById('messageArea').textContent = `${snakeA.id.toUpperCase()} hit ${snakeB.id.toUpperCase()}'s trail!`;
+                            if (snakeA === playerSnake) gameOver = true;
+                            break; // snakeA is out, move to next snakeA
+                        }
+                    }
+                     if (!snakeA.alive) break; // if snakeA died, no need to check it against other snakeB's
+                }
+            }
+            
+            // Check for game over conditions
+            const aliveAIs = aiSnakes.filter(ai => ai.alive).length;
+            if (playerSnake.alive && aliveAIs === 0 && numAIOpponents > 0) { // Player wins
+                gameOver = true; 
+                document.getElementById('messageArea').textContent = 'You are the last one standing! VICTORY!';
+            }
+            if (!playerSnake.alive && !gameOver) { // Player lost (and game isn't already over for another reason)
+                gameOver = true;
+                // Message already set by collision logic
+            }
+             if (stillAliveSnakes.length <=1 && numAIOpponents === 0 && !playerSnake.alive) { // Single player game, player died
+                gameOver = true;
+            }
+        }
+
+        function drawGame() {
+            ctx.fillStyle = '#000000'; 
+            ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+            if (currentTheme === 'snakes' && food) food.draw(ctx);
+            
+            // Draw AI snakes first, then player on top (or vice-versa depending on desired layering)
+            aiSnakes.forEach(ai => { if(ai.alive) ai.draw(ctx); });
+            if (playerSnake && playerSnake.alive) playerSnake.draw(ctx);
+
+            // Optionally, draw dead snakes with a different style or not at all
+            // For now, they just disappear.
+        }
+
+        function handleKeyPress(event) {
+            if (!playerSnake || !playerSnake.alive || gameOver || !gameRunning) return;
+            // Prevent snake from immediately reversing direction
+            switch (event.key.toLowerCase()) { 
+                case 'arrowup': case 'w': 
+                    if (playerSnake.direction !== DIR_DOWN) playerSnake.newDirection = DIR_UP; break;
+                case 'arrowdown': case 's': 
+                    if (playerSnake.direction !== DIR_UP) playerSnake.newDirection = DIR_DOWN; break;
+                case 'arrowleft': case 'a': 
+                    if (playerSnake.direction !== DIR_RIGHT) playerSnake.newDirection = DIR_LEFT; break;
+                case 'arrowright': case 'd': 
+                    if (playerSnake.direction !== DIR_LEFT) playerSnake.newDirection = DIR_RIGHT; break;
+            }
+        }
+
+        function updateScoreDisplay() {
+            if (currentTheme === 'cycles') {
+                document.getElementById('scoreDisplay').textContent = 'N/A';
+            } else { // Snakes theme
+                document.getElementById('scoreDisplay').textContent = score;
+            }
+        }
+        
+        function showGameOverModal(isVictory = false) {
+            gameRunning = false; // Stop game logic from processing key presses etc.
+            const modal = document.getElementById('gameOverModal');
+            const title = document.getElementById('gameOverTitle');
+            const messageElem = document.getElementById('gameOverMessage'); 
+            const finalScoreDisplay = document.getElementById('finalScore');
+
+            if (currentTheme === 'cycles') {
+                if (isVictory && playerSnake.alive) { // Player won against AIs
+                    title.textContent = "VICTORY!";
+                    messageElem.textContent = `You are the last cycle standing!`;
+                } else { // Player was eliminated or it's a draw/complex end
+                    title.textContent = "Eliminated!";
+                    messageElem.textContent = `Your cycle was eliminated.`;
+                }
+                finalScoreDisplay.parentElement.style.display = 'none'; // Hide score line for cycles
+            } else { // Snakes theme
+                 finalScoreDisplay.parentElement.style.display = 'block'; // Show score line
+                if (isVictory && playerSnake.alive) { // Player won against AIs
+                    title.textContent = "VICTORY!";
+                    messageElem.innerHTML = `You are the last snake! Your score: <span id="finalScore">${score}</span>.`;
+                } else { // Player lost or game ended otherwise
+                    title.textContent = "Game Over!";
+                    messageElem.innerHTML = `Your final score was <span id="finalScore">${score}</span>.`;
+                }
+            }
+            modal.style.display = "flex";
+        }
+
+        window.onload = () => {
+            canvas = document.getElementById('gameCanvas');
+            canvas.width = CANVAS_WIDTH;
+            canvas.height = CANVAS_HEIGHT;
+            ctx = canvas.getContext('2d');
+
+            const startButton = document.getElementById('startButton');
+            const aiOpponentsSelect = document.getElementById('aiOpponents');
+            const gameThemeSelect = document.getElementById('gameTheme');
+            const gameSpeedSelect = document.getElementById('gameSpeed');
+            const restartButtonModal = document.getElementById('restartButton');
+
+            // Set initial control values from defaults
+            aiOpponentsSelect.value = numAIOpponents;
+            gameThemeSelect.value = currentTheme;
+            gameSpeedSelect.value = gameSpeed;
+
+
+            function startGameSequence() {
+                if (gameLoopTimeout) clearTimeout(gameLoopTimeout); // Clear any existing game loop
+                
+                // Read settings from UI controls
+                numAIOpponents = parseInt(aiOpponentsSelect.value);
+                currentTheme = gameThemeSelect.value; 
+                gameSpeed = parseInt(gameSpeedSelect.value);
+                
+                document.getElementById('messageArea').textContent = 'Loading assets...';
+                // loadSprites now calls setupSpritePaths internally, which uses currentTheme
+                loadSprites(() => { // Callback after sprites are loaded (or attempted)
+                    document.getElementById('messageArea').textContent = 'Assets loaded. Starting game!';
+                    initGame(); // Initialize and start the game
+                });
+            }
+
+            startButton.addEventListener('click', startGameSequence);
+            restartButtonModal.addEventListener('click', () => {
+                document.getElementById('gameOverModal').style.display = 'none';
+                startGameSequence(); // This will re-load sprites for the current theme and start new game
+            });
+
+            window.addEventListener('keydown', handleKeyPress);
+            
+            // Initial canvas message
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0,0, CANVAS_WIDTH, CANVAS_HEIGHT);
+            ctx.fillStyle = '#333'; // Dark grey text
+            ctx.font = "20px 'Press Start 2P'";
+            ctx.textAlign = "center";
+            ctx.fillText("JSnakes HTML", CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 30);
+            ctx.font = "14px 'Press Start 2P'";
+            ctx.fillText("Select options & Start!", CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 10);
+            
+            // Update score display for initial theme (might be N/A for cycles)
+            updateScoreDisplay(); 
+        };
+    </script>
+</body>
+</html>

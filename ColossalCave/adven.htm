@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Colossal Cave Adventure (Homage)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #1a1a1a; /* Dark background */
+            color: #e0e0e0; /* Light text */
+        }
+        .game-container {
+            max-width: 800px;
+            margin: 2rem auto;
+            padding: 1.5rem;
+            background-color: #2a2a2a; /* Slightly lighter dark for container */
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+        }
+        #output {
+            height: 400px;
+            overflow-y: auto;
+            border: 1px solid #4a4a4a; /* Darker border */
+            padding: 1rem;
+            margin-bottom: 1rem;
+            border-radius: 8px;
+            background-color: #1e1e1e; /* Even darker for output area */
+            line-height: 1.6;
+            white-space: pre-wrap; /* Preserve line breaks */
+        }
+        #output p {
+            margin-bottom: 0.75rem;
+        }
+        #output .command-echo {
+            color: #88ddff; /* Light blue for command echo */
+            font-style: italic;
+        }
+        #output .error-message {
+            color: #ff8888; /* Light red for errors */
+        }
+        #output .location-name {
+            color: #aaffaa; /* Light green for location names */
+            font-weight: 600;
+            font-size: 1.1em;
+        }
+        .input-area {
+            display: flex;
+            gap: 0.5rem;
+        }
+        #input {
+            flex-grow: 1;
+            padding: 0.75rem 1rem;
+            border: 1px solid #4a4a4a;
+            border-radius: 8px;
+            background-color: #333333; /* Darker input field */
+            color: #e0e0e0;
+            font-size: 1rem;
+        }
+        #input:focus {
+            outline: none;
+            border-color: #007acc; /* Accent color on focus */
+            box-shadow: 0 0 0 2px rgba(0,122,204,0.3);
+        }
+        button {
+            padding: 0.75rem 1.5rem;
+            background-color: #007acc; /* Accent blue */
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: background-color 0.2s ease-in-out;
+        }
+        button:hover {
+            background-color: #005c99; /* Darker blue on hover */
+        }
+        .title-font {
+            font-family: 'Press Start 2P', cursive;
+        }
+        /* Custom scrollbar for webkit browsers */
+        #output::-webkit-scrollbar {
+            width: 8px;
+        }
+        #output::-webkit-scrollbar-track {
+            background: #2a2a2a;
+            border-radius: 8px;
+        }
+        #output::-webkit-scrollbar-thumb {
+            background-color: #555;
+            border-radius: 8px;
+            border: 2px solid #2a2a2a;
+        }
+        #output::-webkit-scrollbar-thumb:hover {
+            background-color: #777;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen">
+    <div class="game-container w-full">
+        <header class="text-center mb-6">
+            <h1 class="text-3xl font-bold title-font text-sky-400">Colossal Cave Adventure</h1>
+            <p class="text-sm text-gray-400">A JavaScript Recreation</p>
+        </header>
+        
+        <div id="output"></div>
+        
+        <div class="input-area mt-4">
+            <input type="text" id="input" placeholder="Enter command (e.g., GO NORTH, GET LAMP)">
+            <button id="submitButton">Enter</button>
+        </div>
+    </div>
+
+    <script>
+        // --- GAME DATA ---
+        const rooms = {
+            outside: {
+                id: 'outside',
+                name: 'End of a Road',
+                description: "You are standing at the end of a road before a small brick building. Around you is a forest. A small stream flows out of the building and down a gully.\nA weathered flyer is tacked to the building's door.",
+                exits: {
+                    east: { to: 'insideBuilding', door: 'building_door' },
+                    west: { to: 'forest1', message: "You head into the forest." },
+                    south: { to: null, message: "The gully is too steep and slippery to descend here." },
+                    north: { to: 'forest1', message: "You push into the dense forest." }
+                },
+                items: ['flyer'], // Item IDs present in the room initially
+                details: {
+                    "road": "The road is paved and well-maintained, but ends abruptly here.",
+                    "building": "It's a small, sturdy brick building. It looks like a well house.",
+                    "forest": "The forest looks dark and deep.",
+                    "stream": "The stream is clear and flows gently from the building.",
+                    "gully": "The gully is rocky and drops away sharply.",
+                    "door": "The main door to the building. It seems unlocked."
+                }
+            },
+            insideBuilding: {
+                id: 'insideBuilding',
+                name: 'Inside Well House',
+                description: "You are inside a building, a well house for a large spring. Water bubbles up from a grate in the floor. There are some keys on a hook on the wall, and an old brass lamp sits on a dusty shelf.",
+                exits: {
+                    west: { to: 'outside', door: 'building_door' },
+                    down: { to: 'grateTop', condition: () => items.grate.properties.isOpen, messageBlocked: "The grate is closed and locked." }
+                },
+                items: ['keys', 'lamp'],
+                details: {
+                    "spring": "Clear water bubbles up from below the grate.",
+                    "grate": "A heavy steel grate covers an opening in the floor. It looks very solid.",
+                    "hook": "A simple iron hook on the wall.",
+                    "shelf": "A dusty wooden shelf."
+                }
+            },
+            forest1: {
+                id: 'forest1',
+                name: 'Forest Path',
+                description: "You are on a path in a dense forest. The air is cool and damp. The path continues to the west and north. You can go back east to the road.",
+                exits: {
+                    east: { to: 'outside' },
+                    west: { to: 'forest2' },
+                    north: { to: 'clearing' }
+                },
+                items: [],
+                details: {
+                    "path": "A narrow, winding path through the trees.",
+                    "trees": "Tall, imposing trees block out much of the sunlight."
+                }
+            },
+            forest2: {
+                id: 'forest2',
+                name: 'Deep Forest',
+                description: "The forest is very thick here. It's getting darker. You sense you could get lost easily. A faint path leads east.",
+                isDark: true, // This room is dark without a light source
+                exits: {
+                    east: { to: 'forest1' }
+                },
+                items: [],
+                details: {
+                    "forest": "It's hard to see far in any direction."
+                }
+            },
+            clearing: {
+                id: 'clearing',
+                name: 'Small Clearing',
+                description: "You've found a small, sun-dappled clearing. A large, flat rock sits in the center. A path leads south back into the forest.",
+                exits: {
+                    south: { to: 'forest1' }
+                },
+                items: ['note'],
+                details: {
+                    "rock": "A large, moss-covered rock, flat enough to sit on."
+                }
+            },
+            grateTop: {
+                id: 'grateTop',
+                name: 'Top of Grate Chamber',
+                description: "You are in a 20-foot depression floored with bare dirt. The grate you came through is above you. A dark, narrow opening leads further down.",
+                exits: {
+                    up: { to: 'insideBuilding', condition: () => items.grate.properties.isOpen, messageBlocked: "The grate is closed. You can't go up." },
+                    down: { to: 'cobbleCrawl', message: "You squeeze into the dark opening and begin to crawl."}
+                },
+                items: [],
+                isDark: true,
+                details: {
+                    "dirt": "The floor is packed earth.",
+                    "opening": "A tight, uninviting hole leading downwards.",
+                    "grate": "The steel grate is now above you."
+                }
+            },
+            cobbleCrawl: {
+                id: 'cobbleCrawl',
+                name: 'Cobble Crawl',
+                description: "You are crawling over sharp cobbles in a low passage. It's pitch black. The passage continues, or you can crawl back the way you came.",
+                isDark: true,
+                exits: {
+                    east: { to: 'grateTop', message: "You crawl back towards the grate chamber." }, 
+                    west: { to: 'debrisRoom', message: "You continue crawling west." }
+                },
+                items: [],
+                details: {
+                    "cobbles": "Sharp, uncomfortable stones.",
+                    "passage": "The passage is tight and claustrophobic."
+                }
+            },
+            debrisRoom: {
+                id: 'debrisRoom',
+                name: 'Debris Room',
+                description: "You are in a debris room, filled with stuff washed in from the surface. A low wide passage with cobbles becomes plugged with mud and debris here, but an awkward canyon leads upward and west. A note on the wall says 'MAGIC WORD XYZZY'.",
+                isDark: true, 
+                exits: {
+                    east: { to: 'cobbleCrawl', message: "You crawl back east through the low passage." },
+                    // west: { to: 'awkwardCanyon', message: "You scramble up the awkward canyon." } // For future expansion
+                },
+                items: [],
+                details: {
+                    "debris": "A messy pile of leaves, twigs, and mud.",
+                    "mud": "Thick, sticky mud.",
+                    "canyon": "A narrow, rocky passage leading upwards.",
+                    "note": "A scribbled note on the wall. It's too dark to read properly without light if the room is dark.", // Hint for dark room
+                    "wall": "A damp rock wall."
+                }
+            }
+        };
+
+        const items = {
+            keys: {
+                id: 'keys',
+                name: 'set of keys',
+                description: 'A small, rusty set of keys.',
+                location: 'insideBuilding', // Initial location ID
+                properties: { takeable: true, isKey: true, unlocks: 'grate_lock' }
+            },
+            lamp: {
+                id: 'lamp',
+                name: 'brass lamp',
+                description: 'A shiny brass lantern. It seems to be out of fuel, or perhaps just needs lighting.',
+                location: 'insideBuilding',
+                properties: { takeable: true, isLit: false, lightable: true }
+            },
+            flyer: {
+                id: 'flyer',
+                name: 'weathered flyer',
+                description: "It's a tattered piece of paper. It reads: 'WELCOME TO COLOSSAL CAVE ADVENTURE! (IF STUCK TYPE HELP FOR SOME HINTS)'",
+                location: 'outside',
+                properties: { takeable: true, readable: true }
+            },
+            grate: { // This is more of a room feature treated as an item for lock/open mechanics
+                id: 'grate',
+                name: 'steel grate',
+                description: 'A heavy steel grate. It has a sturdy lock.',
+                location: 'insideBuilding', // Conceptually part of 'insideBuilding' and 'grateTop'
+                properties: {
+                    takeable: false, // Can't take the grate itself
+                    isLocked: true,
+                    isOpen: false,
+                    lockId: 'grate_lock' // Matches what keys unlock
+                }
+            },
+            note: {
+                id: 'note',
+                name: 'small note',
+                description: "A hastily scribbled note. It says: 'Beware the darkness below!'",
+                location: 'clearing',
+                properties: { takeable: true, readable: true }
+            }
+        };
+
+        const vocabulary = {
+            verbs: ['go', 'get', 'take', 'drop', 'use', 'open', 'close', 'lock', 'unlock', 'look', 'examine', 'inventory', 'i', 'help', 'light', 'extinguish', 'read', 'xyzzy'],
+            nouns: [
+                'north', 'south', 'east', 'west', 'up', 'down', 'n', 's', 'e', 'w', 'u', 'd',
+                'keys', 'key', 'lamp', 'lantern', 'flyer', 'grate', 'door', 'note',
+                // Room details that can be "looked at"
+                'road', 'building', 'forest', 'stream', 'gully', 'spring', 'hook', 'shelf', 'path', 'trees', 'rock',
+                'dirt', 'opening', 'cobbles', 'passage', 'debris', 'mud', 'canyon', 'wall'
+            ],
+            directions: {
+                'north': 'north', 'n': 'north',
+                'south': 'south', 's': 'south',
+                'east': 'east', 'e': 'east',
+                'west': 'west', 'w': 'west',
+                'up': 'up', 'u': 'up',
+                'down': 'down', 'd': 'down'
+            },
+            prepositions: ['on', 'with', 'at', 'to', 'in'] 
+        };
+
+        // --- GAME STATE ---
+        let gameState = {
+            currentRoom: 'outside',
+            inventory: [], // Stores item IDs
+            turns: 0,
+            isGameOver: false,
+            lampTurnsLeft: 0, 
+            hintGiven: false,
+        };
+
+        // --- UI ELEMENTS ---
+        const outputDiv = document.getElementById('output');
+        const inputEl = document.getElementById('input');
+        const submitButton = document.getElementById('submitButton');
+
+        // --- CORE FUNCTIONS ---
+
+        function printToOutput(message, type = '') {
+            const p = document.createElement('p');
+            p.innerHTML = message; 
+            if (type) {
+                p.classList.add(type);
+            }
+            outputDiv.appendChild(p);
+            outputDiv.scrollTop = outputDiv.scrollHeight; 
+        }
+
+        function describeRoom(roomId) {
+            const room = rooms[roomId];
+            if (!room) {
+                printToOutput("Error: Room not found!", 'error-message');
+                return;
+            }
+
+            const lampInInventory = gameState.inventory.includes('lamp');
+            const isLampLit = lampInInventory && items.lamp.properties.isLit;
+            const isRoomEffectivelyDark = room.isDark && !isLampLit;
+
+            printToOutput(`<strong class="location-name">${room.name}</strong>`);
+
+            if (isRoomEffectivelyDark) {
+                printToOutput("It is pitch black. You are likely to be eaten by a grue if you don't find some light.");
+                printToOutput("You can try to GO in a direction (N, S, E, W, U, D).");
+                return; 
+            }
+            
+            printToOutput(room.description);
+
+            const itemsInRoomConcrete = Object.values(items).filter(item => item.location === roomId && item.properties.takeable);
+            if (itemsInRoomConcrete.length > 0) {
+                printToOutput("You see here:");
+                itemsInRoomConcrete.forEach(item => {
+                    printToOutput(`- ${item.name} (${item.id})`);
+                });
+            }
+
+            let exitsAvailable = "Obvious exits are: ";
+            let exitCount = 0;
+            for (const dir in room.exits) {
+                if (room.exits[dir] && (room.exits[dir].to || room.exits[dir].message)) {
+                    let canPass = true;
+                    if (room.exits[dir].condition && !room.exits[dir].condition()) {
+                        canPass = false;
+                    }
+                    if(canPass){
+                        exitsAvailable += `${dir.toUpperCase()} `;
+                        exitCount++;
+                    }
+                }
+            }
+            if (exitCount > 0) {
+                printToOutput(exitsAvailable.trim() + ".");
+            } else {
+                printToOutput("There are no obvious exits.");
+            }
+        }
+        
+        function parseInput(inputString) {
+            const words = inputString.toLowerCase().trim().split(/\s+/);
+            const verb = words[0];
+            let noun = words.slice(1).join(" "); 
+
+            const verbSynonyms = {
+                'get': 'take',
+                'i': 'inventory',
+                'examine': 'look'
+            };
+            const normalizedVerb = verbSynonyms[verb] || verb;
+
+            const nounSynonyms = {
+                'n': 'north', 's': 'south', 'e': 'east', 'w': 'west', 'u': 'up', 'd': 'down',
+                'key': 'keys', 'lantern': 'lamp'
+            };
+            const normalizedNoun = nounSynonyms[noun] || noun;
+            
+            return { verb: normalizedVerb, noun: normalizedNoun };
+        }
+
+        function processCommand(verb, noun) {
+            if (gameState.isGameOver) return;
+            gameState.turns++;
+
+            const currentRoomData = rooms[gameState.currentRoom];
+            const lampInInventory = gameState.inventory.includes('lamp');
+            const isLampLit = lampInInventory && items.lamp.properties.isLit;
+            const isEffectivelyDark = currentRoomData.isDark && !isLampLit;
+
+            if (verb === 'help') {
+                printToOutput("Try commands like: GO [direction], LOOK, EXAMINE [object], TAKE [object], DROP [object], USE [object], LIGHT LAMP, EXTINGUISH LAMP, INVENTORY (or I), UNLOCK [target] WITH [item], LOCK [target] WITH [item]. Directions can be N, S, E, W, U, D.");
+                if(!gameState.hintGiven && gameState.currentRoom === 'outside'){
+                    printToOutput("Hint: There's a flyer on the building door. Try 'READ FLYER'.");
+                    gameState.hintGiven = true;
+                }
+                return;
+            } else if (verb === 'inventory') {
+                if (gameState.inventory.length === 0) {
+                    printToOutput("You are not carrying anything.");
+                } else {
+                    printToOutput("You are carrying:");
+                    gameState.inventory.forEach(itemId => {
+                        let itemDisplayName = items[itemId].name;
+                        if (itemId === 'lamp' && items.lamp.properties.isLit) {
+                            itemDisplayName += " (lit)";
+                        }
+                        printToOutput(`- ${itemDisplayName} (${itemId})`);
+                    });
+                }
+                return;
+            } else if (verb === 'xyzzy') {
+                if (gameState.currentRoom === 'debrisRoom' || gameState.currentRoom === 'outside') {
+                    printToOutput("A hollow voice says 'FOO'. Nothing happens here.");
+                     if (gameState.currentRoom === 'debrisRoom' && !isLampLit ) { // Check if lamp is lit
+                        printToOutput("Perhaps you should find some light first.");
+                    }
+                } else {
+                    printToOutput("Nothing happens.");
+                }
+                return;
+            }
+
+            if (isEffectivelyDark && verb !== 'go' && verb !== 'light' && verb !== 'help' && verb !== 'inventory' && verb !== 'xyzzy') {
+                printToOutput("It's too dark to do that effectively. Try to find some light or move carefully.");
+                 if (verb === 'look' && noun === '') { 
+                     // describeRoom will handle the dark description via the main call if no other command processed
+                 } else if (verb !== 'look') { 
+                    return;
+                }
+            }
+
+            switch (verb) {
+                case 'go':
+                    const direction = vocabulary.directions[noun];
+                    if (direction && currentRoomData.exits[direction]) {
+                        const exitInfo = currentRoomData.exits[direction];
+                        if (exitInfo.to) {
+                            if (exitInfo.condition && !exitInfo.condition()) {
+                                printToOutput(exitInfo.messageBlocked || "You can't go that way right now.");
+                            } else {
+                                gameState.currentRoom = exitInfo.to;
+                                if (exitInfo.message) printToOutput(exitInfo.message);
+                                describeRoom(gameState.currentRoom);
+                            }
+                        } else {
+                            printToOutput(exitInfo.message || "You can't go that way.");
+                        }
+                    } else {
+                        printToOutput("You can't go in that direction.");
+                    }
+                    break;
+
+                case 'look':
+                    if (noun === '') {
+                        describeRoom(gameState.currentRoom);
+                    } else {
+                        const itemInInventoryObj = gameState.inventory.map(id => items[id]).find(itemObj => itemObj.name.includes(noun) || itemObj.id === noun);
+                        if (itemInInventoryObj) {
+                            printToOutput(itemInInventoryObj.description);
+                            if (itemInInventoryObj.id === 'lamp' && itemInInventoryObj.properties.isLit) {
+                                printToOutput("It is currently lit, casting a warm glow.");
+                            }
+                            return;
+                        }
+                        const itemInRoomObj = Object.values(items).find(i => (i.location === gameState.currentRoom) && (i.name.includes(noun) || i.id === noun));
+                        if (itemInRoomObj) {
+                            printToOutput(itemInRoomObj.description);
+                             if (itemInRoomObj.id === 'grate') {
+                                printToOutput(itemInRoomObj.properties.isLocked ? "It is locked." : (itemInRoomObj.properties.isOpen ? "It is open." : "It is unlocked but closed."));
+                            }
+                            return;
+                        }
+                        if (currentRoomData.details && currentRoomData.details[noun]) {
+                            printToOutput(currentRoomData.details[noun]);
+                            return;
+                        }
+                        printToOutput(`You see no '${noun}' here to look at.`);
+                    }
+                    break;
+
+                case 'take':
+                    const itemToTake = Object.values(items).find(i => i.location === gameState.currentRoom && (i.name.includes(noun) || i.id === noun));
+                    if (itemToTake && itemToTake.properties.takeable) {
+                        gameState.inventory.push(itemToTake.id);
+                        itemToTake.location = 'inventory'; // Mark as in inventory
+                        printToOutput(`You took the ${itemToTake.name}.`);
+                    } else if (itemToTake && !itemToTake.properties.takeable) {
+                         printToOutput(`You can't take the ${itemToTake.name}.`);
+                    } else {
+                        printToOutput(`There is no '${noun}' here to take.`);
+                    }
+                    break;
+
+                case 'drop':
+                    const itemToDropIndex = gameState.inventory.findIndex(id => items[id].name.includes(noun) || id === noun);
+                    if (itemToDropIndex > -1) {
+                        const droppedItemId = gameState.inventory.splice(itemToDropIndex, 1)[0];
+                        items[droppedItemId].location = gameState.currentRoom;
+                        printToOutput(`You dropped the ${items[droppedItemId].name}.`);
+                        
+                        const stillHaveLitLamp = gameState.inventory.includes('lamp') && items.lamp.properties.isLit;
+                        const droppedLampWasLit = droppedItemId === 'lamp' && items.lamp.properties.isLit; // Check original state before modifying
+                        
+                        if (rooms[gameState.currentRoom].isDark) {
+                            if (droppedLampWasLit) { // If the dropped lamp was the one providing light
+                               printToOutput("The lamp illuminates the area around where you dropped it.");
+                               describeRoom(gameState.currentRoom); // Re-describe with light from dropped lamp
+                            } else if (!stillHaveLitLamp) { // Or if no other lit lamp is in inventory
+                               describeRoom(gameState.currentRoom); // Re-describe, will become dark
+                            }
+                        }
+                    } else {
+                        printToOutput(`You don't have a '${noun}' to drop.`);
+                    }
+                    break;
+                
+                case 'light':
+                    if (noun === 'lamp') {
+                        if (gameState.inventory.includes('lamp')) {
+                            if (!items.lamp.properties.isLit) {
+                                items.lamp.properties.isLit = true;
+                                printToOutput("Your lamp is now on.");
+                                if(currentRoomData.isDark && !isLampLit) describeRoom(gameState.currentRoom); 
+                            } else {
+                                printToOutput("Your lamp is already lit.");
+                            }
+                        } else {
+                            printToOutput("You don't have the lamp.");
+                        }
+                    } else {
+                        printToOutput("You can't light that.");
+                    }
+                    break;
+
+                case 'extinguish':
+                     if (noun === 'lamp') {
+                        if (gameState.inventory.includes('lamp')) {
+                            if (items.lamp.properties.isLit) {
+                                items.lamp.properties.isLit = false;
+                                printToOutput("Your lamp is now off.");
+                                if(currentRoomData.isDark) describeRoom(gameState.currentRoom); 
+                            } else {
+                                printToOutput("Your lamp is already off.");
+                            }
+                        } else {
+                            printToOutput("You don't have the lamp.");
+                        }
+                    } else {
+                        printToOutput("You can't extinguish that.");
+                    }
+                    break;
+                
+                case 'read':
+                    // FIX APPLIED HERE: Ensure we get the item OBJECT, not just ID from inventory.
+                    let itemToReadObj = null; 
+                    const foundIdInInv = gameState.inventory.find(id =>
+                        items[id] && 
+                        (items[id].name.includes(noun) || id === noun) &&
+                        items[id].properties.readable
+                    );
+
+                    if (foundIdInInv) {
+                        itemToReadObj = items[foundIdInInv]; // Get the object from the main items collection
+                    } else {
+                        // If not in inventory, check the room (this part was already correct)
+                        itemToReadObj = Object.values(items).find(itemObj =>
+                            itemObj.location === gameState.currentRoom &&
+                            (itemObj.name.includes(noun) || itemObj.id === noun) &&
+                            itemObj.properties.readable
+                        );
+                    }
+
+                    if (itemToReadObj) {
+                        printToOutput(itemToReadObj.description);
+                    } else {
+                        printToOutput(`There is no '${noun}' here to read, or it's not readable.`);
+                    }
+                    break;
+
+                case 'unlock':
+                case 'lock':
+                case 'open':
+                case 'close':
+                    if (noun.includes('grate')) {
+                        const grateItem = items.grate;
+                        if (verb === 'unlock') {
+                            if (grateItem.properties.isLocked) {
+                                if (gameState.inventory.includes('keys')) {
+                                    grateItem.properties.isLocked = false;
+                                    grateItem.properties.isOpen = true; 
+                                    printToOutput("You unlock the grate with the keys. It swings open.");
+                                } else {
+                                    printToOutput("You don't have any keys.");
+                                }
+                            } else {
+                                printToOutput("The grate is already unlocked.");
+                            }
+                        } else if (verb === 'lock') {
+                             if (!grateItem.properties.isLocked) {
+                                if (gameState.inventory.includes('keys')) {
+                                    grateItem.properties.isLocked = true;
+                                    grateItem.properties.isOpen = false; 
+                                    printToOutput("You lock the grate with the keys.");
+                                } else {
+                                    printToOutput("You don't have any keys to lock it with.");
+                                }
+                            } else {
+                                printToOutput("The grate is already locked.");
+                            }
+                        } else if (verb === 'open') {
+                            if (grateItem.properties.isLocked) {
+                                printToOutput("The grate is locked.");
+                            } else if (grateItem.properties.isOpen) {
+                                printToOutput("The grate is already open.");
+                            } else {
+                                grateItem.properties.isOpen = true;
+                                printToOutput("You open the grate.");
+                            }
+                        } else if (verb === 'close') {
+                            if (!grateItem.properties.isOpen) {
+                                printToOutput("The grate is already closed.");
+                            } else {
+                                grateItem.properties.isOpen = false;
+                                printToOutput("You close the grate.");
+                            }
+                        }
+                    } else if (noun.includes('door') && (gameState.currentRoom === 'outside' || gameState.currentRoom === 'insideBuilding')) {
+                        if (verb === 'open' || verb === 'close') {
+                             printToOutput("The door opens easily. You can just GO through it.");
+                        } else {
+                            printToOutput("You don't need to lock or unlock the building door.");
+                        }
+                    }
+                    else {
+                        printToOutput(`You can't ${verb} the '${noun}'.`);
+                    }
+                    break;
+                
+                case 'use':
+                     if (noun === 'keys' && gameState.inventory.includes('keys')) {
+                        if (gameState.currentRoom === 'insideBuilding' || gameState.currentRoom === 'grateTop') {
+                            if (items.grate.properties.isLocked) {
+                                items.grate.properties.isLocked = false;
+                                items.grate.properties.isOpen = true; 
+                                printToOutput("You use the keys to unlock the grate. It creaks open.");
+                            } else {
+                                printToOutput("The grate is already unlocked.");
+                            }
+                        } else {
+                            printToOutput("There's nothing obvious to use the keys on here.");
+                        }
+                    } else if (noun === 'lamp' && gameState.inventory.includes('lamp')) {
+                        printToOutput("Try 'LIGHT LAMP' or 'EXTINGUISH LAMP'.");
+                    }
+                     else {
+                        printToOutput(`You can't use '${noun}' like that, or you don't have it.`);
+                    }
+                    break;
+
+                default:
+                    printToOutput("I don't understand that command. Try 'HELP'.");
+            }
+        }
+
+        function handlePlayerInput() {
+            const inputText = inputEl.value;
+            if (inputText.trim() === '') return;
+
+            printToOutput(`> ${inputText}`, 'command-echo');
+            inputEl.value = ''; 
+
+            const { verb, noun } = parseInput(inputText);
+            processCommand(verb, noun);
+        }
+        
+        // --- INITIALIZE ---
+        function initGame() {
+            outputDiv.innerHTML = ''; 
+            printToOutput("You find yourself at the..."); 
+            describeRoom(gameState.currentRoom);
+            inputEl.focus();
+        }
+
+        // Event Listeners
+        submitButton.addEventListener('click', handlePlayerInput);
+        inputEl.addEventListener('keypress', function(event) {
+            if (event.key === 'Enter') {
+                handlePlayerInput();
+            }
+        });
+
+        // Start the game
+        initGame();
+
+    </script>
+</body>
+</html>

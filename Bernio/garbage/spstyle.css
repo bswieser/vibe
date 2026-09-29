@@ -1,0 +1,393 @@
+/* spstyle.css - Styles for the SVG Editor */
+
+body {
+    font-family: 'Inter', sans-serif;
+    overscroll-behavior: none; /* Prevents pull-to-refresh or other overscroll behaviors */
+    display: flex;
+    flex-direction: column;
+    height: 100vh; /* Full viewport height */
+    margin: 0; /* Reset default margin */
+}
+
+#mainContainer {
+    display: flex;
+    flex-direction: column;
+    flex-grow: 1; /* Allows this container to take up remaining space */
+    overflow: hidden; /* Prevents scrollbars on this container itself */
+}
+
+#svgCanvasContainer {
+    flex-grow: 1; /* Takes up available vertical space */
+    overflow: auto; /* Allows scrolling for the SVG canvas if it's larger than the container */
+    position: relative; /* For absolute positioning of selectionRect and tempDrawShape */
+    background-color: #e5e7eb; /* Tailwind gray-200 */
+}
+
+#svgCanvas {
+    border: 1px solid #ccc;
+    cursor: default;
+    touch-action: none; /* Disables browser default touch actions like pinch-zoom on the canvas */
+    background-color: #f0f0f0; /* Light gray background for the canvas itself */
+    transform-origin: 0 0; /* Zoom from top-left corner */
+}
+
+/* Styling for selected shapes (rect, circle, ellipse, group) */
+/* The > :first-child targets the actual visual element (rect, circle, ellipse) inside a <g class="shape"> */
+.selected > rect, .selected > circle, .selected > ellipse, g.group.selected {
+    stroke: #007bff !important; /* Bright blue stroke for selected elements */
+    stroke-width: 2px !important;
+    stroke-dasharray: 4, 4 !important; /* Dashed line for selection */
+}
+
+/* Specific styling for selected text shapes */
+text.selected.text-shape {
+    stroke: #007bff !important;
+    stroke-width: 0.5px !important; /* Thinner stroke for text selection */
+    paint-order: stroke fill; /* Ensures stroke is visible around the fill */
+}
+
+/* Styling for selected lines */
+.line.selected, path.selected.line { /* Also applies to paths if they are used as lines */
+    stroke: #007bff !important;
+    stroke-width: 3px !important; /* Thicker stroke for selected lines */
+    stroke-dasharray: 5, 5 !important;
+}
+
+/* Connection points on shapes */
+.connection-point {
+    fill: #007bff;
+    stroke: white;
+    stroke-width: 1px;
+    cursor: crosshair;
+    visibility: hidden; /* Default hidden, shown on selection or tool active */
+}
+
+/* Show connection points when a shape is selected OR line tool is active OR dragging line end */
+g.shape:not(.group).selected .connection-point,
+body.line-tool-active g.shape:not(.group) .connection-point,
+body.dragging-line-end g.shape:not(.group) .connection-point {
+    visibility: visible;
+}
+
+
+/* Resize handles for shapes */
+.resize-handle {
+    fill: #007bff;
+    stroke: white;
+    stroke-width: 1px;
+    cursor: grab; /* Default cursor, will be overridden by specific handle types (nw-resize etc.) */
+    visibility: hidden; /* Default hidden, shown on selection */
+}
+/* Specific cursors for resize handles based on their type (data-handle-type) */
+.resize-handle[data-handle-type="nw"], .resize-handle[data-handle-type="se"] { cursor: nwse-resize; }
+.resize-handle[data-handle-type="ne"], .resize-handle[data-handle-type="sw"] { cursor: nesw-resize; }
+.resize-handle[data-handle-type="n"], .resize-handle[data-handle-type="s"] { cursor: ns-resize; }
+.resize-handle[data-handle-type="e"], .resize-handle[data-handle-type="w"] { cursor: ew-resize; }
+
+
+/* Show resize handles when a shape (not a text shape) is selected */
+g.shape:not(.text-shape).selected .resize-handle {
+    visibility: visible;
+}
+
+
+/* Common base for line handles (endpoints and center) */
+.line-handle, .line-center-handle {
+    fill: #007bff;
+    stroke: white;
+    stroke-width: 1px;
+    visibility: hidden; /* Default hidden, shown on line selection */
+}
+
+/* Endpoint handles for lines */
+.line-handle {
+    cursor: grab;
+}
+
+/* Center move handle for lines - distinct color */
+.line-center-handle {
+    cursor: move;
+    fill: #28a745; /* Green for center handle */
+}
+
+/* Show line handles when the line is selected */
+.line.selected ~ .line-handle, /* Selects sibling handles (if they are after the line in DOM) - adjust if DOM structure changes */
+.line.selected ~ .line-center-handle,
+    /* More robust selection if handles are direct children of svgCanvas and identified by data-parent-id */
+.line.selected + .line-handle, /* If handles are immediately after */
+.line.selected + .line-center-handle {
+    /* This CSS approach for showing handles for selected lines is tricky if handles are not direct siblings.
+       JavaScript currently toggles visibility directly, which is more reliable.
+       If JS controls visibility, these specific CSS rules might not be strictly necessary for selected lines. */
+}
+
+
+/* Toolbar styling */
+#toolbar button, #toolbar select, #toolbar input[type="color"], #toolbar input[type="range"],
+#textControls select, #textControls input[type="number"], #textControls input[type="color"], #textControls button {
+    padding: 0.375rem 0.625rem; /* Slightly reduced padding for a more compact toolbar */
+    margin: 0.125rem; /* Reduced margin */
+    border-radius: 0.375rem; /* Tailwind 'rounded-md' */
+    font-size: 0.875rem; /* Tailwind 'text-sm' */
+    border: 1px solid #d1d5db; /* Tailwind 'border-gray-300' */
+    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05); /* Tailwind 'shadow-sm' */
+}
+#toolbar input[type="color"], #textControls input[type="color"] {
+    padding: 0; /* Remove padding for color inputs to make them square */
+    width: 2rem; /* Tailwind 'w-8' */
+    height: 2rem; /* Tailwind 'h-8' */
+}
+#toolbar button:hover:not(:disabled), #textControls button:hover:not(:disabled) {
+    filter: brightness(95%);
+}
+#toolbar button:disabled, #textControls button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+#toolbar input[type="checkbox"] { /* Specific styling for checkbox in toolbar */
+    padding: 0;
+    margin-left: 0.5rem;
+    height: 1.25rem; /* Tailwind 'h-5' */
+    width: 1.25rem; /* Tailwind 'w-5' */
+    border-radius: 0.25rem; /* Tailwind 'rounded-sm' */
+}
+
+#textControls {
+    display: flex; /* Initially hidden, JS will show it */
+    align-items: center;
+    /* background-color: #e5e7eb; Tailwind gray-200 */
+    /* padding: 0.25rem; Tailwind p-1 */
+    /* box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06); Tailwind shadow-md */
+}
+body.text-tool-active #textControls, body.text-selected #textControls {
+    display: flex; /* Show when text tool is active or text element is selected */
+}
+
+
+/* SVG Inspector panel */
+#svgInspector {
+    min-height: 80px; /* Reduced min-height */
+    max-height: 40vh; /* Max height relative to viewport */
+    border-top: 2px solid #ccc;
+    display: flex;
+    flex-direction: column;
+    background-color: #f9fafb; /* Tailwind gray-50 */
+    position: relative; /* For resize handle positioning */
+    padding: 0.25rem; /* Small padding around the inspector content */
+}
+
+#inspectorResizeHandle {
+    width: 100%;
+    height: 8px;
+    background-color: #d1d5db; /* Tailwind gray-300 */
+    cursor: ns-resize;
+    position: absolute;
+    top: -4px; /* Position it slightly overlapping the top border */
+    left: 0;
+    z-index: 10; /* Ensure it's above other elements for dragging */
+}
+
+#svgInspector textarea {
+    flex-grow: 1;
+    font-family: monospace;
+    font-size: 0.8rem; /* Slightly smaller font for code */
+    border: 1px solid #ddd;
+    padding: 5px;
+    box-sizing: border-box;
+    resize: none; /* Disable manual resize, use handle */
+    background-color: #fff;
+    color: #374151; /* Tailwind gray-700 */
+}
+#svgInspector button {
+    font-size: 0.875rem; /* text-sm */
+}
+#svgInspector p {
+    font-size: 0.75rem; /* text-xs */
+    margin-top: 0.25rem; /* mt-1 */
+}
+
+
+/* Temporary visual elements for marquee selection and shape drawing */
+#selectionRect, #tempDrawShape {
+    position: absolute;
+    border: 1px dashed #007bff;
+    background-color: rgba(0, 123, 255, 0.1);
+    pointer-events: none; /* Allows clicks to pass through to the canvas */
+    display: none; /* Hidden by default */
+}
+#tempDrawShape { /* Specific style for the shape being drawn */
+    background-color: rgba(0, 123, 255, 0.2);
+}
+
+
+/* Text input overlay for editing text on canvas */
+#textInputOverlay {
+    position: absolute;
+    z-index: 1000; /* High z-index to appear above SVG content */
+    background-color: white;
+    border: 1px solid #ccc;
+    padding: 8px; /* Increased padding */
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15); /* Softer shadow */
+    border-radius: 4px;
+}
+
+#textInputOverlay textarea {
+    border: 1px solid #ddd;
+    width: 100%;
+    padding: 4px;
+    box-sizing: border-box;
+    min-height: 50px; /* Adjusted min-height */
+    font-size: 0.9rem;
+    margin-bottom: 4px;
+}
+
+#textInputOverlayCloseBtn {
+    position: absolute;
+    top: 4px; /* Adjusted position */
+    right: 4px;
+    background: #f0f0f0;
+    border: 1px solid #ccc;
+    border-radius: 50%;
+    width: 22px; /* Slightly larger */
+    height: 22px;
+    font-size: 13px;
+    line-height: 20px; /* Adjusted for new size */
+    text-align: center;
+    cursor: pointer;
+    color: #555;
+}
+#textInputOverlayCloseBtn:hover {
+    background: #e0e0e0;
+    color: #000;
+}
+#textInputOverlay button#textEditorSave {
+    font-size: 0.8rem;
+}
+
+
+/* Default styling for text labels within shapes and standalone text shapes */
+.svg-text-label, .text-shape {
+    font-family: 'Inter', sans-serif; /* Consistent font */
+    font-size: 12px; /* Default size, can be overridden by JS */
+    fill: #1f2937; /* Tailwind gray-800 */
+    text-anchor: middle;
+    dominant-baseline: middle; /* Vertically centers text better */
+    white-space: pre-wrap; /* Allows newlines in text to wrap */
+    user-select: none; /* Prevent text selection by dragging unless in text tool */
+    pointer-events: none; /* By default, text doesn't capture mouse events unless specified (e.g., text tool) */
+}
+body.text-tool-active .svg-text-label, body.text-tool-active .text-shape {
+    pointer-events: auto; /* Allow interaction when text tool is active */
+    cursor: text;
+}
+
+.text-shape { /* Standalone text shapes are draggable */
+    cursor: move;
+    pointer-events: auto; /* Always allow interaction for dragging text shapes */
+}
+
+.hidden-text {
+    visibility: hidden !important; /* For toggling text visibility */
+}
+
+
+/* Dropdown menus in the toolbar */
+.dropdown {
+    position: relative;
+    display: inline-block;
+}
+
+.dropdown-content {
+    display: none;
+    position: absolute;
+    background-color: #f9f9f9; /* Light background */
+    min-width: 180px; /* Slightly wider */
+    box-shadow: 0px 8px 16px 0px rgba(0,0,0,0.2); /* Standard shadow */
+    z-index: 1001; /* Ensure it's above other toolbar items */
+    border-radius: 0.375rem; /* Tailwind 'rounded-md' */
+    padding: 0.5rem 0; /* Vertical padding */
+    border: 1px solid #e5e7eb; /* Tailwind gray-200 border */
+}
+
+.dropdown-content button {
+    color: black;
+    padding: 0.5rem 1rem; /* py-2 px-4 like */
+    text-decoration: none;
+    display: block;
+    width: 100%;
+    text-align: left;
+    background: none;
+    border: none;
+    font-size: 0.875rem; /* Tailwind 'text-sm' */
+}
+
+.dropdown-content button:hover {
+    background-color: #e5e7eb; /* Tailwind gray-200 for hover */
+}
+.dropdown-content hr {
+    border-top: 1px solid #e5e7eb; /* Tailwind gray-200 */
+}
+
+
+/* Modal dialog styling */
+.modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(0, 0, 0, 0.6); /* Semi-transparent black */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 2000; /* High z-index */
+}
+.modal-overlay.hidden {
+    display: none;
+}
+
+.modal-content {
+    background-color: white;
+    padding: 25px;
+    border-radius: 8px;
+    box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+    text-align: center;
+    min-width: 320px;
+    max-width: 90%;
+}
+
+.modal-content p {
+    margin-bottom: 20px;
+    font-size: 1.1em;
+    color: #333;
+}
+
+.modal-content button {
+    padding: 10px 18px;
+    margin: 0 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: 500;
+    transition: background-color 0.2s ease;
+}
+
+.modal-confirm-btn {
+    background-color: #28a745; /* Green */
+    color: white;
+    border: none;
+}
+.modal-confirm-btn:hover {
+    background-color: #218838; /* Darker green */
+}
+
+.modal-cancel-btn {
+    background-color: #dc3545; /* Red */
+    color: white;
+    border: none;
+}
+.modal-cancel-btn:hover {
+    background-color: #c82333; /* Darker red */
+}
+.modal-cancel-btn.hidden {
+    display: none;
+}

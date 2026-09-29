@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hockey: The Card Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --card-width: 80px;
+            --card-height: 112px;
+            --border-radius: 8px;
+            --team-a-color: #3b82f6; /* blue-500 */
+            --team-b-color: #ef4444; /* red-500 */
+        }
+        body {
+            font-family: 'Roboto', sans-serif;
+            background-color: #1f2937; /* gray-800 */
+            color: #f3f4f6; /* gray-100 */
+            overflow: hidden;
+        }
+        .font-orbitron {
+            font-family: 'Orbitron', sans-serif;
+        }
+        .game-board {
+            display: grid;
+            grid-template-areas:
+                "player2 player2"
+                "player1 pot"
+                "player0 player0";
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: auto 1fr auto;
+            gap: 1rem;
+            height: 100vh;
+            padding: 1rem;
+            box-sizing: border-box;
+            position: relative;
+        }
+        @media (min-width: 1024px) {
+            .game-board {
+                grid-template-areas:
+                    ". player2 ."
+                    "player1 pot player3"
+                    ". player0 .";
+                grid-template-columns: 250px 1fr 250px;
+                grid-template-rows: 1fr auto 1fr;
+            }
+        }
+        .player-area {
+            border-radius: var(--border-radius);
+            padding: 0.75rem;
+            min-height: 160px;
+            z-index: 10;
+            transition: box-shadow 0.3s;
+        }
+        .player-area.active {
+            box-shadow: 0 0 15px 5px rgba(250, 204, 21, 0.6); /* amber-400 */
+        }
+        #player-0 { grid-area: player0; }
+        #player-1 { grid-area: player1; }
+        #player-2 { grid-area: player2; }
+        #player-3 { grid-area: player3; }
+        #pot-area { grid-area: pot; }
+
+        .card {
+            width: var(--card-width);
+            height: var(--card-height);
+            border-radius: var(--border-radius);
+            background-color: white;
+            color: black;
+            border: 1px solid #4b5563; /* gray-600 */
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 4px;
+            font-size: 1.5rem;
+            font-weight: bold;
+            position: absolute;
+            cursor: pointer;
+            transition: transform 0.3s ease-in-out, box-shadow 0.2s;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            user-select: none;
+            transform-origin: center center;
+        }
+        .card.playable:hover {
+            transform: translateY(-10px) scale(1.05);
+            box-shadow: 0 8px 16px rgba(0,0,0,0.3);
+            z-index: 20;
+        }
+        .card.red { color: #dc2626; }
+        .card.back {
+            background-image:
+                linear-gradient(45deg, #4b5563 25%, transparent 25%),
+                linear-gradient(-45deg, #4b5563 25%, transparent 25%),
+                linear-gradient(45deg, transparent 75%, #4b5563 75%),
+                linear-gradient(-45deg, transparent 75%, #4b5563 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+            background-color: #374151; /* gray-700 */
+        }
+        .card-rank { line-height: 1; }
+        .card-suit { font-size: 1.25rem; }
+        .hand {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            justify-content: center;
+            position: relative;
+            min-height: var(--card-height);
+        }
+        #pot {
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 150px;
+            border: 2px dashed #4b5563;
+            border-radius: var(--border-radius);
+            padding: 1rem;
+            background-color: rgba(0,0,0,0.2);
+            width: 100%;
+            height: 100%;
+        }
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.7);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+        .dealer-chip {
+            display: inline-block;
+            background-color: #f59e0b; /* amber-500 */
+            color: #1f2937; /* gray-800 */
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            font-size: 14px;
+            font-weight: bold;
+            text-align: center;
+            line-height: 24px;
+            margin-left: 8px;
+            vertical-align: middle;
+        }
+        /* Animation Classes */
+        .card.is-dealing {
+            transition: transform 0.5s ease-out;
+        }
+        .card.is-playing {
+            transition: transform 0.4s ease-in-out, opacity 0.4s;
+            z-index: 50;
+        }
+        .card.is-clearing {
+            transition: transform 0.5s ease-in, opacity 0.5s;
+            opacity: 0;
+        }
+    </style>
+</head>
+<body class="bg-gray-800 text-gray-100">
+
+    <!-- Game Setup Modal -->
+    <div id="setup-modal" class="modal">
+        <div class="bg-gray-700 p-8 rounded-lg shadow-2xl w-full max-w-md">
+            <h1 class="text-3xl font-orbitron mb-6 text-center text-amber-400">Hockey: The Card Game</h1>
+            <div class="space-y-4">
+                <div>
+                    <label for="game-mode" class="block mb-2 font-bold">Game Mode:</label>
+                    <select id="game-mode" class="w-full p-2 rounded bg-gray-800 border border-gray-600 focus:outline-none focus:ring-2 focus:ring-amber-400">
+                        <option value="1h1a">1 Human vs 1 AI</option>
+                        <option value="1h3a">1 Human vs 3 AI</option>
+                        <option value="2h2a">2 Humans vs 2 AI</option>
+                        <option value="2h">2 Humans</option>
+                    </select>
+                </div>
+                <div id="ai-difficulty-container" class="space-y-4">
+                    <!-- AI difficulty selectors will be inserted here by JS -->
+                </div>
+            </div>
+            <button id="start-game-btn" class="w-full mt-8 bg-amber-500 hover:bg-amber-600 text-gray-900 font-bold py-3 rounded-lg text-xl transition-transform duration-200 hover:scale-105">Start Game</button>
+        </div>
+    </div>
+    
+    <!-- Game Over Modal -->
+    <div id="game-over-modal" class="modal hidden">
+        <div class="bg-gray-700 p-8 rounded-lg shadow-2xl text-center">
+            <h2 id="game-over-message" class="text-3xl font-orbitron mb-4 text-amber-400">Game Over!</h2>
+            <p id="game-over-submessage" class="text-lg mb-6">Thanks for playing!</p>
+            <button id="play-again-btn" class="bg-amber-500 hover:bg-amber-600 text-gray-900 font-bold py-2 px-6 rounded-lg text-lg transition-transform duration-200 hover:scale-105">Play Again</button>
+        </div>
+    </div>
+
+    <!-- Main Game Board -->
+    <div id="game-container" class="hidden">
+        <div class="absolute top-4 left-4 font-orbitron z-20">
+            <div id="score-board" class="text-2xl space-x-4">
+                <span id="team-a-score" class="text-blue-400">Team A: 0</span>
+                <span id="team-b-score" class="text-red-400">Team B: 0</span>
+            </div>
+            <div id="period-display" class="text-lg text-gray-400">Period 1</div>
+        </div>
+
+        <div id="message-area" class="absolute top-4 right-4 text-right bg-black bg-opacity-30 p-2 rounded-lg max-w-xs z-20">
+            <p id="game-message" class="font-semibold text-lg text-amber-400">Welcome to Hockey!</p>
+            <p id="sub-message" class="text-sm text-gray-300">Setting up the game...</p>
+        </div>
+        
+        <div id="deck-pile" class="card back absolute"></div>
+        <div id="discard-pile" class="card back absolute opacity-50"></div>
+
+        <div class="game-board">
+            <!-- Player Areas will be populated by JS -->
+        </div>
+    </div>
+
+
+<script>
+const Game = {
+    // --- STATE ---
+    state: {},
+
+    // --- CONFIG ---
+    config: {
+        suits: ['♥', '♦', '♣', '♠'],
+        ranks: ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'],
+        aiDelay: 1000, // ms
+    },
+
+    // --- DOM ELEMENTS ---
+    elements: {},
+
+    // --- INITIALIZATION ---
+    init() {
+        this.elements = {
+            setupModal: document.getElementById('setup-modal'),
+            gameOverModal: document.getElementById('game-over-modal'),
+            gameContainer: document.getElementById('game-container'),
+            gameModeSelect: document.getElementById('game-mode'),
+            aiDifficultyContainer: document.getElementById('ai-difficulty-container'),
+            startGameBtn: document.getElementById('start-game-btn'),
+            playAgainBtn: document.getElementById('play-again-btn'),
+            scoreA: document.getElementById('team-a-score'),
+            scoreB: document.getElementById('team-b-score'),
+            periodDisplay: document.getElementById('period-display'),
+            mainMessage: document.getElementById('game-message'),
+            subMessage: document.getElementById('sub-message'),
+            gameOverMessage: document.getElementById('game-over-message'),
+            gameOverSubMessage: document.getElementById('game-over-submessage'),
+            pot: null, // Will be created dynamically
+            gameBoard: document.querySelector('.game-board'),
+            deckPile: document.getElementById('deck-pile'),
+            discardPile: document.getElementById('discard-pile'),
+        };
+
+        this.elements.gameModeSelect.addEventListener('change', () => this.updateAiSelectors());
+        this.elements.startGameBtn.addEventListener('click', () => this.startGame());
+        this.elements.playAgainBtn.addEventListener('click', () => this.resetGame());
+        this.updateAiSelectors();
+        this.resetState();
+    },
+
+    resetState() {
+        this.state = {
+            players: [],
+            deck: [],
+            pot: [],
+            discardPile: [],
+            currentPlayerIndex: 0,
+            dealerIndex: 0,
+            scores: { 'A': 0, 'B': 0 },
+            gamePhase: 'setup', // setup, dealing, playing, periodOver, gameOver
+            period: 1,
+            isOvertime: false,
+        };
+    },
+    
+    updateAiSelectors() {
+        const gameMode = this.elements.gameModeSelect.value;
+        const aiContainer = this.elements.aiDifficultyContainer;
+        aiContainer.innerHTML = '';
+        
+        let aiPlayers = [];
+        if (gameMode === '1h1a') aiPlayers = ['AI Player'];
+        if (gameMode === '1h3a') aiPlayers = ['AI Player 2', 'AI Player 3', 'AI Pla

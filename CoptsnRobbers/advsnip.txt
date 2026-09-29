@@ -1,0 +1,537 @@
+// --- COPY THESE ARRAYS INTO YOUR SOURCE CODE ---
+
+// Template 'data' arrays are compacted into Base16 (Hex) strings.
+// To decode in your engine:
+// let decodedRow = hexString.split('').map(h => parseInt(h, 16).toString(2).padStart(4, '0')).join('').split('').map(Number);
+
+const LEVEL_TEMPLATES = [
+  {
+    "id": "Tmpl_2",
+    "metadata": {
+      "width": 320,
+      "height": 193,
+      "cols": 40,
+      "rows": 24,
+      "accuracy": "100%"
+    },
+    "colors": [
+      "#c247a8"
+    ],
+    "data": [
+      "ffffffffff",
+      "ffffffffff",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "ffff00ffff",
+      "ffff00ffff"
+    ]
+  },
+  {
+    "id": "Tmpl_3",
+    "metadata": {
+      "width": 320,
+      "height": 193,
+      "cols": 40,
+      "rows": 24,
+      "accuracy": "100%"
+    },
+    "colors": [
+      "#f26d21"
+    ],
+    "data": [
+      "ffff00ffff",
+      "ffff00ffff",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "ffff00ffff",
+      "ffff00ffff"
+    ]
+  },
+  {
+    "id": "Tmpl_4",
+    "metadata": {
+      "width": 320,
+      "height": 193,
+      "cols": 40,
+      "rows": 24,
+      "accuracy": "100%"
+    },
+    "colors": [
+      "#4066e5"
+    ],
+    "data": [
+      "ffff00ffff",
+      "ffff00ffff",
+      "00c300c300",
+      "00c300c300",
+      "00c300c300",
+      "00c300c300",
+      "f0c3c3c30f",
+      "f0c3c3c30f",
+      "f0c3c3c30f",
+      "f0c3c3c30f",
+      "f0c000030f",
+      "f0c000030f",
+      "f0c000030f",
+      "f0c000030f",
+      "ffffc3ffff",
+      "ffffc3ffff",
+      "ffffc3ffff",
+      "ffffc3ffff",
+      "0300c300c0",
+      "0300c300c0",
+      "0300c300c0",
+      "0300c300c0",
+      "f33fc3fccf",
+      "f33fc3fccf"
+    ]
+  },
+  {
+    "id": "Tmpl_5",
+    "metadata": {
+      "width": 320,
+      "height": 193,
+      "cols": 40,
+      "rows": 24,
+      "accuracy": "100%"
+    },
+    "colors": [
+      "#f26d21"
+    ],
+    "data": [
+      "ffffffffff",
+      "ffffffffff",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "ffff00ffff",
+      "ffff00ffff"
+    ]
+  },
+  {
+    "id": "Tmpl_6",
+    "metadata": {
+      "width": 320,
+      "height": 193,
+      "cols": 40,
+      "rows": 24,
+      "accuracy": "100%"
+    },
+    "colors": [
+      "#4066e5"
+    ],
+    "data": [
+      "f33fc3fccf",
+      "f33fc3fccf",
+      "0303c3c0c0",
+      "0303c3c0c0",
+      "0303c3c0c0",
+      "0303c3c0c0",
+      "fff3c3cfff",
+      "fff3c3cfff",
+      "fff3c3cfff",
+      "fff3c3cfff",
+      "0033c3cc00",
+      "0033c3cc00",
+      "0033c3cc00",
+      "0033c3cc00",
+      "f333c3cccf",
+      "f333c3cccf",
+      "f333c3cccf",
+      "f333c3cccf",
+      "033300ccc0",
+      "033300ccc0",
+      "033300ccc0",
+      "033300ccc0",
+      "ff3300ccff",
+      "ff3300ccff"
+    ]
+  },
+  {
+    "id": "Tmpl_7",
+    "metadata": {
+      "width": 320,
+      "height": 193,
+      "cols": 40,
+      "rows": 24,
+      "accuracy": "100%"
+    },
+    "colors": [
+      "#4066e5"
+    ],
+    "data": [
+      "ff333cccff",
+      "ff333cccff",
+      "033300ccc0",
+      "033300ccc0",
+      "033300ccc0",
+      "033300ccc0",
+      "f333ffcccf",
+      "f333ffcccf",
+      "f333ffcccf",
+      "f333ffcccf",
+      "0330000cc0",
+      "0330000cc0",
+      "0330000cc0",
+      "0330000cc0",
+      "ff3ffffcff",
+      "ff3ffffcff",
+      "ff3ffffcff",
+      "ff3ffffcff",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "ffff00ffff",
+      "ffff00ffff"
+    ]
+  },
+  {
+    "id": "Tmpl_8",
+    "metadata": {
+      "width": 320,
+      "height": 193,
+      "cols": 40,
+      "rows": 24,
+      "accuracy": "100%",
+"castle": true
+    },
+    "colors": [
+      "#f26d21"
+    ],
+    "data": [
+      "ffea8157ff",
+      "ffea8157ff",
+      "c03f81fc03",
+      "c03f81fc03",
+      "c03f81fc03",
+      "c03f81fc03",
+      "c03ffffc03",
+      "c03ffffc03",
+      "c03ffffc03",
+      "c03ffffc03",
+      "c00ffff003",
+      "c00ffff003",
+      "c00ffff003",
+      "c00ffff003",
+      "c00fc3f003",
+      "c00fc3f003",
+      "c00fc3f003",
+      "c00fc3f003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "ffff00ffff",
+      "ffff00ffff"
+    ]
+  },
+  {
+    "id": "Tmpl_9",
+    "metadata": {
+      "width": 320,
+      "height": 193,
+      "cols": 40,
+      "rows": 24,
+      "accuracy": "100%"
+    },
+    "colors": [
+      "#4066e5"
+    ],
+    "data": [
+      "ffffffffff",
+      "ffffffffff",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "ffcffff3ff",
+      "ffcffff3ff",
+      "ffcffff3ff",
+      "ffcffff3ff",
+      "f0003c000f",
+      "f0003c000f",
+      "f0003c000f",
+      "f0003c000f",
+      "f3ff3cffcf",
+      "f3ff3cffcf",
+      "f3ff3cffcf",
+      "f3ff3cffcf",
+      "03033cc0c0",
+      "03033cc0c0",
+      "03033cc0c0",
+      "03033cc0c0",
+      "ff333cccff",
+      "ff333cccff"
+    ]
+  },
+  {
+    "id": "Tmpl_10",
+    "metadata": {
+      "width": 320,
+      "height": 193,
+      "cols": 40,
+      "rows": 24,
+      "accuracy": "100%"
+    },
+    "colors": [
+      "#4066e5"
+    ],
+    "data": [
+      "ff3300ccff",
+      "ff3300ccff",
+      "030300c0c0",
+      "030300c0c0",
+      "030300c0c0",
+      "030300c0c0",
+      "f3ff00ffcf",
+      "f3ff00ffcf",
+      "f3ff00ffcf",
+      "f3ff00ffcf",
+      "f00000000f",
+      "f00000000f",
+      "f00000000f",
+      "f00000000f",
+      "ff000000ff",
+      "ff000000ff",
+      "ff000000ff",
+      "ff000000ff",
+      "03000000c0",
+      "03000000c0",
+      "03000000c0",
+      "03000000c0",
+      "ffffffffff",
+      "ffffffffff"
+    ]
+  },
+  {
+    "id": "Tmpl_11",
+    "metadata": {
+      "width": 320,
+      "height": 193,
+      "cols": 40,
+      "rows": 24,
+      "accuracy": "100%"
+    },
+    "colors": [
+      "#31b52d"
+    ],
+    "data": [
+      "ffff00ffff",
+      "ffff00ffff",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "ffffffffff",
+      "ffffffffff"
+    ]
+  },
+  {
+    "id": "Tmpl_12",
+    "metadata": {
+      "width": 320,
+      "height": 193,
+      "cols": 40,
+      "rows": 24,
+      "accuracy": "100%"
+    },
+    "colors": [
+      "#31b52d"
+    ],
+    "data": [
+      "ffff00ffff",
+      "ffff00ffff",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "ffffffffff",
+      "ffffffffff"
+    ]
+  },
+  {
+    "id": "Tmpl_13",
+    "metadata": {
+      "width": 320,
+      "height": 193,
+      "cols": 40,
+      "rows": 24,
+      "accuracy": "100%"
+    },
+    "colors": [
+      "#f26d21"
+    ],
+    "data": [
+      "ffffffffff",
+      "ffffffffff",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "0000000000",
+      "ffff00ffff",
+      "ffff00ffff"
+    ]
+  },
+  {
+    "id": "Tmpl_14",
+    "metadata": {
+      "width": 320,
+      "height": 193,
+      "cols": 40,
+      "rows": 24,
+      "accuracy": "100%"
+    },
+    "colors": [
+      "#f26d21"
+    ],
+    "data": [
+      "ffff00ffff",
+      "ffff00ffff",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "c000000003",
+      "ffffffffff",
+      "ffffffffff"
+    ]
+  }
+];
+
+// MAP_STATE format: "id,templateId,color,n,e,s,w" (Blank = null)
+// To decode in your engine:
+// let decodedMap = MAP_STATE.map(row => { const [id, tmpl, col, n, e, s, w] = row.split(','); const parse = v => v ? parseInt(v) : null; return { id: parseInt(id), templateId: tmpl, color: col, n: parse(n), e: parse(e), s: parse(s), w: parse(w) }; });
+
+const MAP_STATE = [
+  "1,Tmpl_2,#c247a8,,,6,",
+  "6,Tmpl_3,#f26d21,1,,35,",
+  "16,Tmpl_4,#4066e5,35,25,21,26",
+  "18,Tmpl_2,#f26d21,,,23,",
+  "21,Tmpl_6,#4066e5,16,22,26,22",
+  "22,Tmpl_7,#4066e5,25,21,27,21",
+  "23,Tmpl_8,#f26d21,18,,28,23",
+  "25,Tmpl_9,#4066e5,,26,22,16",
+  "26,Tmpl_10,#4066e5,21,16,,25",
+  "27,Tmpl_11,#31b52d,22,28,,29",
+  "28,Tmpl_11,#31b52d,23,29,,27",
+  "29,Tmpl_13,#f26d21,,27,34,28",
+  "34,Tmpl_14,#f26d21,29,,,",
+  "35,Tmpl_8,#ffffff,6,,16,"
+];

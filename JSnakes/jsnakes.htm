@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JSnakes - HTML Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Press Start 2P', cursive;
+            background-color: #1a1a1a; /* Dark background for the page */
+            color: #e0e0e0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        .game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+            width: 100%;
+            max-width: 1000px; /* Max width for larger screens */
+        }
+        .controls-panel {
+            display: flex;
+            flex-wrap: wrap; /* Allow controls to wrap on smaller screens */
+            justify-content: center;
+            align-items: center;
+            gap: 15px; /* Spacing between control elements */
+            padding: 15px;
+            background-color: #2a2a2a;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            width: 100%;
+        }
+        .control-group {
+            display: flex;
+            flex-direction: column; /* Stack label and select/button */
+            align-items: center;
+            gap: 5px;
+        }
+        label {
+            font-size: 0.8rem; /* Smaller labels */
+            color: #a0a0a0;
+        }
+        select, button {
+            font-family: 'Press Start 2P', cursive;
+            padding: 10px 15px;
+            border: 2px solid #4f4f4f;
+            background-color: #333;
+            color: #e0e0e0;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background-color 0.3s, border-color 0.3s;
+            font-size: 0.9rem; /* Slightly smaller font for controls */
+        }
+        select:hover, button:hover {
+            background-color: #444;
+            border-color: #666;
+        }
+        button:active {
+            background-color: #555;
+        }
+        #gameCanvas {
+            border: 5px solid #4f4f4f;
+            background-color: #000; /* Black background for the canvas */
+            border-radius: 8px;
+            box-shadow: 0 0 20px rgba(0,255,0,0.3); /* Greenish glow, like an old monitor */
+            max-width: 100%; /* Ensure canvas is responsive */
+            height: auto; /* Maintain aspect ratio */
+        }
+        .info-panel {
+            display: flex;
+            justify-content: space-around;
+            width: 100%;
+            padding: 10px;
+            background-color: #2a2a2a;
+            border-radius: 12px;
+            margin-top: 10px;
+        }
+        .score, .message-area {
+            font-size: 1rem;
+        }
+        .message-area {
+            color: #ffcc00; /* Yellow for messages */
+            min-height: 24px; /* Ensure space for messages */
+            text-align: center;
+        }
+
+        /* Styling for modal dialog */
+        .modal {
+            display: none; /* Hidden by default */
+            position: fixed; 
+            z-index: 1000; /* Sit on top */
+            left: 0;
+            top: 0;
+            width: 100%; 
+            height: 100%; 
+            overflow: auto; /* Enable scroll if needed */
+            background-color: rgba(0,0,0,0.7); /* Black w/ opacity */
+            justify-content: center;
+            align-items: center;
+        }
+        .modal-content {
+            background-color: #2a2a2a;
+            margin: auto;
+            padding: 30px;
+            border: 3px solid #4f4f4f;
+            border-radius: 12px;
+            width: 80%;
+            max-width: 500px;
+            text-align: center;
+            box-shadow: 0 5px 25px rgba(0,0,0,0.7);
+        }
+        .modal-content h2 {
+            font-size: 1.5rem;
+            margin-bottom: 20px;
+            color: #00ff00; /* Green title */
+        }
+        .modal-content p {
+            font-size: 1rem;
+            margin-bottom: 25px;
+        }
+        .modal-button {
+             font-family: 'Press Start 2P', cursive;
+            padding: 12px 20px;
+            border: 2px solid #00ff00;
+            background-color: #1a1a1a;
+            color: #00ff00;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background-color 0.3s, color 0.3s;
+            font-size: 1rem;
+        }
+        .modal-button:hover {
+            background-color: #00ff00;
+            color: #1a1a1a;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1 class="text-4xl mb-6 text-green-400 tracking-wider">JSnakes</h1>
+
+        <div class="controls-panel">
+            <div class="control-group">
+                <label for="aiOpponents">AI Opponents:</label>
+                <select id="aiOpponents">
+                    <option value="1">1 AI</option>
+                    <option value="2">2 AI</option>
+                    <option value="3" selected>3 AI</option>
+                    <option value="4">4 AI</option>
+                    <option value="5">5 AI</option>
+                    <option value="6">6 AI</option>
+                    <option value="7">7 AI</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label for="gameTheme">Theme:</label>
+                <select id="gameTheme">
+                    <option value="cycles">Cycles</option>
+                    <option value="snakes">Snakes</option>
+                </select>
+            </div>
+            <div class="control-group">
+                 <label for="gameSpeed">Speed:</label>
+                <select id="gameSpeed">
+                    <option value="150">Slow</option>
+                    <option value="100" selected>Normal</option>
+                    <option value="60">Fast</option>
+                    <option value="30">Insane</option>
+                </select>
+            </div>
+            <button id="startButton">Start Game</button>
+        </div>
+
+        <canvas id="gameCanvas"></canvas>
+
+        <div class="info-panel">
+            <div class="score">Score: <span id="scoreDisplay">0</span></div>
+        </div>
+        <div class="message-area" id="messageArea">Select options and press Start!</div>
+    </div>
+
+    <div id="gameOverModal" class="modal">
+        <div class="modal-content">
+            <h2 id="gameOverTitle">Game Over!</h2>
+            <p id="gameOverMessage">Your final score was <span id="finalScore">0</span>.</p>
+            <button id="restartButton" class="modal-button">Play Again</button>
+        </div>
+    </div>
+
+    <script>
+        // Game Constants
+        const CELL_SIZE = 20; // Size of each grid cell in pixels
+        const GRID_WIDTH = 30; // Number of cells horizontally
+        const GRID_HEIGHT = 20; // Number of cells vertically
+
+        const CANVAS_WIDTH = GRID_WIDTH * CELL_SIZE;
+        const CANVAS_HEIGHT = GRID_HEIGHT * CELL_SIZE;
+
+        // Directions
+        const DIR_UP = { x: 0, y: -1, name: 'UP' };
+        const DIR_DOWN = { x: 0, y: 1, name: 'DOWN' };
+        const DIR_LEFT = { x: -1, y: 0, name: 'LEFT' };
+        const DIR_RIGHT = { x: 1, y: 0, name: 'RIGHT' };
+
+        // Colors for fallback
+        const PLAYER_COLOR = '#00FF00'; // Green
+        const AI_COLORS = ['#FF0000', '#0000FF', '#FFFF00', '#FF00FF', '#00FFFF', '#FFA500', '#FFFFFF']; // Red, Blue, Yellow, Magenta, Cyan, Orange, White
+        const FOOD_COLOR = '#FF69B4'; // Hot Pink for snakes theme food
+
+        // Game state variables
+        let canvas, ctx;
+        let playerSnake;
+        let aiSnakes = [];
+        let food; // Only used in 'snakes' theme
+        let score; // Only used in 'snakes' theme for player
+        let gameLoopTimeout;
+        let currentTheme = 'cycles';
+        let numAIOpponents = 1;
+        let gameSpeed = 100;
+        let gameOver = false;
+        let gameRunning = false;
+
+        // Sprite images and paths
+        const sprites = {};
+        const spriteParts = [
+            'head_up', 'head_down', 'head_left', 'head_right',
+            'body_vertical', 'body_horizontal',
+            'body_bend_ne', 'body_bend_nw', 'body_bend_se', 'body_bend_sw',
+            'tail_up', 'tail_down', 'tail_left', 'tail_right'
+        ];
+        const spritePaths = {};
+
+        function setupSpritePaths() {
+            // Clear existing paths
+            for (const key in spritePaths) {
+                delete spritePaths[key];
+            }
+            if (currentTheme === 'snakes') {
+                 spritePaths['food'] = 'images/food.png';
+            }
+
+
+            const entities = ['player'];
+            for (let i = 0; i < AI_COLORS.length; i++) { // Max 7 AI opponents
+                entities.push(`ai${i + 1}`);
+            }
+
+            entities.forEach(entityId => {
+                spriteParts.forEach(partName => {
+                    if (currentTheme === 'snakes') {
+                        // Key: player_head_up, Path: images/player_head_up.png
+                        spritePaths[`${entityId}_${partName}`] = `images/${entityId}_${partName}.png`;
+                    } else if (currentTheme === 'cycles') {
+                        // Key: player_cycle_head_up, Path: images/player_cycle_head_up.png
+                        spritePaths[`${entityId}_cycle_${partName}`] = `images/${entityId}_cycle_${partName}.png`;
+                    }
+                });
+            });
+        }
+
+
+        // Snake Class
+        class Snake {
+            constructor(startX, startY, startDir, color, isAI = false, id = 'player') {
+                this.body = [{ x: startX, y: startY }];
+                this.direction = startDir;
+                this.newDirection = startDir;
+                this.color = color; // Fallback color
+                this.isAI = isAI;
+                this.id = id;
+                this.alive = true;
+                this.lengthScore = 1; // Tracks length for potential scoring or mechanics
+            }
+
+            move() {
+                if (!this.alive) return;
+                this.direction = this.newDirection;
+                const head = { ...this.body[0] };
+                head.x += this.direction.x;
+                head.y += this.direction.y;
+                this.body.unshift(head);
+                this.lengthScore = this.body.length;
+            }
+
+            grow() { // Used in 'snakes' theme when food is eaten
+                this.lengthScore++;
+                // Actual growth happens by not removing tail segment
+            }
+
+            removeTail() { // Only called in 'snakes' theme if no food eaten
+                 if (this.body.length > 1) {
+                    this.body.pop();
+                    this.lengthScore = this.body.length;
+                }
+            }
+
+            draw(ctx) {
+                if (!this.alive) return;
+                this.drawSpriteEntity(ctx);
+            }
+            
+            drawSpriteEntity(ctx) { // Renamed from drawSpriteSnake to be more generic
+                let spriteKeyPrefix = this.id;
+                if (currentTheme === 'cycles') {
+                    spriteKeyPrefix += '_cycle';
+                }
+
+                const head = this.body[0];
+                let headSpriteName = `${spriteKeyPrefix}_head_${this.direction.name.toLowerCase()}`;
+                let headSprite = sprites[headSpriteName];
+
+                if (headSprite && headSprite.loaded) {
+                    ctx.drawImage(headSprite, head.x * CELL_SIZE, head.y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+                } else { 
+                    ctx.fillStyle = getHeadColor(this.color); // Fallback with distinct head color
+                    ctx.fillRect(head.x * CELL_SIZE, head.y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+                }
+
+                for (let i = 1; i < this.body.length; i++) {
+                    const segment = this.body[i];
+                    const prevSegment = this.body[i-1];
+                    let spriteName;
+
+                    if (i === this.body.length - 1) { // Tail
+                        const tailDirection = getSegmentDirection(segment, prevSegment);
+                        spriteName = `${spriteKeyPrefix}_tail_${tailDirection.name.toLowerCase()}`;
+                    } else { // Body
+                        const nextSegment = this.body[i+1];
+                        spriteName = getBodySpriteName(segment, prevSegment, nextSegment, spriteKeyPrefix);
+                    }
+                    
+                    let segmentSprite = sprites[spriteName];
+                    if (segmentSprite && segmentSprite.loaded) {
+                        ctx.drawImage(segmentSprite, segment.x * CELL_SIZE, segment.y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+                    } else { 
+                        ctx.fillStyle = this.color; // Fallback with base body color
+                        ctx.fillRect(segment.x * CELL_SIZE, segment.y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+                    }
+                }
+            }
+
+            checkSelfCollision(gridWidth, gridHeight) {
+                if (!this.alive) return false;
+                const head = this.body[0];
+
+                if (head.x < 0 || head.x >= gridWidth || head.y < 0 || head.y >= gridHeight) {
+                    this.alive = false;
+                    return true;
+                }
+                // Check collision with own body (persistent trail in cycles, or self in snakes)
+                for (let i = 1; i < this.body.length; i++) {
+                    if (head.x === this.body[i].x && head.y === this.body[i].y) {
+                        this.alive = false;
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            aiMove(foodToTarget, allSnakes) { // foodToTarget can be null
+                if (!this.alive) return;
+                const head = this.body[0];
+                let bestMove = this.direction;
+                let minDistanceToFood = Infinity;
+
+                const possibleMoves = [DIR_UP, DIR_DOWN, DIR_LEFT, DIR_RIGHT].filter(move => 
+                    !(move.x === -this.direction.x && move.y === -this.direction.y)
+                );
+                
+                if (foodToTarget && currentTheme === 'snakes') { // Only target food in snakes mode
+                    possibleMoves.forEach(move => {
+                        const nextX = head.x + move.x;
+                        const nextY = head.y + move.y;
+                        if (isSafe(nextX, nextY, this, allSnakes)) {
+                            const distance = Math.hypot(foodToTarget.x - nextX, foodToTarget.y - nextY);
+                            if (distance < minDistanceToFood) {
+                                minDistanceToFood = distance;
+                                bestMove = move;
+                            }
+                        }
+                    });
+                }
+
+                if (bestMove === this.direction || !isSafe(head.x + bestMove.x, head.y + bestMove.y, this, allSnakes)) {
+                    const safeMoves = possibleMoves.filter(move => isSafe(head.x + move.x, head.y + move.y, this, allSnakes));
+                    if (safeMoves.length > 0) {
+                        if (safeMoves.includes(this.direction)) {
+                             bestMove = this.direction;
+                        } else {
+                            if (safeMoves.length > 1) {
+                                safeMoves.sort((a, b) => isCorner(head.x + a.x, head.y + a.y) - isCorner(head.x + b.x, head.y + b.y));
+                            }
+                            bestMove = safeMoves[0];
+                        }
+                    } else {
+                        if (possibleMoves.length > 0) bestMove = possibleMoves[0];
+                        else bestMove = this.direction; 
+                    }
+                }
+                this.newDirection = bestMove;
+            }
+        }
+
+        // Food Class (only for 'snakes' theme)
+        class Food {
+            constructor() {
+                this.color = FOOD_COLOR; // Fallback color
+                if (currentTheme === 'snakes') {
+                    this.spawn();
+                } else {
+                    this.x = -1; // Position off-screen if not used
+                    this.y = -1;
+                }
+            }
+
+            spawn(allSnakes = []) {
+                if (currentTheme !== 'snakes') return;
+                let newPos;
+                let onSnake;
+                do {
+                    onSnake = false;
+                    newPos = {
+                        x: Math.floor(Math.random() * GRID_WIDTH),
+                        y: Math.floor(Math.random() * GRID_HEIGHT)
+                    };
+                    for (const snake of allSnakes) {
+                        if (snake.body.some(segment => segment.x === newPos.x && segment.y === newPos.y)) {
+                            onSnake = true;
+                            break;
+                        }
+                    }
+                } while (onSnake);
+                this.x = newPos.x;
+                this.y = newPos.y;
+            }
+
+            draw(ctx) {
+                if (currentTheme !== 'snakes' || !this.x === -1) return; // Don't draw if not snakes theme or not spawned
+
+                const foodSprite = sprites['food'];
+                if (foodSprite && foodSprite.loaded) {
+                    ctx.drawImage(foodSprite, this.x * CELL_SIZE, this.y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+                } else { 
+                    ctx.fillStyle = this.color;
+                    ctx.beginPath();
+                    ctx.arc(this.x * CELL_SIZE + CELL_SIZE / 2, this.y * CELL_SIZE + CELL_SIZE / 2, CELL_SIZE / 2.5, 0, 2 * Math.PI);
+                    ctx.fill();
+                }
+            }
+        }
+
+        function getHeadColor(baseColor) {
+            if (baseColor.startsWith('#')) {
+                let r = parseInt(baseColor.slice(1, 3), 16);
+                let g = parseInt(baseColor.slice(3, 5), 16);
+                let b = parseInt(baseColor.slice(5, 7), 16);
+                r = Math.min(255, r + 50); // Make it noticeably lighter
+                g = Math.min(255, g + 50);
+                b = Math.min(255, b + 50);
+                return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+            }
+            return baseColor;
+        }
+
+        function isSafe(x, y, currentSnake, allSnakes) {
+            if (x < 0 || x >= GRID_WIDTH || y < 0 || y >= GRID_HEIGHT) return false;
+            for (const snake of allSnakes) {
+                // In cycles mode, any part of any snake is an obstacle.
+                // In snakes mode, only collide with other snakes' bodies, or own body (excluding head for next move).
+                const bodyToCheck = (snake === currentSnake && currentTheme === 'snakes') ? snake.body.slice(1) : snake.body;
+                if (bodyToCheck.some(segment => segment.x === x && segment.y === y)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        function isCorner(x,y) {
+            return (x === 0 && y === 0) || (x === GRID_WIDTH -1 && y === 0) ||
+                   (x === 0 && y === GRID_HEIGHT -1) || (x === GRID_WIDTH -1 && y === GRID_HEIGHT -1);
+        }
+
+        function getSegmentDirection(from, to) {
+            if (to.x > from.x) return DIR_RIGHT; if (to.x < from.x) return DIR_LEFT;
+            if (to.y > from.y) return DIR_DOWN; if (to.y < from.y) return DIR_UP;
+            return DIR_RIGHT; 
+        }
+
+        function getBodySpriteName(current, prev, next, spriteKeyPrefix) {
+            const dirToPrev = getSegmentDirection(current, prev);
+            const dirFromNext = getSegmentDirection(next, current);
+            if (dirToPrev.x !== dirFromNext.x && dirToPrev.y !== dirFromNext.y) { 
+                if ((dirToPrev === DIR_UP && dirFromNext === DIR_RIGHT) || (dirToPrev === DIR_LEFT && dirFromNext === DIR_DOWN)) return `${spriteKeyPrefix}_body_bend_nw`;
+                if ((dirToPrev === DIR_UP && dirFromNext === DIR_LEFT) || (dirToPrev === DIR_RIGHT && dirFromNext === DIR_DOWN)) return `${spriteKeyPrefix}_body_bend_ne`;
+                if ((dirToPrev === DIR_DOWN && dirFromNext === DIR_RIGHT) || (dirToPrev === DIR_LEFT && dirFromNext === DIR_UP)) return `${spriteKeyPrefix}_body_bend_sw`;
+                if ((dirToPrev === DIR_DOWN && dirFromNext === DIR_LEFT) || (dirToPrev === DIR_RIGHT && dirFromNext === DIR_UP)) return `${spriteKeyPrefix}_body_bend_se`;
+            }
+            if (dirToPrev === DIR_UP || dirToPrev === DIR_DOWN) return `${spriteKeyPrefix}_body_vertical`;
+            return `${spriteKeyPrefix}_body_horizontal`;
+        }
+
+        function loadSprites(callback) {
+            setupSpritePaths(); // Ensure paths are set for the current theme
+            let loadedCount = 0;
+            const spriteKeysToLoad = Object.keys(spritePaths);
+            const totalSprites = spriteKeysToLoad.length;
+
+            if (totalSprites === 0) {
+                callback();
+                return;
+            }
+            // Clear previously loaded sprites to prevent theme mix-ups if not all sprites are replaced
+            for (const key in sprites) {
+                delete sprites[key];
+            }
+
+            spriteKeysToLoad.forEach(key => {
+                const img = new Image();
+                img.onerror = function() {
+                    console.warn(`Sprite not found: ${spritePaths[key]}. Will use fallback drawing.`);
+                    sprites[key] = { loaded: false }; // Mark as attempted but failed
+                    loadedCount++;
+                    if (loadedCount === totalSprites) callback();
+                };
+                img.onload = () => {
+                    img.loaded = true;
+                    sprites[key] = img;
+                    loadedCount++;
+                    if (loadedCount === totalSprites) callback();
+                };
+                img.src = spritePaths[key];
+            });
+        }
+
+        function initGame() {
+            gameOver = false;
+            gameRunning = true;
+            document.getElementById('startButton').textContent = 'Restart Game';
+            document.getElementById('messageArea').textContent = 'Game On!';
+            document.getElementById('gameOverModal').style.display = 'none';
+
+            score = 0; // Reset score for snakes mode
+            updateScoreDisplay();
+
+            playerSnake = new Snake( Math.floor(GRID_WIDTH / 2) - 5, Math.floor(GRID_HEIGHT / 2), DIR_RIGHT, PLAYER_COLOR, false, 'player');
+            aiSnakes = [];
+            for (let i = 0; i < numAIOpponents; i++) {
+                let startX, startY, startDir, collision, attempts = 0;
+                do {
+                    collision = false;
+                    startX = Math.floor(Math.random() * (GRID_WIDTH - 4)) + 2;
+                    startY = Math.floor(Math.random() * (GRID_HEIGHT - 4)) + 2;
+                    const dirs = [DIR_UP, DIR_DOWN, DIR_LEFT, DIR_RIGHT];
+                    startDir = dirs[Math.floor(Math.random() * dirs.length)];
+                    if (playerSnake.body.some(seg => seg.x === startX && seg.y === startY)) collision = true;
+                    for(const otherAi of aiSnakes) if (otherAi.body.some(seg => seg.x === startX && seg.y === startY)) { collision = true; break; }
+                    attempts++;
+                } while (collision && attempts < 50);
+                aiSnakes.push(new Snake( startX, startY, startDir, AI_COLORS[i % AI_COLORS.length], true, `ai${i + 1}`));
+            }
+
+            if (currentTheme === 'snakes') {
+                const allSnakesForFoodSpawn = [playerSnake, ...aiSnakes];
+                food = new Food(); // Food object is created
+                food.spawn(allSnakesForFoodSpawn);
+            } else {
+                food = null; // No food in cycles mode
+            }
+
+            if (gameLoopTimeout) clearTimeout(gameLoopTimeout);
+            gameLoop();
+        }
+
+        function gameLoop() {
+            if (gameOver) {
+                showGameOverModal(playerSnake.alive && aiSnakes.filter(ai => ai.alive).length === 0 && numAIOpponents > 0);
+                return;
+            }
+            updateGame();
+            drawGame();
+            gameLoopTimeout = setTimeout(gameLoop, gameSpeed);
+        }
+
+        function updateGame() {
+            const allSnakes = [playerSnake, ...aiSnakes];
+            if (playerSnake.alive) playerSnake.move();
+            aiSnakes.forEach(ai => { if (ai.alive) { ai.aiMove(food, allSnakes); ai.move(); }});
+            
+            allSnakes.forEach((snake) => {
+                if (!snake.alive) return;
+                const head = snake.body[0];
+
+                if (currentTheme === 'snakes' && food && head.x === food.x && head.y === food.y) {
+                    snake.grow();
+                    if (snake === playerSnake) { score++; updateScoreDisplay(); }
+                    food.spawn(allSnakes);
+                } else if (currentTheme === 'snakes') {
+                    snake.removeTail();
+                } // In cycles, trails persist
+
+                if (snake.checkSelfCollision(GRID_WIDTH, GRID_HEIGHT)) {
+                    if (snake === playerSnake) gameOver = true;
+                    document.getElementById('messageArea').textContent = `${snake.id.toUpperCase()} crashed into self/wall!`;
+                }
+
+                allSnakes.forEach((otherSnake) => {
+                    if (snake === otherSnake || !snake.alive || !otherSnake.alive) return;
+                    const otherHead = otherSnake.body[0];
+                    // Head-on with another snake's head
+                    if (head.x === otherHead.x && head.y === otherHead.y) {
+                        snake.alive = false; otherSnake.alive = false;
+                        if (snake === playerSnake || otherSnake === playerSnake) gameOver = true;
+                        document.getElementById('messageArea').textContent = `Head-on: ${snake.id.toUpperCase()} & ${otherSnake.id.toUpperCase()}`;
+                        return;
+                    }
+                    // Current snake's head hits other snake's body/trail
+                    for (let k = (currentTheme === 'cycles' ? 0 : 1); k < otherSnake.body.length; k++) { // k=0 for cycles to check full trail
+                        if (head.x === otherSnake.body[k].x && head.y === otherSnake.body[k].y) {
+                            snake.alive = false;
+                            if (snake === playerSnake) gameOver = true;
+                            document.getElementById('messageArea').textContent = `${snake.id.toUpperCase()} crashed into ${otherSnake.id.toUpperCase()}'s trail!`;
+                            return;
+                        }
+                    }
+                });
+            });
+            
+            const aliveAIs = aiSnakes.filter(ai => ai.alive).length;
+            if (playerSnake.alive && aliveAIs === 0 && numAIOpponents > 0) {
+                gameOver = true; 
+                document.getElementById('messageArea').textContent = 'You are the last one standing! VICTORY!';
+            }
+            if (!playerSnake.alive && !gameOver) {
+                gameOver = true;
+                document.getElementById('messageArea').textContent = 'You were eliminated!';
+            }
+        }
+
+        function drawGame() {
+            ctx.fillStyle = '#000000'; 
+            ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+            if (currentTheme === 'snakes' && food) food.draw(ctx);
+            aiSnakes.forEach(ai => ai.draw(ctx));
+            if (playerSnake) playerSnake.draw(ctx);
+        }
+
+        function handleKeyPress(event) {
+            if (!playerSnake || !playerSnake.alive || gameOver) return;
+            switch (event.key.toLowerCase()) { // Use toLowerCase for wasd
+                case 'arrowup': case 'w': if (playerSnake.direction !== DIR_DOWN) playerSnake.newDirection = DIR_UP; break;
+                case 'arrowdown': case 's': if (playerSnake.direction !== DIR_UP) playerSnake.newDirection = DIR_DOWN; break;
+                case 'arrowleft': case 'a': if (playerSnake.direction !== DIR_RIGHT) playerSnake.newDirection = DIR_LEFT; break;
+                case 'arrowright': case 'd': if (playerSnake.direction !== DIR_LEFT) playerSnake.newDirection = DIR_RIGHT; break;
+            }
+        }
+
+        function updateScoreDisplay() {
+            if (currentTheme === 'cycles') {
+                document.getElementById('scoreDisplay').textContent = 'N/A';
+            } else {
+                document.getElementById('scoreDisplay').textContent = score;
+            }
+        }
+        
+        function showGameOverModal(isVictory = false) {
+            const modal = document.getElementById('gameOverModal');
+            const title = document.getElementById('gameOverTitle');
+            const messageElem = document.getElementById('gameOverMessage'); // Renamed to avoid conflict
+            const finalScoreDisplay = document.getElementById('finalScore');
+
+            if (currentTheme === 'cycles') {
+                if (isVictory) {
+                    title.textContent = "VICTORY!";
+                    messageElem.textContent = `You are the last cycle standing!`;
+                } else {
+                    title.textContent = "Eliminated!";
+                    messageElem.textContent = `Your cycle was eliminated.`;
+                }
+                finalScoreDisplay.textContent = ''; 
+            } else { 
+                if (isVictory) {
+                    title.textContent = "VICTORY!";
+                    messageElem.textContent = `You are the last snake! Your score: `;
+                } else {
+                    title.textContent = "Game Over!";
+                    messageElem.textContent = `Your final score was `;
+                }
+                finalScoreDisplay.textContent = score;
+            }
+            modal.style.display = "flex";
+            gameRunning = false;
+        }
+
+        window.onload = () => {
+            canvas = document.getElementById('gameCanvas');
+            canvas.width = CANVAS_WIDTH;
+            canvas.height = CANVAS_HEIGHT;
+            ctx = canvas.getContext('2d');
+
+            const startButton = document.getElementById('startButton');
+            const aiOpponentsSelect = document.getElementById('aiOpponents');
+            const gameThemeSelect = document.getElementById('gameTheme');
+            const gameSpeedSelect = document.getElementById('gameSpeed');
+            const restartButtonModal = document.getElementById('restartButton');
+
+            function startGameSequence() {
+                if (gameLoopTimeout) clearTimeout(gameLoopTimeout);
+                numAIOpponents = parseInt(aiOpponentsSelect.value);
+                currentTheme = gameThemeSelect.value; // Set theme before loading sprites
+                gameSpeed = parseInt(gameSpeedSelect.value);
+                
+                document.getElementById('messageArea').textContent = 'Loading assets...';
+                loadSprites(() => {
+                    document.getElementById('messageArea').textContent = 'Assets loaded. Starting game!';
+                    initGame();
+                });
+            }
+
+            startButton.addEventListener('click', startGameSequence);
+            restartButtonModal.addEventListener('click', () => {
+                document.getElementById('gameOverModal').style.display = 'none';
+                startGameSequence();
+            });
+
+            window.addEventListener('keydown', handleKeyPress);
+            
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0,0, CANVAS_WIDTH, CANVAS_HEIGHT);
+            ctx.fillStyle = '#333';
+            ctx.font = "20px 'Press Start 2P'";
+            ctx.textAlign = "center";
+            ctx.fillText("JSnakes HTML Edition", CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 20);
+            ctx.font = "14px 'Press Start 2P'";
+            ctx.fillText("Select options and press Start!", CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 20);
+        };
+    </script>
+</body>
+</html>

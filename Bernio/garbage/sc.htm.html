@@ -1,0 +1,1745 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Strategic Conquest - Destination Movement</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* General Styles */
+        .thumb-active {
+            background-color: #60a5fa;
+        }
+
+        .scroll-arrow:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        html, body {
+            height: 100%;
+            margin: 0;
+            font-family: 'Inter', sans-serif;
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        .no-select {
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+            user-select: none;
+        }
+
+        /* Map & Minimap */
+        #minimapCanvas {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 10;
+            border: 2px solid #f59e0b;
+            background-color: rgba(55, 65, 81, 0.75);
+            backdrop-filter: blur(2px);
+            cursor: pointer;
+        }
+
+        #minimapCanvas.panning {
+            cursor: grabbing;
+        }
+
+        #mapCanvas {
+            cursor: grab;
+        }
+
+        #mapCanvas.panning {
+            cursor: grabbing;
+        }
+
+        #mapCanvas.target-mode, #mapCanvas.setting-destination {
+            cursor: crosshair;
+        }
+
+        /* Added setting-destination cursor */
+
+        /* UI Panels & Controls */
+        #zoomControlContainer {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 0.5rem;
+            padding: 0.5rem;
+            background-color: #4b5563;
+            border-radius: 0.375rem;
+            max-width: 28rem;
+            width: 100%;
+        }
+
+        #zoomSlider {
+            flex-grow: 1;
+        }
+
+        .game-ui-panel {
+            background-color: #374151;
+            padding: 0.75rem;
+            border-radius: 0.375rem;
+            margin-top: 0.5rem;
+            width: 100%;
+            max-width: 28rem;
+        }
+
+        .game-button {
+            background-color: #2563eb;
+            color: white;
+            padding: 0.5rem 1rem;
+            border-radius: 0.375rem;
+            border: none;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+
+        .game-button:hover {
+            background-color: #1d4ed8;
+        }
+
+        .game-button:disabled {
+            background-color: #9ca3af;
+            cursor: not-allowed;
+        }
+
+        #productionModal {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: #4b5563;
+            padding: 1.5rem;
+            border-radius: 0.5rem;
+            z-index: 100;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+            display: none;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+
+        #productionModal h3 {
+            margin-top: 0;
+            margin-bottom: 1rem;
+            font-size: 1.25rem;
+        }
+
+        #productionModal button {
+            margin-top: 0.5rem;
+            margin-right: 0.5rem;
+        }
+
+        .unit-production-button {
+            display: block;
+            width: 100%;
+            text-align: left;
+            margin-bottom: 0.5rem;
+        }
+
+        #messageLog {
+            height: 60px;
+            overflow-y: auto;
+            background-color: #1f2937;
+            padding: 0.5rem;
+            border-radius: 0.375rem;
+            font-size: 0.875rem;
+            margin-top: 0.5rem;
+            border: 1px solid #4b5563;
+        }
+
+        #selectedUnitInfo {
+            min-height: 100px;
+        }
+    </style>
+</head>
+<body class="bg-gray-800 text-white p-4 no-select">
+
+<div class="main-container-wrapper flex flex-col items-center">
+    <h1 id="mainTitle" class="text-2xl font-bold text-center mb-2">Strategic Conquest</h1>
+    <div id="turnInfo" class="text-lg mb-2">Day: <span id="dayCounter">1</span> - <span
+            id="currentPlayerName">Player 1</span>'s Turn
+    </div>
+
+    <div class="grid grid-cols-[auto_48px] gap-1 items-start max-w-max mx-auto">
+        <div class="grid grid-rows-[auto_48px] gap-1">
+            <div id="viewportContainer" class="relative bg-gray-700 border-2 border-blue-500 overflow-hidden">
+                <canvas id="mapCanvas"></canvas>
+                <canvas id="minimapCanvas"></canvas>
+            </div>
+            <div id="hScrollbarContainer" class="bg-gray-600 rounded flex items-center p-1 h-[48px]">
+                <button id="hLeftArrow"
+                        class="scroll-arrow px-3 py-2 bg-blue-600 hover:bg-blue-700 rounded-l focus:outline-none">-
+                </button>
+                <div id="hTrack" class="flex-grow h-full bg-gray-500 relative mx-1 rounded-sm">
+                    <div id="hThumb" class="bg-blue-400 h-full absolute rounded cursor-pointer hover:bg-blue-300"></div>
+                </div>
+                <button id="hRightArrow"
+                        class="scroll-arrow px-3 py-2 bg-blue-600 hover:bg-blue-700 rounded-r focus:outline-none">+
+                </button>
+            </div>
+        </div>
+        <div class="flex flex-col gap-1">
+            <div id="vScrollbarContainer" class="bg-gray-600 rounded flex flex-col items-center p-1 w-[48px]">
+                <button id="vUpArrow"
+                        class="scroll-arrow px-2 py-3 bg-blue-600 hover:bg-blue-700 rounded-t w-full focus:outline-none">
+                    -
+                </button>
+                <div id="vTrack" class="flex-grow w-full bg-gray-500 relative my-1 rounded-sm">
+                    <div id="vThumb" class="bg-blue-400 w-full absolute rounded cursor-pointer hover:bg-blue-300"></div>
+                </div>
+                <button id="vDownArrow"
+                        class="scroll-arrow px-2 py-3 bg-blue-600 hover:bg-blue-700 rounded-b w-full focus:outline-none">
+                    +
+                </button>
+            </div>
+            <div id="dummyWidget"
+                 class="bg-gray-600 rounded h-[48px] w-[48px] p-1 flex items-center justify-center text-xs">MAP
+            </div>
+        </div>
+    </div>
+
+    <div id="zoomControlContainer" class="mt-2">
+        <label for="zoomSlider" class="text-sm whitespace-nowrap">Zoom:</label>
+        <input type="range" id="zoomSlider" min="20" max="200" value="100" step="1" class="w-full">
+        <span id="zoomValueLabel" class="text-sm w-12 text-right">1.00x</span>
+    </div>
+
+    <div id="gameControlsPanel" class="game-ui-panel text-center">
+        <button id="endTurnButton" class="game-button">End Turn</button>
+    </div>
+
+    <div id="selectedUnitInfo" class="game-ui-panel">
+        <h3 class="text-md font-semibold mb-1">Selected: <span id="selectedName">None</span></h3>
+        <p id="selectedDetails" class="text-sm">Details will appear here.</p>
+        <div id="selectedUnitActions" class="mt-1"></div>
+    </div>
+
+    <div id="messageLogContainer" class="game-ui-panel">
+        <h3 class="text-md font-semibold mb-1">Event Log:</h3>
+        <div id="messageLog">Welcome to Strategic Conquest!</div>
+    </div>
+
+    <div id="debugInfo" class="p-3 bg-gray-700 rounded text-sm w-full max-w-md mx-auto text-left mt-2 text-xs">
+        <p>Viewport: (<span id="debugVWX">0</span>,<span id="debugVWY">0</span>) Zoom: <span
+                id="debugZoomFactor">1.00</span>x</p>
+    </div>
+</div>
+
+<div id="productionModal">
+    <h3 id="productionCityName">Set Production for City</h3>
+    <div id="productionOptions"></div>
+    <button id="cancelProductionButton" class="game-button bg-red-600 hover:bg-red-700">Cancel</button>
+</div>
+
+<script>
+    // --- Constants ---
+    const TILE_SIZE = 20;
+    const WORLD_WIDTH_TILES = 100;
+    const WORLD_HEIGHT_TILES = 100;
+    const WORLD_WIDTH_PX = WORLD_WIDTH_TILES * TILE_SIZE;
+    const WORLD_HEIGHT_PX = WORLD_HEIGHT_TILES * TILE_SIZE;
+
+    const VIEWPORT_WIDTH_PX = 25 * TILE_SIZE;
+    const VIEWPORT_HEIGHT_PX = 20 * TILE_SIZE;
+
+    const MINIMAP_WIDTH_PX = 150;
+    const MINIMAP_HEIGHT_PX = (WORLD_HEIGHT_PX / WORLD_WIDTH_PX) * MINIMAP_WIDTH_PX;
+    const MINIMAP_TILE_WIDTH = MINIMAP_WIDTH_PX / WORLD_WIDTH_TILES;
+    const MINIMAP_TILE_HEIGHT = MINIMAP_HEIGHT_PX / WORLD_HEIGHT_TILES;
+
+    const MIN_ZOOM_FACTOR = 0.2;
+    const MAX_ZOOM_FACTOR = 2.0;
+    const DEFAULT_ZOOM_FACTOR = 1.0;
+    const WHEEL_ZOOM_SENSITIVITY = 0.001;
+
+    const TILE_WATER = 0;
+    const TILE_LAND = 1;
+
+    const COLOR_WATER = '#3b82f6';
+    const COLOR_LAND = '#166534';
+    const COLOR_FOG = 'rgba(50,50,70,0.8)';
+    const COLOR_MINIMAP_VIEWPORT = 'rgba(239, 68, 68, 0.9)';
+
+    const PLAYER_COLORS = ['#fbbf24', '#4ade80'];
+    const CITY_EMOJIS = {[null]: '🏛️', 0: '🏙️', 1: '🏭'};
+
+    const PLAYER_HUMAN = 0;
+    const PLAYER_AI = 1;
+    const LAND_PERCENTAGE_TARGET = 0.50;
+    const NUM_LAND_SEEDS = 25;
+    const LAND_GROWTH_PROBABILITY = 0.45;
+
+    const UNIT_TYPES = {
+        ARMY: {name: 'Army', emoji: '💂', strength: 1, movement: 6, cost: 4, canCapture: true},
+        FIGHTER: {
+            name: 'Fighter',
+            emoji: '✈️',
+            strength: 1,
+            movement: 10,
+            cost: 10,
+            fuel: 20,
+            canFly: true,
+            combatBonus: {vsType: ['FIGHTER', 'BOMBER'], multiplier: 2}
+        },
+        BOMBER: {
+            name: 'Bomber',
+            emoji: '💣',
+            strength: 2,
+            movement: 10,
+            cost: 20,
+            fuel: 30,
+            canFly: true,
+            isOneTimeUse: true,
+            blastRadius: 0
+        },
+        TRANSPORT: {
+            name: 'Transport',
+            emoji: '�',
+            strength: 3,
+            movement: 3,
+            cost: 15,
+            isNaval: true,
+            transportCapacity: 8,
+            cargo: [],
+            canCarryTypes: ['ARMY']
+        },
+        CARRIER: {
+            name: 'Carrier',
+            emoji: '⛴️',
+            strength: 8,
+            movement: 3,
+            cost: 25,
+            isNaval: true,
+            transportCapacity: 10,
+            cargo: [],
+            canCarryTypes: ['FIGHTER'],
+            iconText: 'CV'
+        },
+        DESTROYER: {
+            name: 'Destroyer',
+            emoji: '🚤',
+            strength: 3,
+            movement: 4,
+            cost: 15,
+            isNaval: true,
+            combatBonus: {vsType: ['SUBMARINE'], multiplier: 2},
+            detectsStealth: true
+        },
+        SUBMARINE: {
+            name: 'Submarine',
+            emoji: '🌊',
+            strength: 3,
+            movement: 2,
+            cost: 15,
+            isNaval: true,
+            isStealth: true,
+            combatBonus: {
+                vsType: ['TRANSPORT', 'CARRIER', 'DESTROYER', 'BATTLESHIP'],
+                multiplier: 2,
+                onlyAttacking: true
+            },
+            iconText: 'S'
+        },
+        BATTLESHIP: {name: 'Battleship', emoji: '⚓', strength: 15, movement: 3, cost: 25, isNaval: true, iconText: 'B'}
+    };
+    const ENEMY_VISIBILITY_DURATION = {ARMY: 2, FIGHTER: 3, default: 1};
+
+    // --- DOM Elements ---
+    let mapCanvas, mapCtx, minimapCanvas, minimapCtx;
+    let hLeftArrow, hRightArrow, hTrack, hThumb;
+    let vUpArrow, vDownArrow, vTrack, vThumb;
+    let viewportContainer, hScrollbarContainer, vScrollbarContainer;
+    let debugVWX, debugVWY, debugZoomFactorEl;
+    let zoomSlider, zoomValueLabel, mainTitleEl;
+    let turnInfoEl, dayCounterEl, currentPlayerNameEl, endTurnButton;
+    let selectedNameEl, selectedDetailsEl, selectedUnitActionsEl;
+    let productionModalEl, productionCityNameEl, productionOptionsEl, cancelProductionButtonEl;
+    let messageLogEl;
+
+    // --- State Variables ---
+    let viewportWorldX = 0, viewportWorldY = 0;
+    let terrainData = [];
+    let exploredData = [];
+    let currentZoomFactor = DEFAULT_ZOOM_FACTOR;
+    let isDraggingH = false, isDraggingV = false, isPanning = false, isMinimapPanning = false;
+    let isSettingUnitDestination = false;
+    let destinationDragStartCoords = null;
+    let currentDestinationDragTargetCoords = null;
+
+    let panStartX, panStartY, initialPanViewportX, initialPanViewportY;
+    let ctrlKeyPressed = false;
+    let dragStartX, dragStartY, initialViewportWorldX_thumb, initialViewportWorldY_thumb;
+    let offscreenMinimapCanvas, offscreenMinimapCtx;
+
+    // Game State
+    let gameDay = 1, currentPlayer = PLAYER_HUMAN;
+    let units = [], cities = [];
+    let nextUnitId = 0, nextCityId = 0;
+    let selectedUnitId = null, selectedCityId = null;
+    let actionTargetingMode = null;
+    let enemySpottedInfo = {};
+
+    // --- Function Definitions (Moved Before window.onload) ---
+    function logMessage(m) {
+        const d = document.createElement('div');
+        d.textContent = m;
+        messageLogEl.appendChild(d);
+        messageLogEl.scrollTop = messageLogEl.scrollHeight;
+        console.log(m);
+    }
+
+    function centerViewportOnWorldPos(wX, wY) {
+        const eW = VIEWPORT_WIDTH_PX / currentZoomFactor;
+        const eH = VIEWPORT_HEIGHT_PX / currentZoomFactor;
+        viewportWorldX = wX - eW / 2;
+        viewportWorldY = wY - eH / 2;
+        const mX = WORLD_WIDTH_PX - eW;
+        const mY = WORLD_HEIGHT_PX - eH;
+        viewportWorldX = Math.max(0, Math.min(viewportWorldX, mX < 0 ? 0 : mX));
+        viewportWorldY = Math.max(0, Math.min(viewportWorldY, mY < 0 ? 0 : mY));
+    }
+
+    function updateDebugInfo() {
+        debugVWX.textContent = Math.round(viewportWorldX);
+        debugVWY.textContent = Math.round(viewportWorldY);
+        debugZoomFactorEl.textContent = currentZoomFactor.toFixed(2);
+    }
+
+    function initializeGame() {
+        logMessage("Initializing new game...");
+        gameDay = 1;
+        currentPlayer = PLAYER_HUMAN;
+        units = [];
+        cities = [];
+        nextUnitId = 0;
+        nextCityId = 0;
+        selectedUnitId = null;
+        selectedCityId = null;
+        actionTargetingMode = null;
+        enemySpottedInfo = {};
+        generateTerrainWithSeeds();
+        exploredData = [Array(WORLD_HEIGHT_TILES).fill(null).map(() => Array(WORLD_WIDTH_TILES).fill(false)), Array(WORLD_HEIGHT_TILES).fill(null).map(() => Array(WORLD_WIDTH_TILES).fill(false))];
+        placeStartingEntities(PLAYER_HUMAN, 0.15, 0.15);
+        placeStartingEntities(PLAYER_AI, 0.85, 0.85);
+        const pSC = cities.find(c => c.owner === PLAYER_HUMAN);
+        if (pSC) centerViewportOnWorldPos(pSC.x * TILE_SIZE, pSC.y * TILE_SIZE); else centerViewportOnWorldPos(WORLD_WIDTH_PX / 2, WORLD_HEIGHT_PX / 2);
+        updateExploredTiles();
+        logMessage("Game initialized. Player 1's turn.");
+    }
+
+    function placeStartingEntities(player, pXR, pYR) {
+        let att = 0;
+        let cP = false;
+        while (att < 200 && !cP) {
+            const sX = Math.floor((pXR + (Math.random() - 0.5) * 0.25) * WORLD_WIDTH_TILES);
+            const sY = Math.floor((pYR + (Math.random() - 0.5) * 0.25) * WORLD_HEIGHT_TILES);
+            const stX = Math.max(0, Math.min(sX, WORLD_WIDTH_TILES - 1));
+            const stY = Math.max(0, Math.min(sY, WORLD_HEIGHT_TILES - 1));
+            if (terrainData[stY][stX] === TILE_LAND) {
+                const c = addCity(stX, stY, player);
+                if (c) {
+                    addUnit('ARMY', stX, stY, player);
+                    if (c.isPort) addUnit('TRANSPORT', stX, stY, player); else addUnit('FIGHTER', stX, stY, player);
+                    cP = true;
+                }
+            }
+            att++;
+        }
+        if (!cP) {
+            for (let y = 0; y < WORLD_HEIGHT_TILES; y++) {
+                for (let x = 0; x < WORLD_WIDTH_TILES; x++) {
+                    if (terrainData[y][x] === TILE_LAND) {
+                        const c = addCity(x, y, player);
+                        if (c) {
+                            addUnit('ARMY', x, y, player);
+                            if (c.isPort) addUnit('TRANSPORT', x, y, player); else addUnit('FIGHTER', x, y, player);
+                            return;
+                        }
+                    }
+                }
+            }
+            logMessage(`CRITICAL: No start city for P${player + 1}.`);
+        }
+    }
+
+    function generateTerrainWithSeeds() {
+        console.time("TerrainGeneration");
+        terrainData = Array(WORLD_HEIGHT_TILES).fill(null).map(() => Array(WORLD_WIDTH_TILES).fill(TILE_WATER));
+        let cLT = 0;
+        const tT = WORLD_WIDTH_TILES * WORLD_HEIGHT_TILES;
+        const tLT = Math.floor(tT * LAND_PERCENTAGE_TARGET);
+        const sds = [];
+        for (let i = 0; i < NUM_LAND_SEEDS; i++) {
+            sds.push({
+                x: Math.floor(Math.random() * WORLD_WIDTH_TILES),
+                y: Math.floor(Math.random() * WORLD_HEIGHT_TILES),
+                active: true
+            });
+        }
+        sds.forEach(s => {
+            if (s.y < terrainData.length && s.x < terrainData[0].length && terrainData[s.y][s.x] === TILE_WATER) {
+                terrainData[s.y][s.x] = TILE_LAND;
+                cLT++;
+            }
+        });
+        let iter = 0;
+        const maxIter = WORLD_WIDTH_TILES * WORLD_HEIGHT_TILES * 2;
+        while (cLT < tLT && iter < maxIter) {
+            sds.forEach(s => {
+                if (!s.active || cLT >= tLT) return;
+                const nbrs = [[0, -1], [1, 0], [0, 1], [-1, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]];
+                const [nXS, nYS] = nbrs[Math.floor(Math.random() * nbrs.length)];
+                const nX = s.x + nXS;
+                const nY = s.y + nYS;
+                if (nX >= 0 && nX < WORLD_WIDTH_TILES && nY >= 0 && nY < WORLD_HEIGHT_TILES) {
+                    if (terrainData[nY][nX] === TILE_WATER && Math.random() < LAND_GROWTH_PROBABILITY) {
+                        terrainData[nY][nX] = TILE_LAND;
+                        cLT++;
+                    }
+                    s.x = nX;
+                    s.y = nY;
+                } else {
+                    s.x = Math.floor(Math.random() * WORLD_WIDTH_TILES);
+                    s.y = Math.floor(Math.random() * WORLD_HEIGHT_TILES);
+                }
+            });
+            iter++;
+        }
+        console.log(`Terrain: ${cLT} land tiles (${((cLT / tT) * 100).toFixed(2)}%). Target: ${LAND_PERCENTAGE_TARGET * 100}%`);
+        console.timeEnd("TerrainGeneration");
+    }
+
+    function addUnit(type, x, y, owner) {
+        const d = UNIT_TYPES[type];
+        if (!d) {
+            console.error("Unknown unit:", type);
+            return null;
+        }
+        const u = {
+            id: nextUnitId++,
+            type: type,
+            x: x,
+            y: y,
+            owner: owner,
+            strength: d.strength,
+            maxMoves: d.movement,
+            movesLeft: d.movement,
+            fuelLeft: d.fuel || 0,
+            maxFuel: d.fuel || 0,
+            emoji: d.emoji,
+            iconText: d.iconText || null,
+            canCapture: d.canCapture || false,
+            canFly: d.canFly || false,
+            isNaval: d.isNaval || false,
+            isStealth: d.isStealth || false,
+            detectsStealth: d.detectsStealth || false,
+            transportCapacity: d.transportCapacity || 0,
+            cargo: [],
+            canCarryTypes: d.canCarryTypes || null,
+            combatBonus: d.combatBonus || null,
+            isOneTimeUse: d.isOneTimeUse || false,
+            blastRadius: d.blastRadius || 0,
+            actionTakenThisTurn: false,
+            destinationPath: [],
+            isMovingToDestination: false
+        };
+        units.push(u);
+        return u;
+    }
+
+    function addCity(x, y, owner) {
+        if (terrainData[y][x] !== TILE_LAND) {
+            console.warn(`City fail (${x},${y}): not land.`);
+            return null;
+        }
+        if (cities.some(c => c.x === x && c.y === y)) {
+            console.warn(`City fail (${x},${y}): exists.`);
+            return null;
+        }
+        const iP = (x > 0 && terrainData[y][x - 1] === TILE_WATER) || (x < WORLD_WIDTH_TILES - 1 && terrainData[y][x + 1] === TILE_WATER) || (y > 0 && terrainData[y - 1][x] === TILE_WATER) || (y < WORLD_HEIGHT_TILES - 1 && terrainData[y + 1][x] === TILE_WATER);
+        const nC = {id: nextCityId++, x: x, y: y, owner: owner, isPort: iP, productionQueue: null};
+        cities.push(nC);
+        return nC;
+    }
+
+    function updateExploredTiles() {
+        [PLAYER_HUMAN, PLAYER_AI].forEach(p => {
+            units.filter(u => u.owner === p).forEach(u => {
+                const sR = UNIT_TYPES[u.type].isStealth && p !== currentPlayer ? 1 : 2;
+                for (let dy = -sR; dy <= sR; dy++) {
+                    for (let dx = -sR; dx <= sR; dx++) {
+                        const sX = u.x + dx;
+                        const sY = u.y + dy;
+                        if (sX >= 0 && sX < WORLD_WIDTH_TILES && sY >= 0 && sY < WORLD_HEIGHT_TILES) exploredData[p][sY][sX] = true;
+                    }
+                }
+            });
+            cities.filter(c => c.owner === p).forEach(c => {
+                for (let dy = -2; dy <= 2; dy++) {
+                    for (let dx = -2; dx <= 2; dx++) {
+                        const sX = c.x + dx;
+                        const sY = c.y + dy;
+                        if (sX >= 0 && sX < WORLD_WIDTH_TILES && sY >= 0 && sY < WORLD_HEIGHT_TILES) exploredData[p][sY][sX] = true;
+                    }
+                }
+            });
+        });
+    }
+
+    function startPlayerTurn() {
+        currentPlayer = PLAYER_HUMAN;
+        currentPlayerNameEl.textContent = "Player 1 (Human)";
+        dayCounterEl.textContent = gameDay;
+        endTurnButton.disabled = false;
+        selectedUnitId = null;
+        selectedCityId = null;
+        updateSelectionUI();
+        units.filter(u => u.owner === PLAYER_HUMAN).forEach(u => {
+            u.movesLeft = UNIT_TYPES[u.type].movement;
+            u.actionTakenThisTurn = false;
+            if (u.canFly && u.y >= 0 && u.x >= 0 && u.y < WORLD_HEIGHT_TILES && u.x < WORLD_WIDTH_TILES && terrainData[u.y][u.x] === TILE_LAND) {
+                const cAL = cities.find(c => c.x === u.x && c.y === u.y && c.owner === PLAYER_HUMAN);
+                const cvAL = units.find(cv => cv.x === u.x && cv.y === u.y && cv.owner === PLAYER_HUMAN && cv.transportCapacity > 0 && cv.canCarryTypes && cv.canCarryTypes.includes(u.type));
+                if (cAL || cvAL) u.fuelLeft = u.maxFuel;
+            }
+            if (u.isMovingToDestination && u.destinationPath && u.destinationPath.length > 0) {
+                processUnitDestinationMovement(u);
+            }
+        });
+        logMessage(`Day ${gameDay}: Player 1's turn.`);
+        updateExploredTiles();
+        redrawAll();
+    }
+
+    function processEndTurn() {
+        endTurnButton.disabled = true;
+        logMessage(`Player 1 ends turn.`);
+        processProduction(PLAYER_HUMAN);
+        if (checkVictoryCondition()) return;
+        currentPlayer = PLAYER_AI;
+        currentPlayerNameEl.textContent = "Player 2 (AI)";
+        units.filter(u => u.owner === PLAYER_AI).forEach(u => {
+            u.movesLeft = UNIT_TYPES[u.type].movement;
+            u.actionTakenThisTurn = false;
+            if (u.canFly && u.y >= 0 && u.x >= 0 && u.y < WORLD_HEIGHT_TILES && u.x < WORLD_WIDTH_TILES && terrainData[u.y][u.x] === TILE_LAND) {
+                const cAL = cities.find(c => c.x === u.x && c.y === u.y && c.owner === PLAYER_AI);
+                const cvAL = units.find(cv => cv.x === u.x && cv.y === u.y && cv.owner === PLAYER_AI && cv.transportCapacity > 0 && cv.canCarryTypes && cv.canCarryTypes.includes(u.type));
+                if (cAL || cvAL) u.fuelLeft = u.maxFuel;
+            }
+            if (u.isMovingToDestination && u.destinationPath && u.destinationPath.length > 0) processUnitDestinationMovement(u);
+        });
+        Object.keys(enemySpottedInfo).forEach(uId => {
+            const u = units.find(u => u.id === parseInt(uId) && u.owner === PLAYER_AI);
+            if (u) {
+                const vD = ENEMY_VISIBILITY_DURATION[u.type] || ENEMY_VISIBILITY_DURATION.default;
+                if (gameDay - enemySpottedInfo[uId] >= vD) delete enemySpottedInfo[uId];
+            } else delete enemySpottedInfo[uId];
+        });
+        logMessage("AI is thinking...");
+        redrawAll();
+        setTimeout(processAITurn, 300);
+    }
+
+    function processAITurn() {
+        logMessage("AI takes its turn.");
+        const aiUs = units.filter(u => u.owner === PLAYER_AI && !u.actionTakenThisTurn);
+        aiUs.forEach(unit => {
+            if (unit.actionTakenThisTurn || unit.movesLeft <= 0) return;
+            if (unit.isMovingToDestination && unit.destinationPath && unit.destinationPath.length > 0) {
+                processUnitDestinationMovement(unit);
+                if (unit.actionTakenThisTurn || unit.movesLeft <= 0) return;
+            }
+            let actionTakenThisCycle = false;
+            for (let dy = -1; dy <= 1; dy++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                    if (actionTakenThisCycle) break;
+                    if (dx === 0 && dy === 0) continue;
+                    const tX = unit.x + dx;
+                    const tY = unit.y + dy;
+                    const eU = units.find(e => e.x === tX && e.y === tY && e.owner === PLAYER_HUMAN);
+                    if (eU && canAttack(unit, eU)) {
+                        resolveCombat(unit, eU);
+                        actionTakenThisCycle = true;
+                        break;
+                    }
+                    const eC = cities.find(c => c.x === tX && c.y === tY && (c.owner === PLAYER_HUMAN || c.owner === null));
+                    if (eC && UNIT_TYPES[unit.type].canCapture) {
+                        captureCity(unit, eC);
+                        actionTakenThisCycle = true;
+                        break;
+                    }
+                }
+                if (actionTakenThisCycle) break;
+            }
+            if (!actionTakenThisCycle && unit.movesLeft > 0) {
+                let mT = null;
+                const hCs = cities.filter(c => c.owner === PLAYER_HUMAN);
+                if (hCs.length > 0) mT = hCs[Math.floor(Math.random() * hCs.length)]; else {
+                    const hUs = units.filter(hu => hu.owner === PLAYER_HUMAN);
+                    if (hUs.length > 0) mT = hUs[Math.floor(Math.random() * hUs.length)];
+                }
+                if (mT && (!unit.destinationPath || unit.destinationPath.length === 0)) {
+                    const path = calculatePath(unit.x, unit.y, mT.x, mT.y);
+                    if (path.length > 0) {
+                        unit.destinationPath = path;
+                        unit.isMovingToDestination = true;
+                        processUnitDestinationMovement(unit);
+                    }
+                } else if (unit.movesLeft > 0 && (!unit.destinationPath || unit.destinationPath.length === 0)) {
+                    const mDx = Math.floor(Math.random() * 3) - 1;
+                    const mDy = Math.floor(Math.random() * 3) - 1;
+                    if (mDx !== 0 || mDy !== 0) {
+                        const nX = unit.x + mDx;
+                        const nY = unit.y + mDy;
+                        if (isValidMove(unit, nX, nY)) moveUnit(unit, nX, nY);
+                    }
+                }
+            }
+            if (actionTakenThisCycle || unit.movesLeft <= 0) unit.actionTakenThisTurn = true;
+        });
+        cities.filter(c => c.owner === PLAYER_AI && !c.productionQueue).forEach(c => {
+            const avUs = Object.keys(UNIT_TYPES).filter(uk => !(UNIT_TYPES[uk].isNaval && !c.isPort));
+            const rUT = avUs[Math.floor(Math.random() * avUs.length)];
+            c.productionQueue = {type: rUT, turnsLeft: UNIT_TYPES[rUT].cost, emoji: UNIT_TYPES[rUT].emoji};
+        });
+        processProduction(PLAYER_AI);
+        updateExploredTiles();
+        if (checkVictoryCondition()) return;
+        gameDay++;
+        startPlayerTurn();
+    }
+
+    function processProduction(p) {
+        cities.filter(c => c.owner === p && c.productionQueue).forEach(c => {
+            c.productionQueue.turnsLeft--;
+            if (c.productionQueue.turnsLeft <= 0) {
+                addUnit(c.productionQueue.type, c.x, c.y, p);
+                logMessage(`${UNIT_TYPES[c.productionQueue.type].name} produced at (${c.x},${c.y}) for P${p + 1}.`);
+                c.productionQueue = null;
+            }
+        });
+    }
+
+    function checkVictoryCondition() {
+        const hC = cities.filter(c => c.owner === PLAYER_HUMAN).length;
+        const aIC = cities.filter(c => c.owner === PLAYER_AI).length;
+        const tC = cities.length;
+        if (tC > 0) {
+            if (hC === 0 && aIC > 0) {
+                logMessage("AI WINS!");
+                alert("Game Over: AI Wins!");
+                endTurnButton.disabled = true;
+                return true;
+            }
+            if (aIC === 0 && hC > 0) {
+                logMessage("PLAYER 1 WINS!");
+                alert("Game Over: Player 1 Wins!");
+                endTurnButton.disabled = true;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function handleMapMouseDown(e) {
+        const unit = units.find(u => u.id === selectedUnitId);
+        if (currentPlayer === PLAYER_HUMAN && unit && unit.owner === PLAYER_HUMAN && !ctrlKeyPressed && !actionTargetingMode && unit.movesLeft > 0 && !unit.actionTakenThisTurn) {
+            isSettingUnitDestination = true;
+            mapCanvas.classList.add('setting-destination');
+            destinationDragStartCoords = {
+                worldX: unit.x * TILE_SIZE + TILE_SIZE / 2,
+                worldY: unit.y * TILE_SIZE + TILE_SIZE / 2
+            };
+            currentDestinationDragTargetCoords = {tileX: unit.x, tileY: unit.y};
+            e.preventDefault();
+        } else if (ctrlKeyPressed && e.button === 0 && !actionTargetingMode) {
+            isPanning = true;
+            panStartX = e.clientX;
+            panStartY = e.clientY;
+            initialPanViewportX = viewportWorldX;
+            initialPanViewportY = viewportWorldY;
+            mapCanvas.classList.add('panning');
+            e.preventDefault();
+        }
+    }
+
+    function handleMapClick(e) {
+        if (isSettingUnitDestination) return;
+        if (currentPlayer !== PLAYER_HUMAN) return;
+        const r = mapCanvas.getBoundingClientRect();
+        const cX = e.clientX - r.left;
+        const cY = e.clientY - r.top;
+        const wCX = viewportWorldX + (cX / currentZoomFactor);
+        const wCY = viewportWorldY + (cY / currentZoomFactor);
+        const tX = Math.floor(wCX / TILE_SIZE);
+        const tY = Math.floor(wCY / TILE_SIZE);
+        if (tX < 0 || tX >= WORLD_WIDTH_TILES || tY < 0 || tY >= WORLD_HEIGHT_TILES) return;
+        if (actionTargetingMode && selectedUnitId !== null) {
+            const u = units.find(u => u.id === selectedUnitId);
+            if (u) {
+                if (actionTargetingMode === 'move') {
+                    if (isValidMove(u, tX, tY)) moveUnit(u, tX, tY);
+                } else if (actionTargetingMode === 'attack') {
+                    const tU = units.find(tu => tu.x === tX && tu.y === tY && tu.owner !== u.owner);
+                    const tC = cities.find(tc => tc.x === tX && tc.y === tY && tc.owner !== u.owner);
+                    if (tU && canAttack(u, tU)) resolveCombat(u, tU); else if (tC && UNIT_TYPES[u.type].canCapture) captureCity(u, tC); else logMessage("Invalid attack target.");
+                } else if (actionTargetingMode === 'load') {
+                    const tUL = units.find(ul => ul.x === tX && ul.y === tY && ul.owner === PLAYER_HUMAN && ul.id !== u.id);
+                    if (tUL) loadUnitOntoTransport(u, tUL); else logMessage("No valid unit here.");
+                } else if (actionTargetingMode === 'unload') {
+                    if (isValidUnloadLocation(u, tX, tY)) unloadUnitFromTransport(u, tX, tY); else logMessage("Cannot unload here.");
+                }
+            }
+            actionTargetingMode = null;
+            mapCanvas.classList.remove('target-mode');
+            updateSelectionUI();
+            redrawAll();
+            return;
+        }
+        const clU = units.find(u => u.x === tX && u.y === tY && u.owner === PLAYER_HUMAN);
+        if (clU) {
+            selectedUnitId = clU.id;
+            selectedCityId = null;
+        } else {
+            const clC = cities.find(c => c.x === tX && c.y === tY);
+            if (clC) {
+                selectedCityId = clC.id;
+                selectedUnitId = null;
+                if (clC.owner === PLAYER_HUMAN && !clC.productionQueue) openProductionModal(clC);
+            } else {
+                selectedUnitId = null;
+                selectedCityId = null;
+            }
+        }
+        updateSelectionUI();
+        redrawAll();
+    }
+
+    function calculatePath(sX, sY, eX, eY) {
+        const p = [];
+        let x1 = sX;
+        let y1 = sY;
+        const x2 = eX;
+        const y2 = eY;
+        const dX = Math.abs(x2 - x1);
+        const dY = -Math.abs(y2 - y1);
+        const sgnX = x1 < x2 ? 1 : -1;
+        const sgnY = y1 < y2 ? 1 : -1;
+        let err = dX + dY;
+        let safety = 0;
+        while (safety++ < WORLD_WIDTH_TILES + WORLD_HEIGHT_TILES) {
+            if (x1 === x2 && y1 === y2) break;
+            if (!(x1 === sX && y1 === sY)) {
+                p.push({x: x1, y: y1});
+            }
+            const e2 = 2 * err;
+            if (e2 >= dY) {
+                err += dY;
+                x1 += sgnX;
+            }
+            if (e2 <= dX) {
+                err += dX;
+                y1 += sgnY;
+            }
+        }
+        p.push({x: x2, y: y2});
+        return p.slice(1);
+    }
+
+    function setUnitDestination(u, dX, dY) {
+        if (!u) return;
+        u.destinationPath = calculatePath(u.x, u.y, dX, dY);
+        u.isMovingToDestination = u.destinationPath.length > 0;
+        if (u.isMovingToDestination) {
+            logMessage(`${UNIT_TYPES[u.type].name} ${u.id} dest set to (${dX},${dY}). Path: ${u.destinationPath.length}`);
+            if (currentPlayer === u.owner && u.movesLeft > 0 && !u.actionTakenThisTurn) {
+                processUnitDestinationMovement(u);
+            }
+        } else {
+            logMessage(`No path for ${UNIT_TYPES[u.type].name} ${u.id}.`);
+        }
+        redrawAll();
+        updateSelectionUI();
+    }
+
+    function processUnitDestinationMovement(u) {
+        if (!u.isMovingToDestination || !u.destinationPath || u.destinationPath.length === 0 || u.movesLeft <= 0 || u.actionTakenThisTurn) {
+            u.isMovingToDestination = false;
+            if (u.destinationPath && u.destinationPath.length === 0) u.destinationPath = null;
+            return;
+        }
+        let mvd = 0;
+        while (u.movesLeft > 0 && u.destinationPath.length > 0 && !u.actionTakenThisTurn) {
+            const nS = u.destinationPath[0];
+            if (isValidMove(u, nS.x, nS.y)) {
+                const dN = Math.max(Math.abs(nS.x - u.x), Math.abs(nS.y - u.y));
+                if (dN > u.movesLeft) break;
+                const oX = u.x;
+                const oY = u.y;
+                u.x = nS.x;
+                u.y = nS.y;
+                u.movesLeft -= dN;
+                mvd += dN;
+                if (u.canFly) {
+                    u.fuelLeft -= dN;
+                    if (u.fuelLeft <= 0) {
+                        logMessage(`${UNIT_TYPES[u.type].name} ${u.id} CRASHED!`);
+                        units = units.filter(un => un.id !== u.id);
+                        if (selectedUnitId === u.id) selectedUnitId = null;
+                        u.isMovingToDestination = false;
+                        u.destinationPath = null;
+                        redrawAll();
+                        updateSelectionUI();
+                        return;
+                    }
+                    const cAL = cities.find(c => c.x === u.x && c.y === u.y && c.owner === u.owner);
+                    const cvAL = units.find(cv => cv.x === u.x && cv.y === u.y && cv.owner === u.owner && cv.transportCapacity > 0 && cv.canCarryTypes && cv.canCarryTypes.includes(u.type));
+                    if (cAL || cvAL) {
+                        u.fuelLeft = u.maxFuel;
+                        logMessage(`${UNIT_TYPES[u.type].name} ${u.id} refueled.`);
+                    }
+                }
+                if (u.transportCapacity > 0 && u.cargo.length > 0) {
+                    u.cargo.forEach(cUId => {
+                        const cU = units.find(cu => cu.id === cUId);
+                        if (cU) {
+                            cU.x = u.x;
+                            cU.y = u.y;
+                        }
+                    });
+                }
+                u.destinationPath.shift();
+                if (u.destinationPath.length === 0) {
+                    logMessage(`${UNIT_TYPES[u.type].name} ${u.id} reached dest @(${u.x},${u.y}).`);
+                    u.isMovingToDestination = false;
+                    u.actionTakenThisTurn = true;
+                    break;
+                }
+            } else {
+                logMessage(`${UNIT_TYPES[u.type].name} ${u.id} dest move blocked@(${nS.x},${nS.y}). Path cleared.`);
+                u.isMovingToDestination = false;
+                u.destinationPath = null;
+                break;
+            }
+        }
+        if (mvd > 0) {
+            updateExploredTiles();
+            logMessage(`${UNIT_TYPES[u.type].name} ${u.id} auto-moved. Moves left: ${u.movesLeft}`);
+        }
+        if (u.movesLeft <= 0 && mvd > 0) u.actionTakenThisTurn = true;
+        redrawAll();
+        updateSelectionUI();
+    }
+
+    function isValidMove(u, tX, tY) {
+        if (tX < 0 || tX >= WORLD_WIDTH_TILES || tY < 0 || tY >= WORLD_HEIGHT_TILES) return false;
+        const uTD = UNIT_TYPES[u.type];
+        const d = Math.max(Math.abs(tX - u.x), Math.abs(tY - u.y));
+        if (d === 0 || d > u.movesLeft) return false;
+        const tT = terrainData[tY][tX];
+        if (uTD.isNaval && tT !== TILE_WATER) return false;
+        if (!uTD.isNaval && !uTD.canFly && tT !== TILE_LAND) return false;
+        const bU = units.find(bu => bu.x === tX && bu.y === tY && bu.owner !== u.owner);
+        if (bU) return false;
+        const fU = units.find(fu => fu.x === tX && fu.y === tY && fu.owner === u.owner);
+        if (fU && UNIT_TYPES[fU.type].transportCapacity > 0 && u.canCarryTypes && UNIT_TYPES[fU.type].canCarryTypes.includes(u.type)) return true;
+        if (fU && UNIT_TYPES[u.type].transportCapacity > 0 && fU.canCarryTypes && UNIT_TYPES[u.type].canCarryTypes.includes(fU.type)) return true;
+        if (fU && !(UNIT_TYPES[fU.type].transportCapacity > 0) && !(UNIT_TYPES[u.type].transportCapacity > 0)) {
+            if (uTD.isNaval && UNIT_TYPES[fU.type].isNaval) return false;
+        }
+        return true;
+    }
+
+    function moveUnit(u, nX, nY) {
+        if (!u || u.movesLeft <= 0 || u.actionTakenThisTurn) return;
+        const d = Math.max(Math.abs(nX - u.x), Math.abs(nY - u.y));
+        u.x = nX;
+        u.y = nY;
+        u.movesLeft -= d;
+        if (u.movesLeft < 0) u.movesLeft = 0;
+        if (u.canFly) {
+            u.fuelLeft -= d;
+            if (u.fuelLeft <= 0) {
+                logMessage(`${u.type} ${u.id} crashed!`);
+                units = units.filter(un => un.id !== u.id);
+                if (selectedUnitId === u.id) selectedUnitId = null;
+            } else {
+                const cAL = cities.find(c => c.x === u.x && c.y === u.y && c.owner === u.owner);
+                const cvAL = units.find(cv => cv.x === u.x && cv.y === u.y && cv.owner === u.owner && cv.transportCapacity > 0 && cv.canCarryTypes && cv.canCarryTypes.includes(u.type));
+                if (cAL || cvAL) {
+                    u.fuelLeft = u.maxFuel;
+                    logMessage(`${u.type} ${u.id} refueled.`);
+                }
+            }
+        }
+        if (u.transportCapacity > 0 && u.cargo.length > 0) {
+            u.cargo.forEach(cUId => {
+                const cU = units.find(cu => cu.id === cUId);
+                if (cU) {
+                    cU.x = nX;
+                    cU.y = nY;
+                }
+            });
+        }
+        updateExploredTiles();
+        logMessage(`${UNIT_TYPES[u.type].name} ${u.id} moved to (${nX},${nY}). Moves: ${u.movesLeft}`);
+        updateSelectionUI();
+        redrawAll();
+    }
+
+    function canAttack(a, d) {
+        if (!a || !d || a.owner === d.owner || a.actionTakenThisTurn) return false;
+        const dist = Math.max(Math.abs(a.x - d.x), Math.abs(a.y - d.y));
+        return dist === 1;
+    }
+
+    function resolveCombat(a, d) {
+        logMessage(`Combat: P${a.owner + 1}'s ${a.type} vs P${d.owner + 1}'s ${d.type}!`);
+        a.actionTakenThisTurn = true;
+        a.movesLeft = 0;
+        let aS = a.strength;
+        let dS = d.strength;
+        if (a.combatBonus && a.combatBonus.vsType.includes(d.type) && (!a.combatBonus.onlyAttacking || a.combatBonus.onlyAttacking)) {
+            aS *= a.combatBonus.multiplier;
+            logMessage(`${a.type} bonus!`);
+        }
+        if (a.type === 'SUBMARINE' && UNIT_TYPES[a.type].combatBonus.onlyAttacking && UNIT_TYPES[d.type].isNaval) aS = a.strength * UNIT_TYPES[a.type].combatBonus.multiplier;
+        if (d.type === 'SUBMARINE' && a.type === 'DESTROYER') aS = a.strength * UNIT_TYPES[a.type].combatBonus.multiplier;
+        if (aS >= dS) {
+            logMessage(`${d.type}(P${d.owner + 1}) destroyed!`);
+            units = units.filter(u => u.id !== d.id);
+            if (selectedUnitId === d.id) selectedUnitId = null;
+        } else {
+            logMessage(`${a.type}(P${a.owner + 1}) destroyed!`);
+            units = units.filter(u => u.id !== a.id);
+            if (selectedUnitId === a.id) selectedUnitId = null;
+        }
+        updateSelectionUI();
+        redrawAll();
+        checkVictoryCondition();
+    }
+
+    function captureCity(u, c) {
+        if (!u || !c || !UNIT_TYPES[u.type].canCapture || u.actionTakenThisTurn) return;
+        logMessage(`P${u.owner + 1}'s ${u.type} captures city@(${c.x},${c.y}) from ${c.owner === null ? 'Neutral' : 'P' + (c.owner + 1)}!`);
+        c.owner = u.owner;
+        c.productionQueue = null;
+        units = units.filter(un => un.id !== u.id);
+        if (selectedUnitId === u.id) selectedUnitId = null;
+        u.actionTakenThisTurn = true;
+        u.movesLeft = 0;
+        updateSelectionUI();
+        redrawAll();
+        checkVictoryCondition();
+    }
+
+    function openProductionModal(c) {
+        if (!c || c.owner !== PLAYER_HUMAN || c.productionQueue) return;
+        selectedCityId = c.id;
+        productionCityNameEl.textContent = `Production for City (${c.x},${c.y})`;
+        productionOptionsEl.innerHTML = '';
+        Object.keys(UNIT_TYPES).forEach(uk => {
+            const uT = UNIT_TYPES[uk];
+            if (uT.isNaval && !c.isPort) return;
+            const btn = document.createElement('button');
+            btn.textContent = `${uT.emoji} ${uT.name}(${uT.cost}d)`;
+            btn.className = 'game-button unit-production-button';
+            btn.onclick = () => {
+                c.productionQueue = {type: uk, turnsLeft: uT.cost, emoji: uT.emoji};
+                logMessage(`City(${c.x},${c.y}) starts ${uT.name}.`);
+                productionModalEl.style.display = 'none';
+                updateSelectionUI();
+                redrawAll();
+            };
+            productionOptionsEl.appendChild(btn);
+        });
+        productionModalEl.style.display = 'block';
+    }
+
+    function loadUnitOntoTransport(t, uTL) {
+        if (!t || !uTL || t.owner !== PLAYER_HUMAN || uTL.owner !== PLAYER_HUMAN) return;
+        const tD = UNIT_TYPES[t.type];
+        const uLD = UNIT_TYPES[uTL.type];
+        if (tD.transportCapacity > t.cargo.length && tD.canCarryTypes && tD.canCarryTypes.includes(uTL.type) && Math.max(Math.abs(t.x - uTL.x), Math.abs(t.y - uTL.y)) <= 1) {
+            t.cargo.push(uTL.id);
+            uTL.x = -1;
+            uTL.y = -1;
+            uTL.movesLeft = 0;
+            t.actionTakenThisTurn = true;
+            t.movesLeft = 0;
+            logMessage(`${uLD.name} loaded on ${tD.name}.`);
+            if (selectedUnitId === uTL.id) selectedUnitId = t.id;
+            redrawAll();
+            updateSelectionUI();
+        } else logMessage("Cannot load. Check capacity/type/adj/transport action.");
+    }
+
+    function isValidUnloadLocation(t, tX, tY) {
+        if (t.cargo.length === 0) return false;
+        const cU = units.find(u => u.id === t.cargo[0]);
+        if (!cU) return false;
+        const cUT = UNIT_TYPES[cU.type];
+        if (Math.max(Math.abs(t.x - tX), Math.abs(t.y - tY)) > 1) return false;
+        const tTerr = terrainData[tY][tX];
+        if (cUT.isNaval && tTerr !== TILE_WATER) return false;
+        if (!cUT.isNaval && !cUT.canFly && tTerr !== TILE_LAND) return false;
+        const uAT = units.find(u => u.x === tX && u.y === tY && u.id !== t.id);
+        return !uAT;
+    }
+
+    function unloadUnitFromTransport(t, uX, uY) {
+        if (t.cargo.length > 0) {
+            const uUId = t.cargo.shift();
+            const uU = units.find(u => u.id === uUId);
+            if (uU) {
+                uU.x = uX;
+                uU.y = uY;
+                uU.movesLeft = 0;
+                logMessage(`${UNIT_TYPES[uU.type].name} unloaded@(${uX},${uY}).`);
+                t.actionTakenThisTurn = true;
+                t.movesLeft = 0;
+                redrawAll();
+                updateSelectionUI();
+            }
+        }
+    }
+
+    function updateSelectionUI() {
+        selectedUnitActionsEl.innerHTML = '';
+        if (selectedUnitId !== null) {
+            const u = units.find(un => un.id === selectedUnitId);
+            if (u) {
+                const uT = UNIT_TYPES[u.type];
+                selectedNameEl.textContent = `${u.emoji} ${uT.name}(P${u.owner + 1})`;
+                let dets = `Pos:(${u.x},${u.y}) Str:${u.strength} Moves:${u.movesLeft}/${u.maxMoves}`;
+                if (u.maxFuel > 0) dets += ` Fuel:${u.fuelLeft}/${u.maxFuel}`;
+                if (u.transportCapacity > 0) dets += ` Cargo:${u.cargo.length}/${u.transportCapacity}`;
+                if (u.isMovingToDestination && u.destinationPath && u.destinationPath.length > 0) dets += `<br>Dest: (${u.destinationPath[u.destinationPath.length - 1].x}, ${u.destinationPath[u.destinationPath.length - 1].y})`;
+                selectedDetailsEl.innerHTML = dets.replace(/\n/g, '<br>');
+                if (u.owner === PLAYER_HUMAN && !u.actionTakenThisTurn) {
+                    if (u.movesLeft > 0) {
+                        const mvB = document.createElement('button');
+                        mvB.textContent = 'Move';
+                        mvB.className = 'game-button mr-1 text-xs py-1 px-2';
+                        mvB.onclick = () => {
+                            actionTargetingMode = 'move';
+                            mapCanvas.classList.add('target-mode');
+                            logMessage('Select move target.');
+                        };
+                        selectedUnitActionsEl.appendChild(mvB);
+                        const atB = document.createElement('button');
+                        atB.textContent = 'Attack';
+                        atB.className = 'game-button mr-1 text-xs py-1 px-2';
+                        atB.onclick = () => {
+                            actionTargetingMode = 'attack';
+                            mapCanvas.classList.add('target-mode');
+                            logMessage('Select attack target.');
+                        };
+                        selectedUnitActionsEl.appendChild(atB);
+                    }
+                    if (u.transportCapacity > 0 && u.cargo.length < u.transportCapacity && u.canCarryTypes) {
+                        const ldB = document.createElement('button');
+                        ldB.textContent = 'Load';
+                        ldB.className = 'game-button mr-1 text-xs py-1 px-2';
+                        ldB.onclick = () => {
+                            actionTargetingMode = 'load';
+                            mapCanvas.classList.add('target-mode');
+                            logMessage(`Select friendly ${u.canCarryTypes.join('/')} to load.`);
+                        };
+                        selectedUnitActionsEl.appendChild(ldB);
+                    }
+                    if (u.transportCapacity > 0 && u.cargo.length > 0) {
+                        const uldB = document.createElement('button');
+                        uldB.textContent = 'Unload';
+                        uldB.className = 'game-button mr-1 text-xs py-1 px-2';
+                        uldB.onclick = () => {
+                            actionTargetingMode = 'unload';
+                            mapCanvas.classList.add('target-mode');
+                            logMessage('Select adj tile to unload.');
+                        };
+                        selectedUnitActionsEl.appendChild(uldB);
+                    }
+                    if (u.isMovingToDestination) {
+                        const cancelDestBtn = document.createElement('button');
+                        cancelDestBtn.textContent = 'Cancel Dest.';
+                        cancelDestBtn.className = 'game-button bg-yellow-500 hover:bg-yellow-600 text-xs py-1 px-2';
+                        cancelDestBtn.onclick = () => {
+                            u.isMovingToDestination = false;
+                            u.destinationPath = null;
+                            logMessage('Destination cancelled.');
+                            updateSelectionUI();
+                            redrawAll();
+                        };
+                        selectedUnitActionsEl.appendChild(cancelDestBtn);
+                    }
+                }
+            } else selectedUnitId = null;
+        } else if (selectedCityId !== null) {
+            const c = cities.find(ci => ci.id === selectedCityId);
+            if (c) {
+                selectedNameEl.textContent = `${CITY_EMOJIS[c.owner] || CITY_EMOJIS[null]} City`;
+                let oT = c.owner === null ? "Neutral" : `Player ${c.owner + 1}`;
+                let dets = `Pos:(${c.x},${c.y}) Owner:${oT} Port:${c.isPort ? 'Yes' : 'No'}`;
+                if (c.productionQueue) dets += `<br>Producing: ${c.productionQueue.emoji} ${UNIT_TYPES[c.productionQueue.type].name}(${c.productionQueue.turnsLeft}d)`;
+                selectedDetailsEl.innerHTML = dets.replace(/\n/g, '<br>');
+                if (c.owner === PLAYER_HUMAN && !c.productionQueue) {
+                    const pB = document.createElement('button');
+                    pB.textContent = 'Set Production';
+                    pB.className = 'game-button text-xs py-1 px-2';
+                    pB.onclick = () => openProductionModal(c);
+                    selectedUnitActionsEl.appendChild(pB);
+                }
+            } else selectedCityId = null;
+        } else {
+            selectedNameEl.textContent = 'None';
+            selectedDetailsEl.textContent = 'Click on a unit or city.';
+        }
+    }
+
+    function applyZoom(nZ, mX, mY) {
+        const oZ = currentZoomFactor;
+        currentZoomFactor = Math.max(MIN_ZOOM_FACTOR, Math.min(MAX_ZOOM_FACTOR, nZ));
+        zoomValueLabel.textContent = `${currentZoomFactor.toFixed(2)}x`;
+        zoomSlider.value = currentZoomFactor * 100;
+        const oEW = VIEWPORT_WIDTH_PX / oZ;
+        const oEH = VIEWPORT_HEIGHT_PX / oZ;
+        const nEW = VIEWPORT_WIDTH_PX / currentZoomFactor;
+        const nEH = VIEWPORT_HEIGHT_PX / currentZoomFactor;
+        if (mX !== undefined && mY !== undefined) {
+            const mWX = viewportWorldX + mX / oZ;
+            const mWY = viewportWorldY + mY / oZ;
+            viewportWorldX = mWX - mX / currentZoomFactor;
+            viewportWorldY = mWY - mY / currentZoomFactor;
+        } else {
+            const cWX = viewportWorldX + oEW / 2;
+            const cWY = viewportWorldY + oEH / 2;
+            viewportWorldX = cWX - nEW / 2;
+            viewportWorldY = cWY - nEH / 2;
+        }
+        const mSX = WORLD_WIDTH_PX - nEW;
+        const mSY = WORLD_HEIGHT_PX - nEH;
+        viewportWorldX = Math.max(0, Math.min(viewportWorldX, mSX < 0 ? 0 : mSX));
+        viewportWorldY = Math.max(0, Math.min(viewportWorldY, mSY < 0 ? 0 : mSY));
+        redrawAll();
+    }
+
+    function handleMouseWheelZoom(e) {
+        e.preventDefault();
+        const d = e.deltaY * WHEEL_ZOOM_SENSITIVITY;
+        let nZ = currentZoomFactor - d;
+        const r = mapCanvas.getBoundingClientRect();
+        applyZoom(nZ, e.clientX - r.left, e.clientY - r.top);
+    }
+
+    function handleKeyDown(e) {
+        if (e.key === "Control") ctrlKeyPressed = true;
+    }
+
+    function handleKeyUp(e) {
+        if (e.key === "Control") {
+            ctrlKeyPressed = false;
+            if (isPanning) {
+                isPanning = false;
+                mapCanvas.classList.remove('panning');
+            }
+        }
+    }
+
+    function handleMinimapMouseDown(e) {
+        if (e.button === 0) {
+            isMinimapPanning = true;
+            minimapCanvas.classList.add('panning');
+            const r = minimapCanvas.getBoundingClientRect();
+            panToMinimapLocation(e.clientX - r.left, e.clientY - r.top);
+            e.preventDefault();
+        }
+    }
+
+    function panToMinimapLocation(mX, mY) {
+        const eW = VIEWPORT_WIDTH_PX / currentZoomFactor;
+        const eH = VIEWPORT_HEIGHT_PX / currentZoomFactor;
+        const tWX = (mX / MINIMAP_WIDTH_PX) * WORLD_WIDTH_PX;
+        const tWY = (mY / MINIMAP_HEIGHT_PX) * WORLD_HEIGHT_PX;
+        viewportWorldX = tWX - eW / 2;
+        viewportWorldY = tWY - eH / 2;
+        const mSX = WORLD_WIDTH_PX - eW;
+        const mSY = WORLD_HEIGHT_PX - eH;
+        viewportWorldX = Math.max(0, Math.min(viewportWorldX, mSX < 0 ? 0 : mSX));
+        viewportWorldY = Math.max(0, Math.min(viewportWorldY, mSY < 0 ? 0 : mSY));
+        redrawAll();
+    }
+
+    function handleGlobalMouseMove(e) {
+        if (isSettingUnitDestination) {
+            const rect = mapCanvas.getBoundingClientRect();
+            const canvasX = e.clientX - rect.left;
+            const canvasY = e.clientY - rect.top;
+            const worldHoverX = viewportWorldX + (canvasX / currentZoomFactor);
+            const worldHoverY = viewportWorldY + (canvasY / currentZoomFactor);
+            currentDestinationDragTargetCoords = {
+                tileX: Math.floor(worldHoverX / TILE_SIZE),
+                tileY: Math.floor(worldHoverY / TILE_SIZE)
+            };
+            redrawAll();
+        } else if (isMinimapPanning) {
+            const r = minimapCanvas.getBoundingClientRect();
+            const mX = Math.max(0, Math.min(e.clientX - r.left, MINIMAP_WIDTH_PX));
+            const mY = Math.max(0, Math.min(e.clientY - r.top, MINIMAP_HEIGHT_PX));
+            panToMinimapLocation(mX, mY);
+        } else if (isPanning && ctrlKeyPressed) {
+            const dX = e.clientX - panStartX;
+            const dY = e.clientY - panStartY;
+            viewportWorldX = initialPanViewportX - dX / currentZoomFactor;
+            viewportWorldY = initialPanViewportY - dY / currentZoomFactor;
+            const eW = VIEWPORT_WIDTH_PX / currentZoomFactor;
+            const eH = VIEWPORT_HEIGHT_PX / currentZoomFactor;
+            const mSX = WORLD_WIDTH_PX - eW;
+            const mSY = WORLD_HEIGHT_PX - eH;
+            viewportWorldX = Math.max(0, Math.min(viewportWorldX, mSX < 0 ? 0 : mSX));
+            viewportWorldY = Math.max(0, Math.min(viewportWorldY, mSY < 0 ? 0 : mSY));
+            redrawAll();
+        } else if (isDraggingH || isDraggingV) {
+            handleScrollbarThumbMouseMove(e);
+        }
+    }
+
+    function handleGlobalMouseUp(e) {
+        if (isSettingUnitDestination) {
+            const unit = units.find(u => u.id === selectedUnitId);
+            if (unit && currentDestinationDragTargetCoords) {
+                setUnitDestination(unit, currentDestinationDragTargetCoords.tileX, currentDestinationDragTargetCoords.tileY);
+            }
+            isSettingUnitDestination = false;
+            mapCanvas.classList.remove('setting-destination');
+            destinationDragStartCoords = null;
+            currentDestinationDragTargetCoords = null;
+            redrawAll();
+        }
+        if (isMinimapPanning) {
+            isMinimapPanning = false;
+            minimapCanvas.classList.remove('panning');
+        }
+        if (isPanning) {
+            isPanning = false;
+            mapCanvas.classList.remove('panning');
+        }
+        if (isDraggingH || isDraggingV) {
+            handleScrollbarThumbMouseUp();
+        }
+    }
+
+    function scrollHorizontal(d) {
+        const oX = viewportWorldX;
+        viewportWorldX += d * TILE_SIZE;
+        const eW = VIEWPORT_WIDTH_PX / currentZoomFactor;
+        const mX = WORLD_WIDTH_PX - eW;
+        viewportWorldX = Math.max(0, Math.min(viewportWorldX, mX < 0 ? 0 : mX));
+        if (oX !== viewportWorldX) redrawAll();
+    }
+
+    function scrollVertical(d) {
+        const oY = viewportWorldY;
+        viewportWorldY += d * TILE_SIZE;
+        const eH = VIEWPORT_HEIGHT_PX / currentZoomFactor;
+        const mY = WORLD_HEIGHT_PX - eH;
+        viewportWorldY = Math.max(0, Math.min(viewportWorldY, mY < 0 ? 0 : mY));
+        if (oY !== viewportWorldY) redrawAll();
+    }
+
+    function redrawAll() {
+        drawMap();
+        drawMinimap();
+        updateScrollbarThumbs();
+        updateDebugInfo();
+        updateSelectionUI();
+    }
+
+    function updateScrollbarThumbs() {
+        const eW = VIEWPORT_WIDTH_PX / currentZoomFactor;
+        const mX = Math.max(0, WORLD_WIDTH_PX - eW);
+        if (mX > 0 && WORLD_WIDTH_PX > eW) {
+            const tW = Math.max(20, (eW / WORLD_WIDTH_PX) * hTrack.clientWidth);
+            hThumb.style.width = tW + 'px';
+            const tS = hTrack.clientWidth - tW;
+            hThumb.style.left = (viewportWorldX / mX) * tS + 'px';
+            hLeftArrow.disabled = viewportWorldX === 0;
+            hRightArrow.disabled = viewportWorldX >= mX - 0.1;
+            hThumb.style.display = 'block';
+        } else {
+            hThumb.style.display = 'none';
+            hLeftArrow.disabled = true;
+            hRightArrow.disabled = true;
+        }
+        const eH = VIEWPORT_HEIGHT_PX / currentZoomFactor;
+        const mY = Math.max(0, WORLD_HEIGHT_PX - eH);
+        if (mY > 0 && WORLD_HEIGHT_PX > eH) {
+            const tH = Math.max(20, (eH / WORLD_HEIGHT_PX) * vTrack.clientHeight);
+            vThumb.style.height = tH + 'px';
+            const tS = vTrack.clientHeight - tH;
+            vThumb.style.top = (viewportWorldY / mY) * tS + 'px';
+            vUpArrow.disabled = viewportWorldY === 0;
+            vDownArrow.disabled = viewportWorldY >= mY - 0.1;
+            vThumb.style.display = 'block';
+        } else {
+            vThumb.style.display = 'none';
+            vUpArrow.disabled = true;
+            vDownArrow.disabled = true;
+        }
+    }
+
+    function handleTrackClick(e) {
+        if (e.target === hThumb || e.target === vThumb) return;
+        const eW = VIEWPORT_WIDTH_PX / currentZoomFactor;
+        const eH = VIEWPORT_HEIGHT_PX / currentZoomFactor;
+        if (e.currentTarget === hTrack) {
+            const tW = hThumb.offsetWidth;
+            const tS = hTrack.clientWidth - tW;
+            if (tS <= 0) return;
+            let tVX = ((e.offsetX - tW / 2) / tS) * (WORLD_WIDTH_PX - eW);
+            tVX = Math.round(tVX / TILE_SIZE) * TILE_SIZE;
+            const mX = WORLD_WIDTH_PX - eW;
+            viewportWorldX = Math.max(0, Math.min(tVX, mX < 0 ? 0 : mX));
+        } else if (e.currentTarget === vTrack) {
+            const tH = vThumb.offsetHeight;
+            const tS = vTrack.clientHeight - tH;
+            if (tS <= 0) return;
+            let tVY = ((e.offsetY - tH / 2) / tS) * (WORLD_HEIGHT_PX - eH);
+            tVY = Math.round(tVY / TILE_SIZE) * TILE_SIZE;
+            const mY = WORLD_HEIGHT_PX - eH;
+            viewportWorldY = Math.max(0, Math.min(tVY, mY < 0 ? 0 : mY));
+        }
+        redrawAll();
+    }
+
+    function handleThumbMouseDown(e) {
+        e.preventDefault();
+        if (e.target === hThumb) {
+            isDraggingH = true;
+            dragStartX = e.clientX;
+            initialViewportWorldX_thumb = viewportWorldX;
+            hThumb.classList.add('thumb-active');
+        } else if (e.target === vThumb) {
+            isDraggingV = true;
+            dragStartY = e.clientY;
+            initialViewportWorldY_thumb = viewportWorldY;
+            vThumb.classList.add('thumb-active');
+        }
+    }
+
+    function handleScrollbarThumbMouseMove(e) {
+        const eW = VIEWPORT_WIDTH_PX / currentZoomFactor;
+        const eH = VIEWPORT_HEIGHT_PX / currentZoomFactor;
+        if (isDraggingH) {
+            const dX = e.clientX - dragStartX;
+            const tW = hThumb.offsetWidth;
+            const tPA = hTrack.clientWidth - tW;
+            if (tPA <= 0) return;
+            const mX = WORLD_WIDTH_PX - eW;
+            if (mX <= 0) return;
+            const vPPP = mX / tPA;
+            let nVX = initialViewportWorldX_thumb + dX * vPPP;
+            viewportWorldX = Math.max(0, Math.min(nVX, mX));
+            redrawAll();
+        } else if (isDraggingV) {
+            const dY = e.clientY - dragStartY;
+            const tH = vThumb.offsetHeight;
+            const tPA = vTrack.clientHeight - tH;
+            if (tPA <= 0) return;
+            const mY = WORLD_HEIGHT_PX - eH;
+            if (mY <= 0) return;
+            const vPPP = mY / tPA;
+            let nVY = initialViewportWorldY_thumb + dY * vPPP;
+            viewportWorldY = Math.max(0, Math.min(nVY, mY));
+            redrawAll();
+        }
+    }
+
+    function handleScrollbarThumbMouseUp() {
+        if (isDraggingH) {
+            isDraggingH = false;
+            hThumb.classList.remove('thumb-active');
+        }
+        if (isDraggingV) {
+            isDraggingV = false;
+            vThumb.classList.remove('thumb-active');
+        }
+    }
+
+    function drawMap() {
+        if (!mapCtx) return;
+        mapCtx.clearRect(0, 0, mapCanvas.width, mapCanvas.height);
+        mapCtx.fillStyle = COLOR_WATER;
+        mapCtx.fillRect(0, 0, mapCanvas.width, mapCanvas.height);
+        const sTS = TILE_SIZE * currentZoomFactor;
+        const eVW = VIEWPORT_WIDTH_PX / currentZoomFactor;
+        const eVH = VIEWPORT_HEIGHT_PX / currentZoomFactor;
+        const sTX = Math.floor(viewportWorldX / TILE_SIZE);
+        const eTX = Math.ceil((viewportWorldX + eVW) / TILE_SIZE);
+        const sTY = Math.floor(viewportWorldY / TILE_SIZE);
+        const eTY = Math.ceil((viewportWorldY + eVH) / TILE_SIZE);
+        for (let ty = sTY; ty < eTY; ty++) {
+            for (let tx = sTX; tx < eTX; tx++) {
+                if (tx < 0 || tx >= WORLD_WIDTH_TILES || ty < 0 || ty >= WORLD_HEIGHT_TILES) continue;
+                const tSX_ = (tx * TILE_SIZE - viewportWorldX) * currentZoomFactor;
+                const tSY_ = (ty * TILE_SIZE - viewportWorldY) * currentZoomFactor;
+                if (tSX_ + sTS < 0 || tSX_ > VIEWPORT_WIDTH_PX || tSY_ + sTS < 0 || tSY_ > VIEWPORT_HEIGHT_PX) continue;
+                let iTE = exploredData[PLAYER_HUMAN][ty][tx];
+                if (currentPlayer === PLAYER_AI) iTE = true;
+                if (!iTE) {
+                    mapCtx.fillStyle = COLOR_FOG;
+                    mapCtx.fillRect(Math.floor(tSX_), Math.floor(tSY_), Math.ceil(sTS), Math.ceil(sTS));
+                    continue;
+                }
+                mapCtx.fillStyle = terrainData[ty][tx] === TILE_LAND ? COLOR_LAND : COLOR_WATER;
+                mapCtx.fillRect(Math.floor(tSX_), Math.floor(tSY_), Math.ceil(sTS), Math.ceil(sTS));
+                const city = cities.find(c => c.x === tx && c.y === ty);
+                if (city) {
+                    mapCtx.font = `${Math.max(10, sTS * 0.6)}px Arial`;
+                    mapCtx.textAlign = 'center';
+                    mapCtx.textBaseline = 'middle';
+                    mapCtx.fillText(CITY_EMOJIS[city.owner] || CITY_EMOJIS[null], tSX_ + sTS / 2, tSY_ + sTS / 2);
+                    if (city.productionQueue && city.owner === PLAYER_HUMAN) {
+                        mapCtx.fillStyle = 'white';
+                        mapCtx.font = `${Math.max(6, sTS * 0.3)}px Arial`;
+                        mapCtx.fillText(city.productionQueue.emoji, tSX_ + sTS * 0.75, tSY_ + sTS * 0.25);
+                    }
+                }
+                const unit = units.find(u => u.x === tx && u.y === ty);
+                if (unit) {
+                    let dTU = (unit.owner === PLAYER_HUMAN);
+                    if (unit.owner === PLAYER_AI) {
+                        if (currentPlayer === PLAYER_AI) dTU = true; else if (enemySpottedInfo[unit.id] && gameDay - enemySpottedInfo[unit.id] < (ENEMY_VISIBILITY_DURATION[unit.type] || ENEMY_VISIBILITY_DURATION.default)) dTU = true; else if (unit.isStealth && !units.some(hu => hu.owner === PLAYER_HUMAN && hu.detectsStealth && Math.max(Math.abs(hu.x - unit.x), Math.abs(hu.y - unit.y)) <= 1)) dTU = false; else if (unit.isStealth && units.some(hu => hu.owner === PLAYER_HUMAN && hu.detectsStealth && Math.max(Math.abs(hu.x - unit.x), Math.abs(hu.y - unit.y)) <= 1)) {
+                            dTU = true;
+                            enemySpottedInfo[unit.id] = gameDay;
+                        }
+                    }
+                    if (dTU) {
+                        mapCtx.fillStyle = PLAYER_COLORS[unit.owner];
+                        mapCtx.font = `${Math.max(10, sTS * 0.7)}px Arial`;
+                        mapCtx.textAlign = 'center';
+                        mapCtx.textBaseline = 'middle';
+                        mapCtx.fillText(unit.emoji, tSX_ + sTS / 2, tSY_ + sTS / 2);
+                        if (unit.iconText) {
+                            mapCtx.fillStyle = 'white';
+                            mapCtx.font = `${Math.max(6, sTS * 0.35)}px Arial`;
+                            mapCtx.fillText(unit.iconText, tSX_ + sTS / 2, tSY_ + sTS * 0.75);
+                        }
+                        if (unit.id === selectedUnitId) {
+                            mapCtx.strokeStyle = 'yellow';
+                            mapCtx.lineWidth = 2;
+                            mapCtx.strokeRect(tSX_ + 1, tSY_ + 1, sTS - 2, sTS - 2);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (isSettingUnitDestination && destinationDragStartCoords && currentDestinationDragTargetCoords) {
+        const unit = units.find(u => u.id === selectedUnitId);
+        if (unit) {
+            const sSX = (unit.x * TILE_SIZE + TILE_SIZE / 2 - viewportWorldX) * currentZoomFactor;
+            const sSY = (unit.y * TILE_SIZE + TILE_SIZE / 2 - viewportWorldY) * currentZoomFactor;
+            const tSX_ = (currentDestinationDragTargetCoords.tileX * TILE_SIZE + TILE_SIZE / 2 - viewportWorldX) * currentZoomFactor;
+            const tSY_ = (currentDestinationDragTargetCoords.tileY * TILE_SIZE + TILE_SIZE / 2 - viewportWorldY) * currentZoomFactor;
+            mapCtx.beginPath();
+            mapCtx.moveTo(sSX, sSY);
+            mapCtx.lineTo(tSX_, tSY_);
+            mapCtx.strokeStyle = 'rgba(255,255,0,0.7)';
+            mapCtx.lineWidth = 2;
+            mapCtx.stroke();
+            const dist = Math.max(Math.abs(currentDestinationDragTargetCoords.tileX - unit.x), Math.abs(currentDestinationDragTargetCoords.tileY - unit.y));
+            mapCtx.fillStyle = 'yellow';
+            mapCtx.font = '12px Arial';
+            mapCtx.textAlign = 'center';
+            mapCtx.fillText(`${dist} tiles`, (sSX + tSX_) / 2, (sSY + tSY_) / 2 - 8);
+        }
+    }
+    if (actionTargetingMode && selectedUnitId !== null) {
+        mapCanvas.onmousemove = (e) => {
+            const r = mapCanvas.getBoundingClientRect();
+            const cX = e.clientX - r.left;
+            const cY = e.clientY - r.top;
+            const wHX = viewportWorldX + (cX / currentZoomFactor);
+            const wHY = viewportWorldY + (cY / currentZoomFactor);
+            const hTX = Math.floor(wHX / TILE_SIZE);
+            const hTY = Math.floor(wHY / TILE_SIZE);
+            redrawAll();
+            const tSX_ = (hTX * TILE_SIZE - viewportWorldX) * currentZoomFactor;
+            const tSY_ = (hTY * TILE_SIZE - viewportWorldY) * currentZoomFactor;
+            mapCtx.strokeStyle = 'rgba(255,0,0,0.7)';
+            mapCtx.lineWidth = 2;
+            mapCtx.strokeRect(tSX_, tSY_, sTS, sTS);
+        };
+    } else {
+        mapCanvas.onmousemove = null;
+    }
+
+    function preRenderMinimapBackground() {
+        console.time("MinimapPreRender");
+        offscreenMinimapCanvas = document.createElement('canvas');
+        offscreenMinimapCanvas.width = MINIMAP_WIDTH_PX;
+        offscreenMinimapCanvas.height = MINIMAP_HEIGHT_PX;
+        offscreenMinimapCtx = offscreenMinimapCanvas.getContext('2d');
+        offscreenMinimapCtx.fillStyle = COLOR_WATER;
+        offscreenMinimapCtx.fillRect(0, 0, MINIMAP_WIDTH_PX, MINIMAP_HEIGHT_PX);
+        for (let y = 0; y < WORLD_HEIGHT_TILES; y++) {
+            for (let x = 0; x < WORLD_WIDTH_TILES; x++) {
+                if (terrainData[y][x] === TILE_LAND) {
+                    offscreenMinimapCtx.fillStyle = COLOR_LAND;
+                    offscreenMinimapCtx.fillRect(x * MINIMAP_TILE_WIDTH, y * MINIMAP_TILE_HEIGHT, MINIMAP_TILE_WIDTH, MINIMAP_TILE_HEIGHT);
+                }
+            }
+        }
+        console.log("Minimap BG pre-rendered.");
+        console.timeEnd("MinimapPreRender");
+    }
+
+    function drawMinimap() {
+        if (!minimapCtx || !offscreenMinimapCanvas) return;
+        minimapCtx.clearRect(0, 0, minimapCanvas.width, minimapCanvas.height);
+        minimapCtx.drawImage(offscreenMinimapCanvas, 0, 0);
+        if (currentPlayer === PLAYER_HUMAN) {
+            minimapCtx.fillStyle = COLOR_FOG;
+            for (let y = 0; y < WORLD_HEIGHT_TILES; y++) {
+                for (let x = 0; x < WORLD_WIDTH_TILES; x++) {
+                    if (exploredData[PLAYER_HUMAN] && exploredData[PLAYER_HUMAN][y] && !exploredData[PLAYER_HUMAN][y][x]) {
+                        minimapCtx.fillRect(x * MINIMAP_TILE_WIDTH, y * MINIMAP_TILE_HEIGHT, MINIMAP_TILE_WIDTH, MINIMAP_TILE_HEIGHT);
+                    }
+                }
+            }
+        }
+        cities.forEach(c => {
+            let dC = (c.owner === PLAYER_HUMAN);
+            if (!dC && currentPlayer === PLAYER_HUMAN && exploredData[PLAYER_HUMAN][c.y] && exploredData[PLAYER_HUMAN][c.y][c.x]) dC = true; else if (currentPlayer === PLAYER_AI && c.owner === PLAYER_AI) dC = true;
+            if (dC) {
+                minimapCtx.fillStyle = c.owner === null ? '#AAA' : PLAYER_COLORS[c.owner];
+                minimapCtx.fillRect(c.x * MINIMAP_TILE_WIDTH, c.y * MINIMAP_TILE_HEIGHT, Math.max(1, MINIMAP_TILE_WIDTH * 1.5), Math.max(1, MINIMAP_TILE_HEIGHT * 1.5));
+            }
+        });
+        units.forEach(u => {
+            let dU = (u.owner === PLAYER_HUMAN);
+            if (u.owner === PLAYER_AI) {
+                if (currentPlayer === PLAYER_AI) dU = true; else if (enemySpottedInfo[u.id] && gameDay - enemySpottedInfo[u.id] < (ENEMY_VISIBILITY_DURATION[u.type] || ENEMY_VISIBILITY_DURATION.default)) dU = true; else if (u.isStealth && !units.some(hu => hu.owner === PLAYER_HUMAN && hu.detectsStealth && Math.max(Math.abs(hu.x - u.x), Math.abs(hu.y - u.y)) <= 1)) dU = false; else if (u.isStealth && units.some(hu => hu.owner === PLAYER_HUMAN && hu.detectsStealth && Math.max(Math.abs(hu.x - u.x), Math.abs(hu.y - u.y)) <= 1)) dU = true;
+            }
+            if (dU && u.y >= 0 && u.x >= 0 && exploredData[PLAYER_HUMAN][u.y] && exploredData[PLAYER_HUMAN][u.y][u.x]) {
+                minimapCtx.fillStyle = PLAYER_COLORS[u.owner];
+                minimapCtx.beginPath();
+                minimapCtx.arc(u.x * MINIMAP_TILE_WIDTH + MINIMAP_TILE_WIDTH / 2, u.y * MINIMAP_TILE_HEIGHT + MINIMAP_TILE_HEIGHT / 2, Math.max(0.5, MINIMAP_TILE_WIDTH * 0.5), 0, 2 * Math.PI);
+                minimapCtx.fill();
+            }
+        });
+        const eW = VIEWPORT_WIDTH_PX / currentZoomFactor;
+        const eH = VIEWPORT_HEIGHT_PX / currentZoomFactor;
+        const mVX = (viewportWorldX / WORLD_WIDTH_PX) * MINIMAP_WIDTH_PX;
+        const mVY = (viewportWorldY / WORLD_HEIGHT_PX) * MINIMAP_HEIGHT_PX;
+        const mVW = (eW / WORLD_WIDTH_PX) * MINIMAP_WIDTH_PX;
+        const mVH = (eH / WORLD_HEIGHT_PX) * MINIMAP_HEIGHT_PX;
+        minimapCtx.strokeStyle = COLOR_MINIMAP_VIEWPORT;
+        minimapCtx.lineWidth = Math.max(1, MINIMAP_WIDTH_PX / WORLD_WIDTH_TILES / 1.5);
+        minimapCtx.strokeRect(mVX, mVY, mVW, mVH);
+    }
+
+    // --- Initialization Call ---
+    window.onload = function () {
+        mapCanvas = document.getElementById('mapCanvas');
+        minimapCanvas = document.getElementById('minimapCanvas');
+        hLeftArrow = document.getElementById('hLeftArrow');
+        hRightArrow = document.getElementById('hRightArrow');
+        hTrack = document.getElementById('hTrack');
+        hThumb = document.getElementById('hThumb');
+        vUpArrow = document.getElementById('vUpArrow');
+        vDownArrow = document.getElementById('vDownArrow');
+        vTrack = document.getElementById('vTrack');
+        vThumb = document.getElementById('vThumb');
+        viewportContainer = document.getElementById('viewportContainer');
+        hScrollbarContainer = document.getElementById('hScrollbarContainer');
+        vScrollbarContainer = document.getElementById('vScrollbarContainer');
+        mainTitleEl = document.getElementById('mainTitle');
+        debugVWX = document.getElementById('debugVWX');
+        debugVWY = document.getElementById('debugVWY');
+        debugZoomFactorEl = document.getElementById('debugZoomFactor');
+        zoomSlider = document.getElementById('zoomSlider');
+        zoomValueLabel = document.getElementById('zoomValueLabel');
+        turnInfoEl = document.getElementById('turnInfo');
+        dayCounterEl = document.getElementById('dayCounter');
+        currentPlayerNameEl = document.getElementById('currentPlayerName');
+        endTurnButton = document.getElementById('endTurnButton');
+        selectedNameEl = document.getElementById('selectedName');
+        selectedDetailsEl = document.getElementById('selectedDetails');
+        selectedUnitActionsEl = document.getElementById('selectedUnitActions');
+        productionModalEl = document.getElementById('productionModal');
+        productionCityNameEl = document.getElementById('productionCityName');
+        productionOptionsEl = document.getElementById('productionOptions');
+        cancelProductionButtonEl = document.getElementById('cancelProductionButton');
+        messageLogEl = document.getElementById('messageLog');
+
+        const essentialElements = [mapCanvas, minimapCanvas, hLeftArrow, hRightArrow, hTrack, hThumb, vUpArrow, vDownArrow, vTrack, vThumb, viewportContainer, hScrollbarContainer, vScrollbarContainer, mainTitleEl, debugVWX, debugVWY, debugZoomFactorEl, zoomSlider, zoomValueLabel, turnInfoEl, dayCounterEl, currentPlayerNameEl, endTurnButton, selectedNameEl, selectedDetailsEl, selectedUnitActionsEl, productionModalEl, productionCityNameEl, productionOptionsEl, cancelProductionButtonEl, messageLogEl];
+        const essentialElementNames = ['mapCanvas', 'minimapCanvas', 'hLeftArrow', 'hRightArrow', 'hTrack', 'hThumb', 'vUpArrow', 'vDownArrow', 'vTrack', 'vThumb', 'viewportContainer', 'hScrollbarContainer', 'vScrollbarContainer', 'mainTitleEl', 'debugVWX', 'debugVWY', 'debugZoomFactorEl', 'zoomSlider', 'zoomValueLabel', 'turnInfoEl', 'dayCounterEl', 'currentPlayerNameEl', 'endTurnButton', 'selectedNameEl', 'selectedDetailsEl', 'selectedUnitActionsEl', 'productionModalEl', 'productionCityNameEl', 'productionOptionsEl', 'cancelProductionButtonEl', 'messageLogEl'];
+        for (let i = 0; i < essentialElements.length; i++) {
+            if (!essentialElements[i]) {
+                const errMsg = `DOM element missing: ${essentialElementNames[i]}`;
+                console.error(errMsg);
+                const errDiv = document.createElement('div');
+                errDiv.className = 'fixed top-0 left-0 w-full p-4 bg-red-500 text-white text-center z-50';
+                errDiv.textContent = `Error: '${essentialElementNames[i]}' not found.`;
+                document.body.prepend(errDiv);
+                return;
+            }
+        }
+
+        mainTitleEl.textContent = `Strategic Conquest (${WORLD_WIDTH_TILES}x${WORLD_HEIGHT_TILES})`;
+        mapCtx = mapCanvas.getContext('2d');
+        minimapCtx = minimapCanvas.getContext('2d');
+        mapCanvas.width = VIEWPORT_WIDTH_PX;
+        mapCanvas.height = VIEWPORT_HEIGHT_PX;
+        viewportContainer.style.width = VIEWPORT_WIDTH_PX + 'px';
+        viewportContainer.style.height = VIEWPORT_HEIGHT_PX + 'px';
+        minimapCanvas.width = MINIMAP_WIDTH_PX;
+        minimapCanvas.height = MINIMAP_HEIGHT_PX;
+        requestAnimationFrame(() => {
+            vScrollbarContainer.style.height = viewportContainer.clientHeight + 'px';
+        });
+        zoomSlider.min = MIN_ZOOM_FACTOR * 100;
+        zoomSlider.max = MAX_ZOOM_FACTOR * 100;
+        zoomSlider.value = DEFAULT_ZOOM_FACTOR * 100;
+        zoomValueLabel.textContent = `${DEFAULT_ZOOM_FACTOR.toFixed(2)}x`;
+
+        initializeGame();
+        preRenderMinimapBackground();
+        hLeftArrow.addEventListener('click', () => scrollHorizontal(-1));
+        hRightArrow.addEventListener('click', () => scrollHorizontal(1));
+        vUpArrow.addEventListener('click', () => scrollVertical(-1));
+        vDownArrow.addEventListener('click', () => scrollVertical(1));
+        hTrack.addEventListener('mousedown', handleTrackClick);
+        vTrack.addEventListener('mousedown', handleTrackClick);
+        hThumb.addEventListener('mousedown', handleThumbMouseDown);
+        vThumb.addEventListener('mousedown', handleThumbMouseDown);
+        zoomSlider.addEventListener('input', (e) => applyZoom(parseFloat(e.target.value) / 100));
+        mapCanvas.addEventListener('wheel', handleMouseWheelZoom, {passive: false});
+        mapCanvas.addEventListener('mousedown', handleMapMouseDown);
+        mapCanvas.addEventListener('click', handleMapClick);
+        minimapCanvas.addEventListener('mousedown', handleMinimapMouseDown);
+        document.addEventListener('mousemove', handleGlobalMouseMove);
+        document.addEventListener('mouseup', handleGlobalMouseUp);
+        document.addEventListener('keydown', handleKeyDown);
+        document.addEventListener('keyup', handleKeyUp);
+        endTurnButton.addEventListener('click', processEndTurn);
+        cancelProductionButtonEl.addEventListener('click', () => {
+            productionModalEl.style.display = 'none';
+            actionTargetingMode = null;
+        });
+        startPlayerTurn();
+    };
+</script>
+</body>
+</html>

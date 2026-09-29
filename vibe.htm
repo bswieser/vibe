@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vibe Game Hub</title>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f0f0f0;
+            color: #333;
+            text-align: center;
+        }
+
+        header {
+            background-color: #ff7043; /* Pizza sauce color */
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 30px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+
+        header h1 {
+            margin: 0;
+            color: white;
+            font-size: 2.5em;
+        }
+
+        #game-links {
+            margin-bottom: 20px; /* Adjusted margin */
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 15px;
+        }
+
+        .game-link {
+            display: inline-block;
+            padding: 12px 25px;
+            background-color: #4CAF50; /* Green like basil */
+            color: white;
+            text-decoration: none;
+            border-radius: 25px;
+            font-size: 1.1em;
+            transition: background-color 0.3s ease, transform 0.2s ease;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            cursor: pointer;
+        }
+
+        .game-link:hover {
+            background-color: #ffc107; /* Cheese yellow */
+            color: #333;
+            transform: translateY(-2px);
+        }
+
+        #controls-container {
+            margin-bottom: 20px;
+        }
+
+        #open-new-tab-button {
+            padding: 10px 20px;
+            background-color: #007bff; /* A different distinct color */
+            color: white;
+            border: none;
+            border-radius: 20px;
+            font-size: 1em;
+            cursor: pointer;
+            transition: background-color 0.3s ease;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            display: none; /* Hidden by default */
+        }
+
+        #open-new-tab-button:hover {
+            background-color: #0056b3;
+        }
+
+        #spinner-container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100px; /* Adjust as needed */
+            margin-bottom: 20px;
+        }
+
+        .spinner {
+            border: 8px solid #f3f3f3; /* Light grey */
+            border-top: 8px solid #ff7043; /* Pizza sauce color */
+            border-radius: 50%;
+            width: 60px;
+            height: 60px;
+            animation: spin 1.5s linear infinite;
+            display: none; /* Hidden by default */
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* --- Marquee Styles --- */
+        #game-description-marquee-container {
+            width: 80%;
+            max-width: 900px;
+            margin: 0 auto 15px auto; /* Margin: top auto, right/left auto, bottom 15px */
+            background-color: #333; /* Dark background for contrast */
+            color: #fff; /* White text */
+            padding: 10px 0; /* Padding top/bottom */
+            border-radius: 20px; /* Rounded corners */
+            overflow: hidden; /* Important for marquee effect */
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            height: 2em; /* Fixed height to prevent layout shifts */
+            display: none; /* Hidden by default, shown when a game is loaded */
+            align-items: center; /* Vertically center the text */
+        }
+
+        #game-description-marquee p {
+            margin: 0;
+            padding: 0 10px;
+            font-size: 1em;
+            font-style: italic;
+            white-space: nowrap; /* Keep text on a single line */
+            /* Animation */
+            display: inline-block; /* Important for the animation to work correctly */
+            padding-left: 100%; /* Start off-screen to the right */
+            animation: marquee-scroll 20s linear infinite;
+        }
+
+        @keyframes marquee-scroll {
+            0%   { transform: translateX(0); }
+            100% { transform: translateX(-100%); }
+        }
+        /* --- End Marquee Styles --- */
+
+
+        #game-frame-container {
+            width: 80%;
+            max-width: 900px; /* Max width for the game */
+            margin: 0 auto; /* Center the iframe container */
+            border: 5px solid #ff7043; /* Pizza crust border */
+            border-radius: 10px;
+            overflow: hidden; /* Ensures the iframe stays within the rounded borders */
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            background-color: #fff; /* White background for the iframe area */
+        }
+
+        #game-frame {
+            width: 100%;
+            height: 600px; /* Adjust as needed */
+            border: none;
+            display: block; /* Removes extra space below iframe */
+        }
+
+        footer {
+            margin-top: 40px;
+            font-size: 0.9em;
+            color: #777;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>🍕 Vibe Game Central 🍕</h1>
+    </header>
+
+    <div id="game-links">
+        </div>
+
+    <div id="controls-container">
+        <button id="open-new-tab-button">Open in New Tab ↗️</button>
+    </div>
+
+    <div id="spinner-container">
+        <div class="spinner" id="spinner"></div>
+    </div>
+
+    <div id="game-description-marquee-container">
+        <div id="game-description-marquee">
+            <p id="game-description-text">Select a game to see its description.</p>
+        </div>
+    </div>
+
+    <div id="game-frame-container">
+        <iframe id="game-frame" title="Game Area" src="about:blank"></iframe>
+    </div>
+
+    <footer>
+        <p>&copy; 2025 Your Awesome Game Studio</p>
+    </footer>
+
+    <script>
+        // --- Configuration: Add your games here ---
+        const games = [
+            { name: "DART", path: "DART/dart.htm", desc: "From bernie at octavianit dot com. Inspired by a podcast on DART. Change the asteroid's course before it hits earth!" },
+            { name: "Broadsides", path: "Broadsides/broadside1.htm", desc: "From bernie at octavianit dot com. Inspired by Apple ][ Broadsides. Navigate your ship and outwit your opponent in this classic naval battle!" },
+            { name: "City Chase", path: "CityChase/chase.htm", desc: "From bernie at octavianit dot com. Game idea based on Traveling Salesman problem. Can you find the optimal route through the city?" },
+            { name: "Gorgon Defender", path: "Gorgon/gorgon3.htm", desc: "From bernie at octavianit dot com. Inspired by Apple ][ Gorgon (Defender clone). Defend against waves of alien attackers!" },
+            { name: "Fire Bug", path: "Firebug/firebug1.htm", desc: "From bernie at octavianit dot com. Inspired by Apple ][ Firefly (Firebug). Light up the night as the agile Fire Bug!" },
+            { name: "Snake Chase", path: "SnakeChase/snakes.htm", desc: "From bernie at octavianit dot com. Inspired by Apple ][ Snake Eggs. Guide your snake to the eggs, but don't run into yourself!" },
+            { name: "Egg Cresta", path: "SpaceEggs/spaceggs3.htm", desc: "From bernie at octavianit dot com. Inspired by Apple ][ Space Eggs (Moon Cresta clone). Blast the alien eggs in this space shooter!" },
+            { name: "RobotChase", path: "RobotChase/rchase2.htm", desc: "From bernie at octavianit dot com. Inspired by DG Nova 3 Chase. Evade the robots in a thrilling chase!" },
+            { name: "JSnakes", path: "JSnakes/jsnakes3.htm", desc: "From bernie at octavianit dot com. 1 player port of my multiplayer Java snakes or light cycles (homage to Snakebyte and Tron). Two games in one!" },
+            { name: "Space Paranoids", path: "SpaceParanoids/spaceparanoids4.htm", desc: "From bernie at octavianit dot com. Imagine if Space Paranoids from Tron was a real game." },
+            { name: "Colossal Cave", path: "ColossalCave/adven.htm", desc: "From bernie at octavianit dot com. Homage to classic Colossal Cave (based on the C port from the Fortran)." },
+            { name: "Stickman Street Fight", path: "StickmanStreetFight/ssf2.htm", desc: "From bernie at octavianit dot com. Street fighter - stickman style - with a built in pose editor." },
+            { name: "Thor's Patrol", path: "bcqft/bcqft1.htm", desc: "From bernie at octavianit dot com. Inspired by BC's Quest for Tires and Moon Patrol." },
+            { name: "Stickman Sabotage", path: "Sabotage/fin1.htm", desc: "From bernie at octavianit dot com. Inspired by Sabotage." },
+            { name: "Copts and Robbers", path: "CoptsnRobbers/car1.htm", desc: "From bernie at octavianit dot com. Inspired by Copts &amp; Robbers." },
+            { name: "Copts and Robbers (Editor)", path: "CoptsnRobbers/mapomatic10.htm", desc: "From bernie at octavianit dot com. Reverse engineering tool for Copts &amp; Robbers maps." },
+            { name: "Pixel Genie", path: "SuperPaint/sp11.htm", desc: "From bernie at octavianit dot com. Port/vibe of my Windows Phone (RIP) Photo Genie and Pixel Genie." },
+            { name: "Bernio SVG", path: "Bernio/bernio.htm", desc: "From bernie at octavianit dot com. A simplified SVG (Visio inspired) editor." },
+            { name: "Kanban", path: "kanban/kanban.htm", desc: "From bernie at octavianit dot com. A REACT Kanban board." },
+            { name: "Hockey", path: "Hockey/Hockey-r.htm", desc: "From bernie at octavianit dot com. The Newfoundland Canada Hockey card game." },
+            { name: "Sudoku", path: "sudoku.html", desc: "From bernie at octavianit dot com. A simple sudoku." },
+            { name: "Match", path: "match.htm", desc: "From bernie at octavianit dot com. A tournament scheduler." },
+        ];
+
+        // --- End Configuration ---
+
+        const gameLinksContainer = document.getElementById('game-links');
+        const spinner = document.getElementById('spinner');
+        const gameFrame = document.getElementById('game-frame');
+        const gameFrameContainer = document.getElementById('game-frame-container');
+        const openNewTabButton = document.getElementById('open-new-tab-button');
+        const marqueeContainer = document.getElementById('game-description-marquee-container');
+        const marqueeTextElement = document.getElementById('game-description-text');
+
+
+        let currentGamePath = null; // To store the path of the currently loaded game
+        let currentGameDescription = "Select a game to see its description."; // Store current game description
+
+        // Function to create and add game links
+        function populateGameLinks() {
+            games.forEach(game => {
+                const link = document.createElement('a');
+                link.href = "#"; // Prevent page jump
+                link.classList.add('game-link');
+                link.textContent = game.name;
+                link.addEventListener('click', function(event) {
+                    event.preventDefault(); // Prevent default link behavior
+                    loadGame(game.path, game.desc);
+                });
+                gameLinksContainer.appendChild(link);
+            });
+        }
+
+        // Function to update and animate marquee
+        function updateMarquee(description) {
+            marqueeTextElement.textContent = description || "No description available for this game.";
+            // Reset animation by removing and re-adding the p element
+            // This is a common trick to restart CSS animations
+            const marqueeDiv = document.getElementById('game-description-marquee');
+            marqueeDiv.innerHTML = ''; // Clear previous p
+            const newP = document.createElement('p');
+            newP.id = 'game-description-text';
+            newP.textContent = description || "No description available for this game.";
+            marqueeDiv.appendChild(newP);
+
+            // Ensure the marquee is visible if it was hidden
+            marqueeContainer.style.display = 'flex'; // Use flex to align items center
+        }
+
+
+        // Function to load a game into the iframe
+        function loadGame(gameSrc, gameDesc) {
+            spinner.style.display = 'block';
+            gameFrame.src = 'about:blank';
+            gameFrame.style.visibility = 'hidden';
+            currentGamePath = gameSrc;
+            currentGameDescription = gameDesc || "No description available.";
+            openNewTabButton.style.display = 'inline-block';
+
+            updateMarquee(currentGameDescription); // Update marquee with new game's description
+
+            setTimeout(() => {
+                gameFrame.src = gameSrc;
+            }, 200);
+        }
+
+        // Event listener for when the iframe content has loaded
+        gameFrame.onload = function() {
+            spinner.style.display = 'none';
+            gameFrame.style.visibility = 'visible';
+        };
+
+        // Event listener for the "Open in New Tab" button
+        openNewTabButton.addEventListener('click', function() {
+            if (currentGamePath) {
+                window.open(currentGamePath, '_blank');
+            } else {
+                alert("Please select a game first!");
+            }
+        });
+
+        // Initial setup
+        document.addEventListener('DOMContentLoaded', () => {
+            populateGameLinks();
+            if (games.length === 0) {
+                gameLinksContainer.innerHTML = "<p>No games configured. Please edit the script in index.html to add your games!</p>";
+                gameFrameContainer.style.display = 'none';
+                openNewTabButton.style.display = 'none';
+                marqueeContainer.style.display = 'none'; // Hide marquee if no games
+            } else {
+                 // Optionally, hide marquee until a game is selected, or show a default message
+                marqueeContainer.style.display = 'flex'; // Or 'none' if you prefer it hidden initially
+                updateMarquee("Welcome! Select a game from the buttons above to begin.");
+            }
+        });
+    </script>
+
+</body>
+</html>

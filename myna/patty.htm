@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shadows over Sahran - Tactical Demo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Spectral:ital,wght@0,400;0,700;1,400&display=swap');
+
+        :root {
+            --sahran-gold: #c5a059;
+            --sahran-shadow: #1a1a2e;
+            --acid-green: #4ade80;
+        }
+
+        body {
+            background-color: #050505;
+            color: #e2e2e2;
+            font-family: 'Spectral', serif;
+            overflow: hidden;
+            margin: 0;
+            user-select: none;
+        }
+
+        h1, h2, h3, button {
+            font-family: 'Cinzel', serif;
+        }
+
+        #game-canvas {
+            image-rendering: pixelated;
+            cursor: crosshair;
+        }
+
+        .ui-panel {
+            background: rgba(20, 20, 25, 0.95);
+            border: 1px solid var(--sahran-gold);
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+
+        .action-btn {
+            transition: all 0.2s;
+            border: 1px solid transparent;
+        }
+
+        .action-btn:hover:not(:disabled) {
+            border-color: var(--sahran-gold);
+            background: rgba(197, 160, 89, 0.2);
+        }
+
+        .action-btn:disabled {
+            opacity: 0.5;
+            filter: grayscale(1);
+        }
+
+        .log-entry {
+            border-left: 2px solid var(--sahran-gold);
+            padding-left: 8px;
+            margin-bottom: 4px;
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateX(-10px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        .sizzle-text {
+            color: var(--acid-green);
+            font-weight: bold;
+            text-shadow: 0 0 5px black;
+        }
+
+        .tile-info {
+            pointer-events: none;
+            position: absolute;
+            background: rgba(0,0,0,0.8);
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            z-index: 100;
+        }
+    </style>
+</head>
+<body>
+
+<div id="app" class="relative w-screen h-screen flex flex-col items-center justify-center">
+    
+    <!-- Top Header -->
+    <div class="absolute top-0 w-full p-4 flex justify-between items-center bg-gradient-to-b from-black to-transparent z-10">
+        <div>
+            <h1 class="text-2xl text-[var(--sahran-gold)] tracking-widest font-bold">SHADOWS OVER SAHRAN</h1>
+            <p class="text-xs italic text-gray-400">Act 1: The Traitor's Return</p>
+        </div>
+        <div class="flex gap-4">
+            <button onclick="toggleDeduction()" class="px-4 py-2 bg-slate-800 border border-slate-600 hover:border-[var(--sahran-gold)] text-sm">Deduction Board</button>
+            <div id="turn-indicator" class="px-6 py-2 bg-[var(--sahran-gold)] text-black font-bold rounded">PLAYER TURN</div>
+        </div>
+    </div>
+
+    <!-- Main Game View -->
+    <div id="viewport" class="relative w-full h-full flex items-center justify-center overflow-hidden">
+        <canvas id="game-canvas"></canvas>
+        
+        <!-- Floating HUDs -->
+        <div id="tile-tooltip" class="tile-info hidden"></div>
+    </div>
+
+    <!-- Bottom Action Bar -->
+    <div class="absolute bottom-0 w-full p-6 flex flex-col items-center gap-4 bg-gradient-to-t from-black to-transparent z-10">
+        <div id="unit-info" class="text-[var(--sahran-gold)] text-lg font-bold mb-1">Select a Champion</div>
+        <div id="action-bar" class="flex gap-2 p-2 ui-panel rounded-lg">
+            <!-- Buttons injected by JS -->
+        </div>
+        <div id="combat-log" class="w-full max-w-2xl h-24 overflow-y-auto text-xs text-gray-300 p-2 bg-black/40 rounded scrollbar-hide">
+            <div class="log-entry">Welcome, Warden. Defend the fishing village against the Black Dragon Boys.</div>
+        </div>
+    </div>
+
+    <!-- Deduction Board Overlay -->
+    <div id="deduction-overlay" class="fixed inset-0 bg-black/80 hidden z-50 flex items-center justify-center p-10">
+        <div class="ui-panel w-full max-w-4xl h-full p-8 relative flex flex-col">
+            <button onclick="toggleDeduction()" class="absolute top-4 right-4 text-2xl">×</button>
+            <h2 class="text-3xl text-[var(--sahran-gold)] mb-6">Deduction Board: Blake's Disappearance</h2>
+            <div class="flex-grow grid grid-cols-3 gap-6 overflow-y-auto">
+                <div class="col-span-1 space-y-4">
+                    <h3 class="border-b border-gray-700 pb-2">Gathered Clues</h3>
+                    <div id="clue-list" class="space-y-2">
+                        <!-- Clues injected here -->
+                    </div>
+                </div>
+                <div class="col-span-2 bg-slate-900/50 rounded p-4 border border-dashed border-gray-600 flex flex-col items-center justify-center text-gray-500 italic">
+                    <p>Link two clues to unlock a narrative realization.</p>
+                    <div id="linking-zone" class="mt-4 flex gap-4"></div>
+                    <button id="solve-btn" disabled class="mt-6 px-8 py-2 bg-gray-700 text-white cursor-not-allowed">Deduce</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    /** CONSTANTS & ASSETS **/
+    const TILE_W = 64;
+    const TILE_H = 32;
+    const GRID_SIZE = 12;
+    const COLORS = {
+        GRASS: '#3a4a2a',
+        DIRT: '#4a3a2a',
+        WATER: '#1e3a5f',
+        CULT_IRON: '#2d2d2d',
+        ACID: '#4ade80',
+        PLAYER: '#c5a059',
+        ENEMY: '#9e1b1b',
+        COVER: '#5d4037'
+    };
+
+    /** GAME STATE **/
+    let canvas, ctx;
+    let grid = [];
+    let units = [];
+    let selectedUnitId = null;
+    let turn = 'PLAYER';
+    let clues = [
+        { id: 'clue_1', text: "Blake's journal found in the silt.", discovered: false },
+        { id: 'clue_2', text: "Scent of burnt honey and vinegar near the docks.", discovered: false },
+        { id: 'clue_3', text: "A list of village patrol shifts.", discovered: false }
+    ];
+
+    /** CLASS DEFINITIONS **/
+    class Unit {
+        constructor(id, name, x, y, type, hp, maxHp, ap, team) {
+            this.id = id;
+            this.name = name;
+            this.x = x;
+            this.y = y;
+            this.type = type;
+            this.hp = hp;
+            this.maxHp = maxHp;
+            this.ap = ap;
+            this.maxAp = ap;
+            this.team = team;
+            this.isDead = false;
+            this.abilities = this.getAbilities();
+        }
+
+        getAbilities() {
+            if (this.team === 'ENEMY') return [{ name: 'Acid Dagger', cost: 2, range: 1.5, dmg: 15 }];
+            if (this.name === 'Kaelen (Warrior)') return [
+                { name: 'Power Cleave', cost: 3, range: 1.5, dmg: 35, icon: '⚔️' },
+                { name: 'Bulwark', cost: 2, range: 0, dmg: 0, icon: '🛡️' }
+            ];
+            if (this.name === 'Mira (Mage)') return [
+                { name: 'Fireball', cost: 4, range: 5, dmg: 40, icon: '🔥' },
+                { name: 'Arcane Shift', cost: 2, range: 4, dmg: 0, icon: '✨' }
+            ];
+            return [{ name: 'Strike', cost: 2, range: 1.5, dmg: 20, icon: '🗡️' }];
+        }
+    }
+
+    class Cover {
+        constructor(x, y, hp) {
+            this.x = x;
+            this.y = y;
+            this.hp = hp;
+            this.maxHp = hp;
+            this.isAcidic = false;
+        }
+    }
+
+    /** CORE ENGINE **/
+    function init() {
+        canvas = document.getElementById('game-canvas');
+        ctx = canvas.getContext('2d');
+        resize();
+
+        // Build Grid
+        for (let i = 0; i < GRID_SIZE; i++) {
+            grid[i] = [];
+            for (let j = 0; j < GRID_SIZE; j++) {
+                grid[i][j] = {
+                    type: (Math.random() > 0.8) ? 'DIRT' : 'GRASS',
+                    clueId: (Math.random() > 0.95 && i > 3) ? 'clue_' + Math.ceil(Math.random()*3) : null,
+                    revealed: false,
+                    cover: (Math.random() > 0.85) ? new Cover(i, j, 40) : null
+                };
+            }
+        }
+
+        // Spawn Players (Champions Level 6)
+        units.push(new Unit(1, 'Kaelen (Warrior)', 1, 1, 'WARRIOR', 120, 120, 6, 'PLAYER'));
+        units.push(new Unit(2, 'Mira (Mage)', 1, 2, 'MAGE', 80, 80, 8, 'PLAYER'));
+
+        // Spawn Enemies (Cultists)
+        units.push(new Unit(3, 'Cultist Grunt', 8, 8, 'CULTIST', 45, 45, 4, 'ENEMY'));
+        units.push(new Unit(4, 'Cultist Grunt', 9, 5, 'CULTIST', 45, 45, 4, 'ENEMY'));
+        units.push(new Unit(5, 'Blake (Traitor)', 10, 10, 'BOSS', 200, 200, 6, 'ENEMY'));
+
+        window.addEventListener('resize', resize);
+        canvas.addEventListener('mousemove', handleMouseMove);
+        canvas.addEventListener('click', handleClick);
+
+        animate();
+        updateUI();
+    }
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    }
+
+    function isoToScreen(x, y) {
+        const offX = canvas.width / 2;
+        const offY = canvas.height / 4;
+        return {
+            x: offX + (x - y) * (TILE_W / 2),
+            y: offY + (x + y) * (TILE_H / 2)
+        };
+    }
+
+    function screenToIso(sx, sy) {
+        const offX = canvas.width / 2;
+        const offY = canvas.height / 4;
+        const dx = sx - offX;
+        const dy = sy - offY;
+        const x = (dx / (TILE_W / 2) + dy / (TILE_H / 2)) / 2;
+        const y = (dy / (TILE_H / 2) - dx / (TILE_W / 2)) / 2;
+        return { x: Math.floor(x), y: Math.floor(y) };
+    }
+
+    /** DRAWING **/
+    function drawTile(x, y, type, highlighted = false, revealed = false) {
+        const pos = isoToScreen(x, y);
+        
+        ctx.beginPath();
+        ctx.moveTo(pos.x, pos.y);
+        ctx.lineTo(pos.x + TILE_W / 2, pos.y + TILE_H / 2);
+        ctx.lineTo(pos.x, pos.y + TILE_H);
+        ctx.lineTo(pos.x - TILE_W / 2, pos.y + TILE_H / 2);
+        ctx.closePath();
+
+        ctx.fillStyle = highlighted ? '#fff' : (revealed ? '#666' : COLORS[type]);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.1)';
+        ctx.stroke();
+
+        // Passive Reveal Visual
+        if (revealed && grid[x][y].clueId) {
+            ctx.fillStyle = 'gold';
+            ctx.font = '12px Arial';
+            ctx.fillText('🔍', pos.x - 5, pos.y + 15);
+        }
+    }
+
+    function drawUnit(unit) {
+        if (unit.isDead) return;
+        const pos = isoToScreen(unit.x, unit.y);
+        
+        // Shadow
+        ctx.beginPath();
+        ctx.ellipse(pos.x, pos.y + TILE_H/2, 15, 8, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.fill();
+
+        // Body
+        ctx.fillStyle = unit.team === 'PLAYER' ? COLORS.PLAYER : COLORS.ENEMY;
+        if (unit.type === 'BOSS') ctx.fillStyle = '#6d28d9'; // Dark purple for Blake
+        
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y + TILE_H/2 - 15, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = unit.id === selectedUnitId ? '#fff' : '#000';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // HP Bar
+        const hpPerc = unit.hp / unit.maxHp;
+        ctx.fillStyle = '#333';
+        ctx.fillRect(pos.x - 15, pos.y - 40, 30, 4);
+        ctx.fillStyle = unit.team === 'PLAYER' ? '#4ade80' : '#f87171';
+        ctx.fillRect(pos.x - 15, pos.y - 40, 30 * hpPerc, 4);
+
+        // Name Tag
+        ctx.fillStyle = 'white';
+        ctx.font = '10px Cinzel';
+        ctx.textAlign = 'center';
+        ctx.fillText(unit.name, pos.x, pos.y - 45);
+    }
+
+    function drawCover(cover) {
+        if (cover.hp <= 0) return;
+        const pos = isoToScreen(cover.x, cover.y);
+        
+        ctx.fillStyle = cover.isAcidic ? COLORS.ACID : COLORS.COVER;
+        ctx.beginPath();
+        ctx.moveTo(pos.x - 10, pos.y + TILE_H/2);
+        ctx.lineTo(pos.x + 10, pos.y + TILE_H/2);
+        ctx.lineTo(pos.x + 10, pos.y + TILE_H/2 - 20);
+        ctx.lineTo(pos.x - 10, pos.y + TILE_H/2 - 20);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#222';
+        ctx.stroke();
+
+        if (cover.isAcidic) {
+            ctx.fillStyle = '#fff';
+            ctx.font = '8px Arial';
+            ctx.fillText('SIZZLE', pos.x - 15, pos.y - 10);
+        }
+    }
+
+    function animate() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        // Draw Grid
+        for (let i = 0; i < GRID_SIZE; i++) {
+            for (let j = 0; j < GRID_SIZE; j++) {
+                const cell = grid[i][j];
+                drawTile(i, j, cell.type, false, cell.revealed);
+                if (cell.cover) drawCover(cell.cover);
+            }
+        }
+
+        // Draw Units
+        units.forEach(drawUnit);
+
+        requestAnimationFrame(animate);
+    }
+
+    /** LOGIC **/
+    function handleMouseMove(e) {
+        const iso = screenToIso(e.clientX, e.clientY);
+        const tooltip = document.getElementById('tile-tooltip');
+        
+        if (iso.x >= 0 && iso.x < GRID_SIZE && iso.y >= 0 && iso.y < GRID_SIZE) {
+            tooltip.style.left = e.clientX + 15 + 'px';
+            tooltip.style.top = e.clientY + 15 + 'px';
+            tooltip.classList.remove('hidden');
+            
+            const cell = grid[iso.x][iso.y];
+            let txt = `Tile [${iso.x}, ${iso.y}]`;
+            if (cell.cover && cell.cover.hp > 0) txt += `<br/>Cover: ${cell.cover.hp} HP`;
+            const unitAt = units.find(u => u.x === iso.x && u.y === iso.y && !u.isDead);
+            if (unitAt) txt += `<br/><b>${unitAt.name}</b>`;
+            tooltip.innerHTML = txt;
+        } else {
+            tooltip.classList.add('hidden');
+        }
+    }
+
+    function handleClick(e) {
+        if (turn !== 'PLAYER') return;
+        const iso = screenToIso(e.clientX, e.clientY);
+        if (iso.x < 0 || iso.x >= GRID_SIZE || iso.y < 0 || iso.y >= GRID_SIZE) return;
+
+        const targetUnit = units.find(u => u.x === iso.x && u.y === iso.y && !u.isDead);
+
+        if (targetUnit && targetUnit.team === 'PLAYER') {
+            selectedUnitId = targetUnit.id;
+            log(`Selected ${targetUnit.name}.`);
+        } else if (selectedUnitId) {
+            const active = units.find(u => u.id === selectedUnitId);
+            const dist = Math.abs(active.x - iso.x) + Math.abs(active.y - iso.y);
+
+            if (!targetUnit && dist <= active.ap && (!grid[iso.x][iso.y].cover || grid[iso.x][iso.y].cover.hp <= 0)) {
+                // Move
+                active.x = iso.x;
+                active.y = iso.y;
+                active.ap -= dist;
+                log(`${active.name} moves to ${iso.x},${iso.y}.`);
+                checkPassiveReveal(active);
+            } else if (targetUnit && targetUnit.team === 'ENEMY') {
+                // Default attack check if selected
+                log(`Target ${targetUnit.name}. Choose an ability from the bar.`);
+            }
+        }
+        updateUI();
+    }
+
+    function checkPassiveReveal(unit) {
+        for (let i = -1; i <= 1; i++) {
+            for (let j = -1; j <= 1; j++) {
+                const nx = unit.x + i;
+                const ny = unit.y + j;
+                if (nx >= 0 && nx < GRID_SIZE && ny >= 0 && ny < GRID_SIZE) {
+                    const cell = grid[nx][ny];
+                    if (cell.clueId && !cell.revealed) {
+                        cell.revealed = true;
+                        discoverClue(cell.clueId);
+                        log(`<span style="color:gold">Passive Reveal: You found a clue!</span>`);
+                    }
+                }
+            }
+        }
+    }
+
+    function discoverClue(id) {
+        const clue = clues.find(c => c.id === id);
+        if (clue) clue.discovered = true;
+    }
+
+    function useAbility(abiIndex) {
+        const active = units.find(u => u.id === selectedUnitId);
+        const abi = active.abilities[abiIndex];
+
+        if (active.ap < abi.cost) {
+            log(`Not enough AP for ${abi.name}.`);
+            return;
+        }
+
+        // Simplistic target picking for demo
+        const target = units.find(u => u.team === 'ENEMY' && !u.isDead && Math.abs(u.x - active.x) + Math.abs(u.y - active.y) <= abi.range);
+
+        if (target) {
+            active.ap -= abi.cost;
+            const dmg = abi.dmg + Math.floor(Math.random() * 10);
+            target.hp -= dmg;
+            log(`${active.name} uses ${abi.name} on ${target.name} for ${dmg} damage!`);
+            
+            if (target.hp <= 0) {
+                target.isDead = true;
+                log(`${target.name} has fallen.`);
+            }
+        } else {
+            // Check if we hit cover instead
+            log(`No enemy in range for ${abi.name}.`);
+        }
+        updateUI();
+    }
+
+    function endTurn() {
+        selectedUnitId = null;
+        turn = 'ENEMY';
+        document.getElementById('turn-indicator').innerText = 'ENEMY TURN';
+        document.getElementById('turn-indicator').style.backgroundColor = '#9e1b1b';
+        updateUI();
+        
+        setTimeout(processEnemyTurn, 1000);
+    }
+
+    function processEnemyTurn() {
+        const enemies = units.filter(u => u.team === 'ENEMY' && !u.isDead);
+        
+        enemies.forEach((enemy, index) => {
+            setTimeout(() => {
+                const target = units.find(u => u.team === 'PLAYER' && !u.isDead);
+                if (!target) return;
+
+                // Move closer
+                if (Math.abs(enemy.x - target.x) + Math.abs(enemy.y - target.y) > 1) {
+                    if (enemy.x < target.x) enemy.x++;
+                    else if (enemy.x > target.x) enemy.x--;
+                    else if (enemy.y < target.y) enemy.y++;
+                    else if (enemy.y > target.y) enemy.y--;
+                }
+
+                // Attack with Acid Dagger
+                const dist = Math.abs(enemy.x - target.x) + Math.abs(enemy.y - target.y);
+                if (dist <= 1.5) {
+                    target.hp -= 15;
+                    log(`${enemy.name} strikes ${target.name} with an Acid Dagger!`);
+                    
+                    // Acid Splash mechanic
+                    for (let i = -1; i <= 1; i++) {
+                        for (let j = -1; j <= 1; j++) {
+                            const nx = enemy.x + i;
+                            const ny = enemy.y + j;
+                            if (nx >= 0 && nx < GRID_SIZE && ny >= 0 && ny < GRID_SIZE) {
+                                if (grid[nx][ny].cover) {
+                                    grid[nx][ny].cover.isAcidic = true;
+                                    grid[nx][ny].cover.hp -= 10;
+                                    log(`<span class="sizzle-text">Acid splashes onto cover at ${nx},${ny}!</span>`);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (index === enemies.length - 1) {
+                    setTimeout(() => {
+                        turn = 'PLAYER';
+                        units.forEach(u => u.ap = u.maxAp); // Reset AP
+                        document.getElementById('turn-indicator').innerText = 'PLAYER TURN';
+                        document.getElementById('turn-indicator').style.backgroundColor = 'var(--sahran-gold)';
+                        updateUI();
+                    }, 500);
+                }
+            }, index * 800);
+        });
+    }
+
+    /** UI HELPERS **/
+    function log(msg) {
+        const logEl = document.getElementById('combat-log');
+        const entry = document.createElement('div');
+        entry.className = 'log-entry';
+        entry.innerHTML = msg;
+        logEl.prepend(entry);
+    }
+
+    function updateUI() {
+        const actionBar = document.getElementById('action-bar');
+        actionBar.innerHTML = '';
+        const unitInfo = document.getElementById('unit-info');
+
+        const active = units.find(u => u.id === selectedUnitId);
+
+        if (active && turn === 'PLAYER') {
+            unitInfo.innerText = `${active.name} | HP: ${active.hp}/${active.maxHp} | AP: ${active.ap}/${active.maxAp}`;
+            active.abilities.forEach((abi, i) => {
+                const btn = document.createElement('button');
+                btn.className = 'action-btn flex flex-col items-center justify-center w-20 h-20 bg-slate-800 rounded';
+                btn.innerHTML = `<span class="text-2xl">${abi.icon || '⚔️'}</span><span class="text-[10px] mt-1 uppercase">${abi.name}</span><span class="text-[9px] text-gray-400">AP: ${abi.cost}</span>`;
+                btn.onclick = () => useAbility(i);
+                btn.disabled = active.ap < abi.cost;
+                actionBar.appendChild(btn);
+            });
+
+            const endBtn = document.createElement('button');
+            endBtn.className = 'action-btn flex flex-col items-center justify-center w-20 h-20 bg-red-900/30 rounded border border-red-900';
+            endBtn.innerHTML = `<span class="text-2xl">⏳</span><span class="text-[10px] mt-1 uppercase">End Turn</span>`;
+            endBtn.onclick = endTurn;
+            actionBar.appendChild(endBtn);
+        } else {
+            unitInfo.innerText = turn === 'PLAYER' ? "Select a Champion" : "Enemy Activity...";
+        }
+    }
+
+    function toggleDeduction() {
+        const overlay = document.getElementById('deduction-overlay');
+        overlay.classList.toggle('hidden');
+        if (!overlay.classList.contains('hidden')) {
+            renderDeduction();
+        }
+    }
+
+    function renderDeduction() {
+        const list = document.getElementById('clue-list');
+        list.innerHTML = '';
+        clues.forEach(clue => {
+            if (clue.discovered) {
+                const div = document.createElement('div');
+                div.className = 'p-3 bg-slate-800 border border-slate-700 cursor-pointer hover:bg-slate-700';
+                div.innerText = clue.text;
+                div.onclick = () => alert("Logic linking logic would go here in the full game.");
+                list.appendChild(div);
+            }
+        });
+
+        if (clues.filter(c => c.discovered).length === 0) {
+            list.innerHTML = '<p class="text-gray-500 italic">No clues found yet. Explore the battlefield.</p>';
+        }
+    }
+
+    // Start
+    window.onload = init;
+</script>
+
+</body>
+</html>
