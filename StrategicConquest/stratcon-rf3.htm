@@ -50,6 +50,8 @@
         .btn-secondary:hover { background-color: #475569; }
         .btn-danger { background-color: #ef4444; }
         .btn-danger:hover { background-color: #dc2626; }
+        .btn-active { background-color: #16a34a; box-shadow: 0 0 0 2px #86efac inset; }
+        .btn-active:hover { background-color: #15803d; }
         .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
         .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.7); display: flex; justify-content: center; align-items: center; z-index: 1000; }
@@ -80,6 +82,9 @@
             <span>| AI Cities: <span id="aiCityCount">1</span></span>
             <button id="nextUnitButton" class="btn btn-secondary text-xs">Next Unit</button>
             <button id="cityListButton" class="btn btn-secondary text-xs">City List</button>
+            <button id="godModeButton" class="btn btn-secondary text-xs" title="Toggle Fog of War (G)">God Mode: OFF</button>
+            <button id="autoPlayButton" class="btn btn-secondary text-xs" title="Toggle AI Auto Play (A)">Auto Play: OFF</button>
+            <button id="soundToggleButton" class="btn btn-secondary text-xs" title="Toggle Sound Effects (M)">Sound: ON</button>
         </div>
         <div class="flex items-center space-x-2">
             <div id="zoomControlContainer" class="flex items-center gap-2 p-1 bg-gray-600 rounded-md">
@@ -127,8 +132,12 @@
             <div id="unitActions" class="hidden space-x-1 mt-1">
                 <button id="sleepButton" class="btn btn-secondary text-xs">Sleep</button>
                 <button id="wakeButton" class="btn btn-secondary text-xs hidden">Wake</button>
-                <button id="loadTransportButton" class="btn btn-secondary text-xs hidden">Load</button>
-                <button id="unloadTransportButton" class="btn btn-secondary text-xs hidden">Unload</button>
+                <button id="patrolButton" class="btn btn-secondary text-xs" title="Patrol back and forth (P or Shift+Drag)">Patrol</button>
+                <span id="transportModeGroup" class="hidden inline-flex space-x-1">
+                    <button id="transportIdleButton" class="btn btn-secondary text-xs" title="Do Nothing (normal movement)">Do Nothing</button>
+                    <button id="loadTransportButton" class="btn btn-secondary text-xs" title="Load eligible units within 1 cell until full">Loading</button>
+                    <button id="unloadTransportButton" class="btn btn-secondary text-xs" title="Unload carried units until empty">Unloading</button>
+                </span>
                 <button id="cancelDestinationButton" class="btn btn-danger text-xs hidden">Cancel Dest.</button>
             </div>
             <div id="cityActions" class="hidden mt-1">
@@ -162,7 +171,7 @@
                     </div>
                     <div>
                         <label for="mapSize" class="text-sm font-medium">Map Size</label>
-                        <input type="number" id="mapSize" value="100" class="w-full p-2 bg-slate-600 border border-slate-500 rounded-md">
+                        <input type="number" id="mapSize" value="100" min="20" max="200" class="w-full p-2 bg-slate-600 border border-slate-500 rounded-md">
                     </div>
                     <div>
                         <label for="landRatio" class="text-sm font-medium">Land Mass (<span id="landRatioValue">30</span>%)</label>
@@ -170,7 +179,7 @@
                     </div>
                     <div>
                         <label for="numIslands" class="text-sm font-medium">Island Count</label>
-                        <input type="number" id="numIslands" value="15" class="w-full p-2 bg-slate-600 border border-slate-500 rounded-md">
+                        <input type="number" id="numIslands" value="15" min="1" max="80" class="w-full p-2 bg-slate-600 border border-slate-500 rounded-md">
                     </div>
                 </div>
             </div>
@@ -183,7 +192,7 @@
                     </div>
                     <div>
                         <label for="cityDensity" class="text-sm font-medium">Tiles per Neutral City</label>
-                        <input type="number" id="cityDensity" value="120" class="w-full p-2 bg-slate-600 border border-slate-500 rounded-md">
+                        <input type="number" id="cityDensity" value="120" min="20" max="500" class="w-full p-2 bg-slate-600 border border-slate-500 rounded-md">
                     </div>
                 </div>
             </div>
