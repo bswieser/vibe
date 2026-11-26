@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Badminton Match Scheduler</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 10px; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen relative">
+    <div class="fixed inset-0 z-0 pointer-events-none overflow-hidden">
+        <div class="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-emerald-300 rounded-full mix-blend-multiply filter blur-3xl opacity-30"></div>
+        <div class="absolute top-[20%] right-[-10%] w-[40%] h-[40%] bg-teal-300 rounded-full mix-blend-multiply filter blur-3xl opacity-30"></div>
+        <div class="absolute bottom-[-20%] left-[20%] w-[40%] h-[40%] bg-green-200 rounded-full mix-blend-multiply filter blur-3xl opacity-30"></div>
+    </div>
+
+    <div class="relative z-10 max-w-5xl mx-auto px-4 py-8">
+        <header class="text-center mb-8">
+            <div class="inline-flex items-center justify-center p-3 bg-emerald-100 text-emerald-600 rounded-full mb-4">
+                <i class="ph ph-tennis-ball text-4xl"></i>
+            </div>
+            <h1 class="text-4xl font-bold text-slate-900 tracking-tight">Badminton Scheduler</h1>
+            <p class="text-slate-500 mt-2 max-w-xl mx-auto">Organize a round-robin tournament. Every team plays each other exactly once. Record wins to crown the ultimate champion.</p>
+        </header>
+
+        <main id="app-content" class="transition-opacity duration-500">
+            <!-- Phase 1: Setup Tournament -->
+            <section id="setup-phase" class="glass-panel rounded-2xl shadow-xl p-6 md:p-8 max-w-2xl mx-auto hidden">
+                <div class="mb-6 border-b border-slate-100 pb-4">
+                    <h2 class="text-2xl font-semibold flex items-center gap-2">
+                        <i class="ph ph-users text-emerald-500"></i> Setup Teams
+                    </h2>
+                    <p class="text-sm text-slate-500 mt-1">Add up to 10 participating teams. Minimum 2 teams required to generate a schedule.</p>
+                </div>
+
+                <form id="add-team-form" class="flex gap-2 mb-6">
+                    <input type="text" id="team-input" placeholder="Enter team name..." class="flex-1 px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all shadow-sm" required maxlength="30">
+                    <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-3 rounded-xl font-medium transition-colors shadow-sm flex items-center gap-2">
+                        <i class="ph ph-plus-circle text-xl"></i> Add
+                    </button>
+                </form>
+
+                <div class="bg-slate-50 rounded-xl p-4 min-h-[200px] border border-slate-100">
+                    <div class="flex justify-between items-center mb-2 px-2">
+                        <span class="text-sm font-medium text-slate-500">Teams List</span>
+                        <span id="team-count" class="text-xs bg-slate-200 text-slate-600 px-2 py-1 rounded-full">0 / 10</span>
+                    </div>
+                    <ul id="team-list" class="space-y-2"></ul>
+                    <div id="empty-teams-msg" class="text-center py-12 text-slate-400 flex flex-col items-center">
+                        <i class="ph ph-ghost text-4xl mb-2 opacity-50"></i>
+                        <p>No teams added yet.</p>
+                    </div>
+                </div>
+
+                <div class="mt-8 pt-6 border-t border-slate-100 text-center">
+                    <button id="generate-schedule-btn" class="w-full md:w-auto bg-slate-900 hover:bg-slate-800 text-white px-8 py-4 rounded-xl font-semibold text-lg transition-all shadow-lg flex items-center justify-center gap-2 mx-auto disabled:opacity-50 disabled:cursor-not-allowed">
+                        <i class="ph ph-calendar-check text-xl"></i> Generate Match Schedule
+                    </button>
+                </div>
+            </section>
+
+            <!-- Phase 2: Active Tournament -->
+            <section id="active-phase" class="hidden">
+                <div id="winner-banner" class="hidden mb-8 bg-gradient-to-r from-emerald-500 to-teal-500 rounded-2xl p-8 text-center shadow-xl text-white transform transition-all scale-95 opacity-0">
+                    <i class="ph-fill ph-trophy text-6xl mb-4 text-yellow-300 drop-shadow-md"></i>
+                    <h2 class="text-3xl font-bold mb-2">Tournament Complete!</h2>
+                    <p class="text-emerald-50 text-lg">The Champion is <strong id="winner-name" class="text-xl underline decoration-2 decoration-yellow-300"></strong> 🏸</p>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                    <div class="lg:col-span-7 flex flex-col h-[700px]">
+                        <div class="glass-panel rounded-2xl shadow-lg p-6 flex flex-col h-full border border-slate-200/60">
+                            <h2 class="text-xl font-semibold mb-4 flex items-center gap-2 text-slate-800 pb-4 border-b border-slate-100">
+                                <i class="ph ph-swords text-emerald-500"></i> Match Schedule
+                            </h2>
+                            <p class="text-xs text-slate-500 mb-4">Click a team to mark them as the winner of the match.</p>
+                            <div id="matches-list" class="flex-1 overflow-y-auto custom-scrollbar pr-2 space-y-4"></div>
+                        </div>
+                    </div>
+
+                    <div class="lg:col-span-5 flex flex-col gap-6">
+                        <div class="glass-panel rounded-2xl shadow-lg p-6 border border-slate-200/60">
+                            <h2 class="text-xl font-semibold mb-4 flex items-center gap-2 text-slate-800 pb-4 border-b border-slate-100">
+                                <i class="ph ph-list-numbers text-emerald-500"></i> Live Standings
+                            </h2>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-sm">
+                                    <thead>
+                                        <tr class="text-slate-400 border-b border-slate-100">
+                                            <th class="py-3 font-medium">Rank</th>
+                                            <th class="py-3 font-medium">Team</th>
+                                            <th class="py-3 font-medium text-center">P</th>
+                                            <th class="py-3 font-medium text-center">W</th>
+                                            <th class="py-3 font-medium text-center">L</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="standings-body" class="divide-y divide-slate-50"></tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div class="glass-panel rounded-2xl shadow-sm p-6 border border-red-100 bg-red-50/50">
+                            <h3 class="text-sm font-semibold text-red-800 mb-2">Danger Zone</h3>
+                            <p class="text-xs text-red-600/80 mb-4">Resetting will erase all current match progress and return you to the setup phase.</p>
+                            <button id="reset-btn" class="w-full bg-red-100 hover:bg-red-200 text-red-700 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors border border-red-200">
+                                Reset Tournament
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <div id="custom-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-sm opacity-0 transition-opacity">
+        <div class="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-sm transform scale-95 transition-transform duration-300">
+            <h3 id="modal-title" class="text-lg font-bold text-slate-900 mb-2">Title</h3>
+            <p id="modal-msg" class="text-slate-600 mb-6 text-sm">Message</p>
+            <div class="flex justify-end gap-3" id="modal-actions">
+                <button id="modal-cancel" class="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors hidden">Cancel</button>
+                <button id="modal-confirm" class="px-4 py-2 rounded-lg text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white transition-colors">OK</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { MAX_TEAMS, STORAGE_KEY, TournamentState } from './match-engine.js';
+
+        const state = new TournamentState();
+        window.__tournamentState = state;
+
+        const modal = {
+            el: document.getElementById('custom-modal'),
+            title: document.getElementById('modal-title'),
+            msg: document.getElementById('modal-msg'),
+            cancel: document.getElementById('modal-cancel'),
+            confirm: document.getElementById('modal-confirm'),
+            resolvePromise: null,
+
+            show(title, msg, showCancel = false, confirmText = 'OK') {
+                this.title.textContent = title;
+                this.msg.textContent = msg;
+                this.confirm.textContent = confirmText;
+                this.cancel.classList.toggle('hidden', !showCancel);
+                this.el.classList.remove('hidden');
+                this.el.classList.add('flex');
+                setTimeout(() => {
+                    this.el.classList.remove('opacity-0');
+                    this.el.querySelector('div').classList.remove('scale-95');
+                }, 10);
+                return new Promise(resolve => { this.resolvePromise = resolve; });
+            },
+
+            hide() {
+                this.el.classList.add('opacity-0');
+                this.el.querySelector('div').classList.add('scale-95');
+                setTimeout(() => {
+                    this.el.classList.add('hidden');
+                    this.el.classList.remove('flex');
+                }, 200);
+            },
+
+            init() {
+                this.cancel.addEventListener('click', () => {
+                    this.hide();
+                    if (this.resolvePromise) this.resolvePromise(false);
+                });
+                this.confirm.addEventListener('click', () => {
+                    this.hide();
+                    if (this.resolvePromise) this.resolvePromise(true);
+                });
+            }
+        };
+        modal.init();
+
+        function escapeHtml(unsafe) {
+            return (unsafe || '').toString()
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) state.hydrate(raw);
+            } catch (err) {
+                console.error('Failed to parse local storage data', err);
+            }
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, state.serialize());
+            } catch (err) {
+                console.error('Failed to save state to local storage', err);
+                modal.show('Storage Error', 'Could not save data. Please check your browser settings.');
+            }
+        }
+
+        function render() {
+            if (state.phase === 'setup') {
+                document.getElementById('setup-phase').classList.remove('hidden');
+                document.getElementById('active-phase').classList.add('hidden');
+                renderSetup();
+            } else {
+                document.getElementById('setup-phase').classList.add('hidden');
+                document.getElementById('active-phase').classList.remove('hidden');
+                renderActive();
+            }
+        }
+
+        function renderSetup() {
+            const list = document.getElementById('team-list');
+            const emptyMsg = document.getElementById('empty-teams-msg');
+            const genBtn = document.getElementById('generate-schedule-btn');
+            const countDisplay = document.getElementById('team-count');
+            const teamInput = document.getElementById('team-input');
+            const addBtn = document.querySelector('#add-team-form button');
+
+            list.innerHTML = '';
+            countDisplay.textContent = `${state.teams.length} / ${MAX_TEAMS}`;
+
+            const atLimit = state.teams.length >= MAX_TEAMS;
+            teamInput.disabled = atLimit;
+            teamInput.placeholder = atLimit ? 'Max teams reached' : 'Enter team name...';
+            addBtn.disabled = atLimit;
+            addBtn.classList.toggle('opacity-50', atLimit);
+
+            if (state.teams.length === 0) {
+                emptyMsg.classList.remove('hidden');
+                list.classList.add('hidden');
+                genBtn.disabled = true;
+            } else {
+                emptyMsg.classList.add('hidden');
+                list.classList.remove('hidden');
+                genBtn.disabled = state.teams.length < 2;
+
+                state.teams.forEach((team, index) => {
+                    const li = document.createElement('li');
+                    li.className = 'flex items-center justify-between bg-white px-4 py-3 rounded-lg shadow-sm border border-slate-100 group transition-all hover:border-emerald-200';
+                    li.innerHTML = `
+                        <div class="flex items-center gap-3 w-full">
+                            <div class="w-6 h-6 rounded-full bg-emerald-100 text-emerald-600 flex-shrink-0 flex items-center justify-center text-xs font-bold">${index + 1}</div>
+                            <div class="flex-1 team-display-view flex items-center justify-between">
+                                <span class="font-medium text-slate-700 truncate max-w-[200px] sm:max-w-[300px]">${escapeHtml(team.name)}</span>
+                                <div class="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                    <button class="edit-team-btn p-1.5 text-slate-400 hover:text-emerald-500 rounded bg-slate-50 hover:bg-emerald-50 transition-colors" data-id="${team.id}" title="Edit Name">
+                                        <i class="ph ph-pencil-simple"></i>
+                                    </button>
+                                    <button class="del-team-btn p-1.5 text-slate-400 hover:text-red-500 rounded bg-slate-50 hover:bg-red-50 transition-colors" data-id="${team.id}" title="Remove Team">
+                                        <i class="ph ph-trash"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="flex-1 team-edit-view hidden items-center gap-2 w-full">
+                                <input type="text" class="flex-1 px-3 py-1.5 rounded border border-emerald-300 focus:outline-none focus:ring-1 focus:ring-emerald-500 text-sm w-full" value="${escapeHtml(team.name)}" id="edit-input-${team.id}" maxlength="30">
+                                <button class="bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-1.5 rounded text-sm transition-colors save-edit-btn" data-id="${team.id}">Save</button>
+                                <button class="bg-slate-200 hover:bg-slate-300 text-slate-700 px-3 py-1.5 rounded text-sm transition-colors cancel-edit-btn" data-id="${team.id}">Cancel</button>
+                            </div>
+                        </div>
+                    `;
+                    list.appendChild(li);
+                });
+            }
+        }
+
+        function renderActive() {
+            const matchesList = document.getElementById('matches-list');
+            const standingsBody = document.getElementById('standings-body');
+            const standings = state.getStandings();
+            const isComplete = state.isComplete();
+            const champion = state.getChampion();
+
+            const banner = document.getElementById('winner-banner');
+            if (isComplete && champion) {
+                document.getElementById('winner-name').textContent = champion.name;
+                banner.classList.remove('hidden');
+                setTimeout(() => banner.classList.remove('opacity-0', 'scale-95'), 50);
+            } else {
+                banner.classList.add('hidden', 'opacity-0', 'scale-95');
+            }
+
+            matchesList.innerHTML = '';
+            state.matches.forEach((match, index) => {
+                const card = document.createElement('div');
+                card.className = `p-4 rounded-xl border transition-all ${match.completed ? 'bg-slate-50 border-slate-200 shadow-inner' : 'bg-white border-emerald-100 shadow-sm hover:border-emerald-300'}`;
+                card.innerHTML = `
+                    <div class="flex justify-between items-center mb-3">
+                        <span class="text-xs font-semibold uppercase tracking-wider ${match.completed ? 'text-slate-400' : 'text-emerald-500'}">Round ${match.round} &bull; Match ${index + 1}</span>
+                        ${match.completed ? `<span class="text-xs bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full font-medium">Played</span>` : `<span class="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full font-medium">Pending</span>`}
+                    </div>
+                    <div class="flex flex-col gap-2">
+                        <button class="match-btn flex items-center justify-between p-3 rounded-lg border ${match.winnerId === match.team1.id ? 'bg-emerald-500 text-white border-emerald-600 font-bold shadow-md' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'} transition-all" data-match="${match.id}" data-winner="${match.team1.id}">
+                            <span class="truncate pr-2">${escapeHtml(match.team1.name)}</span>
+                            ${match.winnerId === match.team1.id ? '<i class="ph-fill ph-check-circle text-lg flex-shrink-0"></i>' : '<span class="text-xs opacity-50 whitespace-nowrap">Select Winner</span>'}
+                        </button>
+                        <div class="text-center text-xs font-bold text-slate-300">VS</div>
+                        <button class="match-btn flex items-center justify-between p-3 rounded-lg border ${match.winnerId === match.team2.id ? 'bg-emerald-500 text-white border-emerald-600 font-bold shadow-md' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'} transition-all" data-match="${match.id}" data-winner="${match.team2.id}">
+                            <span class="truncate pr-2">${escapeHtml(match.team2.name)}</span>
+                            ${match.winnerId === match.team2.id ? '<i class="ph-fill ph-check-circle text-lg flex-shrink-0"></i>' : '<span class="text-xs opacity-50 whitespace-nowrap">Select Winner</span>'}
+                        </button>
+                    </div>
+                `;
+                matchesList.appendChild(card);
+            });
+
+            standingsBody.innerHTML = '';
+            standings.forEach((row, index) => {
+                const tr = document.createElement('tr');
+                tr.className = `border-b border-slate-50 hover:bg-slate-50 transition-colors ${index === 0 && isComplete ? 'bg-emerald-50' : ''}`;
+                tr.innerHTML = `
+                    <td class="py-3 px-2">
+                        <div class="w-6 h-6 rounded flex items-center justify-center font-bold text-xs ${index === 0 ? 'bg-yellow-100 text-yellow-700' : index === 1 ? 'bg-slate-200 text-slate-600' : index === 2 ? 'bg-orange-100 text-orange-700' : 'text-slate-400'}">${index + 1}</div>
+                    </td>
+                    <td class="py-3 font-semibold text-slate-800 break-words max-w-[120px] sm:max-w-none">${escapeHtml(row.team.name)} ${index === 0 && isComplete ? '👑' : ''}</td>
+                    <td class="py-3 text-center text-slate-600">${row.played}</td>
+                    <td class="py-3 text-center font-semibold text-emerald-600">${row.wins}</td>
+                    <td class="py-3 text-center text-red-500">${row.losses}</td>
+                `;
+                standingsBody.appendChild(tr);
+            });
+        }
+
+        function attachEventListeners() {
+            document.getElementById('add-team-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const input = document.getElementById('team-input');
+                const res = state.addTeam(input.value);
+                if (!res.ok) {
+                    modal.show(res.error === 'limit' ? 'Limit Reached' : 'Duplicate Team', res.message);
+                    return;
+                }
+                input.value = '';
+                saveState();
+                render();
+            });
+
+            document.getElementById('team-list').addEventListener('click', async (e) => {
+                const delBtn = e.target.closest('.del-team-btn');
+                if (delBtn) {
+                    const ok = await modal.show('Remove Team', 'Are you sure you want to remove this team?', true, 'Remove');
+                    if (ok) {
+                        state.removeTeam(delBtn.dataset.id);
+                        saveState();
+                        render();
+                    }
+                    return;
+                }
+
+                const editBtn = e.target.closest('.edit-team-btn');
+                if (editBtn) {
+                    const li = editBtn.closest('li');
+                    li.querySelector('.team-display-view').classList.add('hidden');
+                    li.querySelector('.team-display-view').classList.remove('flex');
+                    li.querySelector('.team-edit-view').classList.remove('hidden');
+                    li.querySelector('.team-edit-view').classList.add('flex');
+                    li.querySelector('input').focus();
+                    return;
+                }
+
+                if (e.target.closest('.cancel-edit-btn')) {
+                    render();
+                    return;
+                }
+
+                const saveEditBtn = e.target.closest('.save-edit-btn');
+                if (saveEditBtn) {
+                    const id = saveEditBtn.dataset.id;
+                    const input = document.getElementById(`edit-input-${id}`);
+                    const res = state.renameTeam(id, input.value);
+                    if (!res.ok) {
+                        modal.show(res.error === 'empty' ? 'Invalid Name' : 'Duplicate Team', res.message);
+                        return;
+                    }
+                    saveState();
+                    render();
+                }
+            });
+
+            document.getElementById('team-list').addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    const input = e.target.closest('input[id^="edit-input-"]');
+                    if (input) {
+                        const id = input.id.replace('edit-input-', '');
+                        const saveBtn = document.querySelector(`.save-edit-btn[data-id="${id}"]`);
+                        if (saveBtn) saveBtn.click();
+                    }
+                }
+            });
+
+            document.getElementById('generate-schedule-btn').addEventListener('click', () => {
+                const res = state.startTournament();
+                if (!res.ok) {
+                    modal.show('Error', res.message);
+                    return;
+                }
+                saveState();
+                render();
+            });
+
+            document.getElementById('matches-list').addEventListener('click', (e) => {
+                const btn = e.target.closest('.match-btn');
+                if (btn && state.toggleMatchWinner(btn.dataset.match, btn.dataset.winner)) {
+                    saveState();
+                    renderActive();
+                }
+            });
+
+            document.getElementById('reset-btn').addEventListener('click', async () => {
+                const ok = await modal.show(
+                    'Reset Tournament?',
+                    'This will erase the current schedule and all scores. You will go back to the team setup phase.',
+                    true,
+                    'Yes, Reset'
+                );
+                if (ok) {
+                    state.resetTournament();
+                    saveState();
+                    render();
+                }
+            });
+        }
+
+        loadState();
+        render();
+        attachEventListeners();
+    </script>
+</body>
+</html>

@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sudoku Master</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            touch-action: manipulation;
+            user-select: none;
+        }
+
+        .sudoku-grid {
+            display: grid;
+            grid-template-columns: repeat(9, 1fr);
+            width: 100%;
+            max-width: 500px;
+            margin: 0 auto;
+            border: 3px solid #0f172a;
+            background-color: #fff;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            border-radius: 6px;
+            overflow: hidden;
+        }
+
+        .sudoku-cell {
+            aspect-ratio: 1 / 1;
+            border: 1px solid #cbd5e1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            cursor: pointer;
+            position: relative;
+            transition: background-color 0.1s ease;
+        }
+
+        .sudoku-cell:nth-child(3n) { border-right: 2px solid #0f172a; }
+        .sudoku-cell:nth-child(9n) { border-right: none; }
+
+        .sudoku-grid > :nth-child(n+19):nth-child(-n+27),
+        .sudoku-grid > :nth-child(n+46):nth-child(-n+54) {
+            border-bottom: 2px solid #0f172a;
+        }
+
+        .cell-given { color: #0f172a; font-weight: 700; }
+        .cell-user { color: #2563eb; font-weight: 600; }
+        .cell-selected { background-color: #bfdbfe !important; }
+        .cell-highlight { background-color: #e0f2fe; }
+        .cell-error { background-color: #fee2e2; color: #ef4444; }
+        .cell-error.cell-selected { background-color: #fca5a5 !important; }
+
+        .possibilities-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            width: 100%;
+            height: 100%;
+            padding: 2px;
+            pointer-events: none;
+        }
+
+        .possibility-num {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.65rem;
+            color: #64748b;
+            line-height: 1;
+            font-weight: 500;
+        }
+
+        @media (max-width: 480px) {
+            .sudoku-cell { font-size: 1.25rem; }
+            .possibility-num { font-size: 0.5rem; padding: 1px; }
+        }
+
+        .notification-overlay {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+            z-index: 100;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            background-color: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(5px);
+        }
+        .notification-overlay.show {
+            opacity: 1;
+            pointer-events: auto;
+            cursor: pointer;
+        }
+        .notification-content {
+            transform: scale(0.9);
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+            cursor: default;
+        }
+        .notification-overlay.show .notification-content {
+            transform: scale(1);
+        }
+
+        #fireworks {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 999;
+        }
+    </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col items-center py-4 px-4 sm:py-8">
+
+    <canvas id="fireworks"></canvas>
+
+    <div id="notification-overlay" class="notification-overlay">
+        <div id="notification-content" class="notification-content"></div>
+        <p class="mt-6 text-sm font-medium text-slate-600 bg-white px-5 py-2.5 rounded-full shadow-lg border border-slate-200 pointer-events-none animate-pulse">Click anywhere to dismiss</p>
+    </div>
+
+    <div class="w-full max-w-lg relative mb-4">
+        <div class="flex justify-between items-center mb-4">
+            <h1 class="text-3xl font-bold text-slate-900 tracking-tight">Sudoku</h1>
+
+            <select id="difficulty" class="border border-slate-300 rounded-lg shadow-sm py-2 pl-3 pr-8 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white font-medium cursor-pointer transition">
+                <option value="easy">Easy</option>
+                <option value="medium" selected>Medium</option>
+                <option value="hard">Hard</option>
+            </select>
+        </div>
+
+        <div class="grid grid-cols-4 gap-2 mb-4">
+            <button id="btn-new" class="col-span-1 bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-2 rounded-lg transition shadow-sm text-sm">New</button>
+            <button id="btn-restart" class="col-span-1 bg-white hover:bg-slate-50 text-slate-700 font-medium py-2 px-2 border border-slate-300 rounded-lg transition shadow-sm text-sm">Restart</button>
+            <button id="btn-undo" class="col-span-1 bg-white hover:bg-slate-50 text-slate-700 font-medium py-2 px-2 border border-slate-300 rounded-lg transition shadow-sm text-sm disabled:opacity-50 disabled:cursor-not-allowed">Undo</button>
+            <button id="btn-reveal" class="col-span-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-medium py-2 px-2 border border-indigo-200 rounded-lg transition shadow-sm text-sm">Reveal</button>
+        </div>
+
+        <div class="flex items-center justify-between bg-white px-4 py-3 rounded-lg border border-slate-200 shadow-sm cursor-pointer" id="toggle-container">
+            <span class="text-sm font-medium text-slate-700">Show Possibilities (Pencil Marks)</span>
+            <button id="toggle-poss" class="relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none bg-slate-200" role="switch" aria-checked="false">
+                <span id="toggle-knob" class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out translate-x-0"></span>
+            </button>
+        </div>
+    </div>
+
+    <div id="board" class="sudoku-grid mb-6"></div>
+
+    <div class="w-full max-w-lg grid grid-cols-5 gap-2 sm:gap-3">
+        <button class="numpad-btn bg-white border border-slate-300 rounded-xl py-3 sm:py-4 text-xl font-semibold text-slate-800 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-600 transition shadow-sm" data-val="1">1</button>
+        <button class="numpad-btn bg-white border border-slate-300 rounded-xl py-3 sm:py-4 text-xl font-semibold text-slate-800 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-600 transition shadow-sm" data-val="2">2</button>
+        <button class="numpad-btn bg-white border border-slate-300 rounded-xl py-3 sm:py-4 text-xl font-semibold text-slate-800 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-600 transition shadow-sm" data-val="3">3</button>
+        <button class="numpad-btn bg-white border border-slate-300 rounded-xl py-3 sm:py-4 text-xl font-semibold text-slate-800 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-600 transition shadow-sm" data-val="4">4</button>
+        <button class="numpad-btn bg-white border border-slate-300 rounded-xl py-3 sm:py-4 text-xl font-semibold text-slate-800 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-600 transition shadow-sm" data-val="5">5</button>
+        <button class="numpad-btn bg-white border border-slate-300 rounded-xl py-3 sm:py-4 text-xl font-semibold text-slate-800 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-600 transition shadow-sm" data-val="6">6</button>
+        <button class="numpad-btn bg-white border border-slate-300 rounded-xl py-3 sm:py-4 text-xl font-semibold text-slate-800 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-600 transition shadow-sm" data-val="7">7</button>
+        <button class="numpad-btn bg-white border border-slate-300 rounded-xl py-3 sm:py-4 text-xl font-semibold text-slate-800 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-600 transition shadow-sm" data-val="8">8</button>
+        <button class="numpad-btn bg-white border border-slate-300 rounded-xl py-3 sm:py-4 text-xl font-semibold text-slate-800 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-600 transition shadow-sm" data-val="9">9</button>
+        <button class="numpad-btn bg-red-50 border border-red-200 rounded-xl py-3 sm:py-4 text-xl font-semibold text-red-600 hover:bg-red-100 hover:border-red-300 transition shadow-sm" data-val="0">⌫</button>
+    </div>
+
+    <script type="module">
+        import { SudokuGame, getCandidates, findConflicts } from './sudoku-engine.js';
+
+        const game = new SudokuGame();
+        window.__sudokuGame = game;
+
+        let selectedCell = null;
+        let showPossibilities = false;
+        let notificationTimer = null;
+
+        function showNotification(msg, colorClasses, isWin) {
+            const overlay = document.getElementById('notification-overlay');
+            const content = document.getElementById('notification-content');
+            content.className = `notification-content px-12 py-10 rounded-3xl font-bold text-3xl md:text-4xl text-center border-4 bg-white ${colorClasses}`;
+            content.textContent = msg;
+            void overlay.offsetWidth;
+            overlay.classList.add('show');
+
+            if (isWin) startFireworks();
+            else stopFireworks();
+
+            if (notificationTimer) clearTimeout(notificationTimer);
+            notificationTimer = setTimeout(hideNotification, 120000);
+        }
+
+        function hideNotification() {
+            const overlay = document.getElementById('notification-overlay');
+            if (overlay) overlay.classList.remove('show');
+            stopFireworks();
+            if (notificationTimer) {
+                clearTimeout(notificationTimer);
+                notificationTimer = null;
+            }
+        }
+
+        function syncNotification() {
+            if (game.gameState === 'won') {
+                showNotification('Puzzle Solved!', 'bg-green-50 text-green-800 border-green-500', true);
+            } else if (game.gameState === 'lost') {
+                showNotification('Unwinnable State Reached', 'bg-orange-50 text-orange-800 border-orange-500', false);
+            } else {
+                hideNotification();
+            }
+        }
+
+        function updateUndoButton() {
+            document.getElementById('btn-undo').disabled = game.historyStack.length === 0 || game.gameState === 'won';
+        }
+
+        function generateGame() {
+            const diffSelect = document.getElementById('difficulty').value;
+            game.newGame(diffSelect);
+            selectedCell = null;
+            hideNotification();
+            updateUndoButton();
+            renderBoard();
+        }
+
+        function restartGame() {
+            game.restart();
+            selectedCell = null;
+            hideNotification();
+            updateUndoButton();
+            renderBoard();
+        }
+
+        function handleInput(val) {
+            if (!selectedCell) return;
+            if (!game.setCell(selectedCell.r, selectedCell.c, val)) return;
+            updateUndoButton();
+            syncNotification();
+            renderBoard();
+        }
+
+        function undo() {
+            const move = game.undo();
+            if (!move) return;
+            selectedCell = { r: move.r, c: move.c };
+            updateUndoButton();
+            syncNotification();
+            renderBoard();
+        }
+
+        function reveal() {
+            if (!selectedCell) return;
+            if (!game.reveal(selectedCell.r, selectedCell.c)) return;
+            updateUndoButton();
+            syncNotification();
+            renderBoard();
+        }
+
+        function renderBoard() {
+            const board = document.getElementById('board');
+            board.innerHTML = '';
+            const conflicts = findConflicts(game.currentGrid);
+
+            let highlightVal = null;
+            if (selectedCell && game.currentGrid[selectedCell.r][selectedCell.c] !== 0) {
+                highlightVal = game.currentGrid[selectedCell.r][selectedCell.c];
+            }
+
+            for (let r = 0; r < 9; r++) {
+                for (let c = 0; c < 9; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'sudoku-cell';
+                    cell.dataset.r = r;
+                    cell.dataset.c = c;
+
+                    const isGiven = game.puzzleGrid[r][c] !== 0;
+                    const val = game.currentGrid[r][c];
+
+                    if (selectedCell && selectedCell.r === r && selectedCell.c === c) {
+                        cell.classList.add('cell-selected');
+                    } else if (val !== 0 && val === highlightVal) {
+                        cell.classList.add('cell-highlight');
+                    }
+
+                    if (conflicts[r][c]) {
+                        cell.classList.add('cell-error');
+                    }
+
+                    if (val !== 0) {
+                        cell.textContent = val;
+                        cell.classList.add(isGiven ? 'cell-given' : 'cell-user');
+                    } else if (showPossibilities) {
+                        const cands = getCandidates(game.currentGrid, r, c);
+                        const pGrid = document.createElement('div');
+                        pGrid.className = 'possibilities-grid';
+                        for (let n = 1; n <= 9; n++) {
+                            const pNum = document.createElement('div');
+                            pNum.className = 'possibility-num';
+                            if (cands.includes(n)) pNum.textContent = n;
+                            pGrid.appendChild(pNum);
+                        }
+                        cell.appendChild(pGrid);
+                    }
+
+                    cell.addEventListener('mousedown', () => {
+                        selectedCell = { r, c };
+                        renderBoard();
+                    });
+
+                    board.appendChild(cell);
+                }
+            }
+        }
+
+        function togglePoss() {
+            showPossibilities = !showPossibilities;
+            const toggle = document.getElementById('toggle-poss');
+            const knob = document.getElementById('toggle-knob');
+            toggle.setAttribute('aria-checked', String(showPossibilities));
+            if (showPossibilities) {
+                toggle.classList.replace('bg-slate-200', 'bg-blue-600');
+                knob.classList.replace('translate-x-0', 'translate-x-5');
+            } else {
+                toggle.classList.replace('bg-blue-600', 'bg-slate-200');
+                knob.classList.replace('translate-x-5', 'translate-x-0');
+            }
+            renderBoard();
+        }
+
+        document.getElementById('notification-overlay').addEventListener('click', hideNotification);
+        document.getElementById('toggle-container').addEventListener('click', togglePoss);
+        document.getElementById('difficulty').addEventListener('change', generateGame);
+        document.getElementById('btn-new').addEventListener('click', generateGame);
+        document.getElementById('btn-restart').addEventListener('click', restartGame);
+        document.getElementById('btn-undo').addEventListener('click', undo);
+        document.getElementById('btn-reveal').addEventListener('click', reveal);
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key >= '1' && e.key <= '9') {
+                handleInput(parseInt(e.key, 10));
+            } else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') {
+                handleInput(0);
+            }
+
+            if (selectedCell) {
+                let { r, c } = selectedCell;
+                if (e.key === 'ArrowUp') r = Math.max(0, r - 1);
+                if (e.key === 'ArrowDown') r = Math.min(8, r + 1);
+                if (e.key === 'ArrowLeft') c = Math.max(0, c - 1);
+                if (e.key === 'ArrowRight') c = Math.min(8, c + 1);
+                if (r !== selectedCell.r || c !== selectedCell.c) {
+                    selectedCell = { r, c };
+                    renderBoard();
+                    e.preventDefault();
+                }
+            }
+        });
+
+        document.querySelectorAll('.numpad-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                handleInput(parseInt(e.currentTarget.dataset.val, 10));
+                if (document.activeElement) document.activeElement.blur();
+            });
+        });
+
+        // Fireworks celebration canvas
+        const canvas = document.getElementById('fireworks');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+        let fireworksAnimId = null;
+        let lastBoomTime = 0;
+        let nextBoomDelay = 0;
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                const angle = Math.random() * Math.PI * 2;
+                const speed = Math.random() * 6 + 2;
+                this.vx = Math.cos(angle) * speed;
+                this.vy = Math.sin(angle) * speed;
+                this.alpha = 1;
+                this.decay = Math.random() * 0.015 + 0.015;
+            }
+            update() {
+                this.vx *= 0.99;
+                this.vy *= 0.99;
+                this.vy += 0.05;
+                this.x += this.vx;
+                this.y += this.vy;
+                this.alpha -= this.decay;
+            }
+            draw(c) {
+                c.globalAlpha = Math.max(0, this.alpha);
+                c.fillStyle = this.color;
+                c.beginPath();
+                c.arc(this.x, this.y, 3, 0, Math.PI * 2);
+                c.fill();
+            }
+        }
+
+        function createExplosion(x, y) {
+            const colors = ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899'];
+            const color = colors[Math.floor(Math.random() * colors.length)];
+            for (let i = 0; i < 60; i++) particles.push(new Particle(x, y, color));
+        }
+
+        function animateFireworks() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const now = Date.now();
+            if (now - lastBoomTime > nextBoomDelay) {
+                createExplosion(Math.random() * canvas.width, Math.random() * (canvas.height / 2));
+                lastBoomTime = now;
+                nextBoomDelay = Math.random() * 1500 + 500;
+            }
+            for (let i = particles.length - 1; i >= 0; i--) {
+                particles[i].update();
+                particles[i].draw(ctx);
+                if (particles[i].alpha <= 0) particles.splice(i, 1);
+            }
+            ctx.globalAlpha = 1;
+            fireworksAnimId = requestAnimationFrame(animateFireworks);
+        }
+
+        function startFireworks() {
+            if (!fireworksAnimId) {
+                createExplosion(canvas.width / 2, canvas.height / 2);
+                lastBoomTime = Date.now();
+                nextBoomDelay = Math.random() * 1000 + 500;
+                animateFireworks();
+            }
+        }
+
+        function stopFireworks() {
+            if (fireworksAnimId) {
+                cancelAnimationFrame(fireworksAnimId);
+                fireworksAnimId = null;
+            }
+            particles = [];
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+
+        generateGame();
+    </script>
+</body>
+</html>

@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Treasure Chests SVG with Animation</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            background-color: #f0f0f0;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        svg {
+            background-color: #D2B48C;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            margin-bottom: 20px;
+            max-width: 100%;
+            height: auto;
+        }
+        .controls {
+            background-color: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            width: clamp(300px, 90%, 680px);
+        }
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .control-group label {
+            font-weight: bold;
+            font-size: 0.95em;
+            color: #333;
+        }
+        .control-group input[type="range"] {
+            width: 100%;
+            cursor: pointer;
+            accent-color: #8B4513;
+        }
+        .control-group span {
+            font-size: 0.85em;
+            color: #555;
+            text-align: right;
+            background-color: #f9f9f9;
+            padding: 3px 6px;
+            border-radius: 4px;
+        }
+        button {
+            background-color: #8B4513;
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.9em;
+            transition: background-color 0.3s ease;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.15);
+        }
+        button:hover { background-color: #A0522D; }
+        button:active {
+            background-color: #5C2F0E;
+            box-shadow: inset 0 1px 3px rgba(0,0,0,0.2);
+        }
+    </style>
+</head>
+<body>
+
+    <svg viewBox="0 0 680 220" width="680" height="220" xmlns="http://www.w3.org/2000/svg">
+        <g id="closedChest" transform="translate(50, 60)">
+            <path d="M0,45 L180,45 L170,75 L10,75 Z" fill="#8B4513" stroke="#2F1B0A" stroke-width="3"/>
+            <rect x="38" y="45" width="25" height="30" fill="#5A5A5A" stroke="#333333" stroke-width="2"/>
+            <rect x="117" y="45" width="25" height="30" fill="#5A5A5A" stroke="#333333" stroke-width="2"/>
+            <rect x="72" y="45" width="36" height="22" rx="2" fill="#5A5A5A" stroke="#333333" stroke-width="2"/>
+            <circle cx="90" cy="52" r="3.5" fill="#333333"/>
+            <rect x="88" y="52" width="4" height="9" fill="#333333"/>
+            <g id="closedChestLid" transform="translate(0, -10)">
+                <path d="M0,30 C0,0 180,0 180,30 L180,55 L0,55 Z" fill="#8B4513" stroke="#2F1B0A" stroke-width="3"/>
+                <rect x="38" y="3" width="25" height="49" rx="3" fill="#5A5A5A" stroke="#333333" stroke-width="2"/>
+                <rect x="117" y="3" width="25" height="49" rx="3" fill="#5A5A5A" stroke="#333333" stroke-width="2"/>
+                <rect x="0" y="43" width="180" height="12" fill="#5A5A5A" stroke="#333333" stroke-width="2"/>
+            </g>
+        </g>
+
+        <g id="openChest" transform="translate(250, 60)">
+            <rect id="open_chest_interior_rect" x="5" y="5" width="170" height="40" fill="#654321" stroke="#2F1B0A" stroke-width="2"/>
+            <rect id="open_chest_frame_top" x="5" y="0" width="170" height="5" fill="#8B4513" stroke="#2F1B0A" stroke-width="2"/>
+            <rect id="open_chest_frame_left" x="0" y="0" width="5" height="45" fill="#8B4513" stroke="#2F1B0A" stroke-width="2"/>
+            <rect id="open_chest_frame_right" x="175" y="0" width="5" height="45" fill="#8B4513" stroke="#2F1B0A" stroke-width="2"/>
+            <path id="open_chest_lip_path" d="M0,45 L180,45 L170,75 L10,75 Z" fill="#8B4513" stroke="#2F1B0A" stroke-width="3"/>
+            <rect id="open_chest_lip_band1" x="38" y="45" width="25" height="30" fill="#5A5A5A" stroke="#333333" stroke-width="2"/>
+            <rect id="open_chest_lip_band2" x="117" y="45" width="25" height="30" fill="#5A5A5A" stroke="#333333" stroke-width="2"/>
+            <rect id="open_chest_lip_lock_plate" x="72" y="45" width="36" height="22" rx="2" fill="#5A5A5A" stroke="#333333" stroke-width="2"/>
+            <circle id="open_chest_lip_keyhole_circle" cx="90" cy="52" r="3.5" fill="#333333"/>
+            <rect id="open_chest_lip_keyhole_rect" x="88" y="52" width="4" height="9" fill="#333333"/>
+            <g id="openChestLid" transform="translate(0, -35)">
+                <g id="open_chest_lid_scalable_content">
+                    <path d="M0,30 C0,0 180,0 180,30 L180,55 L0,55 Z" fill="#8B4513" stroke="#2F1B0A" stroke-width="3"/>
+                    <rect x="38" y="3" width="25" height="49" rx="3" fill="#5A5A5A" stroke="#333333" stroke-width="2"/>
+                    <rect x="117" y="3" width="25" height="49" rx="3" fill="#5A5A5A" stroke="#333333" stroke-width="2"/>
+                    <rect x="0" y="43" width="180" height="12" fill="#5A5A5A" stroke="#333333" stroke-width="2"/>
+                </g>
+            </g>
+        </g>
+
+        <g id="animationArea" transform="translate(450, 60)">
+            <g id="animatedChestBase">
+                <g id="animatedChestInteriorGroup">
+                    <rect id="anim_interior_rect" x="5" y="5" width="170" height="40" fill="#654321" stroke="#2F1B0A" stroke-width="2"/>
+                    <rect id="anim_frame_top" x="5" y="0" width="170" height="5" fill="#8B4513" stroke="#2F1B0A" stroke-width="2"/>
+                    <rect id="anim_frame_left" x="0" y="0" width="5" height="45" fill="#8B4513" stroke="#2F1B0A" stroke-width="2"/>
+                    <rect id="anim_frame_right" x="175" y="0" width="5" height="45" fill="#8B4513" stroke="#2F1B0A" stroke-width="2"/>
+                </g>
+                <path id="anim_lip_path" d="M0,45 L180,45 L170,75 L10,75 Z" fill="#8B4513" stroke="#2F1B0A" stroke-width="3"/>
+                <path id="anim_lip_band1" d="M38,45 L63,45 L60.5,75 L40.5,75 Z" fill="#5A5A5A" stroke="#333333" stroke-width="2"/>
+                <path id="anim_lip_band2" d="M117,45 L142,45 L139.5,75 L119.5,75 Z" fill="#5A5A5A" stroke="#333333" stroke-width="2"/>
+                <path id="anim_lip_lock_plate" d="M90,45 L108,56 L90,67 L72,56 Z" fill="#5A5A5A" stroke="#333333" stroke-width="2"/>
+                <circle id="anim_lip_keyhole_circle" cx="90" cy="56" r="3.5" fill="#333333"/>
+                <rect id="anim_lip_keyhole_rect" x="88" y="51.5" width="4" height="9" fill="#333333"/>
+            </g>
+
+            <g id="animatedLid" transform="translate(0, -55)">
+                <path d="M0,30 C0,0 180,0 180,30 L180,55 L0,55 Z" fill="#8B4513" stroke="#2F1B0A" stroke-width="3"/>
+                <rect x="38" y="3" width="25" height="49" rx="3" fill="#5A5A5A" stroke="#333333" stroke-width="2"/>
+                <rect x="117" y="3" width="25" height="49" rx="3" fill="#5A5A5A" stroke="#333333" stroke-width="2"/>
+                <rect x="0" y="43" width="180" height="12" fill="#5A5A5A" stroke="#333333" stroke-width="2"/>
+            </g>
+        </g>
+    </svg>
+
+    <div class="controls">
+        <div class="control-group">
+            <label for="lidScaleSlider">Open Chest Lid Y-Scale:</label>
+            <input type="range" id="lidScaleSlider" min="0.5" max="2" value="1" step="0.1">
+            <span id="lidScaleValue">1.0</span>
+        </div>
+        <div class="control-group">
+            <label for="boxWallHeightSlider">Open Chest Wall Height:</label>
+            <input type="range" id="boxWallHeightSlider" min="20" max="70" value="45" step="1">
+            <span id="boxWallHeightValue">45</span>
+        </div>
+        <div class="control-group">
+            <label for="animateButton">Chest Animation Control:</label>
+            <button id="animateButton">Animate Lid</button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { LIP_HEIGHT_FIXED, computeLidAnimationFrame, computeWallGeometry } from './chest-engine.js';
+
+        const lidScaleSlider = document.getElementById('lidScaleSlider');
+        const lidScaleValueDisplay = document.getElementById('lidScaleValue');
+        const lidScalableContent = document.getElementById('open_chest_lid_scalable_content');
+
+        const boxWallHeightSlider = document.getElementById('boxWallHeightSlider');
+        const boxWallHeightValueDisplay = document.getElementById('boxWallHeightValue');
+
+        const openChestInteriorRect = document.getElementById('open_chest_interior_rect');
+        const openChestFrameLeft = document.getElementById('open_chest_frame_left');
+        const openChestFrameRight = document.getElementById('open_chest_frame_right');
+        const openChestLipPath = document.getElementById('open_chest_lip_path');
+        const openChestLipBand1 = document.getElementById('open_chest_lip_band1');
+        const openChestLipBand2 = document.getElementById('open_chest_lip_band2');
+        const openChestLipLockPlate = document.getElementById('open_chest_lip_lock_plate');
+        const openChestLipKeyholeCircle = document.getElementById('open_chest_lip_keyhole_circle');
+        const openChestLipKeyholeRect = document.getElementById('open_chest_lip_keyhole_rect');
+
+        function updateLidScale() {
+            const scale = parseFloat(lidScaleSlider.value);
+            lidScalableContent.setAttribute('transform', `scale(1, ${scale})`);
+            lidScaleValueDisplay.textContent = scale.toFixed(1);
+        }
+
+        function updateBoxWallHeight() {
+            const geom = computeWallGeometry(parseInt(boxWallHeightSlider.value, 10));
+            boxWallHeightValueDisplay.textContent = String(geom.wallHeight);
+            openChestInteriorRect.setAttribute('height', geom.interiorHeight);
+            openChestFrameLeft.setAttribute('height', geom.wallHeight);
+            openChestFrameRight.setAttribute('height', geom.wallHeight);
+            openChestLipPath.setAttribute('d', geom.lipPathD);
+            openChestLipBand1.setAttribute('y', geom.lipYTop);
+            openChestLipBand1.setAttribute('height', LIP_HEIGHT_FIXED);
+            openChestLipBand2.setAttribute('y', geom.lipYTop);
+            openChestLipBand2.setAttribute('height', LIP_HEIGHT_FIXED);
+            openChestLipLockPlate.setAttribute('y', geom.lipYTop);
+            openChestLipKeyholeCircle.setAttribute('cy', geom.keyholeY);
+            openChestLipKeyholeRect.setAttribute('y', geom.keyholeY);
+        }
+
+        lidScaleSlider.addEventListener('input', updateLidScale);
+        boxWallHeightSlider.addEventListener('input', updateBoxWallHeight);
+        updateLidScale();
+        updateBoxWallHeight();
+
+        let animationFrameId = null;
+        let startTime = null;
+        const animatedLidElement = document.getElementById('animatedLid');
+        const animateButton = document.getElementById('animateButton');
+        const animatedChestInteriorGroupElement = document.getElementById('animatedChestInteriorGroup');
+
+        function applyFrame(elapsedMs) {
+            const frame = computeLidAnimationFrame(elapsedMs);
+            animatedLidElement.setAttribute('transform', frame.lidTransform);
+            animatedChestInteriorGroupElement.setAttribute('transform', frame.interiorTransform);
+            return frame;
+        }
+
+        function runLidOpeningAnimation(timestamp) {
+            if (startTime === null) startTime = timestamp;
+            const frame = applyFrame(timestamp - startTime);
+            if (!frame.done) {
+                animationFrameId = requestAnimationFrame(runLidOpeningAnimation);
+            } else {
+                startTime = null;
+                animationFrameId = null;
+            }
+        }
+
+        animateButton.addEventListener('click', () => {
+            if (animationFrameId) {
+                cancelAnimationFrame(animationFrameId);
+                animationFrameId = null;
+            }
+            startTime = null;
+            applyFrame(0);
+            animationFrameId = requestAnimationFrame(runLidOpeningAnimation);
+        });
+
+        applyFrame(0);
+    </script>
+</body>
+</html>

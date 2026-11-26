@@ -290,16 +290,24 @@ async function run() {
             const aiCap = Object.values(eng.cities).find(c => c.owner === 'ai');
             let bombEffectOk = false;
             if (aiCap) {
-                // Place backup AI city well outside the 3x3 blast so game stays running for remaining tests
-                const bx = aiCap.x >= 10 ? aiCap.x - 6 : aiCap.x + 6;
-                const by = aiCap.y >= 10 ? aiCap.y - 6 : aiCap.y + 6;
+                // Place backup AI city on a guaranteed land tile outside the 3x3 blast so game stays running
+                let bx = aiCap.x >= 10 ? aiCap.x - 6 : aiCap.x + 6;
+                let by = aiCap.y >= 10 ? aiCap.y - 6 : aiCap.y + 6;
+                for (let y = 0; y < eng.mapSize; y++) {
+                    for (let x = 0; x < eng.mapSize; x++) {
+                        if (Math.max(Math.abs(x - aiCap.x), Math.abs(y - aiCap.y)) >= 5 && eng.map[y][x].terrain === 1 && !eng.map[y][x].cityId) {
+                            bx = x; by = y; break;
+                        }
+                    }
+                    if (eng.map[by][bx].terrain === 1 && !eng.map[by][bx].cityId) break;
+                }
                 const backupAi = eng.createCity(bx, by, 'ai', 'Backup');
                 const testBomber = eng.createUnit('BOMBER', 'player', Math.max(0, aiCap.x - 1), Math.max(0, aiCap.y - 1));
                 eng.detonateBomber(testBomber.id, aiCap.x, aiCap.y);
                 await new Promise(r => setTimeout(r, 150)); // let several explosion animation frames render
                 bombEffectOk = !eng.units[testBomber.id] && aiCap.owner === 'neutral';
                 aiCap.owner = 'ai';
-                backupAi.owner = 'neutral';
+                if (backupAi) backupAi.owner = 'neutral';
             }
 
             // Test Sound subsystem toggle button & 'm' hotkey
