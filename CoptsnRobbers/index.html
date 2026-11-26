@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Copts and Robbers — Multi-Level</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Courier New', Courier, monospace;
+            background-color: #111;
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 16px;
+        }
+        .top-bar {
+            width: 100%;
+            max-width: 970px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 12px;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .top-bar h1 {
+            margin: 0;
+            font-size: 1.35rem;
+            letter-spacing: 0.08em;
+            color: #FFD700;
+            text-transform: uppercase;
+        }
+        .top-actions {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+        .btn-action {
+            background-color: #008CBA;
+            border: 1px solid rgba(255,255,255,0.2);
+            color: #fff;
+            padding: 9px 14px;
+            font-family: inherit;
+            font-size: 0.8rem;
+            font-weight: 700;
+            cursor: pointer;
+            border-radius: 4px;
+            transition: filter 0.15s;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .btn-action:hover { filter: brightness(1.18); }
+        .btn-secondary { background-color: #2d3748; }
+        .btn-editor { background-color: #6b46c1; }
+        select.btn-action {
+            text-align: center;
+            background-color: #d35400;
+            width: 100%;
+        }
+        #gameContainer {
+            background-color: #000;
+            border: 4px solid #555;
+            border-radius: 8px;
+            box-shadow: 0 0 24px rgba(255, 255, 255, 0.08);
+            padding: 15px;
+            display: flex;
+            flex-direction: row;
+            gap: 20px;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .main-col {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            align-items: center;
+        }
+        canvas {
+            display: block;
+            background-color: #000;
+            border: 2px solid #444;
+            image-rendering: pixelated;
+        }
+        .controls-bar {
+            width: 560px;
+            max-width: 100%;
+            font-size: 0.72rem;
+            color: #bbb;
+            background: #1a1a1a;
+            border: 1px solid #333;
+            border-radius: 4px;
+            padding: 8px 10px;
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .kbd {
+            background: #333;
+            color: #fff;
+            border: 1px solid #555;
+            border-radius: 3px;
+            padding: 1px 5px;
+            font-weight: 700;
+        }
+        .side-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            width: 360px;
+        }
+        .legend {
+            font-size: 0.72rem;
+            color: #aaa;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 4px 8px;
+            padding: 0 4px;
+        }
+        .game-ui {
+            padding: 12px 14px;
+            background-color: #1f1f1f;
+            border-radius: 6px;
+            border: 2px solid #555;
+            text-align: left;
+            width: 100%;
+        }
+        .game-ui p {
+            margin: 6px 0;
+            font-size: 0.82rem;
+            line-height: 1.4;
+        }
+        #message {
+            color: #00FFFF;
+            font-size: 0.88rem;
+            font-weight: 700;
+            text-align: center;
+            margin-bottom: 10px;
+            min-height: 36px;
+        }
+        .highlight { color: #FFD700; font-weight: 700; }
+        #minimap {
+            background-color: #000;
+            border: 2px solid #555;
+            border-radius: 4px;
+            width: 360px;
+            height: 240px;
+        }
+    </style>
+</head>
+<body>
+    <div class="top-bar">
+        <h1>Copts &amp; Robbers</h1>
+        <div class="top-actions">
+            <button id="pauseBtn" class="btn-action btn-secondary" type="button">Pause (P)</button>
+            <button id="muteBtn" class="btn-action btn-secondary" type="button">Sound: ON</button>
+            <a class="btn-action btn-editor" href="editor.html">Map Editor</a>
+        </div>
+    </div>
+
+    <div id="gameContainer">
+        <div class="main-col">
+            <canvas id="gameCanvas" width="560" height="384"></canvas>
+            <div class="controls-bar">
+                <span><span class="kbd">Arrows</span> / <span class="kbd">WASD</span> Move</span>
+                <span><span class="kbd">Space</span> Pick Up / Drop / Open Coffin</span>
+                <span><span class="kbd">R</span> Restart</span>
+            </div>
+        </div>
+
+        <div class="side-panel">
+            <select id="levelSelect" class="btn-action" aria-label="Select Level">
+                <option value="1">Level 1: The Crypt</option>
+                <option value="2">Level 2: Wings</option>
+                <option value="3">Level 3: Adventure</option>
+            </select>
+
+            <canvas id="minimap" width="360" height="240"></canvas>
+
+            <div class="legend">
+                <span><span style="color:#FF0">&#9632;</span> Player</span>
+                <span><span style="color:#F00">&#9632;</span> Mummy</span>
+                <span><span style="color:#FFF">&#9632;</span> Ghost/Key</span>
+                <span><span style="color:#A0522D">&#9632;</span> Coffin</span>
+                <span><span style="color:#FFD700">&#9632;</span> Vase</span>
+                <span><span style="color:#0080FF">&#9632;</span> Magnet</span>
+            </div>
+
+            <div class="game-ui">
+                <p id="message">Welcome, Explorer!</p>
+                <p>Holding: <span id="inventory" class="highlight">Empty</span></p>
+                <p id="vaultStarsContainer">Vault Stars: <span id="jewelsDeposited" class="highlight">0</span>/4</p>
+                <p id="adventureObjContainer" style="display:none;">Goal: <span class="highlight">Vase &rarr; Room 1</span></p>
+                <p>Room ID: <span id="currentRoomId" class="highlight">0</span></p>
+            </div>
+
+            <button id="restartBtn" class="btn-action" type="button" style="width:100%">Restart Level</button>
+        </div>
+    </div>
+
+    <script type="module">
+        import {
+            ROOM_COLS, ROOM_ROWS, TILE_SIZE, PLAYER_SPEED,
+            WALL, DEPOSIT, BARRIER_1, BARRIER_2, WIN_DEPOSIT, GATE_CLOSED,
+            KEY, STAR, VASE, RING, STONE, MAGNET,
+            createGameState, isGateOpen, movePlayer, performAction,
+            stepGhosts, stepMummies, stepMagnet, computeMinimapLayout, getRoomGridPos
+        } from './copts-engine.js';
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const miniCanvas = document.getElementById('minimap');
+        const miniCtx = miniCanvas.getContext('2d');
+        const levelSelect = document.getElementById('levelSelect');
+        const messageEl = document.getElementById('message');
+        const inventoryEl = document.getElementById('inventory');
+        const vaultStarsContainer = document.getElementById('vaultStarsContainer');
+        const adventureObjContainer = document.getElementById('adventureObjContainer');
+        const jewelsDepositedEl = document.getElementById('jewelsDeposited');
+        const currentRoomIdEl = document.getElementById('currentRoomId');
+        const restartBtn = document.getElementById('restartBtn');
+        const pauseBtn = document.getElementById('pauseBtn');
+        const muteBtn = document.getElementById('muteBtn');
+
+        const keys = {};
+        let state = null;
+        let isPaused = false;
+        let isMuted = false;
+        let lastGhostMove = 0;
+        let lastMummyMove = 0;
+        let lastMagnetTick = 0;
+        let audioCtx = null;
+
+        function playSound(type) {
+            if (isMuted || !type) return;
+            try {
+                if (!audioCtx) {
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (!AC) return;
+                    audioCtx = new AC();
+                }
+                if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                const now = audioCtx.currentTime;
+
+                if (type === 'pickup') {
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(440, now);
+                    osc.frequency.exponentialRampToValueAtTime(880, now + 0.1);
+                    gain.gain.setValueAtTime(0.08, now);
+                    gain.gain.linearRampToValueAtTime(0, now + 0.1);
+                    osc.start(now); osc.stop(now + 0.1);
+                } else if (type === 'drop') {
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(300, now);
+                    osc.frequency.exponentialRampToValueAtTime(150, now + 0.1);
+                    gain.gain.setValueAtTime(0.08, now);
+                    gain.gain.linearRampToValueAtTime(0, now + 0.1);
+                    osc.start(now); osc.stop(now + 0.1);
+                } else if (type === 'open') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(100, now);
+                    osc.frequency.linearRampToValueAtTime(300, now + 0.2);
+                    gain.gain.setValueAtTime(0.08, now);
+                    gain.gain.linearRampToValueAtTime(0, now + 0.2);
+                    osc.start(now); osc.stop(now + 0.2);
+                } else if (type === 'hit') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(150, now);
+                    osc.frequency.exponentialRampToValueAtTime(40, now + 0.3);
+                    gain.gain.setValueAtTime(0.15, now);
+                    gain.gain.linearRampToValueAtTime(0, now + 0.3);
+                    osc.start(now); osc.stop(now + 0.3);
+                } else if (type === 'win') {
+                    osc.type = 'square';
+                    [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+                        osc.frequency.setValueAtTime(freq, now + i * 0.15);
+                    });
+                    gain.gain.setValueAtTime(0.09, now);
+                    gain.gain.linearRampToValueAtTime(0, now + 0.6);
+                    osc.start(now); osc.stop(now + 0.6);
+                } else if (type === 'deposit') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(600, now);
+                    osc.frequency.linearRampToValueAtTime(1200, now + 0.2);
+                    gain.gain.setValueAtTime(0.09, now);
+                    gain.gain.linearRampToValueAtTime(0, now + 0.2);
+                    osc.start(now); osc.stop(now + 0.2);
+                }
+            } catch {
+                // Ignore audio errors in restricted headless environments
+            }
+        }
+
+        function updateUI() {
+            if (!state) return;
+            messageEl.textContent = state.message;
+            messageEl.style.color = state.messageColor || '#00FFFF';
+
+            inventoryEl.textContent = state.player.inventory || 'Empty';
+            inventoryEl.style.color = state.player.inventory ? '#FFD700' : '#aaa';
+
+            if (state.levelId === 3) {
+                vaultStarsContainer.style.display = 'none';
+                adventureObjContainer.style.display = 'block';
+            } else {
+                vaultStarsContainer.style.display = 'block';
+                adventureObjContainer.style.display = 'none';
+                jewelsDepositedEl.textContent = String(state.player.deposited);
+            }
+
+            currentRoomIdEl.textContent = String(state.currentRoomId);
+            const rmState = state.mapState.find(m => m.id === state.currentRoomId);
+            currentRoomIdEl.style.color = rmState ? (rmState.color || '#fff') : '#fff';
+        }
+
+        function setupLevel() {
+            const lvlId = parseInt(levelSelect.value, 10) || 1;
+            state = createGameState(lvlId);
+            isPaused = false;
+            pauseBtn.textContent = 'Pause (P)';
+            updateUI();
+        }
+
+        function drawEntity(targetCtx, cx, cy, type, isPlayerHit = false, customScale = 0.5) {
+            const px = cx * TILE_SIZE;
+            const py = cy * TILE_SIZE;
+            const w = 24;
+            const h = 24;
+
+            targetCtx.save();
+            targetCtx.translate(px, py);
+            targetCtx.scale(customScale, customScale);
+            targetCtx.translate(-w / 2, -h / 2);
+
+            switch (type) {
+                case 'Player':
+                case 'Mummy':
+                    targetCtx.strokeStyle = (isPlayerHit && Math.floor(Date.now() / 150) % 2 === 0)
+                        ? '#FF0000'
+                        : (type === 'Mummy' ? '#3399FF' : '#FFFFFF');
+                    targetCtx.lineWidth = 2;
+                    targetCtx.beginPath();
+                    targetCtx.arc(w / 2, h * 0.25, w * 0.15, 0, Math.PI * 2);
+                    targetCtx.stroke();
+                    targetCtx.beginPath();
+                    targetCtx.moveTo(w * 0.3, h * 0.5); targetCtx.lineTo(w * 0.7, h * 0.5);
+                    targetCtx.moveTo(w * 0.3, h * 0.6); targetCtx.lineTo(w * 0.7, h * 0.6);
+                    targetCtx.moveTo(w * 0.3, h * 0.7); targetCtx.lineTo(w * 0.7, h * 0.7);
+                    targetCtx.stroke();
+                    targetCtx.beginPath();
+                    targetCtx.moveTo(w * 0.4, h * 0.7); targetCtx.lineTo(w * 0.3, h * 0.9);
+                    targetCtx.moveTo(w * 0.6, h * 0.7); targetCtx.lineTo(w * 0.7, h * 0.9);
+                    targetCtx.stroke();
+                    if (type === 'Mummy') {
+                        targetCtx.fillStyle = '#FF0000';
+                        targetCtx.fillRect(w * 0.4, h * 0.2, 2, 2);
+                        targetCtx.fillRect(w * 0.55, h * 0.2, 2, 2);
+                    }
+                    break;
+                case 'Ghost':
+                    targetCtx.fillStyle = '#FFFFFF';
+                    targetCtx.beginPath();
+                    targetCtx.arc(w * 0.5, h * 0.4, w * 0.3, Math.PI, 0);
+                    targetCtx.lineTo(w * 0.8, h * 0.8); targetCtx.lineTo(w * 0.7, h * 0.7);
+                    targetCtx.lineTo(w * 0.6, h * 0.8); targetCtx.lineTo(w * 0.5, h * 0.7);
+                    targetCtx.lineTo(w * 0.4, h * 0.8); targetCtx.lineTo(w * 0.3, h * 0.7);
+                    targetCtx.lineTo(w * 0.2, h * 0.8); targetCtx.closePath();
+                    targetCtx.fill();
+                    targetCtx.fillStyle = '#000000';
+                    targetCtx.beginPath();
+                    targetCtx.moveTo(w * 0.35, h * 0.35); targetCtx.lineTo(w * 0.45, h * 0.45); targetCtx.lineTo(w * 0.35, h * 0.45);
+                    targetCtx.fill();
+                    targetCtx.beginPath();
+                    targetCtx.moveTo(w * 0.65, h * 0.35); targetCtx.lineTo(w * 0.55, h * 0.45); targetCtx.lineTo(w * 0.65, h * 0.45);
+                    targetCtx.fill();
+                    break;
+                case KEY:
+                    targetCtx.fillStyle = '#FFFFFF';
+                    targetCtx.fillRect(w * 0.2, h * 0.4, w * 0.3, h * 0.2);
+                    targetCtx.fillRect(w * 0.5, h * 0.45, w * 0.4, h * 0.05);
+                    targetCtx.fillRect(w * 0.7, h * 0.5, w * 0.05, h * 0.15);
+                    targetCtx.fillRect(w * 0.85, h * 0.5, w * 0.05, h * 0.15);
+                    break;
+                case STAR:
+                    targetCtx.strokeStyle = '#FF4500';
+                    targetCtx.lineWidth = 2;
+                    targetCtx.beginPath();
+                    targetCtx.moveTo(w / 2, h * 0.1); targetCtx.lineTo(w / 2, h * 0.9);
+                    targetCtx.moveTo(w * 0.1, h / 2); targetCtx.lineTo(w * 0.9, h / 2);
+                    targetCtx.moveTo(w * 0.2, h * 0.2); targetCtx.lineTo(w * 0.8, h * 0.8);
+                    targetCtx.moveTo(w * 0.2, h * 0.8); targetCtx.lineTo(w * 0.8, h * 0.2);
+                    targetCtx.stroke();
+                    break;
+                case RING:
+                    targetCtx.strokeStyle = '#FFFFFF';
+                    targetCtx.lineWidth = 2;
+                    targetCtx.beginPath();
+                    targetCtx.arc(w / 2, h * 0.6, w * 0.2, 0, Math.PI * 2);
+                    targetCtx.stroke();
+                    targetCtx.fillStyle = '#00FFFF';
+                    targetCtx.beginPath();
+                    targetCtx.moveTo(w / 2, h * 0.2); targetCtx.lineTo(w * 0.6, h * 0.3);
+                    targetCtx.lineTo(w / 2, h * 0.4); targetCtx.lineTo(w * 0.4, h * 0.3);
+                    targetCtx.fill();
+                    break;
+                case MAGNET:
+                    targetCtx.strokeStyle = '#FFFFFF';
+                    targetCtx.lineWidth = 4;
+                    targetCtx.beginPath();
+                    targetCtx.arc(w / 2, h * 0.6, w * 0.25, Math.PI, 0);
+                    targetCtx.stroke();
+                    targetCtx.beginPath();
+                    targetCtx.moveTo(w * 0.25, h * 0.6); targetCtx.lineTo(w * 0.25, h * 0.2);
+                    targetCtx.moveTo(w * 0.75, h * 0.6); targetCtx.lineTo(w * 0.75, h * 0.2);
+                    targetCtx.stroke();
+                    targetCtx.fillStyle = '#0080FF';
+                    targetCtx.fillRect(w * 0.15, h * 0.15, w * 0.2, h * 0.1);
+                    targetCtx.fillRect(w * 0.65, h * 0.15, w * 0.2, h * 0.1);
+                    break;
+                case STONE:
+                    targetCtx.fillStyle = '#00BFFF';
+                    targetCtx.beginPath();
+                    targetCtx.moveTo(w / 2, h * 0.2); targetCtx.lineTo(w * 0.8, h * 0.5);
+                    targetCtx.lineTo(w / 2, h * 0.8); targetCtx.lineTo(w * 0.2, h * 0.5);
+                    targetCtx.closePath();
+                    targetCtx.fill();
+                    targetCtx.strokeStyle = '#FFF';
+                    targetCtx.stroke();
+                    break;
+                case VASE:
+                    targetCtx.fillStyle = '#FFD700';
+                    targetCtx.beginPath();
+                    targetCtx.moveTo(w * 0.2, h * 0.2); targetCtx.lineTo(w * 0.8, h * 0.2);
+                    targetCtx.lineTo(w * 0.6, h * 0.6); targetCtx.lineTo(w * 0.4, h * 0.6);
+                    targetCtx.closePath();
+                    targetCtx.fill();
+                    targetCtx.fillRect(w * 0.45, h * 0.6, w * 0.1, h * 0.2);
+                    targetCtx.fillRect(w * 0.3, h * 0.8, w * 0.4, h * 0.1);
+                    break;
+                case 'CoffinClosed':
+                case 'CoffinOpen':
+                    targetCtx.strokeStyle = type === 'CoffinOpen' ? '#555' : '#FFF';
+                    targetCtx.lineWidth = 2;
+                    targetCtx.beginPath();
+                    targetCtx.moveTo(w * 0.3, h * 0.1); targetCtx.lineTo(w * 0.7, h * 0.1);
+                    targetCtx.lineTo(w * 0.9, h * 0.3); targetCtx.lineTo(w * 0.7, h * 0.9);
+                    targetCtx.lineTo(w * 0.3, h * 0.9); targetCtx.lineTo(w * 0.1, h * 0.3);
+                    targetCtx.closePath();
+                    targetCtx.stroke();
+                    if (type === 'CoffinClosed') {
+                        targetCtx.beginPath();
+                        targetCtx.moveTo(w / 2, h * 0.1); targetCtx.lineTo(w / 2, h * 0.9);
+                        targetCtx.stroke();
+                    }
+                    break;
+            }
+            targetCtx.restore();
+        }
+
+        function renderMinimap() {
+            miniCtx.fillStyle = '#111';
+            miniCtx.fillRect(0, 0, miniCanvas.width, miniCanvas.height);
+            if (!state || state.mapState.length === 0) return;
+
+            const padding = 10;
+            const { minX, minY, ts, project } = computeMinimapLayout(state.mapState, miniCanvas.width, miniCanvas.height, padding);
+
+            state.mapState.forEach(roomState => {
+                const id = roomState.id;
+                const roomGrid = state.maze[id];
+                if (!roomGrid) return;
+                const tl = project(id, 0, 0);
+                const step = 2;
+                for (let r = 0; r < ROOM_ROWS; r += step) {
+                    for (let c = 0; c < ROOM_COLS; c += step) {
+                        const tile = roomGrid[r][c];
+                        if (tile === WALL) {
+                            miniCtx.fillStyle = roomState.color || '#555';
+                            miniCtx.fillRect(tl.x + c * ts, tl.y + r * ts, ts * step + 0.5, ts * step + 0.5);
+                        } else if (tile === BARRIER_1) {
+                            miniCtx.fillStyle = '#FF4500';
+                            miniCtx.fillRect(tl.x + c * ts, tl.y + r * ts, ts * step + 0.5, ts * step + 0.5);
+                        } else if (tile === BARRIER_2) {
+                            miniCtx.fillStyle = '#32CD32';
+                            miniCtx.fillRect(tl.x + c * ts, tl.y + r * ts, ts * step + 0.5, ts * step + 0.5);
+                        } else if (tile === GATE_CLOSED && !isGateOpen(state, id)) {
+                            miniCtx.fillStyle = '#7f8c8d';
+                            miniCtx.fillRect(tl.x + c * ts, tl.y + r * ts, ts * step + 0.5, ts * step + 0.5);
+                        }
+                    }
+                }
+            });
+
+            const eSize = Math.max(2, ts * 4);
+            miniCtx.fillStyle = '#A0522D';
+            state.coffins.forEach(c => {
+                const p = project(c.roomId, c.x, c.y);
+                miniCtx.fillRect(p.x - eSize / 2, p.y - eSize / 2, eSize, eSize);
+            });
+
+            const itemColor = type => {
+                if (type === MAGNET) return '#0080FF';
+                if (type === STONE) return '#00BFFF';
+                if (type === RING) return '#00FFFF';
+                if (type === VASE) return '#FFD700';
+                if (type === KEY) return '#FFF';
+                if (type === STAR) return '#FF4500';
+                if (type === 'Mummy') return '#F00';
+                return '#FFF';
+            };
+
+            state.items.forEach(i => {
+                miniCtx.fillStyle = itemColor(i.type);
+                const p = project(i.roomId, i.x, i.y);
+                miniCtx.fillRect(p.x - eSize / 2, p.y - eSize / 2, eSize, eSize);
+            });
+
+            miniCtx.fillStyle = '#F00';
+            state.mummies.forEach(m => {
+                const p = project(m.roomId, m.x, m.y);
+                miniCtx.fillRect(p.x - eSize / 2, p.y - eSize / 2, eSize, eSize);
+            });
+
+            state.ghosts.forEach(g => {
+                miniCtx.fillStyle = '#FFF';
+                const p = project(g.roomId, g.x, g.y);
+                miniCtx.fillRect(p.x - eSize / 2, p.y - eSize / 2, eSize, eSize);
+                if (g.carrying) {
+                    miniCtx.fillStyle = itemColor(g.carrying);
+                    miniCtx.fillRect(p.x - eSize / 4, p.y - eSize / 4, eSize / 2, eSize / 2);
+                }
+            });
+
+            miniCtx.fillStyle = '#FF0';
+            const pp = project(state.currentRoomId, state.player.x, state.player.y);
+            miniCtx.fillRect(pp.x - eSize / 2, pp.y - eSize / 2, eSize, eSize);
+
+            miniCtx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+            miniCtx.lineWidth = 1;
+            const curNode = state.mapState.find(m => m.id === state.currentRoomId);
+            if (curNode) {
+                const pos = getRoomGridPos(curNode);
+                const rx = padding + (pos.x * ROOM_COLS - minX) * ts;
+                const ry = padding + (pos.y * ROOM_ROWS - minY) * ts;
+                miniCtx.strokeRect(rx, ry, ROOM_COLS * ts, ROOM_ROWS * ts);
+            }
+        }
+
+        function render() {
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            if (!state || !state.maze[state.currentRoomId]) return;
+
+            const roomState = state.mapState.find(m => m.id === state.currentRoomId);
+            const roomGrid = state.maze[state.currentRoomId];
+            const wallColor = roomState ? roomState.color : '#555';
+
+            for (let r = 0; r < ROOM_ROWS; r++) {
+                for (let c = 0; c < ROOM_COLS; c++) {
+                    const tile = roomGrid[r][c];
+                    const x = c * TILE_SIZE;
+                    const y = r * TILE_SIZE;
+                    if (tile === WALL) {
+                        let drawColor = wallColor;
+                        if (state.currentRoomId === state.vaultRoomId && state.levelId !== 3) {
+                            if ((r >= 20 && r <= 39) || (r >= 56 && r <= 75)) {
+                                if ((c >= 32 && c <= 55) || (c >= 84 && c <= 107)) drawColor = '#00FFFF';
+                            }
+                        }
+                        ctx.fillStyle = drawColor;
+                        ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+                    } else if (tile === BARRIER_1) {
+                        ctx.fillStyle = '#FF4500';
+                        ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+                    } else if (tile === BARRIER_2) {
+                        ctx.fillStyle = '#32CD32';
+                        ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+                    } else if (tile === DEPOSIT || tile === WIN_DEPOSIT) {
+                        ctx.fillStyle = '#000000';
+                        ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+                    } else if (tile === GATE_CLOSED && !isGateOpen(state, state.currentRoomId)) {
+                        ctx.fillStyle = '#7f8c8d';
+                        ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+                    }
+                }
+            }
+
+            if (state.currentRoomId === state.vaultRoomId && state.levelId !== 3) {
+                const starSpots = [{ c: 46, r: 30 }, { c: 94, r: 30 }, { c: 46, r: 66 }, { c: 94, r: 66 }];
+                for (let i = 0; i < state.player.deposited && i < 4; i++) {
+                    drawEntity(ctx, starSpots[i].c, starSpots[i].r, STAR);
+                }
+                if (state.hasWon) drawEntity(ctx, 114, 48, VASE);
+            }
+
+            state.coffins.forEach(c => {
+                if (c.roomId === state.currentRoomId) {
+                    drawEntity(ctx, c.x, c.y, c.isOpen ? 'CoffinOpen' : 'CoffinClosed');
+                }
+            });
+            state.items.forEach(i => {
+                if (i.roomId === state.currentRoomId) drawEntity(ctx, i.x, i.y, i.type);
+            });
+            state.ghosts.forEach(g => {
+                if (g.roomId === state.currentRoomId) {
+                    drawEntity(ctx, g.x, g.y, 'Ghost');
+                    if (g.carrying) drawEntity(ctx, g.x + 3, g.y - 3, g.carrying, false, 0.25);
+                }
+            });
+            state.mummies.forEach(m => {
+                if (m.roomId === state.currentRoomId) drawEntity(ctx, m.x, m.y, 'Mummy');
+            });
+
+            drawEntity(ctx, state.player.x, state.player.y, 'Player', state.player.mTouch);
+            if (state.player.inventory) {
+                drawEntity(ctx, state.player.x + 3, state.player.y - 3, state.player.inventory, false, 0.3);
+            }
+
+            if (isPaused) {
+                ctx.fillStyle = 'rgba(0,0,0,0.6)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = '#FFD700';
+                ctx.font = 'bold 28px Courier New, monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText('PAUSED', canvas.width / 2, canvas.height / 2);
+                ctx.textAlign = 'left';
+            }
+
+            renderMinimap();
+        }
+
+        function update(timestamp) {
+            if (!state || isPaused || state.isGameOver || state.hasWon) return;
+
+            let dx = 0;
+            let dy = 0;
+            if (keys['arrowup'] || keys['w']) dy -= PLAYER_SPEED;
+            if (keys['arrowdown'] || keys['s']) dy += PLAYER_SPEED;
+            if (keys['arrowleft'] || keys['a']) dx -= PLAYER_SPEED;
+            if (keys['arrowright'] || keys['d']) dx += PLAYER_SPEED;
+
+            if (dx !== 0 || dy !== 0) {
+                const res = movePlayer(state, dx, dy, timestamp);
+                res.sounds.forEach(playSound);
+                updateUI();
+            }
+
+            if (timestamp - lastGhostMove > 50) {
+                const gRes = stepGhosts(state);
+                gRes.sounds.forEach(playSound);
+                if (gRes.sounds.length > 0) updateUI();
+                lastGhostMove = timestamp;
+            }
+            if (timestamp - lastMummyMove > 50) {
+                const mRes = stepMummies(state, timestamp);
+                mRes.sounds.forEach(playSound);
+                if (mRes.sounds.length > 0) updateUI();
+                lastMummyMove = timestamp;
+            }
+            if (timestamp - lastMagnetTick > 200) {
+                stepMagnet(state);
+                lastMagnetTick = timestamp;
+            }
+        }
+
+        function gameLoop(timestamp) {
+            update(timestamp);
+            render();
+            requestAnimationFrame(gameLoop);
+        }
+
+        document.addEventListener('keydown', e => {
+            const k = e.key.toLowerCase();
+            keys[k] = true;
+            if (e.key === ' ' && !e.repeat && !isPaused) {
+                const res = performAction(state);
+                playSound(res.sound);
+                updateUI();
+            } else if (k === 'p' && !e.repeat) {
+                isPaused = !isPaused;
+                pauseBtn.textContent = isPaused ? 'Resume (P)' : 'Pause (P)';
+            } else if (k === 'r' && !e.repeat) {
+                setupLevel();
+            }
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
+                e.preventDefault();
+            }
+        });
+        document.addEventListener('keyup', e => {
+            keys[e.key.toLowerCase()] = false;
+        });
+
+        levelSelect.addEventListener('change', () => {
+            setupLevel();
+            levelSelect.blur();
+        });
+        restartBtn.addEventListener('click', () => {
+            setupLevel();
+            restartBtn.blur();
+        });
+        pauseBtn.addEventListener('click', () => {
+            isPaused = !isPaused;
+            pauseBtn.textContent = isPaused ? 'Resume (P)' : 'Pause (P)';
+            pauseBtn.blur();
+        });
+        muteBtn.addEventListener('click', () => {
+            isMuted = !isMuted;
+            muteBtn.textContent = isMuted ? 'Sound: OFF' : 'Sound: ON';
+            muteBtn.blur();
+        });
+
+        // Expose lightweight hook for verification & debugging
+        window.__coptsGame = {
+            getState: () => state,
+            setLevel: lvl => { levelSelect.value = String(lvl); setupLevel(); },
+            move: (dx, dy) => { const r = movePlayer(state, dx, dy, performance.now()); updateUI(); return r; },
+            action: () => { const r = performAction(state); updateUI(); return r; }
+        };
+
+        setupLevel();
+        requestAnimationFrame(gameLoop);
+    </script>
+</body>
+</html>

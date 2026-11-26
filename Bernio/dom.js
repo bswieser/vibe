@@ -1,5 +1,5 @@
 // dom.js
-// DOM Elements - to be populated by initDomElements()
+// Cached DOM element references populated by initDomElements()
 export let svgCanvasContainer, svgCanvas, selectionRectElement, tempDrawShapeElement,
     svgInspectorPane, inspectorResizeHandle, svgCodeEditor, textInputOverlay,
     textEditorInput, textEditorSave, textInputOverlayCloseBtn, fontFamilyInput,
@@ -10,11 +10,10 @@ export let svgCanvasContainer, svgCanvas, selectionRectElement, tempDrawShapeEle
     ungroupElementsBtn, joinToolBtn, unjoinToolBtn, bringForwardBtn, sendBackwardBtn,
     undoBtn, redoBtn, alignLeftBtn, alignCenterHorizontalBtn, alignRightBtn,
     alignTopBtn, alignMiddleVerticalBtn, alignBottomBtn, distributeHorizontalBtn,
-    distributeVerticalBtn, deleteBtn, applySvgChangesBtn, exportSVGBtn,
+    distributeVerticalBtn, alignInCircleBtn, deleteBtn, applySvgChangesBtn, exportSVGBtn,
     exportJSONBtn, importSVGFileBtn, importJSONFileBtn, diagramExamplesSelect,
     confirmationModal, modalMessage, modalConfirmBtn, modalCancelBtn;
 
-// Helper function to get elements and log a warning if not found
 function getElementOrLog(id, name) {
     const el = document.getElementById(id);
     if (!el) {
@@ -23,9 +22,7 @@ function getElementOrLog(id, name) {
     return el;
 }
 
-// Initialize all DOM element variables
 export function initDomElements() {
-    console.log("[DOM] Initializing DOM elements...");
     svgCanvasContainer = getElementOrLog('svgCanvasContainer', 'SVG Canvas Container');
     svgCanvas = getElementOrLog('svgCanvas', 'SVG Canvas');
     selectionRectElement = getElementOrLog('selectionRect', 'Selection Rect Element');
@@ -71,6 +68,7 @@ export function initDomElements() {
     alignBottomBtn = getElementOrLog('alignBottom', 'Align Bottom Button');
     distributeHorizontalBtn = getElementOrLog('distributeHorizontal', 'Distribute Horizontal Button');
     distributeVerticalBtn = getElementOrLog('distributeVertical', 'Distribute Vertical Button');
+    alignInCircleBtn = getElementOrLog('alignInCircle', 'Align in Circle Button');
     deleteBtn = getElementOrLog('deleteSelected', 'Delete Button');
     applySvgChangesBtn = getElementOrLog('applySvgChanges', 'Apply SVG Changes Button');
     exportSVGBtn = getElementOrLog('exportSVG', 'Export SVG Button');
@@ -82,5 +80,4 @@ export function initDomElements() {
     modalMessage = getElementOrLog('modalMessage', 'Modal Message Element');
     modalConfirmBtn = getElementOrLog('modalConfirmBtn', 'Modal Confirm Button');
     modalCancelBtn = getElementOrLog('modalCancelBtn', 'Modal Cancel Button');
-    console.log("[DOM] DOM elements initialization finished.");
 }

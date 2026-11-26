@@ -1,0 +1,1647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hockey: The Card Game</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --card-width: 80px;
+            --card-height: 110px;
+            --border-radius: 10px;
+            --bg-main: #111827;
+            --bg-surface: #1f2937;
+            --bg-panel: rgba(17, 24, 39, 0.86);
+            --border-subtle: #374151;
+            --border-strong: #4b5563;
+            --text-main: #f3f4f6;
+            --text-muted: #9ca3af;
+            --accent: #f59e0b;
+            --accent-bright: #fcd34d;
+            --team-a-color: #60a5fa;
+            --team-b-color: #f87171;
+            --win-green: #22c55e;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            font-family: 'Roboto', system-ui, -apple-system, sans-serif;
+            background: radial-gradient(circle at 50% 45%, #1e293b 0%, #111827 72%, #0b1120 100%);
+            color: var(--text-main);
+            overflow: hidden;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .font-orbitron {
+            font-family: 'Orbitron', system-ui, sans-serif;
+        }
+
+        /* Splash Screen */
+        #splash-screen {
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(circle at center, #1f2937, #0b1120);
+            z-index: 200;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 1rem;
+            cursor: pointer;
+            transition: opacity 0.45s ease;
+        }
+
+        #splash-screen img {
+            max-width: min(88vw, 560px);
+            max-height: 75vh;
+            object-fit: contain;
+            border-radius: 16px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+        }
+
+        .splash-hint {
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+        }
+
+        /* Modals */
+        .modal {
+            position: fixed;
+            inset: 0;
+            background-color: rgba(0, 0, 0, 0.72);
+            backdrop-filter: blur(4px);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 150;
+            padding: 1rem;
+        }
+
+        .modal-card {
+            background-color: #1f2937;
+            border: 1px solid var(--border-strong);
+            border-radius: 12px;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+            padding: 1.75rem;
+            width: 100%;
+            max-width: 460px;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+
+        #rules-modal .modal-card {
+            max-width: 780px;
+            line-height: 1.6;
+        }
+
+        .modal-title {
+            margin: 0 0 1.25rem 0;
+            text-align: center;
+            color: var(--accent-bright);
+            font-size: 1.75rem;
+            font-weight: 700;
+        }
+
+        .form-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 0.9rem;
+        }
+
+        .form-label {
+            display: block;
+            margin-bottom: 0.35rem;
+            font-size: 0.9rem;
+            font-weight: 700;
+            color: #e5e7eb;
+        }
+
+        .form-select {
+            width: 100%;
+            padding: 0.6rem 0.75rem;
+            border-radius: 8px;
+            background-color: #111827;
+            color: var(--text-main);
+            border: 1px solid var(--border-strong);
+            font-size: 0.95rem;
+        }
+
+        .form-select:focus {
+            outline: 2px solid var(--accent);
+            border-color: var(--accent);
+        }
+
+        .btn-row {
+            display: flex;
+            gap: 0.75rem;
+            margin-top: 1.5rem;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            flex: 1;
+            min-width: 120px;
+            border: none;
+            border-radius: 8px;
+            padding: 0.75rem 1.1rem;
+            font-size: 1rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform 0.15s ease, filter 0.15s ease;
+        }
+
+        .btn:hover {
+            transform: translateY(-1px);
+            filter: brightness(1.08);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        .btn-primary {
+            background-color: var(--accent);
+            color: #111827;
+        }
+
+        .btn-blue {
+            background-color: #3b82f6;
+            color: #ffffff;
+        }
+
+        .btn-secondary {
+            background-color: #4b5563;
+            color: #ffffff;
+        }
+
+        .btn-danger {
+            background-color: #ef4444;
+            color: #ffffff;
+        }
+
+        .btn-small {
+            flex: 0 0 auto;
+            min-width: 0;
+            padding: 0.4rem 0.75rem;
+            font-size: 0.82rem;
+            border-radius: 6px;
+        }
+
+        /* Rules Typography (dark-theme native, zero CSS bleed) */
+        .rules-body h3 {
+            color: var(--accent-bright);
+            margin: 1.25rem 0 0.4rem;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.08rem;
+        }
+
+        .rules-body h4 {
+            color: #93c5fd;
+            margin: 0.9rem 0 0.35rem;
+            font-size: 0.98rem;
+        }
+
+        .rules-body p {
+            margin: 0.4rem 0 0.65rem;
+            color: #d1d5db;
+        }
+
+        .rules-body ul, .rules-body ol {
+            margin: 0.35rem 0 0.75rem 1.35rem;
+            padding: 0;
+            color: #d1d5db;
+        }
+
+        .rules-body li {
+            margin-bottom: 0.35rem;
+        }
+
+        .rules-body strong {
+            color: #f9fafb;
+        }
+
+        /* Main Game Layout */
+        #game-wrapper {
+            width: 100%;
+            height: 100vh;
+            height: 100dvh;
+            display: flex;
+            position: relative;
+        }
+
+        #side-panels {
+            position: absolute;
+            top: 1rem;
+            left: 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+            z-index: 30;
+            pointer-events: auto;
+        }
+
+        .ui-panel {
+            background-color: var(--bg-panel);
+            backdrop-filter: blur(6px);
+            border-radius: var(--border-radius);
+            border: 1px solid var(--border-strong);
+            padding: 0.65rem 0.75rem;
+            font-family: 'Orbitron', sans-serif;
+            width: 245px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+        }
+
+        .score-table {
+            display: grid;
+            grid-template-columns: 18px 1fr 1fr 1fr;
+            gap: 0.2rem 0.4rem;
+            text-align: center;
+            align-items: center;
+            font-size: 0.88rem;
+        }
+
+        .score-table .header {
+            font-weight: 700;
+            border-bottom: 2px solid var(--border-strong);
+            padding-bottom: 0.2rem;
+        }
+
+        .score-table .indicator {
+            color: var(--accent);
+            font-size: 1rem;
+        }
+
+        .score-table .tally {
+            font-family: 'Roboto', sans-serif;
+            font-size: 1.05rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            min-height: 22px;
+        }
+
+        .score-table .total {
+            border-top: 2px solid var(--border-strong);
+            padding-top: 0.25rem;
+            font-size: 1.25rem;
+            font-weight: 700;
+        }
+
+        .series-wins {
+            font-size: 1.1rem;
+            color: var(--win-green);
+            font-weight: 700;
+        }
+
+        #game-container {
+            position: relative;
+            flex: 1 1 auto;
+            width: 100%;
+            height: 100%;
+            min-width: 0;
+            min-height: 0;
+        }
+
+        #top-right-hud {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            z-index: 30;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 0.5rem;
+            max-width: 310px;
+        }
+
+        #hud-controls {
+            display: flex;
+            gap: 0.4rem;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+        }
+
+        #message-area {
+            text-align: right;
+            background-color: var(--bg-panel);
+            border: 1px solid var(--border-subtle);
+            padding: 0.55rem 0.85rem;
+            border-radius: 8px;
+            width: 100%;
+        }
+
+        #game-message {
+            margin: 0;
+            font-weight: 700;
+            font-size: 1.05rem;
+            color: var(--accent-bright);
+        }
+
+        #sub-message {
+            margin: 0.2rem 0 0;
+            font-size: 0.85rem;
+            color: #d1d5db;
+        }
+
+        .game-board {
+            display: grid;
+            grid-template-areas:
+                ". player2 ."
+                "player1 pot player3"
+                ". player0 .";
+            grid-template-columns: 270px 1fr 270px;
+            grid-template-rows: auto 1fr auto;
+            gap: 0.85rem;
+            height: 100%;
+            width: 100%;
+            padding: 1rem 1rem 1rem 270px;
+            position: relative;
+        }
+
+        .game-board.two-player {
+            grid-template-areas:
+                "player2"
+                "pot"
+                "player0";
+            grid-template-columns: 1fr;
+            grid-template-rows: auto 1fr auto;
+            padding: 1rem 270px;
+        }
+
+        .player-area {
+            border-radius: var(--border-radius);
+            padding: 0.65rem 0.85rem;
+            min-height: 152px;
+            z-index: 10;
+            transition: box-shadow 0.25s ease, background-color 0.25s ease, border-color 0.25s ease;
+            background-color: rgba(17, 24, 39, 0.58);
+            border: 1px solid rgba(75, 85, 99, 0.5);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .player-area.active {
+            box-shadow: 0 0 18px 4px rgba(250, 204, 21, 0.55);
+            background-color: rgba(55, 65, 81, 0.65);
+            border-color: rgba(250, 204, 21, 0.75);
+        }
+
+        .player-header {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.45rem;
+            margin-bottom: 0.5rem;
+            font-weight: 700;
+            font-size: 0.95rem;
+        }
+
+        .player-team-badge {
+            font-size: 0.72rem;
+            padding: 0.1rem 0.4rem;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.08);
+            color: #d1d5db;
+            font-weight: 500;
+        }
+
+        #seat-0-area { grid-area: player0; justify-self: center; min-width: min(370px, 100%); }
+        #seat-1-area { grid-area: player1; align-self: center; }
+        #seat-2-area { grid-area: player2; justify-self: center; min-width: min(370px, 100%); }
+        #seat-3-area { grid-area: player3; align-self: center; }
+        #pot-area {
+            grid-area: pot;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 0.45rem;
+            min-height: 170px;
+        }
+
+        #pot {
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 155px;
+            border: 2px dashed #4b5563;
+            border-radius: var(--border-radius);
+            padding: 1rem;
+            background: radial-gradient(circle at center, rgba(16, 185, 129, 0.1), rgba(0, 0, 0, 0.25));
+            width: 100%;
+            height: 100%;
+            max-width: 520px;
+            max-height: 240px;
+        }
+
+        #pot .card-canvas {
+            position: absolute;
+            cursor: default;
+        }
+
+        #pot-status {
+            font-size: 0.82rem;
+            color: var(--text-muted);
+            text-align: center;
+            min-height: 1.2em;
+        }
+
+        .hand {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.45rem;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            min-height: var(--card-height);
+        }
+
+        .card-canvas {
+            width: var(--card-width);
+            height: var(--card-height);
+            border-radius: 6px;
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.38);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            flex-shrink: 0;
+            user-select: none;
+        }
+
+        .card-canvas.playable {
+            cursor: pointer;
+        }
+
+        .card-canvas.playable:hover,
+        .card-canvas.playable:focus-visible {
+            transform: translateY(-10px) scale(1.05);
+            box-shadow: 0 10px 20px rgba(250, 204, 21, 0.35);
+            outline: 2px solid var(--accent-bright);
+            z-index: 20;
+        }
+
+        .dealer-chip {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background-color: var(--accent);
+            color: #111827;
+            border-radius: 50%;
+            width: 22px;
+            height: 22px;
+            font-size: 12px;
+            font-weight: 900;
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        #deck-indicator {
+            position: absolute;
+            bottom: 1rem;
+            right: 1rem;
+            width: calc(var(--card-width) + 14px);
+            height: calc(var(--card-height) + 28px);
+            z-index: 25;
+        }
+
+        .deck-layer {
+            position: absolute;
+            width: var(--card-width);
+            height: var(--card-height);
+            border-radius: 6px;
+            background-color: #d1d5db;
+            border: 1px solid #4b5563;
+        }
+
+        .deck-count-badge {
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(17, 24, 39, 0.9);
+            border: 1px solid var(--border-strong);
+            color: var(--accent-bright);
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.72rem;
+            padding: 0.1rem 0.45rem;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+
+        #marquee {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.5);
+            font-family: 'Orbitron', sans-serif;
+            font-size: clamp(2rem, 8vw, 4.75rem);
+            font-weight: 900;
+            color: var(--accent-bright);
+            text-shadow: 0 0 14px rgba(252, 211, 77, 0.55), 0 4px 20px rgba(0, 0, 0, 0.85);
+            z-index: 160;
+            pointer-events: none;
+            opacity: 0;
+            transition: transform 0.35s cubic-bezier(0.18, 0.89, 0.32, 1.28), opacity 0.35s ease-out;
+            white-space: nowrap;
+        }
+
+        #marquee.show {
+            transform: translate(-50%, -50%) scale(1);
+            opacity: 1;
+        }
+
+        #fireworks-container {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            overflow: hidden;
+            z-index: 170;
+        }
+
+        .firework-card {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transition: transform 1.5s cubic-bezier(.62, .28, .23, .99), opacity 1.5s ease-out;
+        }
+
+        /* Responsive Layout (keeps ALL 4 players visible on narrow viewports!) */
+        @media (max-width: 1120px) {
+            :root {
+                --card-width: 64px;
+                --card-height: 88px;
+            }
+
+            #game-wrapper {
+                flex-direction: column;
+            }
+
+            #side-panels {
+                position: static;
+                width: 100%;
+                flex-direction: row;
+                justify-content: center;
+                padding: 0.45rem 0.5rem 0;
+                gap: 0.5rem;
+            }
+
+            .ui-panel {
+                width: auto;
+                flex: 1 1 0;
+                max-width: 280px;
+                padding: 0.4rem 0.5rem;
+            }
+
+            .score-table {
+                font-size: 0.72rem;
+                grid-template-columns: 14px 1fr 1fr 1fr;
+            }
+
+            .score-table .tally { font-size: 0.85rem; min-height: 16px; }
+            .score-table .total { font-size: 0.95rem; }
+
+            #top-right-hud {
+                position: static;
+                flex-direction: row;
+                justify-content: space-between;
+                align-items: center;
+                max-width: none;
+                padding: 0.35rem 0.5rem;
+            }
+
+            #message-area {
+                text-align: left;
+                width: auto;
+                flex: 1;
+            }
+
+            .game-board,
+            .game-board.two-player {
+                padding: 0.4rem;
+                gap: 0.4rem;
+                height: calc(100% - 58px);
+            }
+
+            .game-board {
+                grid-template-columns: 1fr 1.2fr 1fr;
+            }
+
+            #seat-0-area, #seat-2-area {
+                min-width: 0;
+                width: 100%;
+            }
+
+            .player-area {
+                min-height: 110px;
+                padding: 0.4rem;
+            }
+
+            #deck-indicator {
+                bottom: 0.5rem;
+                right: 0.5rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <img id="card-sprite-sheet" class="hidden" src="cards.png" alt="Card Sprite Sheet">
+
+    <div id="splash-screen" role="button" tabindex="0" aria-label="Click to enter Hockey: The Card Game">
+        <img src="hockey.png" alt="Hockey: The Card Game">
+        <div class="splash-hint font-orbitron">Click or press any key to continue</div>
+    </div>
+
+    <div id="setup-modal" class="modal hidden" role="dialog" aria-labelledby="setup-title">
+        <div class="modal-card">
+            <h1 id="setup-title" class="modal-title font-orbitron">Hockey: The Card Game</h1>
+            <div class="form-stack">
+                <div>
+                    <label for="game-mode" class="form-label">Game Mode:</label>
+                    <select id="game-mode" class="form-select">
+                        <option value="1h1a">1 Human vs 1 AI</option>
+                        <option value="2h">2 Humans (Pass &amp; Play)</option>
+                        <option value="2h2a">2 Humans vs 2 AI</option>
+                        <option value="1h1a_vs_2a" selected>1 Human &amp; 1 AI vs 2 AI</option>
+                        <option value="2a">2 AI Players (Watch)</option>
+                        <option value="4a">4 AI Players (Watch)</option>
+                    </select>
+                </div>
+                <div id="ai-difficulty-container" class="form-stack"></div>
+            </div>
+            <div class="btn-row">
+                <button id="start-game-btn" type="button" class="btn btn-primary">Start New Series</button>
+                <button id="show-rules-btn" type="button" class="btn btn-secondary">Official Rules</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="rules-modal" class="modal hidden" role="dialog" aria-labelledby="rules-title">
+        <div class="modal-card">
+            <h2 id="rules-title" class="modal-title font-orbitron">Hockey: Official Rules &amp; Strategy</h2>
+            <div id="rules-content" class="rules-body">
+                <p>Hockey is a fast-paced Atlantic Canadian / Newfoundland trick-matching card game for 2 or 4 players.</p>
+
+                <h3>1. Overview</h3>
+                <ul>
+                    <li><strong>Players:</strong> 2 or 4 players.</li>
+                    <li><strong>Deck:</strong> Standard 52-card deck. All 52 cards are collected and reshuffled before each new period.</li>
+                    <li><strong>Objective:</strong> 1) Score the most points over three &ldquo;periods&rdquo; (rounds). 2) Win best-of-7 series (first team to 4 game wins).</li>
+                    <li><strong>Teams (4 Players):</strong> Players sitting opposite each other form a team (Team A vs Team B). Points are scored for the team.</li>
+                </ul>
+
+                <h3>2. The Deal</h3>
+                <p>One player is chosen as the first dealer. The deal rotates clockwise (to the left) for each new period and each round of overtime.</p>
+                <p>The dealer deals cards one at a time, clockwise, face down to each player, and then 1 card face up into the pot. This continues until each player and the initial pot have 4 cards. The player to the dealer&rsquo;s left plays first.</p>
+
+                <h4>2.1. Special Conditions for the Initial Pot</h4>
+                <ul>
+                    <li><strong>No Jacks:</strong> A Jack cannot be one of the initial 4 cards in the pot.</li>
+                    <li><strong>No Duplicates:</strong> There cannot be duplicate ranks (e.g., two 7s or two Kings) in the initial pot.</li>
+                </ul>
+                <p>Any Jack or duplicate drawn for the initial pot is immediately re-inserted randomly into the deck and replaced until the pot has 4 unique non-Jack cards.</p>
+
+                <h4>2.2. Change of Dealer</h4>
+                <p>At the end of a period, the deal passes clockwise to the next player. At the end of a game, the deal passes to the losing team (preferring the player who has dealt the least).</p>
+
+                <h3>3. The Period (Gameplay)</h3>
+                <p>A period consists of playing through the entire 52-card deck once. When all players have played their 4 cards, the dealer deals another hand of 4 cards clockwise to each player from the remaining deck until the deck is empty. Cleared cards go to the discard pile for the remainder of the period.</p>
+
+                <h4>3.1. Turn Progression</h4>
+                <p>Play always proceeds clockwise to the next player — a player never plays twice in a row, even after scoring or causing a breakaway. Every card played is placed on top of the pot.</p>
+
+                <h4>3.2. Scoring a Point (GOAL!)</h4>
+                <p>A team scores a point <strong>only</strong> when a player plays a card matching the rank of the <strong>single card</strong> already in the pot (pot has exactly 1 card before the play). The two matched cards are cleared to the discard pile, and the next player starts a new empty pot.</p>
+
+                <h4>3.3. &ldquo;Breakaways&rdquo; (Clearing the Pot)</h4>
+                <p>A breakaway clears the pot to the discard pile with no score, and the next player starts a new empty pot. A breakaway happens in two ways:</p>
+                <ol>
+                    <li><strong>Matching a Full Pot:</strong> Playing a card that matches the rank of the top card when the pot contains <strong>2 or more cards</strong>.</li>
+                    <li><strong>Playing a Jack:</strong> Playing a Jack <strong>always</strong> causes a breakaway, regardless of what is in the pot (even on an empty pot). A Jack can never score a point.</li>
+                </ol>
+
+                <h3>4. Basic Strategy</h3>
+                <ul>
+                    <li><strong>Card Counting:</strong> Track played ranks! If three Aces have been seen, the fourth Ace is a 100% safe lead into an empty pot because nobody can match it.</li>
+                    <li><strong>Jacks are Power Cards:</strong> Use Jacks to clear dangerous pots or force the next opponent to lead into an empty pot, setting up your partner (or yourself in 2-player) to score!</li>
+                    <li><strong>Shortcuts:</strong> Press <code>`</code> (backtick) to toggle Debug Reveal mode (face-up hands + tooltips), or <code>!</code> to trigger card fireworks.</li>
+                </ul>
+
+                <h3>5. Winning &amp; Overtime (&ldquo;Sudden Death&rdquo;)</h3>
+                <p>The team with the most points after 3 periods wins the game. First team to win 4 games wins the 7-game series.</p>
+                <p>If tied after 3 periods, play enters <strong>Sudden Death Overtime</strong>: the deal rotates clockwise, a fresh period is dealt, and the first team to score a single point immediately wins the game. If an overtime period ends scoreless, another overtime period is dealt until a winner is decided.</p>
+            </div>
+            <div class="btn-row">
+                <button id="close-rules-btn" type="button" class="btn btn-danger">Close Rules</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="game-over-modal" class="modal hidden" role="dialog" aria-labelledby="game-over-message">
+        <div class="modal-card" style="text-align: center; max-width: 500px;">
+            <h2 id="game-over-message" class="modal-title font-orbitron">Game Over!</h2>
+            <p id="game-over-submessage" style="font-size: 1.05rem; margin-bottom: 1rem; color: #e5e7eb;"></p>
+            <div class="btn-row">
+                <button id="next-game-btn" type="button" class="btn btn-blue">Next Game</button>
+                <button id="play-again-btn" type="button" class="btn btn-primary">New Series</button>
+                <button id="home-btn" type="button" class="btn btn-secondary">Main Menu</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="game-wrapper" class="hidden">
+        <div id="side-panels">
+            <div id="scoreboard-container" class="ui-panel">
+                <div id="period-scoreboard" class="score-table"></div>
+            </div>
+            <div id="series-tracker" class="ui-panel">
+                <div id="series-scoreboard" class="score-table"></div>
+            </div>
+        </div>
+
+        <div id="game-container">
+            <div id="top-right-hud">
+                <div id="hud-controls">
+                    <button id="hud-speed-btn" type="button" class="btn btn-secondary btn-small" title="Toggle animation &amp; AI speed">Speed: Normal</button>
+                    <button id="hud-debug-btn" type="button" class="btn btn-secondary btn-small" title="Toggle reveal all hands (`)">Peek: Off</button>
+                    <button id="hud-rules-btn" type="button" class="btn btn-secondary btn-small">Rules</button>
+                    <button id="hud-menu-btn" type="button" class="btn btn-secondary btn-small">Menu</button>
+                </div>
+                <div id="message-area">
+                    <p id="game-message">Welcome to Hockey!</p>
+                    <p id="sub-message">Setting up the game...</p>
+                </div>
+            </div>
+
+            <div id="deck-indicator" aria-label="Remaining deck"></div>
+            <div class="game-board"></div>
+            <div id="marquee" aria-live="polite"></div>
+            <div id="fireworks-container"></div>
+        </div>
+    </div>
+
+    <script type="module">
+        import {
+            GAME_MODES,
+            SUITS,
+            RANKS,
+            SPRITE_CARD_WIDTH,
+            SPRITE_CARD_HEIGHT,
+            createSeriesState,
+            resetForNextGame,
+            startPeriod as engineStartPeriod,
+            playCard as enginePlayCard,
+            dealNextRound as engineDealNextRound,
+            finishPeriod as engineFinishPeriod,
+            chooseAIMove,
+            shouldShowPlayerHand,
+            getCardSpriteCoords,
+            formatCardName,
+            getPeriodLabel,
+            getPeriodTitle,
+        } from './hockey-engine.js';
+
+        const delay = (ms) => new Promise((res) => setTimeout(res, ms));
+
+        const Game = {
+            state: null,
+            sessionToken: 0,
+            aiTimerId: null,
+            marqueeTimerId: null,
+            inputLocked: false,
+            fastMode: false,
+            spriteSheetLoaded: false,
+            splashDismissed: false,
+            minTimePassed: false,
+            // During deal animation, tracks how many cards in each player's hand / pot are visible so far
+            visibleCounts: null,
+
+            config: {
+                aiDelayNormal: 1000,
+                aiDelayFast: 220,
+                dealStepNormal: 55,
+                dealStepFast: 12,
+                dealFlightNormal: 260,
+                dealFlightFast: 70,
+                playFlightNormal: 300,
+                playFlightFast: 80,
+                postPlayNormal: 500,
+                postPlayFast: 140,
+            },
+
+            elements: {},
+
+            timing(key) {
+                return this.fastMode ? this.config[`${key}Fast`] : this.config[`${key}Normal`];
+            },
+
+            init() {
+                this.elements = {
+                    splashScreen: document.getElementById('splash-screen'),
+                    setupModal: document.getElementById('setup-modal'),
+                    rulesModal: document.getElementById('rules-modal'),
+                    showRulesBtn: document.getElementById('show-rules-btn'),
+                    closeRulesBtn: document.getElementById('close-rules-btn'),
+                    gameOverModal: document.getElementById('game-over-modal'),
+                    gameWrapper: document.getElementById('game-wrapper'),
+                    gameContainer: document.getElementById('game-container'),
+                    gameModeSelect: document.getElementById('game-mode'),
+                    aiDifficultyContainer: document.getElementById('ai-difficulty-container'),
+                    startGameBtn: document.getElementById('start-game-btn'),
+                    playAgainBtn: document.getElementById('play-again-btn'),
+                    nextGameBtn: document.getElementById('next-game-btn'),
+                    homeBtn: document.getElementById('home-btn'),
+                    hudSpeedBtn: document.getElementById('hud-speed-btn'),
+                    hudDebugBtn: document.getElementById('hud-debug-btn'),
+                    hudRulesBtn: document.getElementById('hud-rules-btn'),
+                    hudMenuBtn: document.getElementById('hud-menu-btn'),
+                    periodScoreboard: document.getElementById('period-scoreboard'),
+                    seriesScoreboard: document.getElementById('series-scoreboard'),
+                    deckIndicator: document.getElementById('deck-indicator'),
+                    mainMessage: document.getElementById('game-message'),
+                    subMessage: document.getElementById('sub-message'),
+                    gameOverMessage: document.getElementById('game-over-message'),
+                    gameOverSubMessage: document.getElementById('game-over-submessage'),
+                    potArea: null,
+                    potStatus: null,
+                    gameBoard: document.querySelector('.game-board'),
+                    spriteSheetImg: document.getElementById('card-sprite-sheet'),
+                    marquee: document.getElementById('marquee'),
+                    fireworksContainer: document.getElementById('fireworks-container'),
+                };
+
+                this.elements.gameModeSelect.addEventListener('change', () => this.updateAiSelectors());
+                this.elements.startGameBtn.addEventListener('click', () => this.startNewSeries());
+                this.elements.playAgainBtn.addEventListener('click', () => this.startNewSeries());
+                this.elements.nextGameBtn.addEventListener('click', () => this.startNextGame());
+                this.elements.showRulesBtn.addEventListener('click', () => this.ui.showRules());
+                this.elements.hudRulesBtn.addEventListener('click', () => this.ui.showRules());
+                this.elements.closeRulesBtn.addEventListener('click', () => this.elements.rulesModal.classList.add('hidden'));
+                this.elements.homeBtn.addEventListener('click', () => this.returnToMenu());
+                this.elements.hudMenuBtn.addEventListener('click', () => this.returnToMenu());
+
+                this.elements.hudSpeedBtn.addEventListener('click', () => {
+                    this.fastMode = !this.fastMode;
+                    this.elements.hudSpeedBtn.textContent = this.fastMode ? 'Speed: Fast' : 'Speed: Normal';
+                });
+
+                this.elements.hudDebugBtn.addEventListener('click', () => this.toggleDebugMode());
+
+                const dismissSplash = () => {
+                    this.minTimePassed = true;
+                    this.ui.tryShowSetup(true);
+                };
+                this.elements.splashScreen.addEventListener('click', dismissSplash);
+
+                document.addEventListener('keydown', (e) => {
+                    if (!this.splashDismissed) {
+                        dismissSplash();
+                        return;
+                    }
+                    if (e.key === 'Escape' && !this.elements.rulesModal.classList.contains('hidden')) {
+                        this.elements.rulesModal.classList.add('hidden');
+                        return;
+                    }
+                    if (e.key === '`') {
+                        this.toggleDebugMode();
+                    }
+                    if (e.key === '!') {
+                        this.ui.animateSeriesWin();
+                    }
+                });
+
+                // Splash auto-dismiss after 1.2s once sprite sheet loads (or fallback if image fails)
+                setTimeout(() => {
+                    this.minTimePassed = true;
+                    this.ui.tryShowSetup();
+                }, 1200);
+
+                const loadImage = (imgEl) => new Promise((resolve) => {
+                    if (imgEl.complete && imgEl.naturalHeight !== 0) return resolve(true);
+                    imgEl.onload = () => resolve(true);
+                    imgEl.onerror = () => resolve(false);
+                });
+
+                const splashImg = this.elements.splashScreen.querySelector('img');
+                Promise.all([loadImage(splashImg), loadImage(this.elements.spriteSheetImg)]).then(([, cardsOk]) => {
+                    this.spriteSheetLoaded = cardsOk;
+                    this.ui.tryShowSetup();
+                });
+
+                this.updateAiSelectors();
+            },
+
+            cancelPendingWork() {
+                this.sessionToken++;
+                if (this.aiTimerId !== null) {
+                    clearTimeout(this.aiTimerId);
+                    this.aiTimerId = null;
+                }
+                this.inputLocked = false;
+                this.visibleCounts = null;
+            },
+
+            toggleDebugMode() {
+                if (!this.state) return;
+                this.state.debugMode = !this.state.debugMode;
+                this.elements.hudDebugBtn.textContent = this.state.debugMode ? 'Peek: On' : 'Peek: Off';
+                this.ui.updateAllPlayerHands();
+            },
+
+            returnToMenu() {
+                this.cancelPendingWork();
+                this.elements.gameOverModal.classList.add('hidden');
+                this.elements.gameWrapper.classList.add('hidden');
+                this.elements.setupModal.classList.remove('hidden');
+            },
+
+            updateAiSelectors() {
+                const gameMode = this.elements.gameModeSelect.value;
+                const modeDef = GAME_MODES[gameMode] || GAME_MODES['1h1a_vs_2a'];
+                const aiContainer = this.elements.aiDifficultyContainer;
+                aiContainer.innerHTML = '';
+
+                modeDef.aiSlots.forEach((ai) => {
+                    const wrapper = document.createElement('div');
+                    wrapper.innerHTML = `
+                        <label for="${ai.id}" class="form-label">${ai.name} Difficulty:</label>
+                        <select id="${ai.id}" class="form-select">
+                            <option value="easy">Easy</option>
+                            <option value="medium" selected>Medium</option>
+                            <option value="expert">Expert</option>
+                        </select>`;
+                    aiContainer.appendChild(wrapper);
+                });
+            },
+
+            startNewSeries() {
+                this.cancelPendingWork();
+                const gameMode = this.elements.gameModeSelect.value;
+                const modeDef = GAME_MODES[gameMode] || GAME_MODES['1h1a_vs_2a'];
+                const difficulties = modeDef.aiSlots.map((slot) => {
+                    const el = document.getElementById(slot.id);
+                    return el ? el.value : 'medium';
+                });
+
+                this.state = createSeriesState(gameMode, difficulties);
+                this.elements.hudDebugBtn.textContent = this.state.debugMode ? 'Peek: On' : 'Peek: Off';
+                this.launchCurrentGame();
+            },
+
+            startNextGame() {
+                if (!this.state) return;
+                this.cancelPendingWork();
+                resetForNextGame(this.state);
+                this.launchCurrentGame();
+            },
+
+            launchCurrentGame() {
+                this.elements.setupModal.classList.add('hidden');
+                this.elements.gameOverModal.classList.add('hidden');
+                this.elements.gameWrapper.classList.remove('hidden');
+
+                this.ui.renderBoard();
+                this.ui.updateScorecard();
+                this.ui.updateSeriesTracker();
+                this.runPeriod();
+            },
+
+            async runPeriod() {
+                const token = this.sessionToken;
+                this.inputLocked = true;
+
+                const { dealSequence } = engineStartPeriod(this.state);
+                this.ui.updateMessage(getPeriodTitle(this.state.period), 'Face-off! Dealing cards...');
+                this.ui.updateScorecard();
+                this.ui.updateActivePlayer();
+
+                // Prepare progressive visibility during deal animation
+                this.visibleCounts = { pot: 0, players: {} };
+                this.state.players.forEach((p) => { this.visibleCounts.players[p.id] = 0; });
+                this.ui.updateAllPlayerHands();
+                this.ui.updatePot();
+
+                // Deck indicator starts full and shrinks as each card leaves
+                const totalDealt = dealSequence.length;
+                for (let idx = 0; idx < totalDealt; idx++) {
+                    if (token !== this.sessionToken) return;
+                    const step = dealSequence[idx];
+                    const remainingVisual = this.state.deck.length + (totalDealt - idx - 1);
+                    this.ui.updateDeckIndicator(remainingVisual);
+
+                    await this.ui.animateCardDeal(step, token);
+                    if (token !== this.sessionToken) return;
+
+                    if (step.type === 'player') {
+                        this.visibleCounts.players[step.playerId]++;
+                        this.ui.updatePlayerHand(step.playerId);
+                    } else {
+                        this.visibleCounts.pot++;
+                        this.ui.updatePot();
+                    }
+                }
+
+                this.visibleCounts = null;
+                this.ui.updateDeckIndicator(this.state.deck.length);
+                this.ui.updateAllPlayerHands();
+                this.ui.updatePot();
+
+                this.inputLocked = false;
+                this.beginTurn(token);
+            },
+
+            beginTurn(token = this.sessionToken) {
+                if (token !== this.sessionToken || !this.state || this.state.gamePhase !== 'playing') return;
+
+                const player = this.state.players[this.state.currentPlayerIndex];
+                this.inputLocked = !player.isHuman;
+                this.ui.updateActivePlayer();
+                this.ui.updateAllPlayerHands();
+                this.ui.updatePotStatus();
+
+                if (player.isHuman) {
+                    this.ui.updateMessage(`${player.name}'s Turn`, 'Select a card to play.');
+                } else {
+                    this.ui.updateMessage(`${player.name}'s Turn`, 'Thinking...');
+                    const chosen = chooseAIMove(this.state, player.id);
+                    if (!chosen) return;
+                    this.aiTimerId = setTimeout(() => {
+                        this.aiTimerId = null;
+                        if (token !== this.sessionToken) return;
+                        this.handleMove(player.id, chosen.id, token);
+                    }, this.timing('aiDelay'));
+                }
+            },
+
+            async handleMove(playerId, cardId, token = this.sessionToken) {
+                if (token !== this.sessionToken || !this.state || this.state.gamePhase !== 'playing') return;
+                const player = this.state.players[this.state.currentPlayerIndex];
+                if (!player || player.id !== playerId) return;
+                if (player.isHuman && this.inputLocked) return;
+
+                this.inputLocked = true;
+                const cardObj = player.hand.find((c) => c.id === cardId);
+                if (!cardObj) {
+                    this.inputLocked = false;
+                    return;
+                }
+
+                // Disable further clicks immediately and animate flight from player seat to pot
+                this.ui.disableAllPlayableCards();
+                const potBefore = this.state.pot.slice();
+
+                const result = enginePlayCard(this.state, playerId, cardId);
+                if (!result.ok) {
+                    this.inputLocked = false;
+                    this.ui.updateAllPlayerHands();
+                    return;
+                }
+
+                this.ui.updatePlayerHand(playerId);
+                await this.ui.animatePlayCard(result.card, player.seat, token);
+                if (token !== this.sessionToken) return;
+
+                // Briefly show played card on top of pot before any score/breakaway sweep
+                if (result.outcome === 'score' || result.outcome === 'breakaway') {
+                    this.ui.renderPotCards([...potBefore, result.card]);
+                    await delay(this.timing('postPlay'));
+                    if (token !== this.sessionToken) return;
+                } else {
+                    this.ui.updatePot();
+                    await delay(this.timing('postPlay') * 0.5);
+                    if (token !== this.sessionToken) return;
+                }
+
+                if (result.outcome === 'score') {
+                    this.ui.updateScorecard();
+                    if (result.suddenDeath) {
+                        this.ui.showMarquee('SUDDEN DEATH!');
+                        await this.ui.animateClearPot();
+                        this.ui.updatePot();
+                        await delay(this.fastMode ? 400 : 1200);
+                        if (token !== this.sessionToken) return;
+                        this.showGameOver(result.winnerTeam, result.seriesWinner);
+                        return;
+                    }
+                    this.ui.showMarquee('SCORE!');
+                    await this.ui.animateClearPot();
+                    if (token !== this.sessionToken) return;
+                    this.ui.updatePot();
+                } else if (result.outcome === 'breakaway') {
+                    this.ui.showMarquee('Breakaway!');
+                    await this.ui.animateClearPot();
+                    if (token !== this.sessionToken) return;
+                    this.ui.updatePot();
+                }
+
+                if (result.needsRedeal) {
+                    await this.runRedeal(token);
+                } else if (result.periodOver) {
+                    await this.runEndPeriod(token);
+                } else {
+                    this.beginTurn(token);
+                }
+            },
+
+            async runRedeal(token) {
+                if (token !== this.sessionToken) return;
+                this.ui.updateMessage('New Hands', 'Dealing 4 fresh cards...');
+                await delay(this.fastMode ? 250 : 900);
+                if (token !== this.sessionToken) return;
+
+                const { dealSequence } = engineDealNextRound(this.state);
+                this.visibleCounts = { pot: this.state.pot.length, players: {} };
+                this.state.players.forEach((p) => { this.visibleCounts.players[p.id] = 0; });
+                this.ui.updateAllPlayerHands();
+
+                const totalDealt = dealSequence.length;
+                for (let idx = 0; idx < totalDealt; idx++) {
+                    if (token !== this.sessionToken) return;
+                    const step = dealSequence[idx];
+                    const remainingVisual = this.state.deck.length + (totalDealt - idx - 1);
+                    this.ui.updateDeckIndicator(remainingVisual);
+
+                    await this.ui.animateCardDeal(step, token);
+                    if (token !== this.sessionToken) return;
+
+                    this.visibleCounts.players[step.playerId]++;
+                    this.ui.updatePlayerHand(step.playerId);
+                }
+
+                this.visibleCounts = null;
+                this.ui.updateDeckIndicator(this.state.deck.length);
+                this.ui.updateAllPlayerHands();
+                this.beginTurn(token);
+            },
+
+            async runEndPeriod(token) {
+                if (token !== this.sessionToken) return;
+                const periodTitle = getPeriodTitle(this.state.period);
+                this.ui.showMarquee(`${periodTitle} Over`);
+                this.ui.updateMessage(
+                    `${periodTitle} Over!`,
+                    `Score: Team A ${this.state.scores.A} – Team B ${this.state.scores.B}`
+                );
+
+                await this.ui.animateClearPot();
+                const transition = engineFinishPeriod(this.state);
+                this.ui.updatePot();
+                await delay(this.fastMode ? 500 : 2000);
+                if (token !== this.sessionToken) return;
+
+                if (transition.status === 'gameOver') {
+                    this.showGameOver(transition.winnerTeam, transition.seriesWinner);
+                    return;
+                }
+
+                if (transition.enteringOvertime) {
+                    this.ui.showMarquee('OVERTIME!');
+                    this.ui.updateMessage('Tied Game!', 'Entering Sudden Death Overtime!');
+                    await delay(this.fastMode ? 450 : 1400);
+                    if (token !== this.sessionToken) return;
+                }
+
+                this.runPeriod();
+            },
+
+            showGameOver(winnerTeam, seriesWinner) {
+                this.ui.updateScorecard();
+                this.ui.updateSeriesTracker();
+
+                if (seriesWinner) {
+                    this.ui.showMarquee(`Team ${winnerTeam} Wins Series!`);
+                    this.elements.gameOverMessage.textContent = `Team ${winnerTeam} Wins the Series!`;
+                    this.elements.nextGameBtn.classList.add('hidden');
+                    this.ui.animateSeriesWin();
+                } else {
+                    const completedGameNum = this.state.seriesHistory.length;
+                    this.ui.showMarquee(`Team ${winnerTeam} Wins!`);
+                    this.elements.gameOverMessage.textContent = `Team ${winnerTeam} Wins Game ${completedGameNum}!`;
+                    this.elements.nextGameBtn.classList.remove('hidden');
+                }
+
+                this.elements.gameOverSubMessage.textContent =
+                    `Final Score: Team A ${this.state.scores.A} – Team B ${this.state.scores.B} ` +
+                    `(Series: A ${this.state.seriesWins.A} – B ${this.state.seriesWins.B})`;
+                this.elements.gameOverModal.classList.remove('hidden');
+            },
+
+            ui: {
+                tryShowSetup(force = false) {
+                    if (Game.splashDismissed) return;
+                    if (force || Game.minTimePassed) {
+                        Game.splashDismissed = true;
+                        Game.elements.splashScreen.style.opacity = '0';
+                        setTimeout(() => {
+                            Game.elements.splashScreen.classList.add('hidden');
+                            Game.elements.setupModal.classList.remove('hidden');
+                        }, force ? 120 : 450);
+                    }
+                },
+
+                showRules() {
+                    Game.elements.rulesModal.classList.remove('hidden');
+                },
+
+                renderBoard() {
+                    const board = Game.elements.gameBoard;
+                    board.innerHTML = '';
+                    board.classList.toggle('two-player', Game.state.players.length === 2);
+
+                    Game.state.players.forEach((player) => {
+                        const playerArea = document.createElement('div');
+                        playerArea.id = `seat-${player.seat}-area`;
+                        playerArea.className = 'player-area';
+                        playerArea.dataset.playerId = String(player.id);
+
+                        const teamColor = player.team === 'A' ? 'var(--team-a-color)' : 'var(--team-b-color)';
+                        playerArea.innerHTML = `
+                            <div class="player-header">
+                                <span style="color: ${teamColor};">${player.name}</span>
+                                <span class="player-team-badge">Team ${player.team}</span>
+                                <span id="dealer-chip-${player.id}" class="dealer-chip hidden" title="Dealer">D</span>
+                            </div>
+                            <div id="player-${player.id}-hand" class="hand"></div>
+                        `;
+                        board.appendChild(playerArea);
+                    });
+
+                    const potArea = document.createElement('div');
+                    potArea.id = 'pot-area';
+                    potArea.innerHTML = '<div id="pot"></div><div id="pot-status"></div>';
+                    board.appendChild(potArea);
+                    Game.elements.potArea = document.getElementById('pot');
+                    Game.elements.potStatus = document.getElementById('pot-status');
+                },
+
+                renderCard(card, faceUp = true) {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = SPRITE_CARD_WIDTH;
+                    canvas.height = SPRITE_CARD_HEIGHT;
+                    canvas.className = 'card-canvas';
+                    if (card && card.id) {
+                        canvas.dataset.cardId = card.id;
+                    }
+
+                    if (faceUp && card && card.rank) {
+                        canvas.setAttribute('aria-label', formatCardName(card));
+                        if (Game.state?.debugMode) {
+                            canvas.title = formatCardName(card);
+                        }
+                    }
+
+                    const ctx = canvas.getContext('2d');
+                    if (Game.spriteSheetLoaded && Game.elements.spriteSheetImg.naturalWidth > 0) {
+                        const { sx, sy, width, height } = getCardSpriteCoords(card, faceUp);
+                        ctx.drawImage(Game.elements.spriteSheetImg, sx, sy, width, height, 0, 0, width, height);
+                    } else {
+                        // Crisp vector fallback if cards.png fails to load
+                        ctx.fillStyle = faceUp ? '#ffffff' : '#1e3a8a';
+                        ctx.fillRect(0, 0, SPRITE_CARD_WIDTH, SPRITE_CARD_HEIGHT);
+                        ctx.strokeStyle = '#374151';
+                        ctx.lineWidth = 2;
+                        ctx.strokeRect(1, 1, SPRITE_CARD_WIDTH - 2, SPRITE_CARD_HEIGHT - 2);
+                        if (faceUp && card) {
+                            ctx.fillStyle = (card.suit === '♥' || card.suit === '♦') ? '#dc2626' : '#111827';
+                            ctx.font = 'bold 24px sans-serif';
+                            ctx.fillText(card.rank, 8, 28);
+                            ctx.font = '26px sans-serif';
+                            ctx.fillText(card.suit, 28, 72);
+                        }
+                    }
+                    return canvas;
+                },
+
+                disableAllPlayableCards() {
+                    document.querySelectorAll('.card-canvas.playable').forEach((el) => {
+                        el.classList.remove('playable');
+                        el.onclick = null;
+                    });
+                },
+
+                updateAllPlayerHands() {
+                    if (!Game.state) return;
+                    Game.state.players.forEach((p) => this.updatePlayerHand(p.id));
+                },
+
+                updatePlayerHand(playerId) {
+                    const player = Game.state.players.find((p) => p.id === playerId);
+                    if (!player) return;
+                    const handEl = document.getElementById(`player-${playerId}-hand`);
+                    if (!handEl) return;
+
+                    handEl.innerHTML = '';
+                    const limit = Game.visibleCounts ? Game.visibleCounts.players[playerId] : player.hand.length;
+                    const isCurrent = Game.state.players[Game.state.currentPlayerIndex]?.id === player.id;
+                    const showFace = shouldShowPlayerHand(Game.state, player);
+                    const canClick =
+                        player.isHuman &&
+                        isCurrent &&
+                        !Game.inputLocked &&
+                        Game.state.gamePhase === 'playing' &&
+                        !Game.visibleCounts;
+
+                    for (let i = 0; i < limit && i < player.hand.length; i++) {
+                        const card = player.hand[i];
+                        const cardEl = this.renderCard(card, showFace);
+                        if (canClick) {
+                            cardEl.classList.add('playable');
+                            cardEl.tabIndex = 0;
+                            cardEl.onclick = () => Game.handleMove(playerId, card.id);
+                            cardEl.onkeydown = (ev) => {
+                                if (ev.key === 'Enter' || ev.key === ' ') {
+                                    ev.preventDefault();
+                                    Game.handleMove(playerId, card.id);
+                                }
+                            };
+                        }
+                        handEl.appendChild(cardEl);
+                    }
+                },
+
+                renderPotCards(cards) {
+                    if (!Game.elements.potArea) return;
+                    Game.elements.potArea.innerHTML = '';
+                    cards.forEach((card, index) => {
+                        const cardEl = this.renderCard(card, true);
+                        const offsetX = (index - (cards.length - 1) / 2) * 22;
+                        const angle = ((card.id.charCodeAt(0) * 13 + index * 7) % 11) - 5;
+                        cardEl.style.transform = `translateX(${offsetX}px) rotate(${angle}deg)`;
+                        Game.elements.potArea.appendChild(cardEl);
+                    });
+                },
+
+                updatePot() {
+                    const limit = Game.visibleCounts ? Game.visibleCounts.pot : Game.state.pot.length;
+                    this.renderPotCards(Game.state.pot.slice(0, limit));
+                    this.updatePotStatus();
+                },
+
+                updatePotStatus() {
+                    if (!Game.elements.potStatus || !Game.state) return;
+                    const n = Game.state.pot.length;
+                    if (n === 0) {
+                        Game.elements.potStatus.textContent = 'Pot is empty — play any card to start.';
+                    } else if (n === 1) {
+                        const top = Game.state.pot[0];
+                        Game.elements.potStatus.textContent = `1 card in pot (${top.rank}${top.suit}) — match ${top.rank} to SCORE!`;
+                    } else {
+                        const top = Game.state.pot[n - 1];
+                        Game.elements.potStatus.textContent = `${n} cards in pot (top: ${top.rank}${top.suit}) — match ${top.rank} or play a Jack for Breakaway.`;
+                    }
+                },
+
+                updateActivePlayer() {
+                    document.querySelectorAll('.player-area').forEach((el) => el.classList.remove('active'));
+                    const current = Game.state.players[Game.state.currentPlayerIndex];
+                    if (current) {
+                        document.getElementById(`seat-${current.seat}-area`)?.classList.add('active');
+                    }
+
+                    document.querySelectorAll('.dealer-chip').forEach((el) => el.classList.add('hidden'));
+                    const dealer = Game.state.players[Game.state.dealerIndex];
+                    if (dealer) {
+                        document.getElementById(`dealer-chip-${dealer.id}`)?.classList.remove('hidden');
+                    }
+                },
+
+                updateScorecard() {
+                    const { periodScoreboard } = Game.elements;
+                    const { periodScores, scores, period } = Game.state;
+
+                    let html = `
+                        <div></div>
+                        <div class="header">Prd</div>
+                        <div class="header" style="color: var(--team-a-color);">A</div>
+                        <div class="header" style="color: var(--team-b-color);">B</div>`;
+
+                    for (let i = 0; i < periodScores.length; i++) {
+                        const indicator = i + 1 === period ? '►' : '';
+                        const periodLabel = getPeriodLabel(i + 1);
+                        const scoreA = periodScores[i] ? '|'.repeat(periodScores[i].A) : '';
+                        const scoreB = periodScores[i] ? '|'.repeat(periodScores[i].B) : '';
+                        html += `
+                            <div class="indicator">${indicator}</div>
+                            <div>${periodLabel}</div>
+                            <div class="tally" style="color: var(--team-a-color);">${scoreA}</div>
+                            <div class="tally" style="color: var(--team-b-color);">${scoreB}</div>`;
+                    }
+
+                    html += `
+                        <div></div>
+                        <div class="total">Total</div>
+                        <div class="total" style="color: var(--team-a-color);">${scores.A}</div>
+                        <div class="total" style="color: var(--team-b-color);">${scores.B}</div>`;
+
+                    periodScoreboard.innerHTML = html;
+                },
+
+                updateSeriesTracker() {
+                    const { seriesScoreboard } = Game.elements;
+                    const { seriesHistory, gameInSeries, seriesWinner } = Game.state;
+
+                    let html = `
+                        <div></div>
+                        <div class="header">Game</div>
+                        <div class="header" style="color: var(--team-a-color);">A</div>
+                        <div class="header" style="color: var(--team-b-color);">B</div>`;
+
+                    for (let i = 0; i < 7; i++) {
+                        const gameWinner = seriesHistory[i] || null;
+                        const winA = gameWinner === 'A' ? '✔' : '';
+                        const winB = gameWinner === 'B' ? '✔' : '';
+                        const isActiveGame = !seriesWinner && i + 1 === gameInSeries;
+                        html += `
+                            <div class="indicator">${isActiveGame ? '►' : ''}</div>
+                            <div>${i + 1}</div>
+                            <div class="series-wins">${winA}</div>
+                            <div class="series-wins">${winB}</div>`;
+                    }
+
+                    seriesScoreboard.innerHTML = html;
+                },
+
+                updateMessage(main, sub = '') {
+                    Game.elements.mainMessage.textContent = main;
+                    Game.elements.subMessage.textContent = sub;
+                },
+
+                updateDeckIndicator(remaining = Game.state?.deck.length ?? 0) {
+                    const deckEl = Game.elements.deckIndicator;
+                    deckEl.innerHTML = '';
+                    if (remaining <= 0) return;
+
+                    const numLayers = Math.min(8, Math.ceil(remaining / 5));
+                    for (let i = 0; i < numLayers; i++) {
+                        const layer = document.createElement('div');
+                        layer.className = 'deck-layer';
+                        layer.style.transform = `translate(${i}px, ${i}px)`;
+                        deckEl.appendChild(layer);
+                    }
+
+                    const topCard = this.renderCard(null, false);
+                    topCard.style.position = 'absolute';
+                    topCard.style.transform = `translate(${numLayers}px, ${numLayers}px)`;
+                    deckEl.appendChild(topCard);
+
+                    const badge = document.createElement('div');
+                    badge.className = 'deck-count-badge';
+                    badge.textContent = `${remaining} left`;
+                    deckEl.appendChild(badge);
+                },
+
+                async animateCardDeal(step, token) {
+                    await delay(Game.timing('dealStep'));
+                    if (token !== Game.sessionToken) return;
+
+                    const destEl = step.type === 'player'
+                        ? document.getElementById(`player-${step.playerId}-hand`)
+                        : Game.elements.potArea;
+                    if (!destEl) return;
+
+                    const cardEl = this.renderCard(step.type === 'pot' ? step.card : null, step.type === 'pot');
+                    const startRect = Game.elements.deckIndicator.getBoundingClientRect();
+                    const destRect = destEl.getBoundingClientRect();
+                    const flightMs = Game.timing('dealFlight');
+
+                    cardEl.style.position = 'fixed';
+                    cardEl.style.left = `${startRect.left}px`;
+                    cardEl.style.top = `${startRect.top}px`;
+                    cardEl.style.zIndex = '90';
+                    cardEl.style.pointerEvents = 'none';
+                    document.body.appendChild(cardEl);
+
+                    const destX = destRect.left + destRect.width / 2 - cardEl.offsetWidth / 2;
+                    const destY = destRect.top + destRect.height / 2 - cardEl.offsetHeight / 2;
+
+                    void cardEl.offsetWidth;
+                    cardEl.style.transition = `transform ${flightMs}ms cubic-bezier(0.25, 1, 0.5, 1)`;
+                    cardEl.style.transform = `translate(${destX - startRect.left}px, ${destY - startRect.top}px) rotate(360deg)`;
+
+                    await delay(flightMs);
+                    cardEl.remove();
+                },
+
+                async animatePlayCard(card, seat, token) {
+                    const seatEl = document.getElementById(`seat-${seat}-area`);
+                    if (!seatEl || !Game.elements.potArea) return;
+
+                    const cardEl = this.renderCard(card, true);
+                    const startRect = seatEl.getBoundingClientRect();
+                    const potRect = Game.elements.potArea.getBoundingClientRect();
+                    const flightMs = Game.timing('playFlight');
+
+                    const startX = startRect.left + startRect.width / 2 - SPRITE_CARD_WIDTH / 2;
+                    const startY = startRect.top + startRect.height / 2 - SPRITE_CARD_HEIGHT / 2;
+                    const destX = potRect.left + potRect.width / 2 - SPRITE_CARD_WIDTH / 2;
+                    const destY = potRect.top + potRect.height / 2 - SPRITE_CARD_HEIGHT / 2;
+
+                    cardEl.style.position = 'fixed';
+                    cardEl.style.left = `${startX}px`;
+                    cardEl.style.top = `${startY}px`;
+                    cardEl.style.zIndex = '90';
+                    cardEl.style.pointerEvents = 'none';
+                    document.body.appendChild(cardEl);
+
+                    const finalRotation = (Math.random() - 0.5) * 16;
+                    void cardEl.offsetWidth;
+                    cardEl.style.transition = `transform ${flightMs}ms cubic-bezier(0.34, 1.26, 0.64, 1)`;
+                    cardEl.style.transform = `translate(${destX - startX}px, ${destY - startY}px) rotate(${finalRotation}deg)`;
+
+                    await delay(flightMs);
+                    cardEl.remove();
+                },
+
+                async animateClearPot() {
+                    if (!Game.elements.potArea) return;
+                    const potCards = Array.from(Game.elements.potArea.querySelectorAll('.card-canvas'));
+                    const duration = Game.fastMode ? 220 : 520;
+
+                    potCards.forEach((cardEl, index) => {
+                        // Copy bitmap onto a fresh canvas (cloneNode on <canvas> creates a blank canvas!)
+                        const flying = document.createElement('canvas');
+                        flying.width = cardEl.width;
+                        flying.height = cardEl.height;
+                        flying.className = 'card-canvas';
+                        flying.getContext('2d').drawImage(cardEl, 0, 0);
+
+                        const rect = cardEl.getBoundingClientRect();
+                        flying.style.position = 'fixed';
+                        flying.style.left = `${rect.left}px`;
+                        flying.style.top = `${rect.top}px`;
+                        flying.style.zIndex = String(40 + index);
+                        flying.style.pointerEvents = 'none';
+                        document.body.appendChild(flying);
+
+                        void flying.offsetWidth;
+                        flying.style.transition = `transform ${duration}ms ease-in, opacity ${duration}ms ease-in`;
+                        const randomX = (Math.random() - 0.5) * 180;
+                        flying.style.transform = `translateY(95vh) translateX(${randomX}px) rotate(75deg)`;
+                        flying.style.opacity = '0';
+                        setTimeout(() => flying.remove(), duration + 30);
+                    });
+
+                    await delay(Math.min(200, duration));
+                },
+
+                showMarquee(message) {
+                    const marqueeEl = Game.elements.marquee;
+                    marqueeEl.textContent = message;
+                    marqueeEl.classList.add('show');
+                    if (Game.marqueeTimerId) clearTimeout(Game.marqueeTimerId);
+                    Game.marqueeTimerId = setTimeout(() => {
+                        marqueeEl.classList.remove('show');
+                        Game.marqueeTimerId = null;
+                    }, Game.fastMode ? 650 : 1200);
+                },
+
+                animateSeriesWin() {
+                    const container = Game.elements.fireworksContainer;
+                    container.innerHTML = '';
+                    const fullDeck = [];
+                    for (const suit of SUITS) {
+                        for (const rank of RANKS) {
+                            fullDeck.push({ rank, suit, id: `${rank}${suit}` });
+                        }
+                    }
+
+                    fullDeck.forEach((card) => {
+                        const cardEl = this.renderCard(card, true);
+                        cardEl.classList.add('firework-card');
+                        container.appendChild(cardEl);
+
+                        setTimeout(() => {
+                            const angle = Math.random() * Math.PI * 2;
+                            const distance = Math.random() * (Math.min(window.innerWidth, window.innerHeight) / 2) + 140;
+                            const x = Math.cos(angle) * distance;
+                            const y = Math.sin(angle) * distance;
+                            const rotation = (Math.random() - 0.5) * 1440;
+                            cardEl.style.opacity = '0';
+                            cardEl.style.transform = `translate(${x}px, ${y}px) rotate(${rotation}deg) scale(0.5)`;
+                        }, 40);
+                    });
+
+                    setTimeout(() => { container.innerHTML = ''; }, 1900);
+                },
+            },
+        };
+
+        // Expose Game on window for debugging & smoke tests
+        window.HockeyGame = Game;
+        document.addEventListener('DOMContentLoaded', () => Game.init());
+    </script>
+</body>
+</html>

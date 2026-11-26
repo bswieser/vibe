@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bernio — SVG Diagram Editor</title>
+    <link rel="stylesheet" href="spstyle.css">
+</head>
+<body>
+
+<div id="toolbar" class="toolbar-bar">
+    <button id="selectTool" title="Select (V)" class="btn btn-blue">Select</button>
+    <button id="textTool" title="Text Tool (T)" class="btn btn-orange">Text</button>
+    <button id="rectTool" title="Draw Rectangle (R)" class="btn btn-green">Rect</button>
+    <button id="circleTool" title="Draw Circle (C)" class="btn btn-yellow">Circle</button>
+    <button id="ovalTool" title="Draw Oval (E)" class="btn btn-pink">Oval</button>
+    <button id="lineTool" title="Draw Line (L)" class="btn btn-purple">Line</button>
+
+    <div class="ctrl-group">
+        <label for="lineColorCtrl">Line/Border:</label>
+        <input type="color" id="lineColorCtrl" value="#000000">
+    </div>
+    <div class="ctrl-group">
+        <label for="fillColorCtrl">Fill:</label>
+        <input type="color" id="fillColorCtrl" value="#e0f2fe">
+    </div>
+    <div class="ctrl-group">
+        <label for="lineStyle">Style:</label>
+        <select id="lineStyle">
+            <option value="solid">Solid</option>
+            <option value="dashed">Dashed</option>
+            <option value="dotted">Dotted</option>
+        </select>
+    </div>
+    <div class="ctrl-group">
+        <label for="arrowStyle">Arrow:</label>
+        <select id="arrowStyle">
+            <option value="none">None</option>
+            <option value="end">End</option>
+        </select>
+    </div>
+
+    <div class="dropdown">
+        <button title="Alignment Tools" class="btn btn-gray">Align ▾</button>
+        <div class="dropdown-content">
+            <button id="alignLeft">Align Left</button>
+            <button id="alignCenterHorizontal">Align Center (Horiz)</button>
+            <button id="alignRight">Align Right</button>
+            <button id="alignTop">Align Top</button>
+            <button id="alignMiddleVertical">Align Middle (Vert)</button>
+            <button id="alignBottom">Align Bottom</button>
+            <hr>
+            <button id="distributeHorizontal">Distribute Horizontally</button>
+            <button id="distributeVertical">Distribute Vertically</button>
+            <hr>
+            <button id="alignInCircle">Align in Circle</button>
+        </div>
+    </div>
+
+    <div class="dropdown">
+        <button title="Extras" class="btn btn-gray">Extras ▾</button>
+        <div class="dropdown-content">
+            <button id="groupElements" title="Group Selected (Ctrl+G)">Group</button>
+            <button id="ungroupElements" title="Ungroup Selected (Ctrl+Shift+G)">Ungroup</button>
+            <hr>
+            <button id="joinTool" title="Join Line to Shape (J)">Join</button>
+            <button id="unjoinTool" title="Unjoin Line (U)">Unjoin</button>
+            <hr>
+            <button id="bringForward" title="Bring Forward">Bring Forward</button>
+            <button id="sendBackward" title="Send Backward">Send Backward</button>
+            <hr>
+            <button id="undoAction" title="Undo (Ctrl+Z)">Undo</button>
+            <button id="redoAction" title="Redo (Ctrl+Y)">Redo</button>
+        </div>
+    </div>
+
+    <div class="ctrl-group push-right">
+        <label for="toggleTextVisibility">Hide Text:</label>
+        <input type="checkbox" id="toggleTextVisibility">
+    </div>
+    <div class="ctrl-group">
+        <label for="zoomSlider">Zoom:</label>
+        <input type="range" id="zoomSlider" min="0.2" max="3" step="0.1" value="1">
+        <span id="zoomValue" class="zoom-label">100%</span>
+    </div>
+    <button id="deleteSelected" title="Delete (Del)" class="btn btn-red">Delete</button>
+</div>
+
+<div id="textControls" class="text-controls-bar">
+    <label>Text:</label>
+    <select id="fontFamily">
+        <option value="Inter, sans-serif">Inter</option>
+        <option value="Arial, sans-serif">Arial</option>
+        <option value="Helvetica, sans-serif">Helvetica</option>
+        <option value="Times New Roman, serif">Times New Roman</option>
+        <option value="Courier New, monospace">Courier New</option>
+        <option value="Verdana, sans-serif">Verdana</option>
+    </select>
+    <input type="number" id="fontSize" value="12" min="6" max="72" title="Font Size">
+    <button id="fontBold" class="btn-format font-bold" title="Bold">B</button>
+    <button id="fontItalic" class="btn-format font-italic" title="Italic">I</button>
+    <input type="color" id="fontColor" value="#1f2937" title="Font Color">
+</div>
+
+<div id="mainContainer">
+    <div id="svgCanvasContainer">
+        <svg id="svgCanvas" width="2000" height="1500" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+                <marker id="arrowEnd" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6"
+                        orient="auto-start-reverse">
+                    <path d="M 0 0 L 10 5 L 0 10 z" fill="context-stroke"/>
+                </marker>
+            </defs>
+        </svg>
+        <div id="selectionRect"></div>
+        <div id="tempDrawShape"></div>
+        <div id="textInputOverlay" class="hidden">
+            <button id="textInputOverlayCloseBtn" title="Close (Esc)">×</button>
+            <textarea id="textEditorInput" rows="3"></textarea>
+            <button id="textEditorSave" class="btn btn-blue btn-sm">Save Text</button>
+        </div>
+    </div>
+    <div id="svgInspector" style="height: 180px;">
+        <div id="inspectorResizeHandle"></div>
+        <textarea id="svgCodeEditor" placeholder="Select an element to see its SVG code..."></textarea>
+        <button id="applySvgChanges" class="btn btn-indigo btn-full" disabled>
+            Apply SVG Changes
+        </button>
+        <p class="inspector-warning">Caution: Modifying SVG directly can break the element if not valid. ID and essential classes should be preserved.</p>
+    </div>
+</div>
+
+<div id="footerBar" class="toolbar-bar footer-bar">
+    <button id="exportSVG" class="btn btn-blue">Export SVG</button>
+    <button id="exportJSON" class="btn btn-green">Export JSON</button>
+    <label class="btn btn-purple file-btn">
+        Import SVG <input type="file" id="importSVGFile" accept=".svg" class="hidden">
+    </label>
+    <label class="btn btn-yellow file-btn">
+        Import JSON <input type="file" id="importJSONFile" accept=".json" class="hidden">
+    </label>
+    <div class="ctrl-group push-right">
+        <label for="diagramExamples">Load Example:</label>
+        <select id="diagramExamples">
+            <option value="">-- Select Diagram --</option>
+            <option value="neuralNetwork">Simplified Neural Network</option>
+            <option value="mazeAnalogy">Maze Analogy (Hidden Layers)</option>
+            <option value="ragFlow">RAG Flow</option>
+            <option value="aiAgentFlow">AI Agent Flow</option>
+            <option value="moeArchitecture">MoE Architecture</option>
+            <option value="thinkingStep">"Thinking Step" Flow</option>
+        </select>
+    </div>
+</div>
+
+<div id="confirmationModal" class="modal-overlay hidden">
+    <div class="modal-content">
+        <p id="modalMessage">Are you sure?</p>
+        <button id="modalConfirmBtn" class="modal-confirm-btn">Confirm</button>
+        <button id="modalCancelBtn" class="modal-cancel-btn">Cancel</button>
+    </div>
+</div>
+
+<script type="module" src="main-setup.js"></script>
+
+</body>
+</html>

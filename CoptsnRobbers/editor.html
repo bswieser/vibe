@@ -1,0 +1,1530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Map Master Pro — Copts &amp; Robbers Editor</title>
+    <style>
+        :root {
+            --bg: #0f1115;
+            --panel: #1a1d24;
+            --surface: #11141a;
+            --border: #2d3748;
+            --text: #e2e8f0;
+            --muted: #a0aec0;
+            --accent: #3182ce;
+        }
+        * { box-sizing: border-box; }
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .header {
+            background: #111;
+            padding: 10px 18px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            z-index: 100;
+            flex-wrap: wrap;
+        }
+        .header h2 {
+            margin: 0 12px 0 0;
+            font-size: 1rem;
+            letter-spacing: 0.02em;
+        }
+        .btn {
+            background: #2d3748;
+            color: #fff;
+            border: none;
+            padding: 6px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background 0.15s;
+            font-size: 12px;
+            font-weight: 600;
+            white-space: nowrap;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+        }
+        .btn.active { background: var(--accent); }
+        .btn:hover:not(.active) { background: #4a5568; }
+        .btn-green { background: #38a169; }
+        .btn-green:hover { background: #2f855a; }
+        .btn-purple { background: #6b46c1; }
+        .btn-purple:hover { background: #553c9a; }
+        .btn-amber { background: #c07a14; }
+        .btn-amber:hover { background: #9c620f; }
+        .btn-red { background: #c53030; }
+        .btn-red:hover { background: #9b2c2c; }
+        .btn-gold { background: transparent; border: 1px solid #ecc94b; color: #ecc94b; }
+        .btn-gold:hover { background: rgba(236, 201, 75, 0.15); }
+        .btn-sm { padding: 4px 8px; font-size: 11px; }
+
+        .header-right {
+            margin-left: auto;
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .divider-v { width: 1px; height: 22px; background: var(--border); margin: 0 2px; }
+        .checkbox-label {
+            font-size: 12px;
+            color: #cbd5e0;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .workspace { display: flex; flex: 1; overflow: hidden; position: relative; }
+        .panel { flex: 1; padding: 16px; overflow-y: auto; display: none; flex-direction: column; gap: 12px; }
+        .panel.active { display: flex; }
+        .panel-flush { padding: 0; gap: 0; }
+
+        .tab-desc {
+            font-size: 12px;
+            color: var(--muted);
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .toolbar {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            background: var(--surface);
+            padding: 8px 10px;
+            border-radius: 5px;
+            border: 1px solid var(--border);
+            flex-wrap: wrap;
+        }
+        .toolbar-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            border-left: 1px solid var(--border);
+            padding-left: 10px;
+        }
+        .toolbar-group:first-child { border-left: none; padding-left: 0; }
+        .toolbar-right { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+        .field-label { font-size: 11px; color: var(--muted); }
+
+        .split-row { display: flex; gap: 14px; flex: 1; min-height: 0; overflow: hidden; }
+        .col-main { flex: 2.2; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+        .col-side { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 240px; }
+        .col-buffer { width: 290px; display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
+
+        .canvas-box {
+            flex: 1;
+            background: #000;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            overflow: auto;
+            position: relative;
+            min-height: 200px;
+        }
+        .empty-overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #718096;
+            font-size: 13px;
+            pointer-events: none;
+        }
+        textarea {
+            width: 100%;
+            flex: 1;
+            background: #000;
+            color: #48bb78;
+            font-family: 'Courier New', Courier, monospace;
+            padding: 10px;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            resize: none;
+            font-size: 11px;
+        }
+        canvas { display: block; transform-origin: 0 0; }
+
+        #visualGridContainer {
+            flex: 1;
+            background: #000;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            overflow: auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+        #visualGrid {
+            display: grid;
+            gap: 1px;
+            background: var(--border);
+            border: 2px solid var(--border);
+            width: max-content;
+            user-select: none;
+        }
+        .grid-cell { background: #000; cursor: pointer; }
+        .grid-cell.wall { background: var(--accent); }
+
+        #extractBufferList {
+            flex: 1;
+            overflow: auto;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            padding: 8px;
+            border-radius: 4px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .buffer-card {
+            background: #0b0d11;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .buffer-card.selected {
+            border-color: var(--accent);
+            background: rgba(49, 130, 206, 0.16);
+        }
+        .buffer-card-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 11px;
+        }
+        .buffer-canvas {
+            background: #000;
+            max-width: 100%;
+            height: auto;
+            image-rendering: pixelated;
+            align-self: center;
+            border: 1px solid #333;
+        }
+
+        input[type="number"], input[type="text"], select {
+            background: #000;
+            color: #fff;
+            border: 1px solid var(--border);
+            padding: 4px 6px;
+            border-radius: 4px;
+            font-size: 11px;
+        }
+        .w-num { width: 54px; }
+        .w-id { width: 105px; }
+
+        .view-toggle {
+            display: flex;
+            gap: 6px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 4px;
+        }
+        .view-toggle .btn { flex: 1; }
+
+        .topo-stage {
+            flex: 1;
+            background: #000;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        .topo-zoom-bar {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            display: flex;
+            gap: 4px;
+            z-index: 10;
+        }
+        .topo-add-btn {
+            position: absolute;
+            bottom: 12px;
+            right: 12px;
+            z-index: 10;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.6);
+        }
+        #topoCanvasContainer { flex: 1; overflow: auto; width: 100%; height: 100%; position: relative; }
+        #topoTableView {
+            flex: 1;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            overflow: auto;
+            display: none;
+        }
+
+        table { width: 100%; border-collapse: collapse; font-size: 11px; }
+        th, td { padding: 6px; border-bottom: 1px solid var(--border); text-align: left; }
+        th { background: #2d3748; color: #fff; position: sticky; top: 0; }
+        td input, td select { width: 100%; }
+
+        #mapWrapper { flex: 1; overflow: auto; background: #050505; position: relative; }
+
+        #exportOverlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.82);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+        #exportBox {
+            background: var(--panel);
+            padding: 20px;
+            border-radius: 8px;
+            border: 2px solid var(--accent);
+            width: 82%;
+            max-width: 820px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        #exportBox textarea { height: 380px; font-size: 12px; }
+
+        #toastMessage {
+            display: none;
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--panel);
+            color: #48bb78;
+            padding: 10px 20px;
+            border-radius: 4px;
+            z-index: 9999;
+            border: 1px solid #48bb78;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            font-size: 13px;
+            font-weight: 700;
+        }
+    </style>
+</head>
+<body>
+    <div id="toastMessage" role="status" aria-live="polite"></div>
+
+    <div class="header">
+        <h2>Map Master Pro</h2>
+        <button class="btn active" data-tab="tab-extract" type="button">1. Extractor</button>
+        <button class="btn" data-tab="tab-templates" type="button">2. Templates</button>
+        <button class="btn" data-tab="tab-state" type="button">3. Topology</button>
+        <button class="btn" data-tab="tab-map" type="button">4. Preview</button>
+
+        <div class="header-right">
+            <label class="checkbox-label" title="Check if walls are Grayscale/Black and floors are Colored/White.">
+                <input type="checkbox" id="invertLogic"> Invert Wall/Floor
+            </label>
+            <div class="divider-v"></div>
+            <button id="saveJsonBtn" class="btn btn-purple" type="button">Save JSON</button>
+            <button id="loadJsonBtn" class="btn btn-amber" type="button">Load JSON</button>
+            <button id="dumpJsBtn" class="btn btn-gold" type="button">Dump JS</button>
+            <a class="btn btn-green" href="index.html">Play Game</a>
+            <input type="file" id="importProject" hidden accept=".json">
+        </div>
+    </div>
+
+    <div class="workspace">
+        <!-- TAB 1: EXTRACTOR -->
+        <div id="tab-extract" class="panel active">
+            <div class="tab-desc">
+                <span><strong>Step 1:</strong> Slice a map screenshot into room templates. Identical shapes are auto-deduplicated. Click a room and run Auto-Detect to infer tile size.</span>
+            </div>
+
+            <div class="toolbar">
+                <button id="uploadMapBtn" class="btn btn-purple" type="button">Upload Map Image</button>
+                <input type="file" id="extractUpload" hidden accept="image/png, image/jpeg">
+
+                <div class="toolbar-group">
+                    <span class="field-label">Origin X/Y:</span>
+                    <input type="number" id="extractOffsetX" value="0" class="w-num">
+                    <input type="number" id="extractOffsetY" value="0" class="w-num">
+                </div>
+
+                <div class="toolbar-group">
+                    <span class="field-label">Room W/H:</span>
+                    <input type="number" id="extractRoomW" value="140" class="w-num">
+                    <input type="number" id="extractRoomH" value="96" class="w-num">
+                </div>
+
+                <div class="toolbar-group">
+                    <span class="field-label">Tile (px):</span>
+                    <input type="number" id="extractTileW" value="8" class="w-num">
+                    <input type="number" id="extractTileH" value="8" class="w-num">
+                    <button id="autoDetectBtn" class="btn btn-sm" type="button">Auto-Detect</button>
+                </div>
+
+                <div class="toolbar-right">
+                    <button id="extractSelectedBtn" class="btn btn-purple" type="button">Extract Selected</button>
+                    <button id="extractAllBtn" class="btn btn-green" type="button">Auto-Rip All Rooms</button>
+                </div>
+            </div>
+
+            <div class="split-row">
+                <div class="canvas-box" id="extractCanvasContainer">
+                    <canvas id="extractCanvas" style="cursor:crosshair;"></canvas>
+                    <div id="noImageMsg" class="empty-overlay">Upload a PNG/JPG map screenshot to begin slicing.</div>
+                </div>
+                <div class="col-buffer">
+                    <div style="display:flex; gap:6px;">
+                        <button id="fuseBtn" class="btn" style="flex:1;" type="button">Fuse (OR)</button>
+                        <button id="clearBufBtn" class="btn btn-red" style="flex:1;" type="button">Clear Selected</button>
+                    </div>
+                    <div id="extractBufferList"></div>
+                    <button id="commitExtractedBtn" class="btn btn-green" style="width:100%; padding:8px;" type="button">Commit to Project</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 2: TEMPLATES -->
+        <div id="tab-templates" class="panel">
+            <div class="tab-desc">
+                <span><strong>Step 2:</strong> Refine room templates. Resize columns/rows, nudge pixels with arrow buttons, toggle Vault flag, or click and drag to paint walls.</span>
+            </div>
+            <div class="split-row">
+                <div class="col-main">
+                    <div class="toolbar">
+                        <select id="templateSelector" style="min-width:120px; flex:1;"></select>
+                        <div class="toolbar-group">
+                            <span class="field-label">ID:</span>
+                            <input type="text" id="editTmplId" class="w-id">
+                        </div>
+                        <div class="toolbar-group">
+                            <span class="field-label">C:</span>
+                            <input type="number" id="editTmplCols" class="w-num" min="1">
+                            <span class="field-label">R:</span>
+                            <input type="number" id="editTmplRows" class="w-num" min="1">
+                        </div>
+                        <div class="toolbar-group">
+                            <button id="nudgeUpBtn" class="btn btn-sm" type="button" title="Nudge Up">&uarr;</button>
+                            <button id="nudgeDownBtn" class="btn btn-sm" type="button" title="Nudge Down">&darr;</button>
+                            <button id="nudgeLeftBtn" class="btn btn-sm" type="button" title="Nudge Left">&larr;</button>
+                            <button id="nudgeRightBtn" class="btn btn-sm" type="button" title="Nudge Right">&rarr;</button>
+                        </div>
+                        <div class="toolbar-group">
+                            <label class="checkbox-label">
+                                <input type="checkbox" id="editTmplVault"> Vault
+                            </label>
+                        </div>
+                        <button id="deleteTemplateBtn" class="btn btn-red btn-sm" type="button" title="Delete Template">Delete</button>
+                    </div>
+                    <div id="visualGridContainer">
+                        <div id="visualGrid"></div>
+                    </div>
+                </div>
+                <div class="col-side">
+                    <span class="field-label" style="font-weight:700;">Library JSON</span>
+                    <textarea id="templateJson"></textarea>
+                    <button id="applyTemplateJsonBtn" class="btn" type="button">Apply Changes</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 3: TOPOLOGY -->
+        <div id="tab-state" class="panel">
+            <div class="tab-desc">
+                <span><strong>Step 3:</strong> Wire room exits (N/E/S/W). Drag anchors to link rooms, click a line to sever, use Left/Right arrows on a selected room to cycle templates, or Auto-Reconstruct from the uploaded map.</span>
+                <button id="autoReconstructBtn" class="btn btn-purple" type="button">Auto-Reconstruct from Map</button>
+            </div>
+            <div class="split-row">
+                <div class="col-main">
+                    <div class="view-toggle">
+                        <button id="btnTopoVisual" class="btn active" type="button">Canvas</button>
+                        <button id="btnTopoTable" class="btn" type="button">Table</button>
+                    </div>
+
+                    <div id="topoVisualView" class="topo-stage">
+                        <div class="topo-zoom-bar">
+                            <button id="zoomOutBtn" class="btn btn-sm" type="button">-</button>
+                            <button id="zoomResetBtn" class="btn btn-sm" type="button">1x</button>
+                            <button id="zoomInBtn" class="btn btn-sm" type="button">+</button>
+                        </div>
+                        <div id="topoCanvasContainer">
+                            <canvas id="topoCanvas" style="cursor: grab;"></canvas>
+                        </div>
+                        <button id="addNodeBtn" class="btn btn-green topo-add-btn" type="button">+ Add Room</button>
+                    </div>
+
+                    <div id="topoTableView">
+                        <table id="topoTable">
+                            <thead>
+                                <tr><th>ID</th><th>Template</th><th>Color</th><th>N</th><th>E</th><th>S</th><th>W</th><th>X/Y</th><th>Actions</th></tr>
+                            </thead>
+                            <tbody id="topoTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="col-side">
+                    <span class="field-label" style="font-weight:700;">Graph State JSON</span>
+                    <textarea id="stateJson"></textarea>
+                    <button id="applyStateJsonBtn" class="btn" type="button">Apply Changes</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 4: PREVIEW -->
+        <div id="tab-map" class="panel panel-flush">
+            <div class="toolbar" style="border-radius:0; border-left:none; border-right:none; border-top:none;">
+                <span class="field-label" style="font-weight:700;">Step 4: Force-Directed Grid Layout</span>
+                <div class="toolbar-group">
+                    <span class="field-label">Gap (px):</span>
+                    <input type="number" id="previewGap" value="0" class="w-num">
+                </div>
+                <div class="toolbar-group">
+                    <span class="field-label">Map Opacity:</span>
+                    <input type="range" id="mapOpacity" min="0" max="1" step="0.1" value="0.4" style="width:72px;">
+                    <span class="field-label">Overlay:</span>
+                    <input type="range" id="overlayOpacity" min="0" max="1" step="0.1" value="0.8" style="width:72px;">
+                </div>
+                <div class="toolbar-group">
+                    <label class="checkbox-label"><input type="checkbox" id="showLinks" checked> Links</label>
+                    <label class="checkbox-label"><input type="checkbox" id="showTiles" checked> Tiles</label>
+                </div>
+            </div>
+            <div id="mapWrapper"><canvas id="mapCanvas"></canvas></div>
+        </div>
+    </div>
+
+    <!-- Export JS Modal -->
+    <div id="exportOverlay">
+        <div id="exportBox">
+            <h3 style="color: #48bb78; margin: 0;">Game-Ready JS Configuration</h3>
+            <p style="font-size: 12px; color: var(--muted); margin: 0;">Copy these hex-packed constants directly into <code>copts-engine.js</code> to play your custom map.</p>
+            <textarea id="exportText" readonly></textarea>
+            <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                <button id="copyExportBtn" class="btn btn-green" type="button">Copy to Clipboard</button>
+                <button id="closeExportBtn" class="btn btn-red" type="button">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import {
+            NODE_W, NODE_H,
+            createDefaultProject, snapToGrid, autoDetectTileSize,
+            extractRoomFromPixels, fuseTemplates, resizeTemplateGrid,
+            nudgeTemplateGrid, renameTemplateInProject, deleteTemplateFromProject,
+            matchTemplate, linkTopologyAdjacencyAndWrap, severLink,
+            connectBidirectional, deleteNodeFromGraph, getAnchorPoint,
+            distToSegment, routeOrthogonalLinks, calculateOptimalLayout,
+            serializeProject, parseProject, exportGameConfigJs
+        } from './editor-engine.js';
+
+        let templates = [];
+        let stateGraph = [];
+        let currentUploadImg = null;
+        let extractedDataCache = [];
+        let bufferSelection = new Set();
+
+        let extSelCol = null;
+        let extSelRow = null;
+        let topoDraggingNode = null;
+        let topoDraggingLink = null;
+        let topoHoverAnchor = null;
+        let topoHoverLine = null;
+        let topoSelectedNode = null;
+        let drawnLinks = [];
+        let topoZoom = 1;
+        let tmplIsPainting = false;
+        let tmplPaintValue = 1;
+        let cachedLayout = null;
+        let lastGraphStr = '';
+        let toastTimer = null;
+
+        function showToast(msg) {
+            const t = document.getElementById('toastMessage');
+            t.textContent = msg;
+            t.style.display = 'block';
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => { t.style.display = 'none'; }, 3000);
+        }
+
+        function refreshJSONFields() {
+            document.getElementById('templateJson').value = JSON.stringify(templates, null, 2);
+            document.getElementById('stateJson').value = JSON.stringify(stateGraph, null, 2);
+        }
+
+        function switchTab(tabId, btn) {
+            document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.header > .btn[data-tab]').forEach(b => b.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+            if (btn) btn.classList.add('active');
+            if (tabId === 'tab-templates') { refreshTemplateSelector(); loadVisualTemplate(); }
+            if (tabId === 'tab-state') { renderTopoTable(); drawTopoCanvas(); }
+            if (tabId === 'tab-map') renderMap();
+        }
+
+        function applyRawJSON(type) {
+            try {
+                if (type === 'templates') {
+                    const parsed = JSON.parse(document.getElementById('templateJson').value);
+                    if (!Array.isArray(parsed) || parsed.length === 0) throw new Error('Templates must be a non-empty array');
+                    templates = parsed;
+                    refreshTemplateSelector();
+                    loadVisualTemplate();
+                } else if (type === 'topology') {
+                    const parsed = JSON.parse(document.getElementById('stateJson').value);
+                    if (!Array.isArray(parsed)) throw new Error('Topology must be an array');
+                    stateGraph = parsed;
+                    renderTopoTable();
+                    drawTopoCanvas();
+                }
+                showToast('Applied JSON changes.');
+            } catch {
+                showToast('Invalid JSON format.');
+            }
+        }
+
+        function exportGlobalProject() {
+            const jsonStr = serializeProject(templates, stateGraph);
+            const blob = new Blob([jsonStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'map_project.json';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function importGlobalProject(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = ev => {
+                try {
+                    const project = parseProject(ev.target.result);
+                    templates = project.templates;
+                    stateGraph = project.stateGraph;
+                    topoSelectedNode = null;
+                    refreshJSONFields();
+                    refreshTemplateSelector();
+                    loadVisualTemplate();
+                    renderTopoTable();
+                    drawTopoCanvas();
+                    renderMap();
+                    showToast('Project loaded successfully!');
+                } catch {
+                    showToast('Invalid project JSON.');
+                }
+                document.getElementById('importProject').value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        function showExport() {
+            const { configStr } = exportGameConfigJs(templates, stateGraph);
+            document.getElementById('exportText').value = configStr;
+            document.getElementById('exportOverlay').style.display = 'flex';
+        }
+
+        async function copyConfig() {
+            const text = document.getElementById('exportText');
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(text.value);
+                } else {
+                    text.select();
+                    document.execCommand('copy');
+                }
+                showToast('Copied to clipboard!');
+            } catch {
+                text.select();
+                showToast('Selected text — press Ctrl+C to copy.');
+            }
+        }
+
+        // --- TAB 1: EXTRACTOR ---
+        function getExtractParams() {
+            return {
+                sw: Math.max(1, parseInt(document.getElementById('extractRoomW').value, 10) || 140),
+                sh: Math.max(1, parseInt(document.getElementById('extractRoomH').value, 10) || 96),
+                tileW: Math.max(1, parseInt(document.getElementById('extractTileW').value, 10) || 8),
+                tileH: Math.max(1, parseInt(document.getElementById('extractTileH').value, 10) || 8),
+                offsetX: parseInt(document.getElementById('extractOffsetX').value, 10) || 0,
+                offsetY: parseInt(document.getElementById('extractOffsetY').value, 10) || 0,
+                invert: document.getElementById('invertLogic').checked
+            };
+        }
+
+        function drawExtractorCanvas() {
+            if (!currentUploadImg) return;
+            const { sw, sh, offsetX, offsetY } = getExtractParams();
+            const cvs = document.getElementById('extractCanvas');
+            const ctx = cvs.getContext('2d');
+            cvs.width = currentUploadImg.width;
+            cvs.height = currentUploadImg.height;
+            ctx.drawImage(currentUploadImg, 0, 0);
+
+            ctx.strokeStyle = 'rgba(49, 130, 206, 0.45)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let x = offsetX; x <= cvs.width; x += sw) { ctx.moveTo(x, 0); ctx.lineTo(x, cvs.height); }
+            for (let y = offsetY; y <= cvs.height; y += sh) { ctx.moveTo(0, y); ctx.lineTo(cvs.width, y); }
+            ctx.stroke();
+
+            if (extSelCol !== null && extSelRow !== null) {
+                ctx.fillStyle = 'rgba(72, 187, 120, 0.3)';
+                ctx.strokeStyle = '#48bb78';
+                ctx.lineWidth = 2;
+                const hx = offsetX + extSelCol * sw;
+                const hy = offsetY + extSelRow * sh;
+                ctx.fillRect(hx, hy, sw, sh);
+                ctx.strokeRect(hx, hy, sw, sh);
+            }
+        }
+
+        function autoDetectSelectedTilePair() {
+            if (!currentUploadImg || extSelCol === null) {
+                return showToast('Click a room on the canvas first.');
+            }
+            const { sw, sh, offsetX, offsetY, invert } = getExtractParams();
+            const sx = offsetX + extSelCol * sw;
+            const sy = offsetY + extSelRow * sh;
+            const off = document.createElement('canvas');
+            off.width = sw; off.height = sh;
+            const octx = off.getContext('2d');
+            octx.drawImage(currentUploadImg, sx, sy, sw, sh, 0, 0, sw, sh);
+            const data = octx.getImageData(0, 0, sw, sh).data;
+            const { tileW, tileH } = autoDetectTileSize(data, sw, sh, invert);
+
+            if (tileW) document.getElementById('extractTileW').value = tileW;
+            if (tileH) document.getElementById('extractTileH').value = tileH;
+            if (!tileW && !tileH) {
+                showToast('Could not detect tile size (room appears solid or empty).');
+            } else {
+                showToast(`Detected tile size: ${tileW || '?'}x${tileH || '?'}px`);
+            }
+        }
+
+        function extractSelectedRoom() {
+            if (!currentUploadImg || extSelCol === null) {
+                return showToast('Click a room on the canvas first.');
+            }
+            const { sw, sh, tileW, tileH, offsetX, offsetY, invert } = getExtractParams();
+            const sx = offsetX + extSelCol * sw;
+            const sy = offsetY + extSelRow * sh;
+            const off = document.createElement('canvas');
+            off.width = sw; off.height = sh;
+            const octx = off.getContext('2d');
+            octx.drawImage(currentUploadImg, sx, sy, sw, sh, 0, 0, sw, sh);
+            const data = octx.getImageData(0, 0, sw, sh).data;
+            const res = extractRoomFromPixels(data, sw, sh, tileW, tileH, invert);
+
+            const gridStr = JSON.stringify(res.grid);
+            if (!extractedDataCache.find(ex => JSON.stringify(ex.data) === gridStr)) {
+                extractedDataCache.push({
+                    id: `Ex_${extractedDataCache.length}`,
+                    metadata: { width: sw, height: sh, cols: res.cols, rows: res.rows, accuracy: 'Selected' },
+                    colors: [res.domColor],
+                    data: res.grid
+                });
+            }
+            renderBufferList();
+        }
+
+        function extractAllRooms() {
+            if (!currentUploadImg) return showToast('Upload a map image first.');
+            const { sw, sh, tileW, tileH, offsetX, offsetY, invert } = getExtractParams();
+            extractedDataCache = [];
+            bufferSelection.clear();
+            const off = document.createElement('canvas');
+            off.width = sw; off.height = sh;
+            const octx = off.getContext('2d');
+
+            for (let y = offsetY; y <= currentUploadImg.height - sh; y += sh) {
+                for (let x = offsetX; x <= currentUploadImg.width - sw; x += sw) {
+                    octx.clearRect(0, 0, sw, sh);
+                    octx.drawImage(currentUploadImg, x, y, sw, sh, 0, 0, sw, sh);
+                    const data = octx.getImageData(0, 0, sw, sh).data;
+                    const res = extractRoomFromPixels(data, sw, sh, tileW, tileH, invert);
+                    if (res.hasWall) {
+                        const gridStr = JSON.stringify(res.grid);
+                        if (!extractedDataCache.find(ex => JSON.stringify(ex.data) === gridStr)) {
+                            extractedDataCache.push({
+                                id: `Ex_${extractedDataCache.length}`,
+                                metadata: { width: sw, height: sh, cols: res.cols, rows: res.rows, accuracy: '100%' },
+                                colors: [res.domColor],
+                                data: res.grid
+                            });
+                        }
+                    }
+                }
+            }
+            renderBufferList();
+            showToast(`Extracted ${extractedDataCache.length} unique templates.`);
+        }
+
+        function renderBufferList() {
+            const list = document.getElementById('extractBufferList');
+            list.innerHTML = '';
+            extractedDataCache.forEach((t, i) => {
+                const card = document.createElement('div');
+                card.className = `buffer-card ${bufferSelection.has(i) ? 'selected' : ''}`;
+
+                const head = document.createElement('div');
+                head.className = 'buffer-card-head';
+                const label = document.createElement('label');
+                label.className = 'checkbox-label';
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.checked = bufferSelection.has(i);
+                cb.addEventListener('change', () => {
+                    if (cb.checked) bufferSelection.add(i);
+                    else bufferSelection.delete(i);
+                    card.classList.toggle('selected', cb.checked);
+                });
+                label.appendChild(cb);
+                label.appendChild(document.createTextNode(t.id));
+
+                const acc = document.createElement('span');
+                acc.style.color = '#718096';
+                acc.textContent = t.metadata.accuracy || '100%';
+                head.appendChild(label);
+                head.appendChild(acc);
+                card.appendChild(head);
+
+                const c = document.createElement('canvas');
+                c.width = t.metadata.cols * 8;
+                c.height = t.metadata.rows * 8;
+                c.className = 'buffer-canvas';
+                const cx = c.getContext('2d');
+                cx.fillStyle = t.colors[0] || '#fff';
+                t.data.forEach((r, ri) => r.forEach((v, ci) => { if (v) cx.fillRect(ci * 8, ri * 8, 8, 8); }));
+                card.appendChild(c);
+                list.appendChild(card);
+            });
+        }
+
+        function mergeSelectedBuffer() {
+            if (bufferSelection.size < 2) return showToast('Select at least 2 templates to fuse.');
+            const selectedIndices = Array.from(bufferSelection).sort((a, b) => b - a);
+            const chosen = selectedIndices.map(idx => extractedDataCache[idx]);
+            const merged = fuseTemplates(chosen, 'OR');
+            selectedIndices.forEach(idx => extractedDataCache.splice(idx, 1));
+            extractedDataCache.push(merged);
+            bufferSelection.clear();
+            renderBufferList();
+        }
+
+        function commitExtracted() {
+            if (extractedDataCache.length === 0) return showToast('Buffer is empty.');
+            extractedDataCache.forEach(ex => {
+                const id = `Tmpl_${templates.length + 1}`;
+                const clonedData = JSON.parse(JSON.stringify(ex.data));
+                templates.push({ ...ex, id, vault: false, metadata: { ...ex.metadata, vault: false }, data: clonedData });
+            });
+            extractedDataCache = [];
+            bufferSelection.clear();
+            renderBufferList();
+            refreshTemplateSelector();
+            refreshJSONFields();
+            showToast('Committed to template library!');
+        }
+
+        // --- TAB 2: TEMPLATES ---
+        function refreshTemplateSelector() {
+            const sel = document.getElementById('templateSelector');
+            const currentVal = sel.value;
+            sel.innerHTML = '';
+            templates.forEach(t => {
+                const opt = document.createElement('option');
+                opt.value = t.id;
+                opt.textContent = t.id;
+                sel.appendChild(opt);
+            });
+            if (currentVal && templates.some(t => t.id === currentVal)) sel.value = currentVal;
+        }
+
+        function loadVisualTemplate() {
+            const id = document.getElementById('templateSelector').value;
+            const tmpl = templates.find(t => t.id === id);
+            if (!tmpl) return;
+
+            document.getElementById('editTmplId').value = tmpl.id;
+            document.getElementById('editTmplCols').value = tmpl.metadata.cols;
+            document.getElementById('editTmplRows').value = tmpl.metadata.rows;
+            document.getElementById('editTmplVault').checked = Boolean(tmpl.vault || (tmpl.metadata && tmpl.metadata.vault));
+
+            const grid = document.getElementById('visualGrid');
+            grid.style.gridTemplateColumns = `repeat(${tmpl.metadata.cols}, 20px)`;
+            grid.innerHTML = '';
+            grid.ondragstart = () => false;
+
+            tmpl.data.forEach((row, rIdx) => {
+                row.forEach((cell, cIdx) => {
+                    const div = document.createElement('div');
+                    div.className = `grid-cell ${cell === 1 ? 'wall' : ''}`;
+                    div.style.width = '20px';
+                    div.style.height = '20px';
+                    div.style.backgroundColor = cell === 1 ? (tmpl.colors[0] || '#fff') : '#000';
+
+                    div.addEventListener('mousedown', e => {
+                        e.preventDefault();
+                        tmplIsPainting = true;
+                        tmplPaintValue = tmpl.data[rIdx][cIdx] ? 0 : 1;
+                        tmpl.data[rIdx][cIdx] = tmplPaintValue;
+                        div.style.backgroundColor = tmplPaintValue === 1 ? (tmpl.colors[0] || '#fff') : '#000';
+                        div.className = `grid-cell ${tmplPaintValue === 1 ? 'wall' : ''}`;
+                        refreshJSONFields();
+                    });
+                    div.addEventListener('mouseenter', () => {
+                        if (!tmplIsPainting) return;
+                        tmpl.data[rIdx][cIdx] = tmplPaintValue;
+                        div.style.backgroundColor = tmplPaintValue === 1 ? (tmpl.colors[0] || '#fff') : '#000';
+                        div.className = `grid-cell ${tmplPaintValue === 1 ? 'wall' : ''}`;
+                        refreshJSONFields();
+                    });
+                    grid.appendChild(div);
+                });
+            });
+        }
+
+        function handleNudge(dx, dy) {
+            const id = document.getElementById('templateSelector').value;
+            const tmpl = templates.find(t => t.id === id);
+            if (!tmpl) return;
+            nudgeTemplateGrid(tmpl, dx, dy);
+            loadVisualTemplate();
+            refreshJSONFields();
+        }
+
+        // --- TAB 3: TOPOLOGY ---
+        function setTopoView(view) {
+            document.getElementById('btnTopoVisual').classList.toggle('active', view === 'visual');
+            document.getElementById('btnTopoTable').classList.toggle('active', view === 'table');
+            document.getElementById('topoVisualView').style.display = view === 'visual' ? 'flex' : 'none';
+            document.getElementById('topoTableView').style.display = view === 'table' ? 'block' : 'none';
+            if (view === 'visual') drawTopoCanvas();
+            else renderTopoTable();
+        }
+
+        function addNewNode() {
+            const id = stateGraph.length > 0 ? Math.max(...stateGraph.map(n => n.id)) + 1 : 0;
+            const offset = (stateGraph.length % 5) * 30;
+            stateGraph.push({
+                id,
+                templateId: templates[0]?.id || '',
+                color: templates[0]?.colors?.[0] || '#ffffff',
+                n: null, e: null, s: null, w: null,
+                edX: snapToGrid(60 + offset),
+                edY: snapToGrid(60 + offset)
+            });
+            refreshJSONFields();
+            renderTopoTable();
+            drawTopoCanvas();
+        }
+
+        function deleteNode(id) {
+            stateGraph = deleteNodeFromGraph(stateGraph, id);
+            if (topoSelectedNode && topoSelectedNode.id === id) topoSelectedNode = null;
+            renderTopoTable();
+            drawTopoCanvas();
+            refreshJSONFields();
+        }
+
+        function updateNode(id, field, val) {
+            const n = stateGraph.find(o => o.id === id);
+            if (!n) return;
+            n[field] = val;
+            refreshJSONFields();
+            drawTopoCanvas();
+        }
+
+        function autoReconstructTopologyFromImage() {
+            if (!currentUploadImg) return showToast('Upload a map image in Step 1 first.');
+            const { sw, sh, tileW, tileH, offsetX, offsetY, invert } = getExtractParams();
+            stateGraph = [];
+            const off = document.createElement('canvas');
+            off.width = sw; off.height = sh;
+            const octx = off.getContext('2d');
+
+            for (let y = offsetY; y <= currentUploadImg.height - sh; y += sh) {
+                for (let x = offsetX; x <= currentUploadImg.width - sw; x += sw) {
+                    octx.clearRect(0, 0, sw, sh);
+                    octx.drawImage(currentUploadImg, x, y, sw, sh, 0, 0, sw, sh);
+                    const data = octx.getImageData(0, 0, sw, sh).data;
+                    const res = extractRoomFromPixels(data, sw, sh, tileW, tileH, invert);
+                    const { template: bestMatch } = matchTemplate(res.grid, templates, 0.6);
+
+                    if (bestMatch || Object.keys(res.colorTallies).length > 0) {
+                        const id = stateGraph.length;
+                        const templateId = bestMatch ? bestMatch.id : templates[0].id;
+                        stateGraph.push({
+                            id,
+                            templateId,
+                            color: res.domColor,
+                            n: null, e: null, s: null, w: null,
+                            edX: snapToGrid((x / sw) * 120 + 60),
+                            edY: snapToGrid((y / sh) * 80 + 60),
+                            _imgX: x,
+                            _imgY: y
+                        });
+                    }
+                }
+            }
+
+            linkTopologyAdjacencyAndWrap(stateGraph, templates, sw, sh);
+            renderTopoTable();
+            drawTopoCanvas();
+            refreshJSONFields();
+            showToast(`Reconstructed ${stateGraph.length} rooms with wrap-around links.`);
+        }
+
+        function getLinkHit(x, y) {
+            for (const link of drawnLinks) {
+                for (const seg of link.segments) {
+                    if (distToSegment(x, y, seg[0], seg[1], seg[2], seg[3]) < 5) return link;
+                }
+            }
+            return null;
+        }
+
+        function getTopoHit(x, y) {
+            for (let i = stateGraph.length - 1; i >= 0; i--) {
+                const n = stateGraph[i];
+                if (x > n.edX + NODE_W - 15 && x < n.edX + NODE_W && y > n.edY && y < n.edY + 16) {
+                    return { type: 'delete', node: n };
+                }
+                const an = { n: getAnchorPoint(n, 'n'), s: getAnchorPoint(n, 's'), e: getAnchorPoint(n, 'e'), w: getAnchorPoint(n, 'w') };
+                for (const d of ['n', 's', 'e', 'w']) {
+                    if (Math.hypot(an[d].x - x, an[d].y - y) < 12) return { type: 'anchor', node: n, dir: d };
+                }
+                if (x > n.edX && x < n.edX + NODE_W && y > n.edY && y < n.edY + NODE_H) {
+                    return { type: 'node', node: n };
+                }
+            }
+            return null;
+        }
+
+        function drawTopoCanvas() {
+            const cvs = document.getElementById('topoCanvas');
+            const ctx = cvs.getContext('2d');
+            const parent = cvs.parentElement;
+
+            let maxX = Math.max(400, parent.clientWidth / topoZoom);
+            let maxY = Math.max(300, parent.clientHeight / topoZoom);
+            stateGraph.forEach(n => {
+                if (n.edX + 200 > maxX) maxX = n.edX + 200;
+                if (n.edY + 200 > maxY) maxY = n.edY + 200;
+            });
+
+            cvs.width = maxX * topoZoom;
+            cvs.height = maxY * topoZoom;
+            ctx.scale(topoZoom, topoZoom);
+            ctx.clearRect(0, 0, maxX, maxY);
+
+            drawnLinks = routeOrthogonalLinks(stateGraph);
+
+            drawnLinks.forEach(link => {
+                const isHovered = topoHoverLine && topoHoverLine.n1.id === link.n1.id && topoHoverLine.d1 === link.d1;
+                ctx.beginPath();
+                ctx.strokeStyle = isHovered ? '#e53e3e' : (link.isWrap ? '#f56565' : '#4a5568');
+                ctx.lineWidth = isHovered ? 4 : 2;
+                ctx.setLineDash(link.isWrap && !isHovered ? [5, 5] : []);
+                link.segments.forEach((seg, i) => {
+                    if (i === 0) ctx.moveTo(seg[0], seg[1]);
+                    ctx.lineTo(seg[2], seg[3]);
+                });
+                ctx.stroke();
+                ctx.setLineDash([]);
+            });
+
+            stateGraph.forEach(n => {
+                const isSelected = topoSelectedNode && topoSelectedNode.id === n.id;
+                ctx.fillStyle = '#1a202c';
+                ctx.fillRect(n.edX, n.edY, NODE_W, NODE_H);
+                ctx.strokeStyle = isSelected ? '#ecc94b' : '#4a5568';
+                ctx.lineWidth = isSelected ? 2 : 1;
+                ctx.strokeRect(n.edX, n.edY, NODE_W, NODE_H);
+
+                const tmpl = templates.find(t => t.id === n.templateId);
+                if (tmpl) {
+                    const cw = NODE_W / tmpl.metadata.cols;
+                    const ch = NODE_H / tmpl.metadata.rows;
+                    ctx.fillStyle = n.color;
+                    tmpl.data.forEach((r, ri) => r.forEach((v, ci) => {
+                        if (v) ctx.fillRect(n.edX + ci * cw, n.edY + ri * ch, Math.ceil(cw), Math.ceil(ch));
+                    }));
+                }
+
+                ctx.fillStyle = 'rgba(0,0,0,0.75)';
+                ctx.fillRect(n.edX, n.edY, NODE_W, 16);
+                ctx.fillStyle = '#fff';
+                ctx.font = '10px monospace';
+                ctx.fillText(`ID:${n.id} ${n.templateId.substring(0, 6)}`, n.edX + 2, n.edY + 11);
+
+                ctx.fillStyle = '#e53e3e';
+                ctx.fillRect(n.edX + NODE_W - 15, n.edY, 15, 16);
+                ctx.fillStyle = '#fff';
+                ctx.fillText('X', n.edX + NODE_W - 10, n.edY + 11);
+
+                ctx.fillStyle = '#cbd5e0';
+                ['n', 's', 'e', 'w'].forEach(d => {
+                    const pt = getAnchorPoint(n, d);
+                    ctx.beginPath();
+                    ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+
+                if (topoHoverAnchor && topoHoverAnchor.node.id === n.id) {
+                    ctx.fillStyle = '#48bb78';
+                    const ha = getAnchorPoint(n, topoHoverAnchor.dir);
+                    ctx.beginPath();
+                    ctx.arc(ha.x, ha.y, 6, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            });
+
+            if (topoDraggingLink) {
+                const p1 = getAnchorPoint(topoDraggingLink.node, topoDraggingLink.dir);
+                const p2 = { x: topoDraggingLink.x, y: topoDraggingLink.y };
+                const d = topoDraggingLink.dir;
+                ctx.beginPath();
+                ctx.setLineDash([5, 2]);
+                ctx.strokeStyle = '#cbd5e0';
+                ctx.lineWidth = 2;
+                if (d === 'n' || d === 's') {
+                    const midY = (p1.y + p2.y) / 2;
+                    ctx.moveTo(p1.x, p1.y); ctx.lineTo(p1.x, midY); ctx.lineTo(p2.x, midY); ctx.lineTo(p2.x, p2.y);
+                } else {
+                    const midX = (p1.x + p2.x) / 2;
+                    ctx.moveTo(p1.x, p1.y); ctx.lineTo(midX, p1.y); ctx.lineTo(midX, p2.y); ctx.lineTo(p2.x, p2.y);
+                }
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+        }
+
+        function renderTopoTable() {
+            const tb = document.getElementById('topoTableBody');
+            tb.innerHTML = '';
+            stateGraph.forEach(n => {
+                const tr = document.createElement('tr');
+                const tdId = document.createElement('td'); tdId.textContent = String(n.id);
+
+                const tdTmpl = document.createElement('td');
+                const sel = document.createElement('select');
+                templates.forEach(t => {
+                    const opt = document.createElement('option');
+                    opt.value = t.id;
+                    opt.textContent = t.id;
+                    if (t.id === n.templateId) opt.selected = true;
+                    sel.appendChild(opt);
+                });
+                sel.addEventListener('change', () => updateNode(n.id, 'templateId', sel.value));
+                tdTmpl.appendChild(sel);
+
+                const tdCol = document.createElement('td');
+                const colInp = document.createElement('input');
+                colInp.type = 'text';
+                colInp.value = n.color;
+                colInp.addEventListener('change', () => updateNode(n.id, 'color', colInp.value));
+                tdCol.appendChild(colInp);
+
+                const tdN = document.createElement('td'); tdN.textContent = n.n ?? '-';
+                const tdE = document.createElement('td'); tdE.textContent = n.e ?? '-';
+                const tdS = document.createElement('td'); tdS.textContent = n.s ?? '-';
+                const tdW = document.createElement('td'); tdW.textContent = n.w ?? '-';
+                const tdXY = document.createElement('td'); tdXY.textContent = `${Math.round(n.edX)},${Math.round(n.edY)}`;
+
+                const tdAct = document.createElement('td');
+                const delBtn = document.createElement('button');
+                delBtn.className = 'btn btn-red btn-sm';
+                delBtn.type = 'button';
+                delBtn.textContent = 'X';
+                delBtn.addEventListener('click', () => deleteNode(n.id));
+                tdAct.appendChild(delBtn);
+
+                tr.append(tdId, tdTmpl, tdCol, tdN, tdE, tdS, tdW, tdXY, tdAct);
+                tb.appendChild(tr);
+            });
+        }
+
+        // --- TAB 4: PREVIEW ---
+        function renderMap() {
+            const canvas = document.getElementById('mapCanvas');
+            const ctx = canvas.getContext('2d');
+            if (stateGraph.length === 0) return;
+
+            const { sw, sh } = getExtractParams();
+            const currentGraphStr = `${JSON.stringify(stateGraph)}_${sw}_${sh}`;
+            if (!cachedLayout || lastGraphStr !== currentGraphStr) {
+                cachedLayout = calculateOptimalLayout(stateGraph, sw, sh);
+                lastGraphStr = currentGraphStr;
+            }
+
+            const placed = cachedLayout;
+            const linksToDraw = [];
+            const processedMapPairs = new Set();
+
+            stateGraph.forEach(n => {
+                [['n', 0, -1], ['s', 0, 1], ['e', 1, 0], ['w', -1, 0]].forEach(([d, dx, dy]) => {
+                    const targetId = n[d];
+                    if (targetId !== null && targetId !== undefined && placed[targetId]) {
+                        const pairKey = `${Math.min(n.id, targetId)}-${Math.max(n.id, targetId)}`;
+                        if (processedMapPairs.has(pairKey)) return;
+                        processedMapPairs.add(pairKey);
+                        const p1 = placed[n.id];
+                        const p2 = placed[targetId];
+                        const isNormal = p2.x === p1.x + dx && p2.y === p1.y + dy;
+                        linksToDraw.push({ from: n.id, to: targetId, type: isNormal ? 'normal' : 'warp', dir: d });
+                    }
+                });
+            });
+
+            let minX = 0, minY = 0, maxX = 0, maxY = 0;
+            Object.values(placed).forEach(p => {
+                minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+                minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+            });
+
+            const tw = templates[0]?.metadata?.width || sw;
+            const th = templates[0]?.metadata?.height || sh;
+            const gap = parseInt(document.getElementById('previewGap').value, 10) || 0;
+            const cellW = tw + gap;
+            const cellH = th + gap;
+
+            canvas.width = (maxX - minX + 3) * cellW;
+            canvas.height = (maxY - minY + 3) * cellH;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            const getScreen = (x, y) => ({ cx: (x - minX + 1) * cellW, cy: (y - minY + 1) * cellH });
+
+            if (currentUploadImg) {
+                ctx.globalAlpha = parseFloat(document.getElementById('mapOpacity').value);
+                const zeroScreen = getScreen(0, 0);
+                ctx.drawImage(currentUploadImg, zeroScreen.cx, zeroScreen.cy);
+            }
+
+            ctx.globalAlpha = parseFloat(document.getElementById('overlayOpacity').value);
+
+            if (document.getElementById('showLinks').checked) {
+                ctx.lineWidth = 2;
+                linksToDraw.forEach(l => {
+                    const p1 = placed[l.from];
+                    const p2 = placed[l.to];
+                    if (!p1 || !p2) return;
+                    const c1 = getScreen(p1.x, p1.y);
+                    const c2 = getScreen(p2.x, p2.y);
+                    const startX = c1.cx + tw / 2, startY = c1.cy + th / 2;
+                    const endX = c2.cx + tw / 2, endY = c2.cy + th / 2;
+                    let ax1 = startX, ay1 = startY, ax2 = endX, ay2 = endY;
+                    if (l.dir === 'n') { ay1 = c1.cy; ay2 = c2.cy + th; }
+                    if (l.dir === 's') { ay1 = c1.cy + th; ay2 = c2.cy; }
+                    if (l.dir === 'e') { ax1 = c1.cx + tw; ax2 = c2.cx; }
+                    if (l.dir === 'w') { ax1 = c1.cx; ax2 = c2.cx + tw; }
+
+                    ctx.beginPath();
+                    if (l.type === 'normal') {
+                        ctx.strokeStyle = '#48bb78';
+                        ctx.moveTo(ax1, ay1); ctx.lineTo(ax2, ay2);
+                    } else {
+                        ctx.strokeStyle = '#f56565';
+                        ctx.setLineDash([5, 5]);
+                        if (l.dir === 'n' || l.dir === 's') {
+                            const midY = (ay1 + ay2) / 2;
+                            ctx.moveTo(ax1, ay1); ctx.lineTo(ax1, midY); ctx.lineTo(ax2, midY); ctx.lineTo(ax2, ay2);
+                        } else {
+                            const midX = (ax1 + ax2) / 2;
+                            ctx.moveTo(ax1, ay1); ctx.lineTo(midX, ay1); ctx.lineTo(midX, ay2); ctx.lineTo(ax2, ay2);
+                        }
+                    }
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                });
+            }
+
+            Object.entries(placed).forEach(([id, p]) => {
+                const n = stateGraph.find(o => String(o.id) === String(id));
+                if (!n) return;
+                const tmpl = templates.find(t => t.id === n.templateId);
+                const c = getScreen(p.x, p.y);
+                ctx.strokeStyle = '#444';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(c.cx, c.cy, tw, th);
+
+                if (document.getElementById('showTiles').checked && tmpl) {
+                    ctx.fillStyle = 'rgba(0,0,0,0.85)';
+                    ctx.fillRect(c.cx, c.cy, tw, th);
+                    ctx.fillStyle = n.color;
+                    const cw = tw / tmpl.metadata.cols;
+                    const ch = th / tmpl.metadata.rows;
+                    tmpl.data.forEach((r, ri) => r.forEach((v, ci) => {
+                        if (v) ctx.fillRect(c.cx + ci * cw, c.cy + ri * ch, cw, ch);
+                    }));
+                }
+                ctx.fillStyle = '#fff';
+                ctx.font = '10px monospace';
+                ctx.fillText(`ID: ${id}`, c.cx + 2, c.cy + 10);
+            });
+            ctx.globalAlpha = 1;
+        }
+
+        // --- WIRE EVENTS ---
+        document.querySelectorAll('.header > .btn[data-tab]').forEach(btn => {
+            btn.addEventListener('click', () => switchTab(btn.dataset.tab, btn));
+        });
+        document.getElementById('saveJsonBtn').addEventListener('click', exportGlobalProject);
+        document.getElementById('loadJsonBtn').addEventListener('click', () => document.getElementById('importProject').click());
+        document.getElementById('importProject').addEventListener('change', importGlobalProject);
+        document.getElementById('dumpJsBtn').addEventListener('click', showExport);
+        document.getElementById('copyExportBtn').addEventListener('click', copyConfig);
+        document.getElementById('closeExportBtn').addEventListener('click', () => {
+            document.getElementById('exportOverlay').style.display = 'none';
+        });
+
+        document.getElementById('uploadMapBtn').addEventListener('click', () => document.getElementById('extractUpload').click());
+        document.getElementById('extractUpload').addEventListener('change', e => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = ev => {
+                currentUploadImg = new Image();
+                currentUploadImg.onload = () => {
+                    document.getElementById('noImageMsg').style.display = 'none';
+                    extSelCol = null; extSelRow = null;
+                    drawExtractorCanvas();
+                };
+                currentUploadImg.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+        ['extractOffsetX', 'extractOffsetY', 'extractRoomW', 'extractRoomH'].forEach(id => {
+            document.getElementById(id).addEventListener('change', drawExtractorCanvas);
+        });
+        document.getElementById('extractCanvas').addEventListener('click', e => {
+            if (!currentUploadImg) return;
+            const rect = e.target.getBoundingClientRect();
+            const mouseX = (e.clientX - rect.left) * (e.target.width / rect.width);
+            const mouseY = (e.clientY - rect.top) * (e.target.height / rect.height);
+            const { sw, sh, offsetX, offsetY } = getExtractParams();
+            if (mouseX >= offsetX && mouseY >= offsetY) {
+                extSelCol = Math.floor((mouseX - offsetX) / sw);
+                extSelRow = Math.floor((mouseY - offsetY) / sh);
+            } else {
+                extSelCol = null; extSelRow = null;
+            }
+            drawExtractorCanvas();
+        });
+        document.getElementById('autoDetectBtn').addEventListener('click', autoDetectSelectedTilePair);
+        document.getElementById('extractSelectedBtn').addEventListener('click', extractSelectedRoom);
+        document.getElementById('extractAllBtn').addEventListener('click', extractAllRooms);
+        document.getElementById('fuseBtn').addEventListener('click', mergeSelectedBuffer);
+        document.getElementById('clearBufBtn').addEventListener('click', () => {
+            extractedDataCache = extractedDataCache.filter((_, i) => !bufferSelection.has(i));
+            bufferSelection.clear();
+            renderBufferList();
+        });
+        document.getElementById('commitExtractedBtn').addEventListener('click', commitExtracted);
+
+        document.getElementById('templateSelector').addEventListener('change', loadVisualTemplate);
+        document.getElementById('editTmplId').addEventListener('change', () => {
+            const sel = document.getElementById('templateSelector');
+            const oldId = sel.value;
+            const newId = document.getElementById('editTmplId').value.trim();
+            if (renameTemplateInProject(templates, stateGraph, oldId, newId)) {
+                refreshTemplateSelector();
+                sel.value = newId;
+                refreshJSONFields();
+            }
+        });
+        const onResize = () => {
+            const id = document.getElementById('templateSelector').value;
+            const tmpl = templates.find(t => t.id === id);
+            const newCols = parseInt(document.getElementById('editTmplCols').value, 10);
+            const newRows = parseInt(document.getElementById('editTmplRows').value, 10);
+            if (resizeTemplateGrid(tmpl, newCols, newRows)) {
+                loadVisualTemplate();
+                refreshJSONFields();
+            }
+        };
+        document.getElementById('editTmplCols').addEventListener('change', onResize);
+        document.getElementById('editTmplRows').addEventListener('change', onResize);
+        document.getElementById('nudgeUpBtn').addEventListener('click', () => handleNudge(0, -1));
+        document.getElementById('nudgeDownBtn').addEventListener('click', () => handleNudge(0, 1));
+        document.getElementById('nudgeLeftBtn').addEventListener('click', () => handleNudge(-1, 0));
+        document.getElementById('nudgeRightBtn').addEventListener('click', () => handleNudge(1, 0));
+        document.getElementById('editTmplVault').addEventListener('change', () => {
+            const id = document.getElementById('templateSelector').value;
+            const tmpl = templates.find(t => t.id === id);
+            if (tmpl) {
+                const checked = document.getElementById('editTmplVault').checked;
+                tmpl.vault = checked;
+                tmpl.metadata.vault = checked;
+                refreshJSONFields();
+            }
+        });
+        document.getElementById('deleteTemplateBtn').addEventListener('click', () => {
+            const id = document.getElementById('templateSelector').value;
+            const res = deleteTemplateFromProject(templates, stateGraph, id);
+            if (!res.deleted) return showToast('Cannot delete the last template.');
+            templates = res.templates;
+            refreshTemplateSelector();
+            loadVisualTemplate();
+            refreshJSONFields();
+        });
+        document.getElementById('applyTemplateJsonBtn').addEventListener('click', () => applyRawJSON('templates'));
+        document.getElementById('applyStateJsonBtn').addEventListener('click', () => applyRawJSON('topology'));
+
+        document.getElementById('autoReconstructBtn').addEventListener('click', autoReconstructTopologyFromImage);
+        document.getElementById('btnTopoVisual').addEventListener('click', () => setTopoView('visual'));
+        document.getElementById('btnTopoTable').addEventListener('click', () => setTopoView('table'));
+        document.getElementById('zoomOutBtn').addEventListener('click', () => { topoZoom = Math.max(0.2, topoZoom - 0.2); drawTopoCanvas(); });
+        document.getElementById('zoomResetBtn').addEventListener('click', () => { topoZoom = 1; drawTopoCanvas(); });
+        document.getElementById('zoomInBtn').addEventListener('click', () => { topoZoom = Math.min(3, topoZoom + 0.2); drawTopoCanvas(); });
+        document.getElementById('addNodeBtn').addEventListener('click', addNewNode);
+
+        ['previewGap', 'mapOpacity', 'overlayOpacity', 'showLinks', 'showTiles'].forEach(id => {
+            document.getElementById(id).addEventListener('input', renderMap);
+            document.getElementById(id).addEventListener('change', renderMap);
+        });
+
+        // Topology canvas drag / link wiring
+        const topoCanvas = document.getElementById('topoCanvas');
+        topoCanvas.addEventListener('mousedown', e => {
+            const r = topoCanvas.getBoundingClientRect();
+            const x = (e.clientX - r.left) / topoZoom;
+            const y = (e.clientY - r.top) / topoZoom;
+            const hit = getTopoHit(x, y);
+            if (hit) {
+                if (hit.type === 'delete') { deleteNode(hit.node.id); return; }
+                if (hit.type === 'anchor') {
+                    severLink(stateGraph, hit.node.id, hit.dir);
+                    topoDraggingLink = { node: hit.node, dir: hit.dir, x, y };
+                    refreshJSONFields();
+                    renderTopoTable();
+                } else {
+                    topoDraggingNode = { node: hit.node, ox: x - hit.node.edX, oy: y - hit.node.edY };
+                    topoSelectedNode = hit.node;
+                }
+                drawTopoCanvas();
+                return;
+            }
+            topoSelectedNode = null;
+            const linkHit = getLinkHit(x, y);
+            if (linkHit) {
+                severLink(stateGraph, linkHit.n1.id, linkHit.d1);
+                refreshJSONFields();
+                renderTopoTable();
+            }
+            drawTopoCanvas();
+        });
+
+        topoCanvas.addEventListener('mousemove', e => {
+            const r = topoCanvas.getBoundingClientRect();
+            const x = (e.clientX - r.left) / topoZoom;
+            const y = (e.clientY - r.top) / topoZoom;
+            let needsRedraw = false;
+
+            if (topoDraggingNode) {
+                topoDraggingNode.node.edX = snapToGrid(x - topoDraggingNode.ox);
+                topoDraggingNode.node.edY = snapToGrid(y - topoDraggingNode.oy);
+                needsRedraw = true;
+            }
+            if (topoDraggingLink) {
+                topoDraggingLink.x = x;
+                topoDraggingLink.y = y;
+                const h = getTopoHit(x, y);
+                topoHoverAnchor = (h && h.type === 'anchor') ? h : null;
+                needsRedraw = true;
+            } else if (!topoDraggingNode) {
+                const hitLink = getLinkHit(x, y);
+                if (hitLink !== topoHoverLine) { topoHoverLine = hitLink; needsRedraw = true; }
+                const h = getTopoHit(x, y);
+                if (h && h.type === 'anchor') {
+                    if (!topoHoverAnchor || topoHoverAnchor.node.id !== h.node.id || topoHoverAnchor.dir !== h.dir) {
+                        topoHoverAnchor = h;
+                        needsRedraw = true;
+                    }
+                } else if (topoHoverAnchor) {
+                    topoHoverAnchor = null;
+                    needsRedraw = true;
+                }
+            }
+            if (needsRedraw) drawTopoCanvas();
+        });
+
+        window.addEventListener('mouseup', () => {
+            tmplIsPainting = false;
+            let changed = false;
+            if (topoDraggingLink && topoHoverAnchor) {
+                changed = connectBidirectional(
+                    stateGraph,
+                    topoDraggingLink.node.id, topoDraggingLink.dir,
+                    topoHoverAnchor.node.id, topoHoverAnchor.dir
+                );
+            }
+            if (topoDraggingNode) changed = true;
+            topoDraggingNode = null;
+            topoDraggingLink = null;
+            topoHoverAnchor = null;
+            if (changed) {
+                refreshJSONFields();
+                renderTopoTable();
+                drawTopoCanvas();
+            }
+        });
+
+        window.addEventListener('keydown', e => {
+            const tag = document.activeElement ? document.activeElement.tagName : '';
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+            if (topoSelectedNode) {
+                if (e.key === 'Delete' || e.key === 'Backspace') {
+                    deleteNode(topoSelectedNode.id);
+                } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    const idx = templates.findIndex(t => t.id === topoSelectedNode.templateId);
+                    if (idx !== -1 && templates.length > 0) {
+                        const nextIdx = e.key === 'ArrowLeft'
+                            ? (idx - 1 + templates.length) % templates.length
+                            : (idx + 1) % templates.length;
+                        updateNode(topoSelectedNode.id, 'templateId', templates[nextIdx].id);
+                        renderTopoTable();
+                    }
+                }
+            }
+        });
+
+        // Init
+        const def = createDefaultProject();
+        templates = def.templates;
+        stateGraph = def.stateGraph;
+        refreshJSONFields();
+        refreshTemplateSelector();
+        loadVisualTemplate();
+
+        // Expose lightweight hook for verification & debugging
+        window.__mapEditor = {
+            getState: () => ({ templates, stateGraph }),
+            switchTab: id => switchTab(id, document.querySelector(`.header > .btn[data-tab="${id}"]`))
+        };
+    </script>
+</body>
+</html>

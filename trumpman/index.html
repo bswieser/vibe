@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trumpman</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    background-color: #141820;
+    color: #f4f6f8;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    text-align: center;
+  }
+  h1 {
+    margin: 0 0 10px 0;
+    color: #ffd700;
+    letter-spacing: 2px;
+    text-shadow: 0 0 12px rgba(255, 215, 0, 0.35);
+  }
+  #gameContainer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  #gameInfo {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    max-width: 660px;
+  }
+  .infoBox {
+    background-color: #232936;
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-size: 17px;
+    font-weight: bold;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.45);
+  }
+  #scoreBoard { color: #ffd700; }
+  #highScoreBoard { color: #98fb98; }
+  #levelBoard { color: #87ceeb; }
+  #livesBoard { color: #ff6347; }
+  #courtBoard { color: #d4af37; }
+
+  #gameAreaContainer {
+    position: relative;
+    width: fit-content;
+    margin: auto;
+  }
+  canvas {
+    display: block;
+    border: 2px solid #3d4b63;
+    border-radius: 6px;
+    background-color: #000;
+    box-shadow: 0 0 24px rgba(0, 180, 255, 0.25);
+    outline: none;
+  }
+  #messageBoard {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 22px;
+    color: #ffff00;
+    font-weight: bold;
+    text-shadow: 0 0 8px #ffff00, 0 0 12px #ffd700;
+    background-color: rgba(0, 0, 0, 0.8);
+    padding: 16px 24px;
+    border-radius: 10px;
+    z-index: 10;
+    text-align: center;
+    min-width: 220px;
+    max-width: 85%;
+    box-shadow: 0 0 15px rgba(255, 255, 0, 0.45);
+    pointer-events: none;
+  }
+  .hidden-message { display: none !important; }
+  .hidden { display: none !important; }
+
+  #controlsBar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background-color: #232936;
+    padding: 8px 14px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  #controlsBar label { font-size: 14px; }
+  #controlsBar input[type="range"] { vertical-align: middle; }
+
+  button {
+    background-color: #2980b9;
+    color: #fff;
+    padding: 7px 14px;
+    border: none;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: bold;
+    cursor: pointer;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4);
+    transition: background-color 0.15s, transform 0.1s;
+  }
+  button:hover:not(:disabled) { background-color: #3498db; transform: translateY(-1px); }
+  button:disabled { background-color: #4a5568; cursor: not-allowed; opacity: 0.65; }
+  #courtButton { background-color: #b7950b; color: #111; }
+  #courtButton:hover:not(:disabled) { background-color: #d4ac0d; }
+  #restartButton { background-color: #c0392b; font-size: 16px; padding: 10px 22px; }
+  #restartButton:hover:not(:disabled) { background-color: #e74c3c; }
+
+  #instructions {
+    font-size: 13px;
+    color: #b0bec5;
+    max-width: 660px;
+    line-height: 1.45;
+  }
+  #mapExportContainer { width: 95%; max-width: 620px; }
+  #mapExportTextArea {
+    width: 100%;
+    height: 110px;
+    background-color: #1c212b;
+    color: #eee;
+    border: 1px solid #444;
+    border-radius: 4px;
+    font-family: Consolas, monospace;
+    font-size: 12px;
+    padding: 6px;
+  }
+</style>
+</head>
+<body>
+
+<div id="gameContainer">
+  <h1>TRUMPMAN</h1>
+
+  <div id="gameInfo">
+    <div id="scoreBoard" class="infoBox">Score: 0</div>
+    <div id="highScoreBoard" class="infoBox">Best: 0</div>
+    <div id="levelBoard" class="infoBox">Level: 1/4</div>
+    <div id="livesBoard" class="infoBox">Lives: 3</div>
+    <div id="courtBoard" class="infoBox">⚖️ Court: Ready</div>
+  </div>
+
+  <div id="gameAreaContainer">
+    <canvas id="gameCanvas" tabindex="0"></canvas>
+    <div id="messageBoard" class="hidden-message"></div>
+  </div>
+
+  <div id="controlsBar">
+    <label for="speedSlider">Speed: <span id="speedValue">2.0</span>x</label>
+    <input type="range" id="speedSlider" min="0.5" max="3.0" value="2.0" step="0.1">
+    <button id="courtButton" type="button">⚖️ Supreme Court [J]</button>
+    <button id="pauseButton" type="button">Pause [P]</button>
+    <button id="editorButton" type="button">Editor [`]</button>
+    <button id="restartBtnSmall" type="button">Restart [R]</button>
+  </div>
+
+  <div id="instructions">
+    Move: <strong>Arrow Keys</strong> or <strong>WASD</strong> &nbsp;|&nbsp;
+    <strong>J</strong> or <strong>Space</strong>: Supreme Court Intervention (1/level) &nbsp;|&nbsp;
+    <strong>P</strong>: Pause &nbsp;|&nbsp;
+    <strong>R</strong>: Restart &nbsp;|&nbsp;
+    <strong>`</strong>: Level Editor (0–7 paint, Space cash bag, E export, Ctrl+Arrows resize)
+  </div>
+
+  <div id="mapExportContainer" class="hidden">
+    <p style="margin:4px 0;">Current Map Data (JSON):</p>
+    <textarea id="mapExportTextArea" readonly></textarea>
+  </div>
+
+  <button id="restartButton" class="hidden" type="button">Play Again [R]</button>
+</div>
+
+<script type="module">
+import {
+    TrumpmanEngine,
+    TILE_SIZE,
+    TILE,
+    GAME_STATE,
+    MAZE_LEVELS,
+    MAX_PHEROMONE_STRENGTH,
+    CAUGHT_ANIMATION_DURATION,
+    JUDGE_ATTACK_DURATION
+} from './trumpman-engine.js';
+
+const STORAGE_KEY = 'trumpman_high_score_v1';
+
+const COLORS = {
+    trumpman: '#FFD700',
+    trumpmanInvuln: '#FFFFFF',
+    wall: '#204090',
+    emptyPath: '#CCCCCC',
+    cashBag: '#DAA520',
+    editorCursor: '#FF3B30',
+    jailFloor: '#4a4a4a',
+    jailBars: '#999999',
+    trumpmanTrail: 'rgba(0, 210, 80, P_ALPHA)',
+    copTrail: 'rgba(255, 95, 95, P_ALPHA)',
+    tcTrail: 'rgba(150, 50, 175, P_ALPHA)'
+};
+
+function loadSavedHighScore() {
+    try {
+        return Math.max(0, parseInt(localStorage.getItem(STORAGE_KEY) || '0', 10) || 0);
+    } catch {
+        return 0;
+    }
+}
+
+function saveHighScore(val) {
+    try {
+        localStorage.setItem(STORAGE_KEY, String(val));
+    } catch {}
+}
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const scoreBoard = document.getElementById('scoreBoard');
+const highScoreBoard = document.getElementById('highScoreBoard');
+const levelBoard = document.getElementById('levelBoard');
+const livesBoard = document.getElementById('livesBoard');
+const courtBoard = document.getElementById('courtBoard');
+const messageBoard = document.getElementById('messageBoard');
+const speedSlider = document.getElementById('speedSlider');
+const speedValue = document.getElementById('speedValue');
+const courtButton = document.getElementById('courtButton');
+const pauseButton = document.getElementById('pauseButton');
+const editorButton = document.getElementById('editorButton');
+const restartBtnSmall = document.getElementById('restartBtnSmall');
+const restartButton = document.getElementById('restartButton');
+const mapExportContainer = document.getElementById('mapExportContainer');
+const mapExportTextArea = document.getElementById('mapExportTextArea');
+
+const engine = new TrumpmanEngine({ highScore: loadSavedHighScore() });
+let lastSavedHigh = engine.highScore;
+let lastFrameTime = 0;
+let rafId = null;
+
+function syncCanvasSize() {
+    const w = engine.getCanvasWidth();
+    const h = engine.getCanvasHeight();
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+}
+
+function syncHUD() {
+    scoreBoard.textContent = `Score: ${engine.score}`;
+    highScoreBoard.textContent = `Best: ${engine.highScore}`;
+    levelBoard.textContent = `Level: ${Math.min(engine.currentLevel, MAZE_LEVELS.length)}/${MAZE_LEVELS.length}`;
+    livesBoard.textContent = `Lives: ${Math.max(0, engine.lives)}`;
+    courtBoard.textContent = engine.supremeCourtUsed ? '⚖️ Court: Used' : '⚖️ Court: Ready';
+
+    courtButton.disabled = engine.supremeCourtUsed || engine.gameState !== GAME_STATE.PLAYING;
+    pauseButton.textContent = engine.gameState === GAME_STATE.PAUSED ? 'Resume [P]' : 'Pause [P]';
+    editorButton.textContent = engine.gameState === GAME_STATE.EDITOR ? 'Exit Editor [`]' : 'Editor [`]';
+
+    if (engine.message.text) {
+        messageBoard.textContent = engine.message.text;
+        messageBoard.classList.remove('hidden-message');
+    } else {
+        messageBoard.textContent = '';
+        messageBoard.classList.add('hidden-message');
+    }
+
+    restartButton.classList.toggle('hidden', engine.gameState !== GAME_STATE.GAME_OVER);
+    if (engine.gameState !== GAME_STATE.EDITOR) {
+        mapExportContainer.classList.add('hidden');
+    }
+
+    if (engine.highScore > lastSavedHigh) {
+        lastSavedHigh = engine.highScore;
+        saveHighScore(lastSavedHigh);
+    }
+}
+
+function drawCashBag(x, y) {
+    ctx.beginPath();
+    ctx.arc(x, y, TILE_SIZE * 0.14, 0, Math.PI * 2);
+    ctx.fillStyle = COLORS.cashBag;
+    ctx.fill();
+    ctx.strokeStyle = '#fff5cc';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+}
+
+function drawPowerUp(x, y) {
+    ctx.font = `${Math.round(TILE_SIZE * 0.72)}px Arial`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('🍔', x, y + TILE_SIZE * 0.06);
+}
+
+function drawEntityEyes(entity) {
+    ctx.fillStyle = '#ffffff';
+    const eyeOffsetX = entity.size * 0.16;
+    const eyeOffsetY = entity.size * 0.06;
+    let dx = entity.dx || entity.persistentDx || 0;
+    let dy = entity.dy || entity.persistentDy || 0;
+    if (dx === 0 && dy === 0) dx = 1;
+    const px = dx > 0 ? entity.size * 0.07 : dx < 0 ? -entity.size * 0.07 : 0;
+    const py = dy > 0 ? entity.size * 0.07 : dy < 0 ? -entity.size * 0.07 : 0;
+
+    ctx.beginPath();
+    ctx.arc(entity.pixelX - eyeOffsetX, entity.pixelY - eyeOffsetY, entity.size * 0.15, 0, Math.PI * 2);
+    ctx.arc(entity.pixelX + eyeOffsetX, entity.pixelY - eyeOffsetY, entity.size * 0.15, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#111111';
+    ctx.beginPath();
+    ctx.arc(entity.pixelX - eyeOffsetX + px, entity.pixelY - eyeOffsetY + py, entity.size * 0.07, 0, Math.PI * 2);
+    ctx.arc(entity.pixelX + eyeOffsetX + px, entity.pixelY - eyeOffsetY + py, entity.size * 0.07, 0, Math.PI * 2);
+    ctx.fill();
+}
+
+function drawCop(cop) {
+    if (cop.state === 'EATEN') {
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(cop.pixelX - cop.size * 0.2, cop.pixelY, cop.size * 0.15, 0, Math.PI * 2);
+        ctx.arc(cop.pixelX + cop.size * 0.2, cop.pixelY, cop.size * 0.15, 0, Math.PI * 2);
+        ctx.fill();
+        return;
+    }
+    ctx.beginPath();
+    ctx.arc(cop.pixelX, cop.pixelY, cop.size / 2, 0, Math.PI * 2);
+    if (cop.state === 'FRIGHTENED') {
+        ctx.fillStyle = (cop.frightenedTimer < 3000 && Math.floor(cop.frightenedTimer / 250) % 2 === 0) ? '#ffffff' : '#ADD8E6';
+    } else if (cop.state === 'EVADING_PROXIMITY') {
+        ctx.fillStyle = '#FFB6C1';
+    } else if (cop.state === 'BEING_JUDGED') {
+        ctx.fillStyle = '#AAAAAA';
+    } else {
+        ctx.fillStyle = cop.color;
+    }
+    ctx.fill();
+    drawEntityEyes(cop);
+}
+
+function drawTaxCollector(tc) {
+    ctx.beginPath();
+    ctx.arc(tc.pixelX, tc.pixelY, tc.size / 2, 0, Math.PI * 2);
+    ctx.fillStyle = tc.state === 'BEING_JUDGED' ? '#AAAAAA' : tc.color;
+    ctx.fill();
+    ctx.fillStyle = tc.symbolColor;
+    ctx.font = `bold ${Math.round(tc.size * 0.52)}px Arial`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('T$', tc.pixelX, tc.pixelY + tc.size * 0.06);
+    drawEntityEyes(tc);
+}
+
+function drawJudge(j) {
+    ctx.fillStyle = j.color;
+    ctx.beginPath();
+    ctx.arc(j.pixelX, j.pixelY, j.size / 2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `bold ${Math.round(j.size * 0.6)}px Arial`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(j.symbol, j.pixelX, j.pixelY + j.size * 0.04);
+
+    if (j.state === 'ATTACKING') {
+        const progress = Math.max(0, Math.min(1, 1 - (j.attackTimer / JUDGE_ATTACK_DURATION)));
+        const radius = (j.size / 2) + (TILE_SIZE * progress * 0.55);
+        ctx.strokeStyle = `rgba(255, 255, 100, ${1 - progress})`;
+        ctx.lineWidth = 3 + 3 * progress;
+        ctx.beginPath();
+        ctx.arc(j.pixelX, j.pixelY, radius, 0, Math.PI * 2);
+        ctx.stroke();
+    }
+}
+
+function drawTrail(trail, colorTemplate) {
+    for (const p of trail) {
+        const alpha = Math.max(0.05, Math.min(0.45, p.strength / MAX_PHEROMONE_STRENGTH));
+        ctx.fillStyle = colorTemplate.replace('P_ALPHA', alpha.toFixed(2));
+        ctx.fillRect(p.x * TILE_SIZE, p.y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+    }
+}
+
+function draw() {
+    syncCanvasSize();
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const map = engine.gameMap;
+    for (let r = 0; r < map.length; r++) {
+        for (let c = 0; c < map[0].length; c++) {
+            const tile = map[r][c];
+            const tx = c * TILE_SIZE;
+            const ty = r * TILE_SIZE;
+            ctx.fillStyle = COLORS.emptyPath;
+            ctx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+
+            if (tile === TILE.WALL) {
+                ctx.fillStyle = COLORS.wall;
+                ctx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+            } else if (tile === TILE.CASH_BAG) {
+                drawCashBag(tx + TILE_SIZE / 2, ty + TILE_SIZE / 2);
+            } else if (tile === TILE.POWER_UP) {
+                drawPowerUp(tx + TILE_SIZE / 2, ty + TILE_SIZE / 2);
+            } else if (tile === TILE.TRUMPMAN_START && engine.gameState === GAME_STATE.EDITOR) {
+                ctx.fillStyle = '#d4ac0d';
+                ctx.font = `bold ${Math.round(TILE_SIZE * 0.65)}px Arial`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('T', tx + TILE_SIZE / 2, ty + TILE_SIZE / 2 + 1);
+            } else if (tile === TILE.JAIL_FLOOR || tile === TILE.COP_SPAWN) {
+                ctx.fillStyle = COLORS.jailFloor;
+                ctx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+                if (tile === TILE.COP_SPAWN && engine.gameState === GAME_STATE.EDITOR) {
+                    ctx.fillStyle = '#ff4136';
+                    ctx.font = `bold ${Math.round(TILE_SIZE * 0.65)}px Arial`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('C', tx + TILE_SIZE / 2, ty + TILE_SIZE / 2 + 1);
+                }
+            } else if (tile === TILE.JAIL_DOOR) {
+                ctx.fillStyle = COLORS.jailBars;
+                ctx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
+                ctx.fillStyle = COLORS.jailFloor;
+                ctx.fillRect(tx, ty + TILE_SIZE * 0.4, TILE_SIZE, TILE_SIZE * 0.2);
+            }
+        }
+    }
+
+    drawTrail(engine.trumpman.pheromoneTrail, COLORS.trumpmanTrail);
+    for (const cop of engine.cops) drawTrail(cop.pheromoneTrail, COLORS.copTrail);
+    if (engine.taxCollector) drawTrail(engine.taxCollector.pheromoneTrail, COLORS.tcTrail);
+
+    if (engine.gameState === GAME_STATE.EDITOR && engine.editorCursor.visible) {
+        ctx.strokeStyle = COLORS.editorCursor;
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(engine.editorCursor.x * TILE_SIZE, engine.editorCursor.y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+    }
+
+    // Draw Trumpman
+    const tm = engine.trumpman;
+    if (engine.gameState === GAME_STATE.LIFE_LOST_ANIM) {
+        ctx.save();
+        ctx.translate(tm.pixelX, tm.pixelY);
+        const scale = Math.max(0.05, engine.caughtAnimationTimer / CAUGHT_ANIMATION_DURATION);
+        ctx.scale(scale, scale);
+        ctx.rotate(engine.caughtAnimationRotation);
+        ctx.beginPath();
+        ctx.arc(0, 0, tm.size / 2, tm.mouthAngle, Math.PI * 2 - tm.mouthAngle);
+        ctx.lineTo(0, 0);
+        ctx.closePath();
+        ctx.fillStyle = COLORS.trumpman;
+        ctx.fill();
+        ctx.restore();
+    } else if (![GAME_STATE.GAME_OVER, GAME_STATE.INIT, GAME_STATE.EDITOR].includes(engine.gameState)) {
+        let mS = tm.mouthAngle;
+        let mE = Math.PI * 2 - tm.mouthAngle;
+        let fdx = tm.dx || tm.facingDx || 0;
+        let fdy = tm.dy || tm.facingDy || 0;
+        if (fdx === 0 && fdy === 0) fdx = 1;
+        if (fdx < 0) { mS += Math.PI; mE += Math.PI; }
+        else if (fdy < 0) { mS += 1.5 * Math.PI; mE += 1.5 * Math.PI; }
+        else if (fdy > 0) { mS += 0.5 * Math.PI; mE += 0.5 * Math.PI; }
+
+        ctx.beginPath();
+        ctx.arc(tm.pixelX, tm.pixelY, tm.size / 2, mS, mE);
+        ctx.lineTo(tm.pixelX, tm.pixelY);
+        ctx.closePath();
+        if (tm.isInvulnerable && Math.floor(engine.invulnerableTimer / 150) % 2 === 0) {
+            ctx.fillStyle = COLORS.trumpmanInvuln;
+        } else if (tm.isPoweredUp) {
+            ctx.fillStyle = Math.floor(engine.powerUpTimer / 250) % 2 === 0 ? '#006400' : '#32CD32';
+        } else {
+            ctx.fillStyle = COLORS.trumpman;
+        }
+        ctx.fill();
+    }
+
+    if (engine.gameState === GAME_STATE.GAME_OVER && !engine.wonGame) {
+        // Show Trumpman behind jail bars on defeat
+        let jailSpot = null;
+        for (let r = 0; r < map.length && !jailSpot; r++) {
+            for (let c = 0; c < map[0].length && !jailSpot; c++) {
+                if (map[r][c] === TILE.JAIL_FLOOR || map[r][c] === TILE.COP_SPAWN) {
+                    jailSpot = engine.getCenteredPixelCoords(c, r);
+                }
+            }
+        }
+        if (jailSpot) {
+            ctx.fillStyle = COLORS.trumpman;
+            ctx.beginPath();
+            ctx.arc(jailSpot.pixelX, jailSpot.pixelY, tm.size / 3, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    if (engine.gameState !== GAME_STATE.INIT && engine.gameState !== GAME_STATE.EDITOR) {
+        for (const cop of engine.cops) drawCop(cop);
+        if (engine.taxCollector) drawTaxCollector(engine.taxCollector);
+        if (engine.judgeEntity) drawJudge(engine.judgeEntity);
+    }
+}
+
+function frame(timestamp) {
+    const dt = lastFrameTime ? (timestamp - lastFrameTime) : 16.67;
+    lastFrameTime = timestamp;
+    engine.step(dt);
+    syncHUD();
+    draw();
+    rafId = requestAnimationFrame(frame);
+}
+
+function startLoopOnce() {
+    if (rafId === null) {
+        lastFrameTime = 0;
+        rafId = requestAnimationFrame(frame);
+    }
+}
+
+function handleKeyDown(e) {
+    const key = e.key;
+    const lower = key.toLowerCase();
+
+    if (key === '`') {
+        engine.toggleEditor();
+        syncHUD();
+        draw();
+        e.preventDefault();
+        return;
+    }
+    if (engine.gameState === GAME_STATE.EDITOR) {
+        if (e.ctrlKey && key.startsWith('Arrow')) {
+            const dCols = key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0;
+            const dRows = key === 'ArrowDown' ? 1 : key === 'ArrowUp' ? -1 : 0;
+            engine.handleEditorAction({ type: 'resize', dRows, dCols });
+            e.preventDefault();
+        } else if (key === 'ArrowLeft') { engine.handleEditorAction({ type: 'move', dx: -1, dy: 0 }); e.preventDefault(); }
+        else if (key === 'ArrowRight') { engine.handleEditorAction({ type: 'move', dx: 1, dy: 0 }); e.preventDefault(); }
+        else if (key === 'ArrowUp') { engine.handleEditorAction({ type: 'move', dx: 0, dy: -1 }); e.preventDefault(); }
+        else if (key === 'ArrowDown') { engine.handleEditorAction({ type: 'move', dx: 0, dy: 1 }); e.preventDefault(); }
+        else if (key >= '0' && key <= '7') { engine.handleEditorAction({ type: 'paint', tile: parseInt(key, 10) }); }
+        else if (key === ' ') { engine.handleEditorAction({ type: 'paint', tile: TILE.CASH_BAG }); e.preventDefault(); }
+        else if (lower === 'e') {
+            const out = engine.handleEditorAction({ type: 'export' });
+            if (out?.json) {
+                mapExportTextArea.value = out.json;
+                mapExportContainer.classList.remove('hidden');
+            }
+        }
+        syncHUD();
+        draw();
+        return;
+    }
+
+    if (lower === 'r') {
+        engine.startNewGame();
+        syncHUD();
+        draw();
+        return;
+    }
+    if (lower === 'p') {
+        engine.togglePause();
+        syncHUD();
+        draw();
+        return;
+    }
+    if (lower === 'j' || key === ' ') {
+        if (engine.triggerSupremeCourt()) {
+            syncHUD();
+            draw();
+        }
+        if (key === ' ') e.preventDefault();
+        return;
+    }
+
+    if (key === 'ArrowLeft' || lower === 'a') { engine.setDirection(-1, 0); e.preventDefault(); }
+    else if (key === 'ArrowRight' || lower === 'd') { engine.setDirection(1, 0); e.preventDefault(); }
+    else if (key === 'ArrowUp' || lower === 'w') { engine.setDirection(0, -1); e.preventDefault(); }
+    else if (key === 'ArrowDown' || lower === 's') { engine.setDirection(0, 1); e.preventDefault(); }
+}
+
+// Wire controls
+speedSlider.addEventListener('input', e => {
+    engine.setSpeedMultiplier(e.target.value);
+    speedValue.textContent = engine.gameSpeedMultiplier.toFixed(1);
+});
+courtButton.addEventListener('click', () => {
+    engine.triggerSupremeCourt();
+    syncHUD();
+    canvas.focus();
+});
+pauseButton.addEventListener('click', () => {
+    engine.togglePause();
+    syncHUD();
+    canvas.focus();
+});
+editorButton.addEventListener('click', () => {
+    engine.toggleEditor();
+    syncHUD();
+    draw();
+    canvas.focus();
+});
+restartBtnSmall.addEventListener('click', () => {
+    engine.startNewGame();
+    syncHUD();
+    canvas.focus();
+});
+restartButton.addEventListener('click', () => {
+    engine.startNewGame();
+    syncHUD();
+    canvas.focus();
+});
+window.addEventListener('keydown', handleKeyDown);
+
+window.__TRUMPMAN_ENGINE__ = engine;
+window.__TRUMPMAN_SYNC__ = () => { syncHUD(); draw(); };
+
+engine.startNewGame();
+syncHUD();
+draw();
+startLoopOnce();
+canvas.focus();
+</script>
+</body>
+</html>

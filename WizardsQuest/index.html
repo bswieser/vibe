@@ -1,0 +1,1176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wizard's Quest — 3rd Edition</title>
+    <style>
+        :root {
+            --bg-color: #1e2a38;
+            --panel-bg: rgba(255, 255, 255, 0.06);
+            --text-color: #ecf0f1;
+            --region-1: #f1c40f;
+            --region-2: #2ecc71;
+            --region-3: #27ae60;
+            --region-4: #e74c3c;
+            --region-5: #8e44ad;
+            --region-6: #95a5a6;
+            --water: #2980b9;
+            --castle: #34495e;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        #phase-display {
+            background: linear-gradient(90deg, #922b21, #6c3483);
+            padding: 8px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-weight: bold;
+            font-size: 1.05rem;
+            border-bottom: 2px solid rgba(255, 255, 255, 0.25);
+        }
+
+        #top-controls {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+
+        #top-controls button {
+            width: auto;
+            margin: 0;
+            padding: 5px 10px;
+            font-size: 0.82rem;
+            background: rgba(0, 0, 0, 0.35);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+        }
+
+        #top-controls button:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        #game-layout {
+            display: flex;
+            flex: 1;
+            min-height: 0;
+            position: relative;
+        }
+
+        #map-area {
+            flex: 1;
+            position: relative;
+            background: #141c24;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 10px;
+        }
+
+        #map-wrapper {
+            position: relative;
+            width: min(800px, 100%);
+            aspect-ratio: 8 / 7;
+            max-height: 100%;
+            box-shadow: 0 0 40px rgba(0, 0, 0, 0.8);
+            background: #1b4f72;
+            border-radius: 6px;
+            overflow: hidden;
+        }
+
+        #map-image {
+            position: absolute;
+            inset: 0;
+            background-image: url('wizardsquest.png');
+            background-size: 100% 100%;
+            opacity: 0.55;
+            pointer-events: none;
+        }
+
+        #svg-layer {
+            position: absolute;
+            inset: 0;
+        }
+
+        svg {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            overflow: visible;
+        }
+
+        /* --- MAP SHAPES --- */
+        .water-poly {
+            fill: rgba(52, 152, 219, 0.28);
+            stroke: rgba(255, 255, 255, 0.15);
+            stroke-width: 1;
+            pointer-events: none;
+        }
+
+        .territory {
+            stroke: rgba(0, 0, 0, 0.55);
+            stroke-width: 1;
+            transition: fill-opacity 0.15s, stroke-width 0.15s;
+            cursor: pointer;
+            fill-opacity: 0.45;
+        }
+
+        .territory:hover {
+            stroke: #ffffff;
+            stroke-width: 2.2;
+            fill-opacity: 0.68;
+        }
+
+        .territory.castle {
+            fill: var(--castle);
+            stroke: #f8f9f9;
+            stroke-width: 1.5;
+            fill-opacity: 0.72;
+        }
+
+        .territory.castle:hover {
+            fill-opacity: 0.9;
+            stroke: #f1c40f;
+            stroke-width: 2.5;
+        }
+
+        .territory.selected {
+            stroke: #f1c40f;
+            stroke-width: 3.5;
+            fill-opacity: 0.78;
+        }
+
+        .territory.valid-target {
+            stroke: #ff4d4d;
+            stroke-width: 2.5;
+            stroke-dasharray: 6 3;
+            fill-opacity: 0.62;
+        }
+
+        .territory.valid-friendly {
+            stroke: #2ecc71;
+            stroke-width: 2.5;
+            stroke-dasharray: 5 3;
+        }
+
+        .structure-bridge {
+            stroke: #a1887f;
+            stroke-width: 4;
+            stroke-linecap: round;
+            fill: none;
+            pointer-events: none;
+        }
+
+        .structure-tunnel {
+            stroke: #ffffff;
+            stroke-width: 2.5;
+            stroke-dasharray: 6, 4;
+            fill: none;
+            pointer-events: none;
+            opacity: 0.7;
+        }
+
+        .token-group { pointer-events: none; }
+        .token-base { stroke: #ffffff; stroke-width: 1.2; rx: 3; }
+        .token-text {
+            font-size: 11px;
+            font-weight: bold;
+            fill: #ffffff;
+            text-anchor: middle;
+            dominant-baseline: central;
+        }
+        .map-id-label {
+            font-size: 9px;
+            fill: rgba(255, 255, 255, 0.75);
+            font-weight: 600;
+            text-anchor: middle;
+            pointer-events: none;
+            paint-order: stroke;
+            stroke: rgba(0, 0, 0, 0.75);
+            stroke-width: 2px;
+        }
+
+        .unit-dragon { fill: #c0392b; stroke: #f1c40f; stroke-width: 2; }
+        .unit-wizard { fill: #8e44ad; stroke: #ecf0f1; stroke-width: 2; }
+        .unit-hero { fill: #f39c12; stroke: #ffffff; stroke-width: 1.2; }
+        .unit-sorcerer { fill: #9b59b6; stroke: #ffffff; stroke-width: 1.2; }
+        .badge-text {
+            font-size: 8px;
+            font-weight: bold;
+            fill: #ffffff;
+            text-anchor: middle;
+            dominant-baseline: central;
+        }
+
+        /* --- SIDEBAR --- */
+        #sidebar {
+            width: 330px;
+            background: rgba(12, 18, 26, 0.94);
+            border-left: 1px solid #34495e;
+            display: flex;
+            flex-direction: column;
+            padding: 10px;
+            gap: 10px;
+            overflow-y: auto;
+            z-index: 10;
+        }
+
+        .panel {
+            background: var(--panel-bg);
+            padding: 10px;
+            border-radius: 6px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .panel h3 {
+            margin: 0 0 8px 0;
+            font-size: 0.92rem;
+            color: #f39c12;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+            padding-bottom: 4px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .scoreboard {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            margin-bottom: 8px;
+        }
+
+        .score-pill {
+            font-size: 0.75rem;
+            padding: 3px 7px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid transparent;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .score-pill.active {
+            border-color: #f1c40f;
+            background: rgba(241, 196, 15, 0.16);
+        }
+
+        .score-dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        button {
+            background: #2980b9;
+            color: white;
+            border: none;
+            padding: 8px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 6px;
+            font-weight: bold;
+            font-size: 0.88rem;
+            transition: background 0.18s;
+        }
+
+        button:hover:not(:disabled) { background: #3498db; }
+        button:disabled { background: #4a5568; cursor: not-allowed; opacity: 0.65; }
+        button.action-btn { background: #e67e22; font-size: 1rem; padding: 10px; }
+        button.action-btn:hover:not(:disabled) { background: #d35400; }
+        button.secondary-btn { background: #455a64; font-size: 0.82rem; padding: 6px 8px; }
+        button.secondary-btn:hover:not(:disabled) { background: #546e7a; }
+        button.active-mode { background: #8e44ad; outline: 2px solid #f1c40f; }
+
+        .btn-row {
+            display: flex;
+            gap: 6px;
+        }
+
+        .btn-row button { flex: 1; }
+
+        .tag {
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.72rem;
+            font-weight: bold;
+            text-transform: uppercase;
+            background: #555;
+        }
+        .tag.plain { background: #d4ac0d; color: #111; }
+        .tag.forest { background: #27ae60; color: #fff; }
+        .tag.mountain { background: #7f8c8d; color: #fff; }
+        .tag.castle { background: #ecf0f1; color: #111; }
+
+        #selection-info {
+            font-size: 0.84rem;
+            line-height: 1.45;
+        }
+        #selection-info p { margin: 3px 0; }
+
+        details summary {
+            cursor: pointer;
+            font-size: 0.9rem;
+            color: #f39c12;
+            font-weight: bold;
+            list-style: none;
+        }
+
+        .cal-grid {
+            margin-top: 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            font-size: 0.8rem;
+        }
+
+        .cal-grid input[type="range"] { width: 100%; }
+
+        #log-panel {
+            flex: 1;
+            min-height: 140px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        #log-area {
+            flex: 1;
+            overflow-y: auto;
+            font-family: Consolas, monospace;
+            font-size: 0.78rem;
+            color: #cfd8dc;
+            background: rgba(0, 0, 0, 0.35);
+            padding: 6px;
+            border-radius: 4px;
+            max-height: 220px;
+        }
+
+        .log-entry { margin-bottom: 3px; border-bottom: 1px solid rgba(255, 255, 255, 0.05); padding-bottom: 2px; }
+        .log-turn { color: #f1c40f; font-weight: bold; margin-top: 6px; }
+        .log-battle { color: #ff7675; }
+        .log-setup { color: #74b9ff; }
+
+        /* --- MODALS --- */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.85);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+        }
+
+        .modal-overlay.hidden { display: none; }
+
+        .modal-box {
+            background: #243342;
+            padding: 26px;
+            border-radius: 10px;
+            border: 2px solid #f39c12;
+            width: 420px;
+            max-width: 92vw;
+            text-align: center;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+        }
+
+        .player-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin: 8px 0;
+            background: rgba(0, 0, 0, 0.25);
+            padding: 8px 10px;
+            border-radius: 5px;
+        }
+
+        .color-swatch {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            border: 1px solid #fff;
+            flex-shrink: 0;
+        }
+
+        .player-name-input {
+            width: 145px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 3px;
+            color: #fff;
+            padding: 4px 6px;
+        }
+
+        .player-type-select {
+            background: #34495e;
+            color: #fff;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 3px;
+            padding: 4px 6px;
+        }
+
+        #setup-error {
+            color: #ff7675;
+            font-size: 0.85rem;
+            min-height: 1.2em;
+            margin-top: 4px;
+        }
+    </style>
+</head>
+<body>
+
+<!-- SETUP MODAL -->
+<div id="modal-overlay" class="modal-overlay">
+    <div class="modal-box">
+        <h1 style="color:#f1c40f; margin-top:0;">Wizard's Quest</h1>
+        <p style="margin-top:-8px; color:#bdc3c7; font-size:0.9rem;">3rd Edition Rules — Realm of Marnon</p>
+        <div id="player-setup-list"></div>
+        <div id="setup-error"></div>
+        <button id="btn-start-game" class="action-btn">Start Classic Setup</button>
+        <button id="btn-quick-start" class="secondary-btn">Quick Start (Auto-Setup to Turn 1)</button>
+    </div>
+</div>
+
+<!-- GAME OVER MODAL -->
+<div id="gameover-overlay" class="modal-overlay hidden">
+    <div class="modal-box">
+        <h1 id="gameover-title" style="color:#f1c40f; margin-top:0;">Victory!</h1>
+        <p id="gameover-reason" style="font-size:1rem;"></p>
+        <button id="btn-play-again" class="action-btn">Play Again</button>
+    </div>
+</div>
+
+<div id="phase-display">
+    <span id="phase-label">Phase: Player Setup</span>
+    <div id="top-controls">
+        <span id="turn-badge" style="font-size:0.85rem; opacity:0.9;">Turn 1</span>
+        <button id="btn-new-game" type="button">New Game</button>
+    </div>
+</div>
+
+<div id="game-layout">
+    <div id="map-area">
+        <div id="map-wrapper">
+            <div id="map-image"></div>
+            <div id="svg-layer"></div>
+        </div>
+    </div>
+
+    <div id="sidebar">
+        <!-- Turn & Action Panel -->
+        <div class="panel" id="turn-panel">
+            <h3>
+                <span id="current-player-name">Player Setup</span>
+                <span id="current-player-type" style="font-size:0.75rem; color:#bdc3c7;"></span>
+            </h3>
+            <div class="scoreboard" id="scoreboard"></div>
+            <div style="display:flex; justify-content:space-between; margin-bottom:8px; font-size:0.9rem;">
+                <span>Reinforcements: <b id="stat-men">0</b></span>
+                <span>Treasures: <b id="stat-treasures">0/3</b></span>
+            </div>
+            <div id="action-text" style="font-size:0.86rem; color:#dfe6e9; margin-bottom:6px;">
+                Configure players to begin.
+            </div>
+            <div id="action-buttons"></div>
+        </div>
+
+        <!-- Territory Info Panel (Restored from wq4) -->
+        <div class="panel">
+            <h3>Territory Info</h3>
+            <div id="selection-info">
+                <p style="color:#8899a6;"><i>Hover or click a territory to inspect.</i></p>
+            </div>
+        </div>
+
+        <!-- Calibration & Display Options -->
+        <div class="panel">
+            <details>
+                <summary>Map Calibration &amp; Options</summary>
+                <div class="cal-grid">
+                    <label>Board Image Opacity
+                        <input type="range" id="input-img-opacity" min="0" max="1" step="0.05" value="0.55">
+                    </label>
+                    <label>Territory Overlay Opacity
+                        <input type="range" id="input-vec-opacity" min="0.1" max="1" step="0.05" value="0.45">
+                    </label>
+                    <label><input type="checkbox" id="flip-check" checked> Flip Y-Axis (Cartesian)</label>
+                    <label><input type="checkbox" id="reveal-treasures-check"> Reveal Hidden Treasures</label>
+                    <div class="btn-row">
+                        <button type="button" class="secondary-btn" data-offset-axis="x" data-offset-delta="-5">←</button>
+                        <button type="button" class="secondary-btn" data-offset-axis="x" data-offset-delta="5">→</button>
+                        <button type="button" class="secondary-btn" data-offset-axis="y" data-offset-delta="-5">↑</button>
+                        <button type="button" class="secondary-btn" data-offset-axis="y" data-offset-delta="5">↓</button>
+                    </div>
+                    <button type="button" id="btn-reset-cal" class="secondary-btn">Reset Calibration</button>
+                </div>
+            </details>
+        </div>
+
+        <!-- Game Log -->
+        <div class="panel" id="log-panel">
+            <h3>Game Log</h3>
+            <div id="log-area"></div>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+import {
+    WizardsQuestEngine,
+    PHASE,
+    MAP_DATA,
+    STRUCTURES,
+    WATER_BODIES,
+    SPECIAL_COSTS,
+    getTerritoryMeta
+} from './wizardsquest-engine.js';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const PLAYER_DEFAULTS = [
+    { name: 'Blue Wizard', color: '#3498db', defaultType: 'human' },
+    { name: 'Red Warlord', color: '#e74c3c', defaultType: 'ai' },
+    { name: 'Green Ranger', color: '#2ecc71', defaultType: 'none' },
+    { name: 'Yellow King', color: '#f1c40f', defaultType: 'none' }
+];
+
+const UI = {
+    engine: new WizardsQuestEngine(),
+    calibration: { x: 0, y: 0, sx: 10, sy: 10, flip: true },
+    vectorOpacity: 0.45,
+    revealTreasures: false,
+    hoveredId: null,
+    timerId: null,
+    autoStepDelayMs: 320,
+
+    init() {
+        this.buildSetupModal();
+        this.bindStaticControls();
+        this.renderMapBase();
+        this.renderAll();
+    },
+
+    clearPendingTimer() {
+        if (this.timerId !== null) {
+            clearTimeout(this.timerId);
+            this.timerId = null;
+        }
+    },
+
+    buildSetupModal() {
+        const list = document.getElementById('player-setup-list');
+        list.innerHTML = '';
+        PLAYER_DEFAULTS.forEach((def, i) => {
+            const row = document.createElement('div');
+            row.className = 'player-row';
+            row.innerHTML = `
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <div class="color-swatch" style="background:${def.color}"></div>
+                    <input type="text" class="player-name-input" value="${def.name}" id="p-name-${i}">
+                </div>
+                <select class="player-type-select" id="p-type-${i}">
+                    <option value="human" ${def.defaultType === 'human' ? 'selected' : ''}>Human</option>
+                    <option value="ai" ${def.defaultType === 'ai' ? 'selected' : ''}>AI</option>
+                    <option value="none" ${def.defaultType === 'none' ? 'selected' : ''}>None</option>
+                </select>
+            `;
+            list.appendChild(row);
+        });
+    },
+
+    bindStaticControls() {
+        document.getElementById('btn-start-game').addEventListener('click', () => this.startFromModal(false));
+        document.getElementById('btn-quick-start').addEventListener('click', () => this.startFromModal(true));
+        document.getElementById('btn-new-game').addEventListener('click', () => this.openSetupModal());
+        document.getElementById('btn-play-again').addEventListener('click', () => this.openSetupModal());
+
+        document.getElementById('input-img-opacity').addEventListener('input', e => {
+            document.getElementById('map-image').style.opacity = e.target.value;
+        });
+        document.getElementById('input-vec-opacity').addEventListener('input', e => {
+            this.vectorOpacity = parseFloat(e.target.value);
+            this.renderMap();
+        });
+        document.getElementById('flip-check').addEventListener('change', e => {
+            this.calibration.flip = e.target.checked;
+            this.renderMap();
+        });
+        document.getElementById('reveal-treasures-check').addEventListener('change', e => {
+            this.revealTreasures = e.target.checked;
+            this.renderMap();
+        });
+        document.querySelectorAll('[data-offset-axis]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const axis = btn.dataset.offsetAxis;
+                const delta = parseInt(btn.dataset.offsetDelta, 10);
+                this.calibration[axis] += delta;
+                this.renderMap();
+            });
+        });
+        document.getElementById('btn-reset-cal').addEventListener('click', () => {
+            this.calibration = { x: 0, y: 0, sx: 10, sy: 10, flip: true };
+            this.vectorOpacity = 0.45;
+            document.getElementById('input-img-opacity').value = '0.55';
+            document.getElementById('map-image').style.opacity = '0.55';
+            document.getElementById('input-vec-opacity').value = '0.45';
+            document.getElementById('flip-check').checked = true;
+            this.renderMap();
+        });
+    },
+
+    openSetupModal() {
+        this.clearPendingTimer();
+        document.getElementById('gameover-overlay').classList.add('hidden');
+        document.getElementById('modal-overlay').classList.remove('hidden');
+        document.getElementById('setup-error').textContent = '';
+    },
+
+    startFromModal(quickSetup = false) {
+        this.clearPendingTimer();
+        const configs = PLAYER_DEFAULTS.map((def, i) => ({
+            name: document.getElementById(`p-name-${i}`).value,
+            type: document.getElementById(`p-type-${i}`).value,
+            color: def.color
+        }));
+        const res = this.engine.startGame(configs);
+        if (!res.ok) {
+            document.getElementById('setup-error').textContent = res.error;
+            return;
+        }
+        document.getElementById('setup-error').textContent = '';
+        document.getElementById('modal-overlay').classList.add('hidden');
+        document.getElementById('gameover-overlay').classList.add('hidden');
+
+        if (quickSetup) {
+            this.engine.autoFinishSetup();
+            this.engine.runAllAutoPhases();
+        }
+        this.renderAll();
+        this.scheduleAutoTurnIfNeeded();
+    },
+
+    transform(x, y) {
+        const c = this.calibration;
+        const nx = x * c.sx + c.x;
+        const ny = (c.flip ? (70 * c.sy) - (y * c.sy) : y * c.sy) + c.y;
+        return [nx, ny];
+    },
+
+    getPolyPoints(polyStr) {
+        return polyStr.split(' ').map(pair => {
+            const [x, y] = pair.split(',').map(Number);
+            return this.transform(x, y).join(',');
+        }).join(' ');
+    },
+
+    getCentroid(polyStr) {
+        const pts = polyStr.split(' ').map(p => p.split(',').map(Number));
+        let cx = 0;
+        let cy = 0;
+        for (const [x, y] of pts) {
+            cx += x;
+            cy += y;
+        }
+        return this.transform(cx / pts.length, cy / pts.length);
+    },
+
+    renderMapBase() {
+        const container = document.getElementById('svg-layer');
+        container.innerHTML = '';
+        const svg = document.createElementNS(SVG_NS, 'svg');
+        svg.setAttribute('viewBox', '0 0 800 700');
+        svg.id = 'main-svg';
+
+        // Water polygons
+        const waterGroup = document.createElementNS(SVG_NS, 'g');
+        waterGroup.id = 'layer-water';
+        for (const w of WATER_BODIES) {
+            const poly = document.createElementNS(SVG_NS, 'polygon');
+            poly.setAttribute('class', 'water-poly');
+            poly.id = `water-${w.id}`;
+            waterGroup.appendChild(poly);
+        }
+        svg.appendChild(waterGroup);
+
+        // Territories & Castles
+        const polyGroup = document.createElementNS(SVG_NS, 'g');
+        polyGroup.id = 'layer-territories';
+        for (const region of MAP_DATA.regions) {
+            for (const terr of region.territories) {
+                const p = document.createElementNS(SVG_NS, 'polygon');
+                p.setAttribute('class', 'territory');
+                p.setAttribute('fill', region.color);
+                p.id = `poly-${terr.id}`;
+                p.dataset.id = terr.id;
+                p.addEventListener('click', () => this.onTerritoryClick(terr.id));
+                p.addEventListener('mouseenter', () => {
+                    this.hoveredId = terr.id;
+                    this.renderSelectionInfo();
+                });
+                polyGroup.appendChild(p);
+            }
+        }
+        for (const castle of MAP_DATA.castles) {
+            const p = document.createElementNS(SVG_NS, 'polygon');
+            p.setAttribute('class', 'territory castle');
+            p.id = `poly-${castle.id}`;
+            p.dataset.id = castle.id;
+            p.addEventListener('click', () => this.onTerritoryClick(castle.id));
+            p.addEventListener('mouseenter', () => {
+                this.hoveredId = castle.id;
+                this.renderSelectionInfo();
+            });
+            polyGroup.appendChild(p);
+        }
+        svg.appendChild(polyGroup);
+
+        // Dynamic overlays layer
+        const overlayGroup = document.createElementNS(SVG_NS, 'g');
+        overlayGroup.id = 'layer-overlays';
+        svg.appendChild(overlayGroup);
+
+        container.appendChild(svg);
+    },
+
+    onTerritoryClick(id) {
+        const actor = this.engine.getCurrentPlayer();
+        if (this.engine.phase === PHASE.ORC_PHASE || this.engine.phase === PHASE.DRAGON_PHASE || this.engine.phase === PHASE.WIZARD_PHASE) {
+            this.engine.inspectedId = id;
+            this.renderSelectionInfo();
+            return;
+        }
+        if (actor && actor.type === 'ai' && this.engine.phase !== PHASE.GAME_OVER) {
+            this.engine.inspectedId = id;
+            this.renderSelectionInfo();
+            return;
+        }
+        this.engine.handleTerritoryClick(id);
+        this.renderAll();
+        this.scheduleAutoTurnIfNeeded();
+    },
+
+    scheduleAutoTurnIfNeeded() {
+        this.clearPendingTimer();
+        const phase = this.engine.phase;
+        if (phase === PHASE.GAME_OVER || phase === PHASE.SETUP_PLAYERS) return;
+
+        // Environmental phases (Orc -> Dragon -> Wizard)
+        if (phase === PHASE.ORC_PHASE || phase === PHASE.DRAGON_PHASE || phase === PHASE.WIZARD_PHASE) {
+            this.timerId = setTimeout(() => {
+                this.timerId = null;
+                this.engine.stepAutoPhase();
+                this.renderAll();
+                this.scheduleAutoTurnIfNeeded();
+            }, this.autoStepDelayMs);
+            return;
+        }
+
+        // AI player turn or setup step
+        const actor = this.engine.getCurrentPlayer();
+        if (actor && actor.type === 'ai') {
+            this.timerId = setTimeout(() => {
+                this.timerId = null;
+                this.engine.runAIStep();
+                this.renderAll();
+                this.scheduleAutoTurnIfNeeded();
+            }, Math.max(80, Math.floor(this.autoStepDelayMs * 0.55)));
+        }
+    },
+
+    renderMap() {
+        for (const w of WATER_BODIES) {
+            const el = document.getElementById(`water-${w.id}`);
+            if (el) el.setAttribute('points', this.getPolyPoints(w.poly));
+        }
+
+        const validTargets = new Set(
+            this.engine.selectedSource ? this.engine.getValidTargets(this.engine.selectedSource) : []
+        );
+        const curPlayer = this.engine.players[this.engine.currentPlayerIdx];
+
+        for (const region of MAP_DATA.regions) {
+            for (const t of region.territories) {
+                const el = document.getElementById(`poly-${t.id}`);
+                if (!el) continue;
+                el.setAttribute('points', this.getPolyPoints(t.poly));
+                el.style.fillOpacity = String(this.vectorOpacity);
+                el.classList.toggle('selected', this.engine.selectedSource === t.id);
+                const isTarget = validTargets.has(t.id);
+                const isFriendly = isTarget && curPlayer && this.engine.territoryState[t.id].owner === curPlayer.id;
+                el.classList.toggle('valid-target', isTarget && !isFriendly);
+                el.classList.toggle('valid-friendly', isFriendly);
+            }
+        }
+        for (const c of MAP_DATA.castles) {
+            const el = document.getElementById(`poly-${c.id}`);
+            if (!el) continue;
+            el.setAttribute('points', this.getPolyPoints(c.poly));
+            el.style.fillOpacity = String(Math.min(0.9, this.vectorOpacity + 0.25));
+            el.classList.toggle('selected', this.engine.selectedSource === c.id);
+            const isTarget = validTargets.has(c.id);
+            const isFriendly = isTarget && curPlayer && this.engine.territoryState[c.id].owner === curPlayer.id;
+            el.classList.toggle('valid-target', isTarget && !isFriendly);
+            el.classList.toggle('valid-friendly', isFriendly);
+        }
+
+        const overlay = document.getElementById('layer-overlays');
+        overlay.innerHTML = '';
+
+        // Structures (bridges & tunnel)
+        for (const s of STRUCTURES) {
+            const m1 = getTerritoryMeta(s.from);
+            const m2 = getTerritoryMeta(s.to);
+            if (!m1 || !m2) continue;
+            const c1 = this.getCentroid(m1.poly);
+            const c2 = this.getCentroid(m2.poly);
+            const line = document.createElementNS(SVG_NS, 'line');
+            line.setAttribute('x1', c1[0]);
+            line.setAttribute('y1', c1[1]);
+            line.setAttribute('x2', c2[0]);
+            line.setAttribute('y2', c2[1]);
+            line.setAttribute('class', `structure-${s.type}`);
+            overlay.appendChild(line);
+        }
+
+        // Labels & Tokens
+        for (const [id, st] of Object.entries(this.engine.territoryState)) {
+            const meta = getTerritoryMeta(id);
+            if (!meta) continue;
+            const [cx, cy] = this.getCentroid(meta.poly);
+
+            // Subtle ID label for empty tiles or castles
+            if (st.count === 0) {
+                const lbl = document.createElementNS(SVG_NS, 'text');
+                lbl.setAttribute('x', cx);
+                lbl.setAttribute('y', cy);
+                lbl.setAttribute('class', 'map-id-label');
+                lbl.textContent = id;
+                overlay.appendChild(lbl);
+            }
+
+            const g = document.createElementNS(SVG_NS, 'g');
+            g.setAttribute('class', 'token-group');
+
+            if (st.count > 0) {
+                const rect = document.createElementNS(SVG_NS, 'rect');
+                rect.setAttribute('x', cx - 10);
+                rect.setAttribute('y', cy - 10);
+                rect.setAttribute('width', 20);
+                rect.setAttribute('height', 20);
+                rect.setAttribute('class', 'token-base');
+                let fill = '#111111';
+                if (st.owner !== 'orc') {
+                    const pl = this.engine.getPlayerById(st.owner);
+                    fill = pl ? pl.color : '#666666';
+                }
+                rect.setAttribute('fill', fill);
+                const txt = document.createElementNS(SVG_NS, 'text');
+                txt.setAttribute('x', cx);
+                txt.setAttribute('y', cy);
+                txt.setAttribute('class', 'token-text');
+                txt.textContent = String(st.count);
+                g.appendChild(rect);
+                g.appendChild(txt);
+            }
+
+            if (st.hero) {
+                const c = document.createElementNS(SVG_NS, 'circle');
+                c.setAttribute('cx', cx - 12);
+                c.setAttribute('cy', cy + 10);
+                c.setAttribute('r', 6);
+                c.setAttribute('class', 'unit-hero');
+                const t = document.createElementNS(SVG_NS, 'text');
+                t.setAttribute('x', cx - 12);
+                t.setAttribute('y', cy + 10);
+                t.setAttribute('class', 'badge-text');
+                t.textContent = 'H';
+                g.appendChild(c);
+                g.appendChild(t);
+            }
+
+            if (st.sorcerer) {
+                const c = document.createElementNS(SVG_NS, 'circle');
+                c.setAttribute('cx', cx + 12);
+                c.setAttribute('cy', cy + 10);
+                c.setAttribute('r', 6);
+                c.setAttribute('class', 'unit-sorcerer');
+                const t = document.createElementNS(SVG_NS, 'text');
+                t.setAttribute('x', cx + 12);
+                t.setAttribute('y', cy + 10);
+                t.setAttribute('class', 'badge-text');
+                t.textContent = 'S';
+                g.appendChild(c);
+                g.appendChild(t);
+            }
+
+            if (st.dragon) {
+                const c = document.createElementNS(SVG_NS, 'circle');
+                c.setAttribute('cx', cx + 12);
+                c.setAttribute('cy', cy - 12);
+                c.setAttribute('r', 7);
+                c.setAttribute('class', 'unit-dragon');
+                const t = document.createElementNS(SVG_NS, 'text');
+                t.setAttribute('x', cx + 12);
+                t.setAttribute('y', cy - 12);
+                t.setAttribute('class', 'badge-text');
+                t.textContent = 'D';
+                g.appendChild(c);
+                g.appendChild(t);
+            }
+
+            if (st.wizard) {
+                const c = document.createElementNS(SVG_NS, 'circle');
+                c.setAttribute('cx', cx - 12);
+                c.setAttribute('cy', cy - 12);
+                c.setAttribute('r', 7);
+                c.setAttribute('class', 'unit-wizard');
+                const t = document.createElementNS(SVG_NS, 'text');
+                t.setAttribute('x', cx - 12);
+                t.setAttribute('y', cy - 12);
+                t.setAttribute('class', 'badge-text');
+                t.textContent = 'W';
+                g.appendChild(c);
+                g.appendChild(t);
+            }
+
+            if (this.revealTreasures && st.treasures.length > 0) {
+                const t = document.createElementNS(SVG_NS, 'text');
+                t.setAttribute('x', cx);
+                t.setAttribute('y', cy + 17);
+                t.setAttribute('class', 'map-id-label');
+                t.textContent = `★${st.treasures.length}`;
+                g.appendChild(t);
+            }
+
+            overlay.appendChild(g);
+        }
+    },
+
+    renderHUD() {
+        const eng = this.engine;
+        const p = eng.getCurrentPlayer();
+        const phaseNames = {
+            [PHASE.SETUP_PLAYERS]: 'Phase: Player Setup',
+            [PHASE.SETUP_CASTLE]: 'Setup: Claim Castles',
+            [PHASE.SETUP_ORC_FILL]: 'Setup: Orc Invasion',
+            [PHASE.SETUP_PLAYER_CLAIM]: 'Setup: Claim Territories',
+            [PHASE.SETUP_TREASURE]: 'Setup: Hide Treasures',
+            [PHASE.SETUP_REINFORCE]: 'Setup: Initial Reinforcements',
+            [PHASE.ORC_PHASE]: 'Turn Phase: Orcs',
+            [PHASE.DRAGON_PHASE]: 'Turn Phase: Dragon',
+            [PHASE.WIZARD_PHASE]: 'Turn Phase: Wizard',
+            [PHASE.PLAYER_TURN]: p ? `${p.name}'s Turn` : 'Player Turn',
+            [PHASE.GAME_OVER]: 'Game Over'
+        };
+        document.getElementById('phase-label').textContent = phaseNames[eng.phase] || 'Wizard\'s Quest';
+        document.getElementById('turn-badge').textContent = `Turn ${eng.turnCount}`;
+
+        const nameEl = document.getElementById('current-player-name');
+        const typeEl = document.getElementById('current-player-type');
+        if (p && eng.phase >= PHASE.SETUP_CASTLE) {
+            nameEl.textContent = p.name;
+            nameEl.style.color = p.color;
+            typeEl.textContent = p.type === 'ai' ? 'AI' : 'Human';
+            document.getElementById('stat-men').textContent = String(p.menAvailable);
+            document.getElementById('stat-treasures').textContent = `${p.treasuresFound}/3`;
+        } else {
+            nameEl.textContent = 'Player Setup';
+            nameEl.style.color = '#f39c12';
+            typeEl.textContent = '';
+            document.getElementById('stat-men').textContent = '0';
+            document.getElementById('stat-treasures').textContent = '0/3';
+        }
+
+        // Scoreboard
+        const sb = document.getElementById('scoreboard');
+        sb.innerHTML = '';
+        for (const pl of eng.players) {
+            const pill = document.createElement('div');
+            pill.className = 'score-pill' + (p && p.id === pl.id && eng.phase !== PHASE.GAME_OVER ? ' active' : '');
+            const landCount = eng.getPlayerTerritories(pl.id).length;
+            pill.innerHTML = `<span class="score-dot" style="background:${pl.color}"></span>${pl.name}: ${landCount}L · ${pl.treasuresFound}★`;
+            sb.appendChild(pill);
+        }
+
+        // Action Text & Buttons
+        const txtEl = document.getElementById('action-text');
+        const btnWrap = document.getElementById('action-buttons');
+        btnWrap.innerHTML = '';
+
+        if (eng.phase === PHASE.SETUP_CASTLE) {
+            txtEl.textContent = `${p.name}: Click an empty Castle (C1–C8) to claim.`;
+        } else if (eng.phase === PHASE.SETUP_PLAYER_CLAIM) {
+            txtEl.textContent = `${p.name}: Click an empty territory to claim.`;
+        } else if (eng.phase === PHASE.SETUP_TREASURE && p && p.treasuresToHide.length > 0) {
+            const tr = p.treasuresToHide[0];
+            const targetOwner = eng.getPlayerById(tr.owner);
+            txtEl.textContent = `${p.name}: Click a territory (not ${targetOwner.name}'s) to secretly hide ${targetOwner.name}'s ${tr.type}.`;
+        } else if (eng.phase === PHASE.SETUP_REINFORCE) {
+            txtEl.textContent = `${p.name}: Place ${p.menAvailable} initial reinforcements on your territories.`;
+        } else if (eng.phase === PHASE.PLAYER_TURN && p) {
+            if (p.type === 'ai') {
+                txtEl.textContent = `${p.name} (AI) is taking its turn...`;
+            } else if (p.menAvailable > 0) {
+                txtEl.textContent = eng.placementMode
+                    ? `Click one of your territories to place your ${eng.placementMode}.`
+                    : `Place ${p.menAvailable} reinforcements on your territories, or recruit a Hero/Sorcerer.`;
+            } else {
+                txtEl.textContent = eng.selectedSource
+                    ? `Selected ${eng.selectedSource}: click a highlighted adjacent territory to move or attack.`
+                    : 'Select one of your territories with 2+ men to move/attack, or End Turn.';
+            }
+        } else if (eng.phase === PHASE.GAME_OVER && eng.winner) {
+            txtEl.textContent = `${eng.winner.player.name} wins! ${eng.winner.reason}`;
+        } else {
+            txtEl.textContent = 'Resolving world phase...';
+        }
+
+        // Setup Auto-Finish button
+        if (eng.phase >= PHASE.SETUP_CASTLE && eng.phase <= PHASE.SETUP_REINFORCE) {
+            const btn = document.createElement('button');
+            btn.id = 'btn-auto-setup';
+            btn.className = 'secondary-btn';
+            btn.textContent = 'Auto-Complete Setup → Turn 1';
+            btn.addEventListener('click', () => {
+                this.clearPendingTimer();
+                this.engine.autoFinishSetup();
+                this.engine.runAllAutoPhases();
+                this.renderAll();
+                this.scheduleAutoTurnIfNeeded();
+            });
+            btnWrap.appendChild(btn);
+        }
+
+        // Human Player Turn controls
+        if (eng.phase === PHASE.PLAYER_TURN && p && p.type === 'human') {
+            if (p.menAvailable > 0) {
+                const row = document.createElement('div');
+                row.className = 'btn-row';
+
+                const heroBtn = document.createElement('button');
+                heroBtn.id = 'btn-buy-hero';
+                heroBtn.textContent = `Hero (+1) [${SPECIAL_COSTS.hero}]`;
+                heroBtn.disabled = p.menAvailable < SPECIAL_COSTS.hero;
+                if (eng.placementMode === 'hero') heroBtn.classList.add('active-mode');
+                heroBtn.addEventListener('click', () => {
+                    this.engine.setPlacementMode('hero');
+                    this.renderAll();
+                });
+
+                const sorcBtn = document.createElement('button');
+                sorcBtn.id = 'btn-buy-sorcerer';
+                sorcBtn.textContent = `Sorcerer (+2) [${SPECIAL_COSTS.sorcerer}]`;
+                sorcBtn.disabled = p.menAvailable < SPECIAL_COSTS.sorcerer;
+                if (eng.placementMode === 'sorcerer') sorcBtn.classList.add('active-mode');
+                sorcBtn.addEventListener('click', () => {
+                    this.engine.setPlacementMode('sorcerer');
+                    this.renderAll();
+                });
+
+                row.appendChild(heroBtn);
+                row.appendChild(sorcBtn);
+                btnWrap.appendChild(row);
+            } else {
+                const endBtn = document.createElement('button');
+                endBtn.id = 'btn-end-turn';
+                endBtn.className = 'action-btn';
+                endBtn.textContent = 'End Turn';
+                endBtn.addEventListener('click', () => {
+                    this.engine.endPlayerTurn();
+                    this.renderAll();
+                    this.scheduleAutoTurnIfNeeded();
+                });
+                btnWrap.appendChild(endBtn);
+            }
+        }
+
+        // Game Over Modal
+        const goOverlay = document.getElementById('gameover-overlay');
+        if (eng.phase === PHASE.GAME_OVER && eng.winner) {
+            document.getElementById('gameover-title').textContent = `${eng.winner.player.name} Wins!`;
+            document.getElementById('gameover-reason').textContent = eng.winner.reason;
+            goOverlay.classList.remove('hidden');
+        } else {
+            goOverlay.classList.add('hidden');
+        }
+    },
+
+    renderSelectionInfo() {
+        const infoEl = document.getElementById('selection-info');
+        const id = this.hoveredId || this.engine.inspectedId || this.engine.selectedSource;
+        if (!id) {
+            infoEl.innerHTML = '<p style="color:#8899a6;"><i>Hover or click a territory to inspect.</i></p>';
+            return;
+        }
+        const meta = getTerritoryMeta(id);
+        const st = this.engine.territoryState[id];
+        if (!meta || !st) return;
+
+        let ownerLabel = 'Unclaimed';
+        if (st.owner === 'orc') ownerLabel = 'Orc Horde';
+        else if (st.owner !== null) {
+            const pl = this.engine.getPlayerById(st.owner);
+            ownerLabel = pl ? `<span style="color:${pl.color};font-weight:bold;">${pl.name}</span>` : 'Player';
+        }
+        const specials = [];
+        if (st.hero) specials.push('Hero (+1)');
+        if (st.sorcerer) specials.push('Sorcerer (+2)');
+        if (st.dragon) specials.push('Dragon');
+        if (st.wizard) specials.push('Wizard');
+
+        const defScore = st.count > 0 ? this.engine.calculateCombatScore(id, true) : 0;
+
+        infoEl.innerHTML = `
+            <p style="font-weight:bold; font-size:0.95rem; color:#fff;">${meta.name} <span style="opacity:0.65;">(${id})</span></p>
+            <p><span class="tag ${meta.terrain}">${meta.terrain}</span> ${meta.regionName}</p>
+            <p><strong>Owner:</strong> ${ownerLabel} &nbsp;|&nbsp; <strong>Units:</strong> ${st.count}</p>
+            <p><strong>Defense Range:</strong> ${defScore > 0 ? `1–${defScore}` : '—'}${specials.length ? ` &nbsp;|&nbsp; <strong>Special:</strong> ${specials.join(', ')}` : ''}</p>
+        `;
+    },
+
+    renderLog() {
+        const area = document.getElementById('log-area');
+        const slice = this.engine.logs.slice(-60);
+        area.innerHTML = slice.map(item => {
+            const cls = item.kind === 'turn' ? 'log-turn'
+                : item.kind === 'battle' ? 'log-entry log-battle'
+                : item.kind === 'setup' ? 'log-entry log-setup'
+                : 'log-entry';
+            const prefix = item.kind === 'turn' ? '' : '&gt; ';
+            return `<div class="${cls}">${prefix}${item.text}</div>`;
+        }).join('');
+        area.scrollTop = area.scrollHeight;
+    },
+
+    renderAll() {
+        this.renderMap();
+        this.renderHUD();
+        this.renderSelectionInfo();
+        this.renderLog();
+    }
+};
+
+window.__WQ_ENGINE__ = UI.engine;
+window.__WQ_UI__ = UI;
+document.addEventListener('DOMContentLoaded', () => UI.init());
+</script>
+</body>
+</html>
