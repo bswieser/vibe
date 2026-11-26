@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Space Eggs</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        body {
+            background-color: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            flex-direction: column;
+            font-family: 'Press Start 2P', monospace;
+            color: #fff;
+            overflow: hidden;
+            user-select: none;
+        }
+        #game-wrapper {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        #canvas-stage {
+            position: relative;
+            width: 600px;
+            height: 400px;
+        }
+        canvas {
+            background-color: #000;
+            border: 2px solid #0f0;
+            display: block;
+            box-shadow: 0 0 14px rgba(0, 255, 0, 0.25);
+        }
+        #game-info-container {
+            width: 600px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            padding: 5px 0;
+            box-sizing: border-box;
+        }
+        #game-stats {
+            display: flex;
+            justify-content: space-between;
+            flex-grow: 1;
+            font-size: 0.85em;
+        }
+        #bottom-bar {
+            width: 600px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 10px;
+            padding: 5px 0;
+            box-sizing: border-box;
+            font-size: 0.65em;
+            color: #9f9;
+        }
+        #sound-toggle {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        #sound-toggle input[type="checkbox"] {
+            appearance: none;
+            -webkit-appearance: none;
+            background-color: #222;
+            border: 1px solid #0f0;
+            width: 16px;
+            height: 16px;
+            border-radius: 3px;
+            cursor: pointer;
+            position: relative;
+            outline: none;
+        }
+        #sound-toggle input[type="checkbox"]:checked {
+            background-color: #0f0;
+        }
+        #sound-toggle input[type="checkbox"]:checked::before {
+            content: '✔';
+            font-size: 11px;
+            color: #000;
+            position: absolute;
+            top: 1px;
+            left: 2px;
+        }
+        .overlay-screen {
+            position: absolute;
+            inset: 2px;
+            background-color: rgba(0, 0, 0, 0.85);
+            color: #fff;
+            font-size: 1.6em;
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            z-index: 100;
+            padding: 16px;
+            box-sizing: border-box;
+        }
+        .overlay-screen p {
+            margin: 12px 0;
+        }
+        .overlay-screen .restart-message {
+            font-size: 0.55em;
+            color: #aaa;
+        }
+        .button {
+            font-family: 'Press Start 2P', monospace;
+            background-color: #0f0;
+            color: #000;
+            border: none;
+            padding: 10px 20px;
+            margin-top: 16px;
+            cursor: pointer;
+            border-radius: 5px;
+            font-size: 0.6em;
+            box-shadow: 0 0 10px #0f0, inset 0 0 5px #fff;
+            transition: background-color 0.2s, box-shadow 0.2s;
+        }
+        .button:hover {
+            background-color: #fff;
+            box-shadow: 0 0 15px #0f0, inset 0 0 10px #0f0;
+        }
+        #touch-controls {
+            display: none;
+            justify-content: space-between;
+            width: 100%;
+            max-width: 320px;
+            margin-top: 14px;
+        }
+        #touch-controls button {
+            background-color: #222;
+            color: #0f0;
+            border: 2px solid #0f0;
+            padding: 14px 18px;
+            font-size: 1.4em;
+            border-radius: 8px;
+            flex-grow: 1;
+            margin: 0 5px;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        #touch-controls button:active {
+            background-color: #0f0;
+            color: #000;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-info-container">
+        <div id="game-stats">
+            <div>Score: <span id="score">0</span></div>
+            <div>Wave: <span id="wave">1</span></div>
+            <div>Ships: <span id="ships">3</span></div>
+        </div>
+    </div>
+
+    <div id="game-wrapper">
+        <div id="canvas-stage">
+            <canvas id="gameCanvas" width="600" height="400"></canvas>
+
+            <div id="game-over-screen" class="overlay-screen">
+                <p>GAME OVER</p>
+                <p id="final-score"></p>
+                <p class="restart-message">Press ENTER or Tap Restart</p>
+                <button class="button" id="restart-button-gameover">Restart</button>
+            </div>
+
+            <div id="win-screen" class="overlay-screen">
+                <p>WAVE CLEARED!</p>
+                <p class="restart-message">Press ENTER or Click to Advance (+50 Bonus)</p>
+                <button class="button" id="next-wave-button">Play Next Wave</button>
+            </div>
+
+            <div id="pause-screen" class="overlay-screen">
+                <p>PAUSED</p>
+                <p class="restart-message">Press P to Resume</p>
+            </div>
+        </div>
+
+        <div id="bottom-bar">
+            <span>←/→ or A/D: Move | SPACE: Fire | P: Pause</span>
+            <div id="sound-toggle">
+                <label for="soundCheckbox">Audio:</label>
+                <input type="checkbox" id="soundCheckbox" checked>
+            </div>
+        </div>
+    </div>
+
+    <div id="touch-controls">
+        <button id="touch-left" aria-label="Move Left">◀</button>
+        <button id="touch-fire" aria-label="Fire">●</button>
+        <button id="touch-right" aria-label="Move Right">▶</button>
+    </div>
+
+    <script type="module">
+        import {
+            CONFIG,
+            createInitialState,
+            stepGame,
+            proceedToNextWave,
+            togglePause,
+            resetGame
+        } from './spaceeggs-engine.js';
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const scoreDisplay = document.getElementById('score');
+        const waveDisplay = document.getElementById('wave');
+        const shipsDisplay = document.getElementById('ships');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const finalScoreDisplay = document.getElementById('final-score');
+        const restartButtonGameOver = document.getElementById('restart-button-gameover');
+        const winScreen = document.getElementById('win-screen');
+        const nextWaveButton = document.getElementById('next-wave-button');
+        const pauseScreen = document.getElementById('pause-screen');
+        const soundCheckbox = document.getElementById('soundCheckbox');
+
+        const touchControlsDiv = document.getElementById('touch-controls');
+        const touchLeftButton = document.getElementById('touch-left');
+        const touchRightButton = document.getElementById('touch-right');
+        const touchFireButton = document.getElementById('touch-fire');
+
+        // --- Self-Contained Web Audio Retro Synth ---
+        class RetroAudio {
+            constructor() {
+                this.ctx = null;
+                this.enabled = true;
+                this.lastPulseAt = 0;
+            }
+            unlock() {
+                if (!this.enabled) return;
+                try {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioCtx) return;
+                    if (!this.ctx) this.ctx = new AudioCtx();
+                    if (this.ctx.state === 'suspended') {
+                        this.ctx.resume().catch(() => {});
+                    }
+                } catch {
+                    // Audio unavailable in headless environments
+                }
+            }
+            tone(type, startFreq, endFreq, duration, gainVal, delay = 0) {
+                if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+                const t0 = this.ctx.currentTime + delay;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(startFreq, t0);
+                if (endFreq !== startFreq) {
+                    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t0 + duration);
+                }
+                gain.gain.setValueAtTime(gainVal, t0);
+                gain.gain.exponentialRampToValueAtTime(0.0008, t0 + duration);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(t0);
+                osc.stop(t0 + duration + 0.01);
+            }
+            noise(duration, gainVal, filterFreq = 900) {
+                if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+                const sampleRate = this.ctx.sampleRate;
+                const length = Math.max(1, Math.floor(sampleRate * duration));
+                const buffer = this.ctx.createBuffer(1, length, sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+                const src = this.ctx.createBufferSource();
+                src.buffer = buffer;
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.value = filterFreq;
+                const gain = this.ctx.createGain();
+                const t0 = this.ctx.currentTime;
+                gain.gain.setValueAtTime(gainVal, t0);
+                gain.gain.exponentialRampToValueAtTime(0.0008, t0 + duration);
+                src.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                src.start(t0);
+                src.stop(t0 + duration + 0.01);
+            }
+            playEvent(ev) {
+                switch (ev) {
+                    case 'shoot':
+                        this.tone('sawtooth', 440, 340, 0.08, 0.08);
+                        break;
+                    case 'egg_hatch':
+                        this.tone('sine', 520, 140, 0.14, 0.12);
+                        break;
+                    case 'spider_hit':
+                        this.noise(0.09, 0.14, 1200);
+                        break;
+                    case 'player_hit':
+                        this.noise(0.45, 0.25, 500);
+                        this.tone('sawtooth', 160, 40, 0.4, 0.12);
+                        break;
+                    case 'egg_drop':
+                        this.tone('square', 980, 620, 0.05, 0.04);
+                        break;
+                    case 'turd_drop':
+                        this.tone('square', 820, 500, 0.05, 0.04);
+                        break;
+                    case 'wave_won':
+                        this.tone('triangle', 261.63, 261.63, 0.16, 0.12, 0.0);
+                        this.tone('triangle', 329.63, 329.63, 0.16, 0.12, 0.18);
+                        this.tone('triangle', 392.0, 392.0, 0.16, 0.12, 0.36);
+                        this.tone('triangle', 523.25, 523.25, 0.3, 0.14, 0.54);
+                        break;
+                }
+            }
+            maybeHeartbeat(now, state) {
+                if (state.phase === 'playing' && state.eggs.length > 0 && now - this.lastPulseAt >= 260) {
+                    this.lastPulseAt = now;
+                    this.noise(0.025, 0.02, 400);
+                }
+            }
+        }
+
+        const audio = new RetroAudio();
+        const state = createInitialState();
+        const keysPressed = {};
+        let touchLeftActive = false;
+        let touchRightActive = false;
+        let touchFireActive = false;
+
+        // --- Input Listeners ---
+        soundCheckbox.addEventListener('change', (e) => {
+            audio.enabled = e.target.checked;
+            if (audio.enabled) audio.unlock();
+        });
+
+        document.body.addEventListener('pointerdown', () => audio.unlock(), { once: true });
+
+        document.addEventListener('keydown', (e) => {
+            audio.unlock();
+            if (['ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+                e.preventDefault();
+            }
+            keysPressed[e.code] = true;
+
+            if (e.code === 'KeyP' && !e.repeat) {
+                togglePause(state);
+                syncUI();
+            } else if (e.code === 'Enter' && !e.repeat) {
+                if (state.phase === 'game_over') {
+                    resetGame(state);
+                    syncUI();
+                } else if (state.phase === 'wave_won') {
+                    proceedToNextWave(state);
+                    syncUI();
+                }
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            keysPressed[e.code] = false;
+        });
+
+        restartButtonGameOver.addEventListener('click', () => {
+            audio.unlock();
+            if (state.phase === 'game_over') {
+                resetGame(state);
+                syncUI();
+            }
+        });
+
+        nextWaveButton.addEventListener('click', () => {
+            audio.unlock();
+            if (state.phase === 'wave_won') {
+                proceedToNextWave(state);
+                syncUI();
+            }
+        });
+
+        function isTouchDevice() {
+            return 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+        }
+        if (isTouchDevice()) {
+            touchControlsDiv.style.display = 'flex';
+            const bindTouch = (btn, setter) => {
+                btn.addEventListener('touchstart', (e) => { e.preventDefault(); audio.unlock(); setter(true); }, { passive: false });
+                btn.addEventListener('touchend', (e) => { e.preventDefault(); setter(false); }, { passive: false });
+                btn.addEventListener('touchcancel', (e) => { e.preventDefault(); setter(false); }, { passive: false });
+            };
+            bindTouch(touchLeftButton, (v) => { touchLeftActive = v; });
+            bindTouch(touchRightButton, (v) => { touchRightActive = v; });
+            bindTouch(touchFireButton, (v) => { touchFireActive = v; });
+        }
+
+        // --- HUD & Overlays ---
+        function syncUI() {
+            scoreDisplay.textContent = String(state.score);
+            waveDisplay.textContent = String(state.wave);
+            shipsDisplay.textContent = String(state.ships);
+            gameOverScreen.style.display = state.phase === 'game_over' ? 'flex' : 'none';
+            winScreen.style.display = state.phase === 'wave_won' ? 'flex' : 'none';
+            pauseScreen.style.display = state.phase === 'paused' ? 'flex' : 'none';
+            if (state.phase === 'game_over') {
+                finalScoreDisplay.textContent = `Final Score: ${state.score}`;
+            }
+        }
+
+        // --- Rendering ---
+        function drawPlayer(now) {
+            const p = state.player;
+            if (!p.visible) return;
+            // Blink during post-respawn invulnerability
+            if (now < p.invulnerableUntil && Math.floor(now / 100) % 2 === 0) return;
+
+            ctx.fillStyle = '#00F';
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y + p.height);
+            ctx.lineTo(p.x + p.width, p.y + p.height);
+            ctx.lineTo(p.x + p.width / 2, p.y);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        function drawBullet(b) {
+            ctx.fillStyle = '#FF0';
+            ctx.fillRect(b.x, b.y, b.width, b.height);
+        }
+
+        function drawEgg(egg) {
+            const aX = state.eggBlock.x + egg.x;
+            const aY = state.eggBlock.y + egg.y + egg.bobOffset;
+            ctx.beginPath();
+            ctx.ellipse(aX + egg.width / 2, aY + egg.height / 2, egg.width / 2, egg.height / 2, 0, 0, Math.PI * 2);
+            ctx.fillStyle = '#F00';
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.ellipse(aX + egg.width / 2, aY + egg.height / 2 + 5, egg.width / 2 - 5, egg.height / 2 - 5, 0, 0, Math.PI * 2);
+            ctx.fillStyle = '#0F0';
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.ellipse(aX + egg.width / 2, aY + egg.height / 2 - 5, egg.width / 2 - 8, egg.height / 2 - 8, 0, 0, Math.PI * 2);
+            ctx.fillStyle = '#00F';
+            ctx.fill();
+        }
+
+        function drawEggDropping(d) {
+            ctx.fillStyle = '#FFD700';
+            ctx.beginPath();
+            ctx.ellipse(d.x + d.width / 2, d.y + d.height / 2, d.width / 2, d.height / 2, 0, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function drawSpider(s) {
+            if (s.status === 'offscreen_cooldown') return;
+            const color =
+                s.status === 'waiting_at_top' || s.status === 'scrolling_into_view'
+                    ? 'rgba(128, 0, 128, 0.6)'
+                    : '#9900CC';
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(s.x + s.width / 2, s.y + s.height / 2, s.width / 2, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(s.x, s.y + s.height / 2);
+            ctx.lineTo(s.x - 10, s.y + s.height / 2 - 10);
+            ctx.moveTo(s.x, s.y + s.height / 2);
+            ctx.lineTo(s.x - 10, s.y + s.height / 2 + 10);
+            ctx.moveTo(s.x + s.width, s.y + s.height / 2);
+            ctx.lineTo(s.x + s.width + 10, s.y + s.height / 2 - 10);
+            ctx.moveTo(s.x + s.width, s.y + s.height / 2);
+            ctx.lineTo(s.x + s.width + 10, s.y + s.height / 2 + 10);
+            ctx.stroke();
+        }
+
+        function drawSpiderTurd(t) {
+            ctx.fillStyle = '#8B4513';
+            ctx.fillRect(t.x, t.y, t.width, t.height);
+        }
+
+        function drawExplosion(ex, now) {
+            const progress = (now - ex.startTime) / CONFIG.EXPLOSION_DURATION_MS;
+            if (progress < 0 || progress > 1) return;
+            const radius = CONFIG.EXPLOSION_MAX_RADIUS * progress;
+            const alpha = 1 - progress;
+
+            ctx.beginPath();
+            ctx.arc(ex.x, ex.y, radius, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(255, 165, 0, ${alpha * 0.8})`;
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.arc(ex.x, ex.y, radius * 0.6, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(255, 255, 0, ${alpha})`;
+            ctx.fill();
+        }
+
+        function render(now) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawPlayer(now);
+            for (const b of state.bullets) drawBullet(b);
+            for (const e of state.eggs) drawEgg(e);
+            for (const d of state.eggDroppings) drawEggDropping(d);
+            for (const s of state.spiders) drawSpider(s);
+            for (const t of state.spiderTurds) drawSpiderTurd(t);
+            for (const ex of state.explosions) drawExplosion(ex, now);
+        }
+
+        function gameLoop(now) {
+            const input = {
+                left: Boolean(keysPressed['ArrowLeft'] || keysPressed['KeyA'] || touchLeftActive),
+                right: Boolean(keysPressed['ArrowRight'] || keysPressed['KeyD'] || touchRightActive),
+                fire: Boolean(keysPressed['Space'] || touchFireActive)
+            };
+
+            const events = stepGame(state, input, now);
+            for (const ev of events) audio.playEvent(ev);
+            audio.maybeHeartbeat(now, state);
+
+            syncUI();
+            render(now);
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Test & debug inspection hook
+        window.__SPACE_EGGS__ = {
+            getState: () => state,
+            reset: () => { resetGame(state); syncUI(); },
+            proceedToNextWave: () => { proceedToNextWave(state); syncUI(); },
+            togglePause: () => { togglePause(state); syncUI(); }
+        };
+
+        syncUI();
+        requestAnimationFrame(gameLoop);
+    </script>
+</body>
+</html>

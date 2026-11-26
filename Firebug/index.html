@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Firebug Maze Game</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Press Start 2P', 'Courier New', monospace;
+            background-color: #1a1a1a;
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        .game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            border: 4px solid #fff;
+            border-radius: 10px;
+            padding: 20px;
+            background-color: #000;
+            box-shadow: 0 0 20px #ff4500;
+        }
+        h1 {
+            margin: 0 0 14px 0;
+            color: #ff6347;
+            text-shadow: 2px 2px #8b0000;
+        }
+        canvas {
+            border: 2px solid #ff4500;
+            border-radius: 5px;
+            background-color: #222;
+            display: block;
+            max-width: 100%;
+            height: auto;
+        }
+        .controls-stats {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-around;
+            width: 100%;
+            max-width: 660px;
+            margin-top: 20px;
+            font-size: 14px;
+            padding: 10px;
+            background-color: #333;
+            border-radius: 5px;
+            box-sizing: border-box;
+        }
+        .controls-stats div {
+            margin: 4px 10px;
+        }
+        .controls-stats span {
+            color: #ffdd00;
+        }
+        button {
+            font-family: 'Press Start 2P', 'Courier New', monospace;
+            background-color: #ff4500;
+            color: #fff;
+            border: 2px solid #fff;
+            padding: 10px 20px;
+            margin-top: 20px;
+            cursor: pointer;
+            border-radius: 5px;
+            font-size: 15px;
+            transition: background-color 0.2s, transform 0.1s;
+            box-shadow: 0 4px #cc3700;
+        }
+        button:hover {
+            background-color: #ff6347;
+        }
+        button:active {
+            transform: translateY(2px);
+            box-shadow: 0 2px #cc3700;
+        }
+        .instructions {
+            margin-top: 18px;
+            font-size: 11px;
+            text-align: center;
+            max-width: 660px;
+            line-height: 1.6;
+            color: #ddd;
+        }
+        .instructions p {
+            margin: 0 0 5px 0;
+        }
+        .message-box {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(0, 0, 0, 0.9);
+            color: #fff;
+            padding: 30px;
+            border: 3px solid #ff4500;
+            border-radius: 10px;
+            text-align: center;
+            z-index: 1000;
+            font-size: 18px;
+            line-height: 1.6;
+            display: none;
+        }
+        .message-box button {
+            margin-top: 15px;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1>Firebug!</h1>
+        <canvas id="gameCanvas"></canvas>
+        <div class="controls-stats">
+            <div>Score: <span id="score">0</span></div>
+            <div>Time: <span id="time">120</span></div>
+            <div>Gas: <span id="gas">0</span></div>
+            <div>Level: <span id="level">1</span></div>
+        </div>
+        <button id="startButton" type="button">Start Game</button>
+        <div class="instructions">
+            <p>Arrow Keys / WASD: Move &nbsp;|&nbsp; Spacebar: Drop Gas</p>
+            <p>Objective: Collect yellow 'G' cans, drop gas, burn walls, and reach an Exit (Blue 'E')!</p>
+            <p>A burning fuse follows your path &amp; ignites gas. Don't let it catch you!</p>
+        </div>
+    </div>
+
+    <div id="messageBox" class="message-box" role="dialog" aria-modal="true">
+        <p id="messageText"></p>
+        <button id="messageButton" type="button">OK</button>
+    </div>
+
+    <script type="module">
+        import {
+            CELL_SIZE,
+            MAZE_WIDTH_CELLS,
+            MAZE_HEIGHT_CELLS,
+            WALL,
+            GAS_CAN,
+            DROPPED_GAS,
+            EXIT,
+            FUSE_START_DELAY,
+            FUSE_SPEED,
+            FIRE_LOGIC_INTERVAL,
+            FirebugGame
+        } from './firebug-engine.js';
+
+        // Visual palette
+        const PLAYER_COLOR = '#00ff00';
+        const PLAYER_EXITING_COLOR = '#009900';
+        const WALL_COLOR = '#808080';
+        const GAS_CAN_COLOR = '#ffff00';
+        const DROPPED_GAS_COLOR = '#00ffff';
+        const EXIT_COLOR = '#007bff';
+        const FUSE_HEAD_COLOR = '#ff0000';
+        const FUSE_LINE_COLOR = '#FFA07A';
+        const FIRE_INTENSITY_COLORS = {
+            1: '#FFFF00',
+            2: '#FFA500',
+            3: '#FF4500'
+        };
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreDisplay = document.getElementById('score');
+        const timeDisplay = document.getElementById('time');
+        const gasDisplay = document.getElementById('gas');
+        const levelDisplay = document.getElementById('level');
+        const startButton = document.getElementById('startButton');
+        const messageBox = document.getElementById('messageBox');
+        const messageText = document.getElementById('messageText');
+        const messageButton = document.getElementById('messageButton');
+
+        const game = new FirebugGame();
+        window.__FIREBUG_GAME__ = game;
+
+        canvas.width = MAZE_WIDTH_CELLS * CELL_SIZE;
+        canvas.height = MAZE_HEIGHT_CELLS * CELL_SIZE;
+
+        let drawIntervalId = null;
+        let timerIntervalId = null;
+        let fuseIntervalId = null;
+        let fuseStartTimeoutId = null;
+        let fireTimeoutId = null;
+        let activeModalCallback = null;
+
+        function clearAllTimers() {
+            clearInterval(drawIntervalId);
+            clearInterval(timerIntervalId);
+            clearInterval(fuseIntervalId);
+            clearTimeout(fuseStartTimeoutId);
+            clearTimeout(fireTimeoutId);
+            drawIntervalId = null;
+            timerIntervalId = null;
+            fuseIntervalId = null;
+            fuseStartTimeoutId = null;
+            fireTimeoutId = null;
+        }
+
+        function hideMessage() {
+            messageBox.style.display = 'none';
+            activeModalCallback = null;
+        }
+
+        function showMessage(text, buttonText = 'OK', onButtonClick = null) {
+            messageText.innerHTML = text.replace(/\n/g, '<br>');
+            messageButton.textContent = buttonText;
+            activeModalCallback = onButtonClick;
+            messageBox.style.display = 'block';
+        }
+
+        messageButton.addEventListener('click', () => {
+            const cb = activeModalCallback;
+            hideMessage();
+            if (cb) cb();
+        });
+
+        function updateDisplays() {
+            scoreDisplay.textContent = String(game.score);
+            timeDisplay.textContent = String(game.timeLeft);
+            gasDisplay.textContent = String(game.gasCarried);
+            levelDisplay.textContent = String(game.currentLevel);
+        }
+
+        function ensureFuseInterval() {
+            if (game.fuseActive && !fuseIntervalId) {
+                fuseIntervalId = setInterval(() => {
+                    const res = game.stepFuse();
+                    updateDisplays();
+                    if (res.event === 'caught_player') {
+                        handleGameOver(game.gameOverReason);
+                    } else if (res.event === 'fuse_done' || res.event === 'inactive') {
+                        clearInterval(fuseIntervalId);
+                        fuseIntervalId = null;
+                    }
+                }, FUSE_SPEED);
+            }
+        }
+
+        function scheduleFireTick() {
+            if (game.status !== 'playing' && game.status !== 'exiting') return;
+            fireTimeoutId = setTimeout(() => {
+                const res = game.stepFireLogic();
+                if (res.wallsBurned > 0) {
+                    updateDisplays();
+                }
+                if (res.event === 'level_complete') {
+                    clearAllTimers();
+                    drawGame();
+                    updateDisplays();
+                    showMessage(
+                        `Level ${res.completedLevel} Complete!\nAll fires out!\nScore: ${res.score}`,
+                        'Next Level',
+                        () => startLevelLoop(false)
+                    );
+                    return;
+                }
+                scheduleFireTick();
+            }, FIRE_LOGIC_INTERVAL);
+        }
+
+        function startLevelLoop(isNewGame) {
+            clearAllTimers();
+            hideMessage();
+
+            if (isNewGame) {
+                game.startNewGame();
+            } else {
+                game.advanceToNextLevel();
+            }
+
+            updateDisplays();
+            drawGame();
+            startButton.textContent = 'Reset Game';
+
+            drawIntervalId = setInterval(drawGame, 50);
+
+            timerIntervalId = setInterval(() => {
+                const res = game.tickTimer();
+                updateDisplays();
+                if (res.event === 'timeout') {
+                    handleGameOver(game.gameOverReason);
+                }
+            }, 1000);
+
+            fuseStartTimeoutId = setTimeout(() => {
+                fuseStartTimeoutId = null;
+                if (game.triggerFuseStartDelay()) {
+                    ensureFuseInterval();
+                }
+            }, FUSE_START_DELAY);
+
+            scheduleFireTick();
+        }
+
+        function handleGameOver(reason) {
+            game.endGame(reason);
+            clearAllTimers();
+            drawGame();
+            updateDisplays();
+            startButton.textContent = 'Start Game';
+            showMessage(
+                `${reason}\nFinal Score: ${game.score}\nLevel: ${game.currentLevel}`,
+                'Play Again?',
+                () => {
+                    startButton.textContent = 'Start Game';
+                }
+            );
+        }
+
+        function drawCell(x, y, color) {
+            ctx.fillStyle = color;
+            ctx.fillRect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+        }
+
+        function drawIdleScreen() {
+            ctx.fillStyle = '#222';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#fff';
+            ctx.font = "16px 'Press Start 2P', monospace";
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('Press Start Game', canvas.width / 2, canvas.height / 2);
+        }
+
+        function drawGame() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#222';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            if (!game.maze.length) {
+                drawIdleScreen();
+                return;
+            }
+
+            // Draw maze elements
+            for (let r = 0; r < game.height; r++) {
+                for (let c = 0; c < game.width; c++) {
+                    const cellType = game.maze[r][c];
+                    if (cellType === WALL) {
+                        const wallEffect = game.activeFireEffects.find(
+                            eff => eff.x === c && eff.y === r && eff.type === 'wall_fire'
+                        );
+                        if (wallEffect) {
+                            const healthPct = wallEffect.value / wallEffect.maxValue;
+                            const red = Math.floor(128 + (1 - healthPct) * 127);
+                            const gb = Math.floor(128 * healthPct);
+                            drawCell(c, r, `rgb(${red},${gb},${gb})`);
+                        } else {
+                            drawCell(c, r, WALL_COLOR);
+                        }
+                    } else if (cellType === GAS_CAN) {
+                        drawCell(c, r, GAS_CAN_COLOR);
+                        ctx.fillStyle = '#000';
+                        ctx.font = `${CELL_SIZE * 0.6}px 'Press Start 2P', monospace`;
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText('G', c * CELL_SIZE + CELL_SIZE / 2, r * CELL_SIZE + CELL_SIZE / 2 + 2);
+                    } else if (cellType === DROPPED_GAS) {
+                        drawCell(c, r, DROPPED_GAS_COLOR);
+                    } else if (cellType === EXIT) {
+                        drawCell(c, r, EXIT_COLOR);
+                        ctx.fillStyle = '#fff';
+                        ctx.font = `${CELL_SIZE * 0.6}px 'Press Start 2P', monospace`;
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText('E', c * CELL_SIZE + CELL_SIZE / 2, r * CELL_SIZE + CELL_SIZE / 2 + 2);
+                    }
+                }
+            }
+
+            const activeVisual = game.status === 'playing' || game.status === 'exiting';
+
+            // Erasing fuse line: draw only unburnt segments from fuseHeadIndex to player
+            if (activeVisual && game.playerPath.length > 1 && game.player) {
+                ctx.lineWidth = Math.max(2, CELL_SIZE / 10);
+                ctx.strokeStyle = FUSE_LINE_COLOR;
+
+                const startIdx = game.fuseHeadIndex === -1 ? 0 : game.fuseHeadIndex;
+                if (startIdx < game.playerPath.length - 1) {
+                    ctx.beginPath();
+                    ctx.moveTo(
+                        game.playerPath[startIdx].x * CELL_SIZE + CELL_SIZE / 2,
+                        game.playerPath[startIdx].y * CELL_SIZE + CELL_SIZE / 2
+                    );
+                    for (let i = startIdx + 1; i < game.playerPath.length; i++) {
+                        ctx.lineTo(
+                            game.playerPath[i].x * CELL_SIZE + CELL_SIZE / 2,
+                            game.playerPath[i].y * CELL_SIZE + CELL_SIZE / 2
+                        );
+                    }
+                    ctx.stroke();
+                }
+            }
+
+            // Active gas fire cells
+            for (const effect of game.activeFireEffects) {
+                if (effect.type === 'gas_fire') {
+                    const color = FIRE_INTENSITY_COLORS[effect.value] || FIRE_INTENSITY_COLORS[1];
+                    drawCell(effect.x, effect.y, color);
+                }
+            }
+
+            // Burning fuse head
+            if (activeVisual && game.fuseHeadIndex >= 0 && game.fuseHeadIndex < game.playerPath.length && !game.fuseDone) {
+                const headPos = game.playerPath[game.fuseHeadIndex];
+                ctx.fillStyle = FUSE_HEAD_COLOR;
+                ctx.beginPath();
+                ctx.arc(
+                    headPos.x * CELL_SIZE + CELL_SIZE / 2,
+                    headPos.y * CELL_SIZE + CELL_SIZE / 2,
+                    CELL_SIZE / 3,
+                    0,
+                    Math.PI * 2
+                );
+                ctx.fill();
+            }
+
+            // Player
+            if (game.player) {
+                drawCell(
+                    game.player.x,
+                    game.player.y,
+                    game.player.isExiting ? PLAYER_EXITING_COLOR : PLAYER_COLOR
+                );
+            }
+        }
+
+        function handleKeydown(e) {
+            if (game.status !== 'playing') return;
+
+            let dx = 0;
+            let dy = 0;
+            switch (e.key) {
+                case 'ArrowUp':
+                case 'w':
+                case 'W':
+                    dy = -1;
+                    break;
+                case 'ArrowDown':
+                case 's':
+                case 'S':
+                    dy = 1;
+                    break;
+                case 'ArrowLeft':
+                case 'a':
+                case 'A':
+                    dx = -1;
+                    break;
+                case 'ArrowRight':
+                case 'd':
+                case 'D':
+                    dx = 1;
+                    break;
+                case ' ':
+                case 'Spacebar':
+                    e.preventDefault();
+                    if (game.dropGas()) {
+                        updateDisplays();
+                        drawGame();
+                    }
+                    return;
+                default:
+                    return;
+            }
+
+            e.preventDefault();
+            const res = game.movePlayer(dx, dy);
+            if (res.moved) {
+                if (res.reachedExit) {
+                    clearInterval(timerIntervalId);
+                    timerIntervalId = null;
+                    clearTimeout(fuseStartTimeoutId);
+                    fuseStartTimeoutId = null;
+                }
+                ensureFuseInterval();
+                updateDisplays();
+                drawGame();
+            }
+        }
+
+        startButton.addEventListener('click', () => {
+            if (game.status === 'playing' || game.status === 'exiting') {
+                handleGameOver('Game Reset!');
+            } else {
+                startLevelLoop(true);
+            }
+        });
+
+        window.addEventListener('keydown', handleKeydown);
+
+        updateDisplays();
+        drawIdleScreen();
+    </script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+# Stickman Street Fight — Version Archaeology (`vers.md`)
+
+| Version | Location | Date | Notes |
+| :--- | :--- | :--- | :--- |
+| **v1 (`ssf.htm`)** | `turf/ssf.htm` (1,671 lines / 84,589 bytes) | 2025-05-19 20:55 | Title: *Stickman Retro Street Fight - Initialization Fix*. Baseline side-scrolling stickman brawler with 4-frame procedural walk cycle, fighting stance, punch/kick/jump poses, interactive Pose Editor (9 sliders + JSON export), procedural buildings with spawning doors, Bus mob-dropper, Helicopter dropping parachuting health kits, blood pools, and hit particles. Orange mobs 30 HP / Magenta 50 HP; no Bus-to-Player collision damage; Helicopter drawn top-down/oval style with 4-blade cross rotor. |
+| **v2 (`ssf1.htm`)** | `turf/ssf1.htm` (1,693 lines / 86,926 bytes) | 2025-05-19 21:06 | Title: *Stickman Street Fight - AI & Visual Updates*. Expanded mob aggro range (`0.75w → 0.85w`), refactored mob AI loop to avoid stuck movement, doubled mob HP (60 / 90), added Bus-to-Player AABB collision (50 damage + knockback), and redesigned Helicopter as a `100×40` side-view silhouette — **introduced orientation bug** where body/cockpit curves remained hardcoded left-facing while flying left-to-right. |
+| **v3 (`ssf2.htm`)** | `turf/ssf2.htm` (1,684 lines / 86,004 bytes) | 2025-05-19 21:14 | Title: *Stickman Street Fight - Spawn & Helicopter Fixes* (**winning base**). Kept all `ssf1.htm` upgrades; fixed Helicopter side-view orientation via centered `ctx.translate` + conditional `ctx.scale(-1, 1)`; tuned pacing with faster mob attacks (`800–1500ms`), faster bus deployment (`800ms → 600ms`), faster door spawns (chance `0.45 → 0.55`, cap `6 → 7`), and corrected left-edge helicopter spawn offset (`-100 - 100`). |
+| **Current modular build** | `index.html` + `ssf-engine.js` | Current | Extracted pure zero-DOM simulation (`SSFGame`, `Stickman`, `Helicopter`, `HealthBonus`, `Bus`, `DEFAULT_PLAYER_POSES`) into `ssf-engine.js`; preserved all `ssf2.htm` features and Pose Editor controls (plus per-pose Reset button); fixed multi-frame instant-kill bugs, bus knockback overwrite, and Pose Editor clamping/state-leak bugs. |
+
+## Drift & Bug-Fix Notes from `turf/ssf2.htm`
+1. **Multi-frame damage / instant-kill on Punch, Kick & Bus**: `checkCollisions()` applied damage on every animation frame while hitboxes overlapped (turning one 15-dmg punch into ~195 damage and a bus graze into an instant 2-frame 100-damage KO). Fixed via per-swing `hitTargets` deduplication on `Stickman` and `BUS_HIT_COOLDOWN_MS` (650ms) invulnerability frames on bus impact.
+2. **Bus horizontal knockback immediately overwritten**: `ssf2.htm` wrote `player.dxScreen = ±15` on bus collision, which `processInput()` immediately reset to `0` on the next frame before `player.update()`. Separated decaying `knockbackVx` from input `dxScreen`.
+3. **Pose Editor slider clamping & state corruption**:
+   - `defaultPlayerPoses.kick.leg1.angle` is `-0.29`, which was clamped to `0` by `<input min="0" max="6.28">`, corrupting the kick pose whenever loaded/edited. Expanded angle slider range to `min="-3.14" max="6.28"`.
+   - Opening the Pose Editor did not immediately apply the selected pose to the preview, closing it leaked preview flags (`isPunching`/`isKicking`/`isJumping`) back into live gameplay, and gameplay keys still fired while the editor was open. Fixed via saved/restored pose snapshots in `setEditorActive()` and ignoring combat keys while editing.
+4. **Deterministic hit flash**: Replaced `setTimeout(() => { this.color = this.originalColor; }, 180)` with a frame-stepped `hitFlashTimer` so pausing, resetting, and headless testing remain deterministic.
+
+No features were dropped from `turf/ssf.htm`, `turf/ssf1.htm`, or `turf/ssf2.htm`.

@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Project DART: Orbital Defense</title>
+    <style>
+        :root {
+            --bg-color: #050508;
+            --ui-color: #00ffcc;
+            --alert-color: #ff3366;
+            --earth-color: #3388ff;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: var(--bg-color);
+            overflow: hidden;
+            font-family: 'Courier New', Courier, monospace;
+            color: var(--ui-color);
+            user-select: none;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+        }
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            padding: 20px;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            text-transform: uppercase;
+            text-shadow: 0 0 10px rgba(0, 255, 204, 0.5);
+        }
+        .title {
+            font-size: 24px;
+            font-weight: bold;
+            letter-spacing: 2px;
+        }
+        .subtitle {
+            font-size: 14px;
+            opacity: 0.7;
+        }
+        .stats {
+            text-align: right;
+            font-size: 18px;
+        }
+        .stat-row {
+            margin-bottom: 5px;
+        }
+        .critical {
+            color: var(--alert-color);
+            text-shadow: 0 0 10px rgba(255, 51, 102, 0.8);
+            animation: pulse 1s infinite;
+        }
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+        #game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            display: none;
+            background: rgba(5, 5, 8, 0.92);
+            padding: 40px;
+            border: 2px solid var(--ui-color);
+            box-shadow: 0 0 20px var(--ui-color);
+            pointer-events: auto;
+            z-index: 20;
+        }
+        #game-over h1 {
+            color: var(--alert-color);
+            font-size: 44px;
+            margin: 0 0 20px 0;
+            text-shadow: 0 0 20px var(--alert-color);
+        }
+        button {
+            background: transparent;
+            color: var(--ui-color);
+            border: 1px solid var(--ui-color);
+            padding: 15px 30px;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 20px;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-transform: uppercase;
+        }
+        button:hover {
+            background: var(--ui-color);
+            color: var(--bg-color);
+            box-shadow: 0 0 15px var(--ui-color);
+        }
+        #instructions {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            text-align: center;
+            font-size: 14px;
+            opacity: 0.75;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+        #notifications {
+            position: absolute;
+            top: 28%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            font-size: 24px;
+            font-weight: bold;
+            color: var(--ui-color);
+            pointer-events: none;
+            text-shadow: 0 0 10px var(--ui-color);
+            opacity: 0;
+            transition: opacity 0.4s;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas" aria-label="Project DART Orbital Defense Canvas"></canvas>
+
+    <div id="ui-layer">
+        <div class="header">
+            <div class="title">
+                Project DART<br>
+                <span class="subtitle">Orbital Defense System v1.2</span>
+            </div>
+            <div class="stats">
+                <div class="stat-row">Score: <span id="score">0</span></div>
+                <div class="stat-row">Level: <span id="level">1</span></div>
+                <div class="stat-row" id="earth-health-container">Earth Integrity: <span id="earth-health">100</span>%</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="notifications">ORBITAL CAPTURE +1000</div>
+
+    <div id="instructions">
+        [ MOUSE ] Aim &nbsp;&nbsp; | &nbsp;&nbsp; [ HOLD CLICK / SPACE ] Charge Kinetic Impactor &nbsp;&nbsp; | &nbsp;&nbsp; Deflect, Capture, or Destroy
+    </div>
+
+    <div id="game-over">
+        <h1>CATASTROPHIC IMPACT</h1>
+        <p>Final Score: <span id="final-score">0</span></p>
+        <p>Levels Cleared: <span id="final-level">0</span></p>
+        <br>
+        <button id="restart-btn" type="button">Initialize Restart</button>
+    </div>
+
+<script type="module">
+    import {
+        DartEngine,
+        predictTrajectory,
+        getLevelParams,
+        MAX_CHARGE,
+        ORBIT_RING_START_FRAMES,
+        ORBIT_CAPTURE_FRAMES
+    } from './dart-engine.js';
+
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const scoreEl = document.getElementById('score');
+    const levelEl = document.getElementById('level');
+    const healthEl = document.getElementById('earth-health');
+    const healthContainer = document.getElementById('earth-health-container');
+    const gameOverScreen = document.getElementById('game-over');
+    const finalScoreEl = document.getElementById('final-score');
+    const finalLevelEl = document.getElementById('final-level');
+    const notificationEl = document.getElementById('notifications');
+    const restartBtn = document.getElementById('restart-btn');
+
+    let stars = [];
+    const mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2 - 120 };
+    let notificationTimer = null;
+
+    const engine = new DartEngine({
+        width: window.innerWidth,
+        height: window.innerHeight
+    });
+    window.__dartEngine = engine;
+
+    function initStars() {
+        stars = [];
+        for (let i = 0; i < 200; i++) {
+            stars.push({
+                x: Math.random() * engine.width,
+                y: Math.random() * engine.height,
+                size: Math.random() * 1.5,
+                alpha: Math.random()
+            });
+        }
+    }
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        engine.resize(canvas.width, canvas.height);
+        initStars();
+    }
+
+    function showNotification(text) {
+        notificationEl.innerText = text;
+        notificationEl.style.opacity = '1';
+        if (notificationTimer) clearTimeout(notificationTimer);
+        notificationTimer = setTimeout(() => {
+            notificationEl.style.opacity = '0';
+            notificationTimer = null;
+        }, 2000);
+    }
+
+    function syncUI() {
+        scoreEl.innerText = String(engine.score);
+        levelEl.innerText = String(engine.level);
+        healthEl.innerText = String(Math.max(0, engine.earthHealth));
+
+        if (engine.earthHealth <= 30) {
+            healthContainer.classList.add('critical');
+        } else {
+            healthContainer.classList.remove('critical');
+        }
+
+        if (engine.isGameOver) {
+            gameOverScreen.style.display = 'block';
+            finalScoreEl.innerText = String(engine.score);
+            finalLevelEl.innerText = String(engine.levelsCleared);
+        } else {
+            gameOverScreen.style.display = 'none';
+        }
+    }
+
+    function handleRestart() {
+        engine.startGame();
+        syncUI();
+    }
+
+    // --- Input Handling ---
+    window.addEventListener('resize', resize);
+    window.addEventListener('blur', () => engine.cancelCharge());
+
+    window.addEventListener('mousemove', (e) => {
+        mouse.x = e.clientX;
+        mouse.y = e.clientY;
+    });
+
+    window.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || engine.isGameOver) return;
+        if (e.target && e.target.closest && e.target.closest('button')) return;
+        mouse.x = e.clientX;
+        mouse.y = e.clientY;
+        engine.beginCharge();
+    });
+
+    window.addEventListener('mouseup', () => {
+        if (engine.isGameOver) return;
+        if (engine.isCharging) {
+            engine.releaseFire(mouse.x, mouse.y);
+        }
+    });
+
+    window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+            e.preventDefault();
+            if (!engine.isGameOver && !e.repeat) {
+                engine.beginCharge();
+            }
+        } else if (engine.isGameOver && (e.key === 'Enter' || e.key.toLowerCase() === 'r')) {
+            handleRestart();
+        }
+    });
+
+    window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space' && !engine.isGameOver && engine.isCharging) {
+            engine.releaseFire(mouse.x, mouse.y);
+        }
+    });
+
+    restartBtn.addEventListener('click', handleRestart);
+
+    // --- Rendering ---
+    function drawEarth() {
+        const { pos, radius } = engine.earth;
+        const gradient = ctx.createRadialGradient(pos.x, pos.y, radius * 0.8, pos.x, pos.y, radius * 1.5);
+        gradient.addColorStop(0, 'rgba(51, 136, 255, 1)');
+        gradient.addColorStop(0.5, 'rgba(51, 136, 255, 0.3)');
+        gradient.addColorStop(1, 'rgba(51, 136, 255, 0)');
+
+        ctx.fillStyle = gradient;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, radius * 1.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#0a1a3a';
+        ctx.strokeStyle = '#3388ff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(51, 136, 255, 0.3)';
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, radius, 0, Math.PI);
+        ctx.stroke();
+    }
+
+    function drawTrajectory(asteroid) {
+        const pred = predictTrajectory(asteroid.pos, asteroid.vel, asteroid.radius, engine.earth);
+        if (pred.points.length < 2) return;
+
+        ctx.beginPath();
+        ctx.moveTo(pred.points[0].x, pred.points[0].y);
+        for (let i = 1; i < pred.points.length; i++) {
+            ctx.lineTo(pred.points[i].x, pred.points[i].y);
+        }
+
+        ctx.strokeStyle = pred.willHit ? 'rgba(255, 51, 102, 0.4)' : 'rgba(0, 255, 204, 0.2)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([5, 5]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        if (pred.willHit && pred.impactPoint) {
+            ctx.fillStyle = 'rgba(255, 51, 102, 0.8)';
+            ctx.beginPath();
+            ctx.arc(pred.impactPoint.x, pred.impactPoint.y, 3, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    function drawAsteroid(a) {
+        ctx.save();
+        ctx.translate(a.pos.x, a.pos.y);
+        ctx.rotate(a.rotation);
+
+        ctx.beginPath();
+        ctx.moveTo(a.vertices[0].x, a.vertices[0].y);
+        for (let i = 1; i < a.vertices.length; i++) {
+            ctx.lineTo(a.vertices[i].x, a.vertices[i].y);
+        }
+        ctx.closePath();
+
+        ctx.fillStyle = '#111';
+        ctx.fill();
+        ctx.strokeStyle = a.color;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        if (a.timeInOrbit > ORBIT_RING_START_FRAMES) {
+            ctx.rotate(-a.rotation);
+            const progress = Math.min(
+                1,
+                (a.timeInOrbit - ORBIT_RING_START_FRAMES) / (ORBIT_CAPTURE_FRAMES - ORBIT_RING_START_FRAMES)
+            );
+            ctx.strokeStyle = `rgba(0, 255, 204, ${progress})`;
+            ctx.beginPath();
+            ctx.arc(0, 0, a.radius + 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
+            ctx.stroke();
+        }
+
+        ctx.restore();
+    }
+
+    function drawMissile(m) {
+        if (m.trail.length > 0) {
+            ctx.beginPath();
+            ctx.moveTo(m.trail[0].x, m.trail[0].y);
+            for (let i = 1; i < m.trail.length; i++) {
+                ctx.lineTo(m.trail[i].x, m.trail[i].y);
+            }
+            const alpha = m.charge / MAX_CHARGE;
+            ctx.strokeStyle = m.charge > 90
+                ? `rgba(255, 51, 102, ${0.4 + alpha * 0.6})`
+                : `rgba(0, 255, 204, ${0.2 + alpha * 0.5})`;
+            ctx.lineWidth = m.radius;
+            ctx.stroke();
+        }
+
+        ctx.fillStyle = m.charge > 90 ? '#ff3366' : '#fff';
+        ctx.beginPath();
+        ctx.arc(m.pos.x, m.pos.y, m.radius, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    function drawParticle(p) {
+        const alpha = Math.max(0, p.life / p.maxLife);
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        ctx.arc(p.pos.x, p.pos.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+    }
+
+    function drawTargetingUI() {
+        ctx.strokeStyle = 'rgba(0, 255, 204, 0.5)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(mouse.x - 10, mouse.y);
+        ctx.lineTo(mouse.x + 10, mouse.y);
+        ctx.moveTo(mouse.x, mouse.y - 10);
+        ctx.lineTo(mouse.x, mouse.y + 10);
+        ctx.stroke();
+
+        if (!engine.isGameOver) {
+            ctx.setLineDash([2, 8]);
+            ctx.beginPath();
+            ctx.moveTo(engine.earth.pos.x, engine.earth.pos.y);
+            ctx.lineTo(mouse.x, mouse.y);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        if (engine.chargeLevel > 0) {
+            const barWidth = 40;
+            const barHeight = 4;
+            const fillWidth = (engine.chargeLevel / MAX_CHARGE) * barWidth;
+            const isMax = engine.chargeLevel >= MAX_CHARGE - 2;
+
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+            ctx.fillRect(mouse.x - barWidth / 2, mouse.y + 20, barWidth, barHeight);
+
+            ctx.fillStyle = isMax ? '#ff3366' : '#00ffcc';
+            ctx.fillRect(mouse.x - barWidth / 2, mouse.y + 20, fillWidth, barHeight);
+
+            ctx.font = '10px Courier New';
+            ctx.textAlign = 'center';
+            ctx.fillText(`MASS: ${Math.floor(engine.chargeLevel)}%`, mouse.x, mouse.y + 35);
+        }
+    }
+
+    function draw() {
+        ctx.save();
+        ctx.fillStyle = 'rgba(5, 5, 8, 0.4)';
+        ctx.fillRect(0, 0, engine.width, engine.height);
+
+        if (engine.shakeFrames > 0) {
+            const dx = (Math.random() - 0.5) * engine.shakeIntensity;
+            const dy = (Math.random() - 0.5) * engine.shakeIntensity;
+            ctx.translate(dx, dy);
+        }
+
+        ctx.fillStyle = '#fff';
+        for (const s of stars) {
+            ctx.globalAlpha = s.alpha * (0.5 + Math.sin(engine.frameCount * 0.05 + s.x) * 0.5);
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        for (const a of engine.asteroids) drawTrajectory(a);
+
+        for (const l of engine.miningLasers) {
+            ctx.strokeStyle = `rgba(0, 255, 204, ${l.life / l.maxLife})`;
+            ctx.lineWidth = 4 + (Math.random() * 4);
+            ctx.beginPath();
+            ctx.moveTo(engine.earth.pos.x, engine.earth.pos.y);
+            ctx.lineTo(l.target.x, l.target.y);
+            ctx.stroke();
+        }
+
+        drawEarth();
+        for (const a of engine.asteroids) drawAsteroid(a);
+        for (const m of engine.missiles) drawMissile(m);
+        for (const p of engine.particles) drawParticle(p);
+
+        drawTargetingUI();
+
+        if (engine.isTransitioning && !engine.isGameOver) {
+            ctx.fillStyle = `rgba(0, 255, 204, ${Math.min(1, engine.levelTransitionTimer / 60)})`;
+            ctx.font = 'bold 40px Courier New';
+            ctx.textAlign = 'center';
+            ctx.shadowColor = '#00ffcc';
+            ctx.shadowBlur = 10;
+
+            if (engine.levelTransitionTimer > 120) {
+                ctx.fillText(`LEVEL ${engine.level} CLEARED`, engine.center.x, engine.center.y - 60);
+            } else {
+                ctx.fillText(`APPROACHING LEVEL ${engine.level + 1}`, engine.center.x, engine.center.y - 60);
+                ctx.font = '20px Courier New';
+                const { numRocks } = getLevelParams(engine.level + 1);
+                ctx.fillStyle = '#ff3366';
+                ctx.fillText(`INCOMING THREATS: ${numRocks}`, engine.center.x, engine.center.y - 20);
+            }
+            ctx.shadowBlur = 0;
+        }
+
+        ctx.restore();
+    }
+
+    function loop() {
+        const events = engine.step();
+        for (const ev of events) {
+            if (ev.type === 'orbital_capture') {
+                showNotification(ev.message);
+            }
+        }
+        syncUI();
+        draw();
+        requestAnimationFrame(loop);
+    }
+
+    resize();
+    syncUI();
+    requestAnimationFrame(loop);
+</script>
+</body>
+</html>

@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Space Paranoids — Vector Tank Battle</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #000;
+            color: #0f0;
+            font-family: 'Press Start 2P', monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            user-select: none;
+        }
+        #game-container {
+            width: 96vw;
+            max-width: 840px;
+            aspect-ratio: 16 / 9;
+            position: relative;
+            border: 2px solid #0ff;
+            box-shadow: 0 0 22px rgba(0, 255, 255, 0.55);
+            background: #000;
+        }
+        canvas#game-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        #minimap-container {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            width: 165px;
+            height: 100px;
+            border: 2px solid #0f0;
+            background-color: rgba(0, 0, 0, 0.72);
+            z-index: 10;
+        }
+        #minimap-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        #hud {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            font-size: 12px;
+            color: #0f0;
+            text-shadow: 0 0 5px #0f0;
+            line-height: 1.7;
+            z-index: 11;
+        }
+        #audio-btn {
+            margin-top: 6px;
+            font-family: 'Press Start 2P', monospace;
+            font-size: 10px;
+            background: rgba(0, 20, 0, 0.8);
+            color: #0f0;
+            border: 1px solid #0f0;
+            padding: 4px 8px;
+            cursor: pointer;
+        }
+        #audio-btn:hover {
+            background: #0f0;
+            color: #000;
+        }
+        #reticle {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 20px;
+            color: #0ff;
+            pointer-events: none;
+            text-shadow: 0 0 6px #0ff;
+            transition: transform 0.08s ease-out;
+            z-index: 11;
+        }
+        #controls-info {
+            position: absolute;
+            bottom: 10px;
+            width: 100%;
+            text-align: center;
+            font-size: 10px;
+            color: #0ff;
+            text-shadow: 0 0 4px #000;
+            z-index: 11;
+            pointer-events: none;
+        }
+        #message-box {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(0, 0, 0, 0.9);
+            color: #ff0000;
+            padding: 25px;
+            border: 2px solid #ff0000;
+            border-radius: 10px;
+            font-size: 18px;
+            line-height: 1.6;
+            text-align: center;
+            display: none;
+            z-index: 100;
+            flex-direction: column;
+            align-items: center;
+        }
+        #restart-button {
+            font-family: 'Press Start 2P', monospace;
+            background-color: #0f0;
+            color: #000;
+            border: 2px solid #0f0;
+            padding: 10px 20px;
+            font-size: 14px;
+            margin-top: 20px;
+            cursor: pointer;
+            border-radius: 5px;
+            box-shadow: 0 0 10px #0f0;
+            display: none;
+        }
+        #restart-button:hover {
+            background-color: #000;
+            color: #0f0;
+        }
+        .player-hit-flash {
+            position: absolute;
+            inset: 0;
+            background-color: rgba(255, 0, 0, 0.35);
+            display: none;
+            pointer-events: none;
+            z-index: 50;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <canvas id="game-canvas"></canvas>
+        <div id="hud">
+            Turret Elevation: <span id="turret-elevation-value">0</span>&deg;<br>
+            Enemies Left: <span id="enemies-left-value">6</span><br>
+            Tank Integrity: <span id="player-health-value">100</span>%<br>
+            <button id="audio-btn" type="button">Audio: ON</button>
+        </div>
+        <div id="reticle">&gt;&lt;</div>
+        <div id="minimap-container">
+            <canvas id="minimap-canvas"></canvas>
+        </div>
+        <div id="message-box">
+            <span id="message-text">Game Over!</span>
+            <button id="restart-button" type="button">Restart Game</button>
+        </div>
+        <div id="controls-info">
+            W/S or ↑/↓: Move | A/D or ←/→: Turn | Q/E: Turret Elev. | SPACE: Fire
+        </div>
+        <div id="player-hit-flash-overlay" class="player-hit-flash"></div>
+    </div>
+
+    <script type="module">
+        import {
+            CONFIG,
+            MAZE_LAYOUT,
+            createInitialState,
+            resetGame,
+            stepGame,
+            getCameraBasis,
+            getCameraPosition
+        } from './spaceparanoids-engine.js';
+
+        // --- DOM References ---
+        const gameContainer = document.getElementById('game-container');
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        const minimapCanvas = document.getElementById('minimap-canvas');
+        const minimapCtx = minimapCanvas.getContext('2d');
+
+        const turretElevationDisplay = document.getElementById('turret-elevation-value');
+        const enemiesLeftDisplay = document.getElementById('enemies-left-value');
+        const playerHealthDisplay = document.getElementById('player-health-value');
+        const messageBox = document.getElementById('message-box');
+        const messageText = document.getElementById('message-text');
+        const restartButton = document.getElementById('restart-button');
+        const playerHitFlashOverlay = document.getElementById('player-hit-flash-overlay');
+        const reticle = document.getElementById('reticle');
+        const audioBtn = document.getElementById('audio-btn');
+
+        // --- Self-Contained Web Audio Retro Synth ---
+        class VectorAudio {
+            constructor() {
+                this.ctx = null;
+                this.enabled = true;
+            }
+            unlock() {
+                if (!this.enabled) return;
+                try {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioCtx) return;
+                    if (!this.ctx) this.ctx = new AudioCtx();
+                    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+                } catch {}
+            }
+            beep(type, f1, f2, dur, vol) {
+                if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+                const t0 = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const g = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(f1, t0);
+                if (f2 !== f1) osc.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t0 + dur);
+                g.gain.setValueAtTime(vol, t0);
+                g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+                osc.connect(g);
+                g.connect(this.ctx.destination);
+                osc.start(t0);
+                osc.stop(t0 + dur + 0.01);
+            }
+            noise(dur, vol, cutoff = 800) {
+                if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+                const sr = this.ctx.sampleRate;
+                const buf = this.ctx.createBuffer(1, Math.max(1, Math.floor(sr * dur)), sr);
+                const ch = buf.getChannelData(0);
+                for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+                const src = this.ctx.createBufferSource();
+                src.buffer = buf;
+                const flt = this.ctx.createBiquadFilter();
+                flt.type = 'lowpass';
+                flt.frequency.value = cutoff;
+                const g = this.ctx.createGain();
+                const t0 = this.ctx.currentTime;
+                g.gain.setValueAtTime(vol, t0);
+                g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+                src.connect(flt);
+                flt.connect(g);
+                g.connect(this.ctx.destination);
+                src.start(t0);
+                src.stop(t0 + dur + 0.01);
+            }
+            play(ev) {
+                switch (ev) {
+                    case 'player_fire': this.beep('sawtooth', 520, 140, 0.12, 0.1); break;
+                    case 'enemy_fire': this.beep('square', 280, 180, 0.14, 0.06); break;
+                    case 'wall_hit': this.beep('triangle', 920, 320, 0.06, 0.05); break;
+                    case 'enemy_hit': this.beep('sawtooth', 760, 260, 0.1, 0.1); break;
+                    case 'enemy_destroyed':
+                        this.noise(0.45, 0.22, 650);
+                        this.beep('sawtooth', 180, 35, 0.4, 0.12);
+                        break;
+                    case 'player_hit':
+                        this.noise(0.18, 0.2, 500);
+                        this.beep('square', 110, 55, 0.16, 0.14);
+                        break;
+                    case 'win':
+                        this.beep('triangle', 440, 880, 0.35, 0.12);
+                        break;
+                    case 'game_over':
+                        this.beep('sawtooth', 220, 55, 0.5, 0.15);
+                        break;
+                }
+            }
+        }
+
+        const audio = new VectorAudio();
+        const state = createInitialState(MAZE_LAYOUT);
+        const keys = {};
+        let fireQueued = false;
+
+        // --- Precomputed Static Wireframe Edges ---
+        const BOX_EDGE_INDICES = [
+            [0, 1], [1, 2], [2, 3], [3, 0], // bottom
+            [4, 5], [5, 6], [6, 7], [7, 4], // top
+            [0, 4], [1, 5], [2, 6], [3, 7]  // verticals
+        ];
+
+        function boxEdges(cx, cy, cz, sx, sy, sz) {
+            const hx = sx / 2, hy = sy / 2, hz = sz / 2;
+            const v = [
+                { x: cx - hx, y: cy - hy, z: cz - hz },
+                { x: cx + hx, y: cy - hy, z: cz - hz },
+                { x: cx + hx, y: cy - hy, z: cz + hz },
+                { x: cx - hx, y: cy - hy, z: cz + hz },
+                { x: cx - hx, y: cy + hy, z: cz - hz },
+                { x: cx + hx, y: cy + hy, z: cz - hz },
+                { x: cx + hx, y: cy + hy, z: cz + hz },
+                { x: cx - hx, y: cy + hy, z: cz + hz }
+            ];
+            return BOX_EDGE_INDICES.map(([a, b]) => [v[a], v[b]]);
+        }
+
+        // Static wall segments
+        const wallSegments = [];
+        for (const wc of state.wallCells) {
+            wallSegments.push(...boxEdges(wc.x, CONFIG.WALL_HEIGHT / 2, wc.z, CONFIG.CELL_SIZE, CONFIG.WALL_HEIGHT, CONFIG.CELL_SIZE));
+        }
+
+        // Static floor grid segments
+        const gridSegments = [];
+        const gridExtent = Math.max(MAZE_LAYOUT.length, MAZE_LAYOUT[0].length) * CONFIG.CELL_SIZE;
+        const halfGrid = gridExtent / 2;
+        for (let i = -halfGrid; i <= halfGrid + 0.001; i += CONFIG.CELL_SIZE) {
+            gridSegments.push([{ x: i, y: 0, z: -halfGrid }, { x: i, y: 0, z: halfGrid }]);
+            gridSegments.push([{ x: -halfGrid, y: 0, z: i }, { x: halfGrid, y: 0, z: i }]);
+        }
+
+        // Local-space Recognizer wireframe model (matches original body + 4 legs + top crest)
+        const RECOGNIZER_LOCAL_EDGES = [
+            ...boxEdges(0, 1.5, 0, 2.5, 1.0, 1.5),
+            ...boxEdges(-1, 0, 0.5, 0.5, 2.0, 0.5),
+            ...boxEdges(1, 0, 0.5, 0.5, 2.0, 0.5),
+            ...boxEdges(-1, 0, -0.5, 0.5, 2.0, 0.5),
+            ...boxEdges(1, 0, -0.5, 0.5, 2.0, 0.5),
+            ...boxEdges(0, 2.25, 0, 1.5, 0.5, 1.0)
+        ];
+
+        // Local-space puck wireframe model
+        const PUCK_LOCAL_EDGES = boxEdges(0, 0, 0, 0.3, 0.1, 0.2);
+
+        // --- 3D Perspective Wireframe Renderer (Canvas 2D, Zero WebGL Dependencies) ---
+        const FOV_DEG = 70;
+        const Z_NEAR = 0.15;
+        const FOG_NEAR = 15;
+        const FOG_FAR = 70;
+
+        function resizeCanvases() {
+            canvas.width = Math.max(320, gameContainer.clientWidth || 800);
+            canvas.height = Math.max(180, gameContainer.clientHeight || 450);
+            minimapCanvas.width = Math.max(120, minimapCanvas.offsetWidth || 165);
+            minimapCanvas.height = Math.max(70, minimapCanvas.offsetHeight || 100);
+        }
+
+        function worldToCamera(pt, camPos, basis) {
+            const dx = pt.x - camPos.x;
+            const dy = pt.y - camPos.y;
+            const dz = pt.z - camPos.z;
+            return {
+                x: dx * basis.right.x + dy * basis.right.y + dz * basis.right.z,
+                y: dx * basis.up.x + dy * basis.up.y + dz * basis.up.z,
+                z: dx * basis.forward.x + dy * basis.forward.y + dz * basis.forward.z
+            };
+        }
+
+        function drawSegment3D(aWorld, bWorld, camPos, basis, focal, halfW, halfH, rgb, lineWidth = 1.5, baseAlpha = 1.0) {
+            let a = worldToCamera(aWorld, camPos, basis);
+            let b = worldToCamera(bWorld, camPos, basis);
+
+            if (a.z <= Z_NEAR && b.z <= Z_NEAR) return;
+            if (a.z <= Z_NEAR) {
+                const t = (Z_NEAR - a.z) / (b.z - a.z);
+                a = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: Z_NEAR };
+            } else if (b.z <= Z_NEAR) {
+                const t = (Z_NEAR - b.z) / (a.z - b.z);
+                b = { x: b.x + (a.x - b.x) * t, y: b.y + (a.y - b.y) * t, z: Z_NEAR };
+            }
+
+            const avgZ = (a.z + b.z) * 0.5;
+            const fogFactor = Math.max(0, Math.min(1, 1 - (avgZ - FOG_NEAR) / (FOG_FAR - FOG_NEAR)));
+            const alpha = baseAlpha * fogFactor;
+            if (alpha <= 0.02) return;
+
+            const sx1 = halfW + (a.x / a.z) * focal;
+            const sy1 = halfH - (a.y / a.z) * focal;
+            const sx2 = halfW + (b.x / b.z) * focal;
+            const sy2 = halfH - (b.y / b.z) * focal;
+
+            ctx.strokeStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
+            ctx.lineWidth = lineWidth;
+            ctx.beginPath();
+            ctx.moveTo(sx1, sy1);
+            ctx.lineTo(sx2, sy2);
+            ctx.stroke();
+        }
+
+        function hexToRgbTuple(hex) {
+            const clean = hex.replace('#', '');
+            const r = parseInt(clean.slice(0, 2), 16);
+            const g = parseInt(clean.slice(2, 4), 16);
+            const b = parseInt(clean.slice(4, 6), 16);
+            return `${r}, ${g}, ${b}`;
+        }
+
+        function renderScene(now) {
+            const w = canvas.width;
+            const h = canvas.height;
+            const halfW = w * 0.5;
+            const halfH = h * 0.5;
+            const focal = halfH / Math.tan(((FOV_DEG * Math.PI) / 180) * 0.5);
+
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, w, h);
+
+            const camPos = getCameraPosition(state.player);
+            const basis = getCameraBasis(state.player.yaw, state.player.turretElevation);
+
+            // 1. Floor grid
+            for (const [a, b] of gridSegments) {
+                drawSegment3D(a, b, camPos, basis, focal, halfW, halfH, '48, 72, 48', 1.0, 0.85);
+            }
+
+            // 2. Blue vector maze walls
+            for (const [a, b] of wallSegments) {
+                drawSegment3D(a, b, camPos, basis, focal, halfW, halfH, '32, 96, 255', 1.8, 1.0);
+            }
+
+            // 3. Red Recognizer enemies
+            for (const enemy of state.enemies) {
+                if (!enemy.isAlive) continue;
+                const c = Math.cos(enemy.yaw);
+                const s = Math.sin(enemy.yaw);
+                for (const [la, lb] of RECOGNIZER_LOCAL_EDGES) {
+                    const wa = {
+                        x: enemy.x + la.x * c + la.z * s,
+                        y: enemy.y + la.y,
+                        z: enemy.z - la.x * s + la.z * c
+                    };
+                    const wb = {
+                        x: enemy.x + lb.x * c + lb.z * s,
+                        y: enemy.y + lb.y,
+                        z: enemy.z - lb.x * s + lb.z * c
+                    };
+                    drawSegment3D(wa, wb, camPos, basis, focal, halfW, halfH, '255, 36, 36', 2.2, 1.0);
+                }
+            }
+
+            // 4. Yellow wireframe player puck projectiles (oriented along velocity)
+            for (const p of state.projectiles) {
+                const spd = Math.hypot(p.vx, p.vy, p.vz) || 1;
+                const fz = { x: p.vx / spd, y: p.vy / spd, z: p.vz / spd };
+                const upRef = Math.abs(fz.y) > 0.95 ? { x: 1, y: 0, z: 0 } : { x: 0, y: 1, z: 0 };
+                // right = upRef x fz
+                let rx = upRef.y * fz.z - upRef.z * fz.y;
+                let ry = upRef.z * fz.x - upRef.x * fz.z;
+                let rz = upRef.x * fz.y - upRef.y * fz.x;
+                const rMag = Math.hypot(rx, ry, rz) || 1;
+                rx /= rMag; ry /= rMag; rz /= rMag;
+                const ux = fz.y * rz - fz.z * ry;
+                const uy = fz.z * rx - fz.x * rz;
+                const uz = fz.x * ry - fz.y * rx;
+
+                const toWorld = (lp) => ({
+                    x: p.x + lp.x * rx + lp.y * ux + lp.z * fz.x,
+                    y: p.y + lp.x * ry + lp.y * uy + lp.z * fz.y,
+                    z: p.z + lp.x * rz + lp.y * uz + lp.z * fz.z
+                });
+                for (const [la, lb] of PUCK_LOCAL_EDGES) {
+                    drawSegment3D(toWorld(la), toWorld(lb), camPos, basis, focal, halfW, halfH, '255, 255, 0', 2.0, 1.0);
+                }
+            }
+
+            // 5. Green expanding octagonal enemy energy rings
+            const ringSegments = 8;
+            for (const ep of state.enemyProjectiles) {
+                const pts = [];
+                for (let k = 0; k < ringSegments; k++) {
+                    const theta = (k / ringSegments) * Math.PI * 2;
+                    const ct = Math.cos(theta) * ep.radius;
+                    const st = Math.sin(theta) * ep.radius;
+                    pts.push({
+                        x: ep.x + basis.right.x * ct + basis.up.x * st,
+                        y: ep.y + basis.right.y * ct + basis.up.y * st,
+                        z: ep.z + basis.right.z * ct + basis.up.z * st
+                    });
+                }
+                for (let k = 0; k < ringSegments; k++) {
+                    drawSegment3D(pts[k], pts[(k + 1) % ringSegments], camPos, basis, focal, halfW, halfH, '0, 255, 0', 2.0, ep.opacity);
+                }
+            }
+
+            // 6. Hit sparks & explosion particles
+            for (const eff of state.effects) {
+                const progress = Math.max(0, Math.min(1, (now - eff.spawnTime) / eff.duration));
+                const alpha = 1 - progress;
+                const rgb = hexToRgbTuple(eff.color);
+
+                if (eff.type === 'hit') {
+                    const origin = { x: eff.x, y: eff.y, z: eff.z };
+                    for (const sp of eff.sparks) {
+                        const tip = { x: eff.x + sp.dx, y: eff.y + sp.dy, z: eff.z + sp.dz };
+                        drawSegment3D(origin, tip, camPos, basis, focal, halfW, halfH, rgb, 1.6, alpha);
+                    }
+                } else {
+                    for (const pt of eff.particles) {
+                        const a = { x: eff.x + pt.x, y: eff.y + pt.y, z: eff.z + pt.z };
+                        const b = { x: a.x + pt.dx, y: a.y + pt.dy, z: a.z + pt.dz };
+                        drawSegment3D(a, b, camPos, basis, focal, halfW, halfH, rgb, 2.0, alpha);
+                    }
+                }
+            }
+        }
+
+        function drawMinimap() {
+            const w = minimapCanvas.width;
+            const h = minimapCanvas.height;
+            const numRows = state.layout.length;
+            const numCols = state.layout[0].length;
+            const cellW = w / numCols;
+            const cellH = h / numRows;
+
+            minimapCtx.fillStyle = 'rgba(0, 0, 0, 0.78)';
+            minimapCtx.fillRect(0, 0, w, h);
+
+            minimapCtx.fillStyle = '#0044ff';
+            for (let r = 0; r < numRows; r++) {
+                for (let c = 0; c < numCols; c++) {
+                    if (state.layout[r][c] === 1) {
+                        minimapCtx.fillRect(c * cellW, r * cellH, cellW, cellH);
+                    }
+                }
+            }
+
+            // Player dot + facing indicator
+            const px = (state.player.x / CONFIG.CELL_SIZE + numCols / 2) * cellW;
+            const pz = (state.player.z / CONFIG.CELL_SIZE + numRows / 2) * cellH;
+            minimapCtx.strokeStyle = '#00ff88';
+            minimapCtx.lineWidth = 2;
+            minimapCtx.beginPath();
+            minimapCtx.moveTo(px, pz);
+            minimapCtx.lineTo(
+                px - Math.sin(state.player.yaw) * cellW * 0.9,
+                pz - Math.cos(state.player.yaw) * cellH * 0.9
+            );
+            minimapCtx.stroke();
+
+            minimapCtx.fillStyle = '#00ff00';
+            minimapCtx.beginPath();
+            minimapCtx.arc(px, pz, Math.max(2.5, cellW / 3), 0, Math.PI * 2);
+            minimapCtx.fill();
+
+            // Alive enemies
+            minimapCtx.fillStyle = '#ff2222';
+            for (const enemy of state.enemies) {
+                if (!enemy.isAlive) continue;
+                const ex = (enemy.x / CONFIG.CELL_SIZE + numCols / 2) * cellW;
+                const ez = (enemy.z / CONFIG.CELL_SIZE + numRows / 2) * cellH;
+                minimapCtx.beginPath();
+                minimapCtx.arc(ex, ez, Math.max(2.2, cellW / 4), 0, Math.PI * 2);
+                minimapCtx.fill();
+            }
+        }
+
+        function syncHUD(now) {
+            turretElevationDisplay.textContent = state.player.turretElevation.toFixed(0);
+            enemiesLeftDisplay.textContent = String(state.enemiesLeft);
+            playerHealthDisplay.textContent = Math.max(0, state.player.health).toFixed(0);
+            reticle.style.transform = `translate(-50%, calc(-50% - ${state.player.turretElevation * CONFIG.RETICLE_ELEVATION_FACTOR}px))`;
+
+            playerHitFlashOverlay.style.display = now - state.lastHitFlashAt < 110 ? 'block' : 'none';
+
+            if (state.phase === 'won') {
+                messageText.textContent = 'All Recognizers Neutralized! YOU WIN!';
+                messageBox.style.color = '#00ff00';
+                messageBox.style.borderColor = '#00ff00';
+                restartButton.style.borderColor = '#00ff00';
+                restartButton.style.boxShadow = '0 0 10px #00ff00';
+                messageBox.style.display = 'flex';
+                restartButton.style.display = 'block';
+            } else if (state.phase === 'game_over') {
+                messageText.textContent = 'Tank Integrity Critical! GAME OVER';
+                messageBox.style.color = '#ff0000';
+                messageBox.style.borderColor = '#ff0000';
+                restartButton.style.borderColor = '#ff0000';
+                restartButton.style.boxShadow = '0 0 10px #ff0000';
+                messageBox.style.display = 'flex';
+                restartButton.style.display = 'block';
+            } else {
+                messageBox.style.display = 'none';
+                restartButton.style.display = 'none';
+            }
+        }
+
+        // --- Events ---
+        audioBtn.addEventListener('click', () => {
+            audio.enabled = !audio.enabled;
+            audioBtn.textContent = `Audio: ${audio.enabled ? 'ON' : 'OFF'}`;
+            if (audio.enabled) audio.unlock();
+        });
+
+        document.addEventListener('keydown', (e) => {
+            audio.unlock();
+            const k = e.key.toLowerCase();
+            if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+                e.preventDefault();
+            }
+            keys[k] = true;
+            if (e.code === 'Space' && !e.repeat) {
+                fireQueued = true;
+            }
+            if (e.code === 'Enter' && state.phase !== 'playing' && !e.repeat) {
+                resetGame(state, MAZE_LAYOUT);
+                syncHUD(performance.now());
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            keys[e.key.toLowerCase()] = false;
+        });
+
+        restartButton.addEventListener('click', () => {
+            audio.unlock();
+            resetGame(state, MAZE_LAYOUT);
+            syncHUD(performance.now());
+        });
+
+        window.addEventListener('resize', resizeCanvases);
+
+        // --- Main Loop ---
+        let lastTime = 0;
+        function animate(now) {
+            const dt = lastTime ? Math.min(0.1, (now - lastTime) / 1000) : 1 / 60;
+            lastTime = now;
+
+            const input = {
+                forward: Boolean(keys['w'] || keys['arrowup']),
+                backward: Boolean(keys['s'] || keys['arrowdown']),
+                turnLeft: Boolean(keys['a'] || keys['arrowleft']),
+                turnRight: Boolean(keys['d'] || keys['arrowright']),
+                elevUp: Boolean(keys['q']),
+                elevDown: Boolean(keys['e']),
+                fire: fireQueued
+            };
+            fireQueued = false;
+
+            const events = stepGame(state, input, dt, now);
+            for (const ev of events) audio.play(ev);
+
+            syncHUD(now);
+            renderScene(now);
+            drawMinimap();
+
+            requestAnimationFrame(animate);
+        }
+
+        window.__SPACE_PARANOIDS__ = {
+            getState: () => state,
+            restart: () => { resetGame(state, MAZE_LAYOUT); syncHUD(performance.now()); }
+        };
+
+        resizeCanvases();
+        syncHUD(0);
+        requestAnimationFrame(animate);
+    </script>
+</body>
+</html>

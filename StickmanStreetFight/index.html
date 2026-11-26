@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stickman Street Fight</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            background-color: #1a1a1a;
+            font-family: 'Press Start 2P', 'Courier New', monospace;
+            color: #00ff00;
+            overflow-x: hidden;
+        }
+        #mainLayout {
+            display: flex;
+            flex-direction: row;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: flex-start;
+            gap: 20px;
+            width: 100%;
+        }
+        #gameAndControlsContainer {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            max-width: 600px;
+        }
+        #gameContainer {
+            width: 100%;
+            max-width: 600px;
+            min-width: 320px;
+            height: 400px;
+            position: relative;
+        }
+        canvas {
+            border: 3px solid #00ff00;
+            background-color: #000000;
+            display: block;
+            width: 100%;
+            height: 100%;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+        #controls {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            width: 100%;
+            max-width: 600px;
+            padding: 10px 0;
+            margin-top: 10px;
+        }
+        #editorContainerOuter {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            max-width: 450px;
+            width: 100%;
+        }
+        #editorContainer {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            padding: 10px;
+            margin-top: 10px;
+            background-color: #2a2a2a;
+            border: 2px solid #00cc00;
+            border-radius: 8px;
+            box-sizing: border-box;
+        }
+        .control-button, .editor-button {
+            background-color: #333;
+            color: #00ff00;
+            border: 2px solid #00ff00;
+            padding: 8px 12px;
+            margin: 5px;
+            font-family: 'Press Start 2P', 'Courier New', monospace;
+            font-size: 10px;
+            cursor: pointer;
+            border-radius: 5px;
+            box-shadow: 0 0 5px #00ff00, 0 0 10px #00ff00 inset;
+            user-select: none;
+            transition: background-color 0.2s, box-shadow 0.2s;
+        }
+        .control-button:active, .control-button.active, .editor-button:active {
+            background-color: #00ff00;
+            color: #000;
+            box-shadow: 0 0 10px #00ff00, 0 0 15px #00ff00 inset;
+        }
+        #messageBox {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(0, 0, 0, 0.85);
+            color: #00ff00;
+            padding: 25px;
+            border: 2px solid #00ff00;
+            border-radius: 10px;
+            text-align: center;
+            font-size: 16px;
+            line-height: 1.6;
+            z-index: 100;
+            display: none;
+        }
+        #poseEditor {
+            padding: 15px;
+            border: 1px solid #008800;
+            margin-top: 10px;
+            border-radius: 5px;
+            display: none;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        .editor-group {
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 1px dashed #005500;
+        }
+        .editor-group:last-child { border-bottom: none; }
+        .editor-group label { display: inline-block; width: 120px; font-size: 10px; margin-right: 5px; }
+        .editor-group input[type="range"] { width: calc(100% - 200px); min-width: 100px; margin-right: 5px; vertical-align: middle; }
+        .editor-group span { display: inline-block; width: 45px; font-size: 10px; text-align: right; vertical-align: middle; }
+        #poseSelector {
+            font-family: 'Press Start 2P', 'Courier New', monospace;
+            background-color: #333;
+            color: #00ff00;
+            border: 1px solid #00ff00;
+            padding: 5px;
+            margin-bottom: 10px;
+        }
+        .editor-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        #exportPoseTextarea {
+            width: 100%;
+            height: 100px;
+            background-color: #111;
+            color: #0f0;
+            border: 1px solid #0f0;
+            font-family: monospace;
+            font-size: 10px;
+            margin-top: 10px;
+            white-space: pre;
+            overflow-wrap: normal;
+            overflow-x: scroll;
+            box-sizing: border-box;
+        }
+        @media (max-width: 1070px) {
+            #mainLayout {
+                flex-direction: column;
+                align-items: center;
+            }
+            #editorContainerOuter {
+                margin-left: 0;
+                margin-top: 20px;
+            }
+        }
+        @media (max-width: 480px) {
+            #gameContainer { height: 60vh; }
+            .control-button, .editor-button { padding: 10px 8px; font-size: 9px; min-width: 70px; }
+            h1 { font-size: 20px; }
+            .editor-group label { width: 80px; font-size: 9px; }
+            .editor-group input[type="range"] { width: calc(100% - 150px); }
+        }
+    </style>
+</head>
+<body>
+    <h1>Stickman Street Fight</h1>
+    <div id="mainLayout">
+        <div id="gameAndControlsContainer">
+            <div id="gameContainer">
+                <canvas id="gameCanvas"></canvas>
+                <div id="messageBox">Game Over!</div>
+            </div>
+            <div id="controls">
+                <button id="leftBtn" class="control-button" type="button">Left (A)</button>
+                <button id="rightBtn" class="control-button" type="button">Right (D)</button>
+                <button id="jumpBtn" class="control-button" type="button">Jump (W/Sp)</button>
+                <button id="punchBtn" class="control-button" type="button">Punch (J)</button>
+                <button id="kickBtn" class="control-button" type="button">Kick (K)</button>
+            </div>
+        </div>
+
+        <div id="editorContainerOuter">
+            <div id="editorContainer">
+                <button id="toggleEditorBtn" class="editor-button" type="button">Toggle Pose Editor</button>
+                <div id="poseEditor">
+                    <h2>Pose Editor</h2>
+                    <label for="poseSelector">Select Pose:</label>
+                    <select id="poseSelector"></select>
+                    <div class="editor-group">
+                        <label for="torsoLeanSlider">Torso Lean:</label>
+                        <input type="range" id="torsoLeanSlider" min="-0.5" max="0.5" step="0.01" value="0">
+                        <span id="torsoLeanValue">0.00</span>
+                    </div>
+                    <div class="editor-group">
+                        <label for="arm1AngleSlider">Arm 1 (R) Angle:</label>
+                        <input type="range" id="arm1AngleSlider" min="-3.14" max="6.28" step="0.01" value="1.57">
+                        <span id="arm1AngleValue">1.57</span><br>
+                        <label for="arm1BendSlider">Arm 1 (R) Bend:</label>
+                        <input type="range" id="arm1BendSlider" min="-1.5" max="1.5" step="0.01" value="0.5">
+                        <span id="arm1BendValue">0.50</span>
+                    </div>
+                    <div class="editor-group">
+                        <label for="arm2AngleSlider">Arm 2 (L) Angle:</label>
+                        <input type="range" id="arm2AngleSlider" min="-3.14" max="6.28" step="0.01" value="1.57">
+                        <span id="arm2AngleValue">1.57</span><br>
+                        <label for="arm2BendSlider">Arm 2 (L) Bend:</label>
+                        <input type="range" id="arm2BendSlider" min="-1.5" max="1.5" step="0.01" value="0.5">
+                        <span id="arm2BendValue">0.50</span>
+                    </div>
+                    <div class="editor-group">
+                        <label for="leg1AngleSlider">Leg 1 (R) Angle:</label>
+                        <input type="range" id="leg1AngleSlider" min="-3.14" max="6.28" step="0.01" value="1.57">
+                        <span id="leg1AngleValue">1.57</span><br>
+                        <label for="leg1BendSlider">Leg 1 (R) Bend:</label>
+                        <input type="range" id="leg1BendSlider" min="-1.5" max="1.5" step="0.01" value="0.5">
+                        <span id="leg1BendValue">0.50</span>
+                    </div>
+                    <div class="editor-group">
+                        <label for="leg2AngleSlider">Leg 2 (L) Angle:</label>
+                        <input type="range" id="leg2AngleSlider" min="-3.14" max="6.28" step="0.01" value="1.57">
+                        <span id="leg2AngleValue">1.57</span><br>
+                        <label for="leg2BendSlider">Leg 2 (L) Bend:</label>
+                        <input type="range" id="leg2BendSlider" min="-1.5" max="1.5" step="0.01" value="0.5">
+                        <span id="leg2BendValue">0.50</span>
+                    </div>
+                    <div class="editor-actions">
+                        <button id="exportPosesBtn" class="editor-button" type="button">Export All Poses</button>
+                        <button id="resetPoseBtn" class="editor-button" type="button">Reset Pose</button>
+                    </div>
+                    <textarea id="exportPoseTextarea" readonly></textarea>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { SSFGame, DEFAULT_PLAYER_POSES } from './ssf-engine.js';
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const gameContainer = document.getElementById('gameContainer');
+        const messageBox = document.getElementById('messageBox');
+
+        const poseEditorDiv = document.getElementById('poseEditor');
+        const toggleEditorBtn = document.getElementById('toggleEditorBtn');
+        const poseSelector = document.getElementById('poseSelector');
+        const exportPosesBtn = document.getElementById('exportPosesBtn');
+        const resetPoseBtn = document.getElementById('resetPoseBtn');
+        const exportPoseTextarea = document.getElementById('exportPoseTextarea');
+
+        const sliders = {
+            torsoLean: { el: document.getElementById('torsoLeanSlider'), valEl: document.getElementById('torsoLeanValue') },
+            arm1Angle: { el: document.getElementById('arm1AngleSlider'), valEl: document.getElementById('arm1AngleValue') },
+            arm1Bend: { el: document.getElementById('arm1BendSlider'), valEl: document.getElementById('arm1BendValue') },
+            arm2Angle: { el: document.getElementById('arm2AngleSlider'), valEl: document.getElementById('arm2AngleValue') },
+            arm2Bend: { el: document.getElementById('arm2BendSlider'), valEl: document.getElementById('arm2BendValue') },
+            leg1Angle: { el: document.getElementById('leg1AngleSlider'), valEl: document.getElementById('leg1AngleValue') },
+            leg1Bend: { el: document.getElementById('leg1BendSlider'), valEl: document.getElementById('leg1BendValue') },
+            leg2Angle: { el: document.getElementById('leg2AngleSlider'), valEl: document.getElementById('leg2AngleValue') },
+            leg2Bend: { el: document.getElementById('leg2BendSlider'), valEl: document.getElementById('leg2BendValue') }
+        };
+
+        const game = new SSFGame({ width: 600, height: 400 });
+        window.__ssfGame = game;
+
+        let lastTime = performance.now();
+        let animationFrameId = null;
+
+        function drawStickman(stickman, previewScale = 1, previewDrawX = stickman.x, previewDrawY = stickman.y) {
+            const isPreview = game.isEditorActive && stickman === game.player;
+            const screenX = isPreview ? previewDrawX : (stickman.isPlayer ? stickman.x : stickman.worldX - game.cameraX);
+            const screenY = isPreview ? previewDrawY : stickman.y;
+            const scale = isPreview ? previewScale : 1;
+
+            if (!isPreview && !stickman.isPlayer && (screenX + stickman.width < -150 || screenX > game.width + 150)) {
+                return;
+            }
+            if (!game.width || !game.height) return;
+
+            ctx.save();
+            const pivotX = screenX + (stickman.width * scale) / 2;
+            ctx.translate(pivotX, screenY);
+            if (stickman.direction === 'left') {
+                ctx.scale(-1, 1);
+            }
+
+            ctx.strokeStyle = stickman.color;
+            let lineWidth = stickman.isPlayer ? 3 : 2.5;
+            if (isPreview) lineWidth = Math.max(1, lineWidth / scale);
+            ctx.lineWidth = lineWidth;
+
+            const poses = stickman.isPlayer ? game.playerEditablePoses : DEFAULT_PLAYER_POSES;
+            const poseKey = stickman.getActivePoseKey();
+            const pose = poses[poseKey] || poses.fightingStance;
+
+            let dynamicHipOffsetY = 0;
+            if (poseKey.startsWith('walkFrame') && pose.dynamicHipOffsetYFactor) {
+                dynamicHipOffsetY = pose.dynamicHipOffsetYFactor * (stickman.height * scale) * Math.sin((stickman.animFrame * Math.PI) / 2);
+            }
+
+            const localHeadRadius = stickman.headRadius * scale;
+            const localHeadCenterY = stickman.internalHeadCenterY * scale;
+            const localNeckBaseY = stickman.internalNeckBaseY * scale;
+            const localShoulderY = stickman.internalShoulderY * scale;
+            const localHipCenterY = stickman.internalHipCenterY * scale + dynamicHipOffsetY;
+
+            const torsoLeanAngle = pose.torsoLean;
+            const finalLeanedShoulderX = Math.sin(torsoLeanAngle) * (localShoulderY - localNeckBaseY);
+            const finalLeanedHipX = Math.sin(torsoLeanAngle) * (localHipCenterY - localNeckBaseY);
+
+            ctx.beginPath();
+            ctx.arc(0, localHeadCenterY, localHeadRadius, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(0, localNeckBaseY);
+            ctx.lineTo(finalLeanedHipX, localHipCenterY);
+            ctx.stroke();
+
+            const drawLimb = (startX, startY, angle, totalLength, bend, segmentRatio, isArm) => {
+                const l1 = totalLength * scale * segmentRatio;
+                const l2 = totalLength * scale * (1 - segmentRatio);
+                const jointX = startX + Math.cos(angle) * l1;
+                const jointY = startY + Math.sin(angle) * l1;
+                const endAngle = angle + (isArm ? -1 : 1) * bend * (Math.PI * 0.3);
+                const endX = jointX + Math.cos(endAngle) * l2;
+                const endY = jointY + Math.sin(endAngle) * l2;
+                ctx.beginPath();
+                ctx.moveTo(startX, startY);
+                ctx.lineTo(jointX, jointY);
+                ctx.lineTo(endX, endY);
+                ctx.stroke();
+            };
+
+            if (pose.arm1) drawLimb(finalLeanedShoulderX, localShoulderY, pose.arm1.angle, stickman.armLength, pose.arm1.bend, 0.48, true);
+            if (pose.arm2) drawLimb(finalLeanedShoulderX, localShoulderY, pose.arm2.angle, stickman.armLength, pose.arm2.bend, 0.48, true);
+            if (pose.leg1) drawLimb(finalLeanedHipX, localHipCenterY, pose.leg1.angle, stickman.legLength, pose.leg1.bend, 0.5, false);
+            if (pose.leg2) drawLimb(finalLeanedHipX, localHipCenterY, pose.leg2.angle, stickman.legLength, pose.leg2.bend, 0.5, false);
+
+            ctx.restore();
+        }
+
+        function drawHelicopter(heli) {
+            const screenX = heli.worldX - game.cameraX;
+            if (screenX + heli.width < -100 || screenX > game.width + 100) return;
+
+            ctx.save();
+            ctx.translate(screenX + heli.width / 2, heli.y + heli.height / 2);
+            if (heli.direction === 1) {
+                ctx.scale(-1, 1);
+            }
+
+            const tailBoomLength = heli.width * 0.7;
+            const tailBoomHeight = heli.height * 0.3;
+            const tailBoomXOffset = -heli.width * 0.1;
+            ctx.fillStyle = '#546E7A';
+            ctx.fillRect(tailBoomXOffset - tailBoomLength, -tailBoomHeight / 2, tailBoomLength, tailBoomHeight);
+
+            ctx.strokeStyle = '#37474F';
+            ctx.lineWidth = 2;
+            const tailRotorRadius = tailBoomHeight * 0.8;
+            const tailRotorCX = tailBoomXOffset - tailBoomLength + tailRotorRadius * 0.5;
+            ctx.save();
+            ctx.translate(tailRotorCX, 0);
+            ctx.rotate(heli.tailRotorAngle);
+            ctx.beginPath(); ctx.moveTo(-tailRotorRadius, 0); ctx.lineTo(tailRotorRadius, 0); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, -tailRotorRadius); ctx.lineTo(0, tailRotorRadius); ctx.stroke();
+            ctx.restore();
+
+            ctx.fillStyle = '#607D8B';
+            ctx.beginPath();
+            ctx.moveTo(-heli.width * 0.4, heli.height / 2);
+            ctx.quadraticCurveTo(0, heli.height * 0.2, heli.width * 0.4, heli.height / 2);
+            ctx.lineTo(heli.width * 0.45, -heli.height * 0.1);
+            ctx.quadraticCurveTo(heli.width * 0.2, -heli.height * 0.45, -heli.width * 0.2, -heli.height * 0.4);
+            ctx.quadraticCurveTo(-heli.width * 0.45, -heli.height * 0.35, -heli.width * 0.45, 0);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = '#B0BEC5';
+            ctx.beginPath();
+            ctx.moveTo(-heli.width * 0.35, -heli.height * 0.3);
+            ctx.quadraticCurveTo(heli.width * 0.1, -heli.height * 0.35, heli.width * 0.35, -heli.height * 0.1);
+            ctx.quadraticCurveTo(heli.width * 0.3, heli.height * 0.25, -heli.width * 0.35, heli.height * 0.2);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = '#4A4A4A';
+            ctx.beginPath();
+            ctx.arc(0, -heli.height * 0.35, 5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = '#333';
+            ctx.lineWidth = 5;
+            ctx.save();
+            ctx.translate(0, -heli.height * 0.35);
+            ctx.rotate(heli.rotorAngle);
+            const rotorBladeLength = heli.width * 0.7;
+            ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(rotorBladeLength, 0); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-rotorBladeLength, 0); ctx.stroke();
+            ctx.restore();
+
+            ctx.strokeStyle = '#455A64';
+            ctx.lineWidth = 3;
+            const skidY = heli.height / 2 + 5;
+            const skidLength = heli.width * 0.7;
+            ctx.beginPath();
+            ctx.moveTo(-skidLength / 2, skidY);
+            ctx.lineTo(skidLength / 2, skidY);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(-skidLength / 3 + heli.width * 0.05, heli.height / 2 - 2);
+            ctx.lineTo(-skidLength / 3 + heli.width * 0.05, skidY);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(skidLength / 3 - heli.width * 0.05, heli.height / 2 - 2);
+            ctx.lineTo(skidLength / 3 - heli.width * 0.05, skidY);
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        function drawHealthBonus(bonus) {
+            const screenX = bonus.worldX - game.cameraX;
+            const maxW = Math.max(bonus.width, bonus.parachuteWidth);
+            if (screenX + maxW < 0 || screenX - maxW / 2 > game.width) return;
+
+            ctx.save();
+            ctx.translate(screenX + bonus.width / 2, bonus.y + bonus.height / 2);
+            ctx.rotate(bonus.rotation);
+
+            if (bonus.hasParachute) {
+                ctx.fillStyle = bonus.parachuteColor;
+                ctx.beginPath();
+                ctx.moveTo(-bonus.parachuteWidth / 2, -bonus.height / 2 - 5);
+                ctx.quadraticCurveTo(0, -bonus.height / 2 - 5 - bonus.parachuteHeight, bonus.parachuteWidth / 2, -bonus.height / 2 - 5);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.strokeStyle = '#777';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(-bonus.width / 2 + 2, -bonus.height / 2);
+                ctx.lineTo(-bonus.parachuteWidth / 2 + 5, -bonus.height / 2 - 5);
+                ctx.moveTo(bonus.width / 2 - 2, -bonus.height / 2);
+                ctx.lineTo(bonus.parachuteWidth / 2 - 5, -bonus.height / 2 - 5);
+                ctx.moveTo(0, -bonus.height / 2);
+                ctx.lineTo(0, -bonus.height / 2 - 5 - bonus.parachuteHeight / 2);
+                ctx.stroke();
+            }
+
+            ctx.fillStyle = bonus.color;
+            ctx.fillRect(-bonus.width / 2, -bonus.height / 2, bonus.width, bonus.height);
+
+            ctx.strokeStyle = bonus.bowColor;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, -bonus.height / 2 - 2); ctx.lineTo(0, bonus.height / 2 + 2);
+            ctx.moveTo(-bonus.width / 2 - 2, 0); ctx.lineTo(bonus.width / 2 + 2, 0);
+            ctx.stroke();
+            ctx.fillStyle = bonus.bowColor;
+            ctx.beginPath(); ctx.arc(-bonus.width / 4, -bonus.height / 2 - 1, 3, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(bonus.width / 4, -bonus.height / 2 - 1, 3, 0, Math.PI * 2); ctx.fill();
+
+            ctx.restore();
+        }
+
+        function drawBus(bus) {
+            const screenX = bus.worldX - game.cameraX;
+            if (screenX + bus.width < -50 || screenX > game.width + 50) return;
+
+            ctx.fillStyle = bus.color;
+            ctx.fillRect(screenX, bus.y, bus.width, bus.height);
+            ctx.fillStyle = '#ADD8E6';
+            ctx.fillRect(screenX + 10, bus.y + 10, bus.width - 20, bus.height / 3);
+            ctx.fillStyle = bus.wheelColor;
+            ctx.beginPath(); ctx.arc(screenX + bus.width * 0.25, bus.y + bus.height, bus.wheelRadius, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(screenX + bus.width * 0.75, bus.y + bus.height, bus.wheelRadius, 0, Math.PI * 2); ctx.fill();
+        }
+
+        function drawBackground() {
+            ctx.fillStyle = '#222';
+            ctx.fillRect(0, game.height - game.groundOffset, game.width, game.groundOffset);
+
+            for (const b of game.buildings) {
+                const screenX = b.worldX - game.cameraX;
+                if (screenX + b.width < 0 || screenX > game.width) continue;
+                ctx.fillStyle = b.color;
+                ctx.fillRect(screenX, b.y, b.width, b.height);
+                ctx.fillStyle = '#003366';
+                for (const w of b.windows) ctx.fillRect(screenX + w.x, b.y + w.y, w.w, w.h);
+                ctx.fillStyle = '#3A200A';
+                for (const d of b.doors) ctx.fillRect(screenX + d.x, b.y + d.y, d.w, d.h);
+            }
+        }
+
+        function drawBloodPools() {
+            for (const bp of game.bloodPools) {
+                const screenX = bp.worldX - game.cameraX;
+                ctx.fillStyle = bp.color;
+                ctx.globalAlpha = Math.max(0, bp.life / bp.initialLife) * 0.5;
+                ctx.beginPath();
+                ctx.arc(screenX, bp.y, bp.currentSize, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1.0;
+            }
+        }
+
+        function drawParticles() {
+            for (const p of game.particles) {
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = Math.max(0, p.life / p.initialLife) * 0.8;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1.0;
+            }
+        }
+
+        function drawUI() {
+            ctx.fillStyle = '#00ff00';
+            ctx.font = '14px "Press Start 2P", monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText('Score: ' + game.score, 10, 22);
+            ctx.fillText('Health: ' + Math.ceil(game.player.health), 10, 42);
+
+            if (game.gameOver || (game.gamePaused && !game.isEditorActive)) {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+                ctx.fillRect(0, 0, game.width, game.height);
+            }
+        }
+
+        function syncMessageBox() {
+            if (game.gameOver) {
+                messageBox.innerHTML = `${game.gameOverMessage}<br>Score: ${game.score}<br><small>Press R to Restart</small>`;
+                messageBox.style.display = 'block';
+            } else if (game.gamePaused && !game.isEditorActive) {
+                messageBox.innerHTML = 'Paused<br><small>Press P to Resume</small>';
+                messageBox.style.display = 'block';
+            } else {
+                messageBox.style.display = 'none';
+            }
+        }
+
+        function render() {
+            if (!game.width || !game.height) return;
+            ctx.clearRect(0, 0, game.width, game.height);
+
+            if (game.isEditorActive) {
+                const editorScale = 2.0;
+                const editorW = game.player.width * editorScale;
+                const editorH = game.player.height * editorScale;
+                drawStickman(
+                    game.player,
+                    editorScale,
+                    game.width / 2 - editorW / 2,
+                    game.height / 2 - editorH / 2 + 50
+                );
+                return;
+            }
+
+            drawBackground();
+            drawBloodPools();
+            game.helicopters.forEach(drawHelicopter);
+            game.healthBonuses.forEach(drawHealthBonus);
+            if (game.bus) drawBus(game.bus);
+            drawStickman(game.player);
+            game.mobs.forEach(m => drawStickman(m));
+            drawParticles();
+            drawUI();
+        }
+
+        function loop(timestamp) {
+            const now = timestamp || performance.now();
+            const dt = Math.min((now - lastTime) / 1000, 0.1);
+            lastTime = now;
+
+            game.step(dt);
+            syncMessageBox();
+            render();
+
+            animationFrameId = requestAnimationFrame(loop);
+        }
+
+        function populatePoseSelector() {
+            poseSelector.innerHTML = '';
+            for (const key of Object.keys(game.playerEditablePoses)) {
+                const opt = document.createElement('option');
+                opt.value = key;
+                opt.textContent = key.replace(/([A-Z])/g, ' $1').replace(/^./, s => s.toUpperCase());
+                poseSelector.appendChild(opt);
+            }
+            poseSelector.value = game.currentEditingPoseKey;
+        }
+
+        function loadPoseToSliders(poseKey) {
+            const pose = game.selectEditingPose(poseKey);
+            if (!pose) return;
+            sliders.torsoLean.el.value = pose.torsoLean;
+            sliders.torsoLean.valEl.textContent = Number(pose.torsoLean).toFixed(2);
+            sliders.arm1Angle.el.value = pose.arm1.angle;
+            sliders.arm1Angle.valEl.textContent = Number(pose.arm1.angle).toFixed(2);
+            sliders.arm1Bend.el.value = pose.arm1.bend;
+            sliders.arm1Bend.valEl.textContent = Number(pose.arm1.bend).toFixed(2);
+            sliders.arm2Angle.el.value = pose.arm2.angle;
+            sliders.arm2Angle.valEl.textContent = Number(pose.arm2.angle).toFixed(2);
+            sliders.arm2Bend.el.value = pose.arm2.bend;
+            sliders.arm2Bend.valEl.textContent = Number(pose.arm2.bend).toFixed(2);
+            sliders.leg1Angle.el.value = pose.leg1.angle;
+            sliders.leg1Angle.valEl.textContent = Number(pose.leg1.angle).toFixed(2);
+            sliders.leg1Bend.el.value = pose.leg1.bend;
+            sliders.leg1Bend.valEl.textContent = Number(pose.leg1.bend).toFixed(2);
+            sliders.leg2Angle.el.value = pose.leg2.angle;
+            sliders.leg2Angle.valEl.textContent = Number(pose.leg2.angle).toFixed(2);
+            sliders.leg2Bend.el.value = pose.leg2.bend;
+            sliders.leg2Bend.valEl.textContent = Number(pose.leg2.bend).toFixed(2);
+        }
+
+        function updatePoseFromSliders() {
+            const patch = {
+                torsoLean: parseFloat(sliders.torsoLean.el.value),
+                arm1: { angle: parseFloat(sliders.arm1Angle.el.value), bend: parseFloat(sliders.arm1Bend.el.value) },
+                arm2: { angle: parseFloat(sliders.arm2Angle.el.value), bend: parseFloat(sliders.arm2Bend.el.value) },
+                leg1: { angle: parseFloat(sliders.leg1Angle.el.value), bend: parseFloat(sliders.leg1Bend.el.value) },
+                leg2: { angle: parseFloat(sliders.leg2Angle.el.value), bend: parseFloat(sliders.leg2Bend.el.value) }
+            };
+            game.updateEditingPose(patch);
+            sliders.torsoLean.valEl.textContent = patch.torsoLean.toFixed(2);
+            sliders.arm1Angle.valEl.textContent = patch.arm1.angle.toFixed(2);
+            sliders.arm1Bend.valEl.textContent = patch.arm1.bend.toFixed(2);
+            sliders.arm2Angle.valEl.textContent = patch.arm2.angle.toFixed(2);
+            sliders.arm2Bend.valEl.textContent = patch.arm2.bend.toFixed(2);
+            sliders.leg1Angle.valEl.textContent = patch.leg1.angle.toFixed(2);
+            sliders.leg1Bend.valEl.textContent = patch.leg1.bend.toFixed(2);
+            sliders.leg2Angle.valEl.textContent = patch.leg2.angle.toFixed(2);
+            sliders.leg2Bend.valEl.textContent = patch.leg2.bend.toFixed(2);
+        }
+
+        function resizeCanvas() {
+            const w = gameContainer.clientWidth;
+            const h = gameContainer.clientHeight;
+            if (!w || !h) return false;
+            canvas.width = w;
+            canvas.height = h;
+            return game.resize(w, h);
+        }
+
+        function handleControlPress(event, keyOrAction, isPressed, isAction) {
+            event.preventDefault();
+            const btn = event.currentTarget;
+            if (isAction) {
+                if (isPressed) {
+                    if (keyOrAction === 'Punch') game.triggerPunch();
+                    if (keyOrAction === 'Kick') game.triggerKick();
+                    if (btn) btn.classList.add('active');
+                } else if (btn) {
+                    btn.classList.remove('active');
+                }
+            } else {
+                game.setKey(keyOrAction, isPressed);
+                if (btn) btn.classList.toggle('active', isPressed);
+            }
+        }
+
+        function bindEvents() {
+            toggleEditorBtn.addEventListener('click', () => {
+                const active = game.setEditorActive(!game.isEditorActive);
+                poseEditorDiv.style.display = active ? 'block' : 'none';
+                if (active) {
+                    loadPoseToSliders(game.currentEditingPoseKey);
+                }
+                syncMessageBox();
+            });
+
+            poseSelector.addEventListener('change', (e) => {
+                loadPoseToSliders(e.target.value);
+            });
+
+            for (const key of Object.keys(sliders)) {
+                sliders[key].el.addEventListener('input', updatePoseFromSliders);
+            }
+
+            exportPosesBtn.addEventListener('click', () => {
+                exportPoseTextarea.value = game.exportPosesJson();
+            });
+
+            resetPoseBtn.addEventListener('click', () => {
+                game.resetEditingPose(game.currentEditingPoseKey);
+                loadPoseToSliders(game.currentEditingPoseKey);
+            });
+
+            const controlConfigs = [
+                { id: 'leftBtn', key: 'ArrowLeft', isAction: false },
+                { id: 'rightBtn', key: 'ArrowRight', isAction: false },
+                { id: 'jumpBtn', key: 'Space', isAction: false },
+                { id: 'punchBtn', action: 'Punch', isAction: true },
+                { id: 'kickBtn', action: 'Kick', isAction: true }
+            ];
+
+            for (const cfg of controlConfigs) {
+                const btn = document.getElementById(cfg.id);
+                if (!btn) continue;
+                const target = cfg.isAction ? cfg.action : cfg.key;
+                btn.addEventListener('touchstart', e => handleControlPress(e, target, true, cfg.isAction), { passive: false });
+                btn.addEventListener('touchend', e => handleControlPress(e, target, false, cfg.isAction));
+                btn.addEventListener('mousedown', e => handleControlPress(e, target, true, cfg.isAction));
+                btn.addEventListener('mouseup', e => handleControlPress(e, target, false, cfg.isAction));
+                btn.addEventListener('mouseleave', e => {
+                    if ((!cfg.isAction && game.keys[target]) || (cfg.isAction && btn.classList.contains('active'))) {
+                        handleControlPress(e, target, false, cfg.isAction);
+                    }
+                });
+            }
+
+            window.addEventListener('keydown', (e) => {
+                if (game.gameOver && (e.key === 'r' || e.key === 'R')) {
+                    game.reset();
+                    syncMessageBox();
+                    return;
+                }
+                if (e.code === 'KeyP' || e.key === 'p' || e.key === 'P') {
+                    game.togglePause();
+                    poseEditorDiv.style.display = game.isEditorActive ? 'block' : 'none';
+                    syncMessageBox();
+                    return;
+                }
+                if (game.gameOver || game.gamePaused || game.isEditorActive) return;
+
+                if (e.code === 'ArrowLeft' || e.key === 'a' || e.key === 'A') game.setKey('ArrowLeft', true);
+                if (e.code === 'ArrowRight' || e.key === 'd' || e.key === 'D') game.setKey('ArrowRight', true);
+                if (e.code === 'Space' || e.key === 'w' || e.key === 'W' || e.key === ' ') {
+                    e.preventDefault();
+                    game.setKey('Space', true);
+                }
+                if (e.code === 'KeyJ' || e.key === 'j' || e.key === 'J' || e.code === 'ControlLeft') {
+                    e.preventDefault();
+                    game.triggerPunch();
+                }
+                if (e.code === 'KeyK' || e.key === 'k' || e.key === 'K' || e.code === 'AltLeft') {
+                    e.preventDefault();
+                    game.triggerKick();
+                }
+            });
+
+            window.addEventListener('keyup', (e) => {
+                if (e.code === 'ArrowLeft' || e.key === 'a' || e.key === 'A') game.setKey('ArrowLeft', false);
+                if (e.code === 'ArrowRight' || e.key === 'd' || e.key === 'D') game.setKey('ArrowRight', false);
+                if (e.code === 'Space' || e.key === 'w' || e.key === 'W' || e.key === ' ') game.setKey('Space', false);
+            });
+
+            window.addEventListener('resize', resizeCanvas);
+        }
+
+        function initGame() {
+            if (!resizeCanvas()) {
+                setTimeout(() => {
+                    resizeCanvas();
+                    start();
+                }, 100);
+            } else {
+                start();
+            }
+        }
+
+        function start() {
+            bindEvents();
+            populatePoseSelector();
+            loadPoseToSliders(game.currentEditingPoseKey);
+            game.reset();
+            lastTime = performance.now();
+            if (!animationFrameId) {
+                animationFrameId = requestAnimationFrame(loop);
+            }
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initGame);
+        } else {
+            initGame();
+        }
+    </script>
+</body>
+</html>

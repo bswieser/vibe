@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-Snake Showdown</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background-color: #222;
+            color: #eee;
+            font-family: 'Courier New', Courier, monospace;
+            margin: 0;
+            padding: 16px;
+        }
+
+        h1 {
+            color: #4CAF50;
+            margin: 0 0 12px 0;
+        }
+
+        #game-container {
+            border: 2px solid #555;
+            background-color: #333;
+            position: relative;
+        }
+
+        canvas {
+            background-color: #000;
+            display: block;
+        }
+
+        #game-info {
+            margin-top: 12px;
+            font-size: 1.15em;
+            text-align: center;
+        }
+
+        .stats-row {
+            display: flex;
+            gap: 24px;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #score {
+            color: #FFD700;
+            font-weight: bold;
+        }
+
+        #ai-count {
+            color: #FF6347;
+            font-weight: bold;
+        }
+
+        #message {
+            color: #FF6347;
+            font-weight: bold;
+            margin-top: 10px;
+            min-height: 1.3em;
+        }
+
+        #message.win {
+            color: #4CAF50;
+        }
+
+        .controls-hint {
+            margin-top: 10px;
+            font-size: 0.85em;
+            color: #aaa;
+            text-align: center;
+            max-width: 420px;
+        }
+
+        button {
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 1.05em;
+            margin-top: 14px;
+            border-radius: 5px;
+            transition: background-color 0.2s ease;
+        }
+
+        button:hover {
+            background-color: #45a049;
+        }
+    </style>
+</head>
+<body>
+    <h1>Multi-Snake Showdown</h1>
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+    </div>
+    <div id="game-info">
+        <div class="stats-row">
+            <span>Score: <span id="score">3</span></span>
+            <span>AI Snakes: <span id="ai-count">3</span></span>
+        </div>
+        <div id="message"></div>
+    </div>
+    <button id="restartButton" style="display: none;">Restart Game</button>
+    <p class="controls-hint">
+        Controls: Arrow Keys or WASD &bull; Eat orange fruit &amp; brown scraps to grow &bull; Bite a smaller snake's tail to eliminate it!
+    </p>
+
+    <script type="module">
+        import {
+            CANVAS_SIZE,
+            COLORS,
+            GAME_SPEED_MS,
+            SEGMENT_SIZE,
+            SnakeChaseEngine
+        } from './snakechase-engine.js';
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const aiCountEl = document.getElementById('ai-count');
+        const messageEl = document.getElementById('message');
+        const restartButton = document.getElementById('restartButton');
+
+        canvas.width = CANVAS_SIZE;
+        canvas.height = CANVAS_SIZE;
+
+        const engine = new SnakeChaseEngine();
+        let gameInterval = null;
+
+        function drawSquare(x, y, color) {
+            ctx.fillStyle = color;
+            ctx.fillRect(x * SEGMENT_SIZE, y * SEGMENT_SIZE, SEGMENT_SIZE, SEGMENT_SIZE);
+            ctx.strokeStyle = COLORS.GRID_STROKE;
+            ctx.strokeRect(x * SEGMENT_SIZE, y * SEGMENT_SIZE, SEGMENT_SIZE, SEGMENT_SIZE);
+        }
+
+        function drawGame() {
+            ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+            ctx.fillStyle = COLORS.BACKGROUND;
+            ctx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+
+            for (const fruit of engine.fruits) {
+                drawSquare(fruit.x, fruit.y, fruit.color);
+            }
+
+            for (const food of engine.deadFood) {
+                drawSquare(food.x, food.y, food.color);
+            }
+
+            for (const snake of engine.snakes) {
+                if (snake.isDead) continue;
+                snake.segments.forEach((segment, index) => {
+                    const color = index === 0 ? COLORS.HEAD : snake.color;
+                    drawSquare(segment.x, segment.y, color);
+                });
+            }
+        }
+
+        function syncHud() {
+            const state = engine.getState();
+            scoreEl.textContent = String(state.score);
+            aiCountEl.textContent = String(state.aiAliveCount);
+            messageEl.textContent = state.message;
+            messageEl.classList.toggle('win', state.status === 'won');
+            restartButton.style.display = state.gameOver ? 'block' : 'none';
+        }
+
+        function stopGameLoop() {
+            if (gameInterval !== null) {
+                clearInterval(gameInterval);
+                gameInterval = null;
+            }
+        }
+
+        function startGameLoop() {
+            stopGameLoop();
+            gameInterval = setInterval(() => {
+                if (!engine.gameOver) {
+                    engine.tick();
+                    drawGame();
+                    syncHud();
+                }
+                if (engine.gameOver) {
+                    stopGameLoop();
+                }
+            }, GAME_SPEED_MS);
+        }
+
+        function resetAndStart() {
+            stopGameLoop();
+            engine.reset();
+            drawGame();
+            syncHud();
+            startGameLoop();
+        }
+
+        function handleKeyDown(event) {
+            if (engine.gameOver) {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    resetAndStart();
+                }
+                return;
+            }
+
+            if (engine.queueHumanKey(event.key)) {
+                event.preventDefault();
+            } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
+                event.preventDefault();
+            }
+        }
+
+        restartButton.addEventListener('click', resetAndStart);
+        document.addEventListener('keydown', handleKeyDown);
+
+        // Expose engine hook for inspection/testing if needed
+        window.__snakeChaseEngine = engine;
+
+        // Initial render and single loop start
+        drawGame();
+        syncHud();
+        startGameLoop();
+    </script>
+</body>
+</html>

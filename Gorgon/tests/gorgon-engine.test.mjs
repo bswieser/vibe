@@ -1,0 +1,218 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+    LEVEL_WIDTH,
+    PLAYER_WIDTH,
+    PLAYER_HEIGHT,
+    LASER_SPEED,
+    LASER_MAX_RANGE,
+    MAX_LASERS,
+    GORGON_WIDTH,
+    GORGON_HEIGHT,
+    HUMAN_WIDTH,
+    HUMAN_HEIGHT,
+    INITIAL_HUMANS,
+    INITIAL_LIVES,
+    SCORE_GORGON_KILL,
+    SCORE_HUMAN_RESCUE,
+    PENALTY_FRIENDLY_FIRE,
+    INVULNERABILITY_FRAMES,
+    wrapValue,
+    wrappedDelta,
+    checkWrappedCollision,
+    createSeededRng,
+    GorgonGame
+} from '../gorgon-engine.js';
+
+test('wrapValue and wrappedDelta handle seam crossings accurately', () => {
+    assert.equal(wrapValue(-10, 2800), 2790);
+    assert.equal(wrapValue(2810, 2800), 10);
+    assert.equal(wrapValue(0, 2800), 0);
+
+    // Shortest signed distance across wrap seam
+    assert.equal(wrappedDelta(2700, 100, 2800), 200);
+    assert.equal(wrappedDelta(100, 2700, 2800), -200);
+    assert.equal(wrappedDelta(500, 900, 2800), 400);
+    assert.equal(wrappedDelta(900, 500, 2800), -400);
+});
+
+test('checkWrappedCollision detects overlap both directly and across world seam', () => {
+    const nearEnd = { x: LEVEL_WIDTH - 10, y: 100, width: 20, height: 20 };
+    const nearStart = { x: 5, y: 105, width: 20, height: 20 };
+    assert.equal(checkWrappedCollision(nearEnd, nearStart, LEVEL_WIDTH), true);
+
+    const farAway = { x: 500, y: 105, width: 20, height: 20 };
+    assert.equal(checkWrappedCollision(nearEnd, farAway, LEVEL_WIDTH), false);
+});
+
+test('player wraps seamlessly across world bounds and camera follows without snapping', () => {
+    const game = new GorgonGame({ rng: createSeededRng(42) });
+    game.player.x = LEVEL_WIDTH - 2;
+    game.player.dx = 5;
+    game.cameraX = LEVEL_WIDTH - 320;
+    const camBefore = game.cameraX;
+
+    game.step({ right: true }, 100);
+    assert.ok(game.player.x >= 0 && game.player.x < 10, 'Player X should wrap smoothly past LEVEL_WIDTH');
+    assert.ok(
+        Math.abs(game.cameraX - camBefore) < 50,
+        `Camera must not jump across seam (before=${camBefore}, after=${game.cameraX})`
+    );
+});
+
+test('direction flip respects cooldown and lasers expire after max range', () => {
+    const game = new GorgonGame({ rng: createSeededRng(7) });
+    assert.equal(game.player.direction, 1);
+
+    assert.equal(game.flipDirection(100), true);
+    assert.equal(game.player.direction, -1);
+    // Within 200ms cooldown -> rejected
+    assert.equal(game.flipDirection(200), false);
+    assert.equal(game.player.direction, -1);
+    // After cooldown -> allowed
+    assert.equal(game.flipDirection(350), true);
+    assert.equal(game.player.direction, 1);
+
+    // Fire up to MAX_LASERS
+    for (let i = 0; i < MAX_LASERS + 2; i++) {
+        game.fireLaser();
+    }
+    assert.equal(game.lasers.length, MAX_LASERS);
+
+    // Advance enough ticks for lasers to exceed LASER_MAX_RANGE and expire (fixes infinite wrap lockup)
+    const ticksToExpire = Math.ceil(LASER_MAX_RANGE / LASER_SPEED) + 2;
+    for (let t = 0; t < ticksToExpire; t++) {
+        game.updateLasers();
+    }
+    assert.equal(game.lasers.length, 0, 'Lasers must expire after maxRange instead of locking laser slots');
+});
+
+test('laser destroys gorgon, releases captured human into freefall, and player rescue awards points', () => {
+    const game = new GorgonGame({ rng: createSeededRng(99) });
+    game.gorgons = [];
+    game.pellets = [];
+
+    const captive = game.humans[0];
+    const gorgon = {
+        x: 600,
+        y: 120,
+        width: GORGON_WIDTH,
+        height: GORGON_HEIGHT,
+        color: '#FF00FF',
+        isTargetingHuman: false,
+        targetHuman: captive,
+        isReturning: true
+    };
+    captive.isCaptured = true;
+    captive.capturedBy = gorgon;
+    captive.x = 605;
+    captive.y = 148;
+    game.gorgons.push(gorgon);
+
+    // Place laser overlapping gorgon
+    game.lasers.push({
+        x: 605,
+        y: 130,
+        width: 12,
+        height: 3,
+        color: '#FF5555',
+        direction: 1,
+        distanceTraveled: 0,
+        maxRange: LASER_MAX_RANGE
+    });
+
+    const events = [];
+    game.checkCollisions(events);
+
+    assert.ok(events.includes('gorgon_destroyed'));
+    assert.equal(game.score, SCORE_GORGON_KILL);
+    assert.equal(game.gorgons.length, 0);
+    assert.equal(captive.isCaptured, false);
+    assert.equal(captive.isFalling, true);
+    assert.equal(captive.capturedBy, null);
+
+    // Move player onto falling human to rescue
+    game.player.x = captive.x;
+    game.player.y = captive.y;
+    const rescueEvents = [];
+    game.checkCollisions(rescueEvents);
+
+    assert.ok(rescueEvents.includes('human_saved'));
+    assert.equal(game.score, SCORE_GORGON_KILL + SCORE_HUMAN_RESCUE);
+    assert.equal(game.humansSaved, 1);
+    assert.equal(game.humans.length, INITIAL_HUMANS, 'Humans should replenish after rescue');
+});
+
+test('friendly fire penalizes score and clamps at zero', () => {
+    const game = new GorgonGame({ rng: createSeededRng(123) });
+    game.score = 300;
+    const targetHuman = game.humans[0];
+    targetHuman.x = 400;
+    targetHuman.y = game.groundY - HUMAN_HEIGHT;
+    targetHuman.isCaptured = false;
+    targetHuman.isFalling = false;
+
+    game.lasers.push({
+        x: 400,
+        y: targetHuman.y + 4,
+        width: 12,
+        height: 3,
+        color: '#FF5555',
+        direction: 1,
+        distanceTraveled: 0,
+        maxRange: LASER_MAX_RANGE
+    });
+
+    const events = [];
+    game.checkCollisions(events);
+    assert.ok(events.includes('friendly_fire'));
+    assert.equal(game.score, Math.max(0, 300 - PENALTY_FRIENDLY_FIRE));
+    assert.equal(game.humans.length, INITIAL_HUMANS);
+});
+
+test('pellet and gorgon collisions decrement lives, trigger invulnerability, and reach game over', () => {
+    const game = new GorgonGame({ rng: createSeededRng(55) });
+    assert.equal(game.lives, INITIAL_LIVES);
+
+    // Hit by pellet
+    game.pellets.push({
+        x: game.player.x + 5,
+        y: game.player.y + 5,
+        size: 4,
+        color: '#FFFF00',
+        dx: 0,
+        dy: 2
+    });
+    game.checkCollisions();
+    assert.equal(game.lives, INITIAL_LIVES - 1);
+    assert.equal(game.invulnerableFrames, INVULNERABILITY_FRAMES);
+
+    // While invulnerable, another pellet should not take a life
+    game.pellets.push({
+        x: game.player.x + 5,
+        y: game.player.y + 5,
+        size: 4,
+        color: '#FFFF00',
+        dx: 0,
+        dy: 2
+    });
+    game.checkCollisions();
+    assert.equal(game.lives, INITIAL_LIVES - 1);
+
+    // Expire invulnerability and lose remaining lives -> gameOver
+    game.invulnerableFrames = 0;
+    game.loseLife();
+    game.invulnerableFrames = 0;
+    game.loseLife();
+    assert.equal(game.lives, 0);
+    assert.equal(game.gameOver, true);
+    assert.equal(game.gameRunning, false);
+
+    // Subsequent step calls should not mutate player position while gameOver
+    const frozenX = game.player.x;
+    game.step({ right: true }, 500);
+    assert.equal(game.player.x, frozenX);
+    assert.equal(PLAYER_WIDTH, 40);
+    assert.equal(PLAYER_HEIGHT, 20);
+    assert.equal(HUMAN_WIDTH, 8);
+});

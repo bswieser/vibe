@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Robot Chase</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 1rem;
+            min-height: 100vh;
+            background-color: #111827;
+            color: #ffffff;
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            overscroll-behavior: none;
+        }
+
+        .game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            max-width: 560px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            margin: 0 0 0.75rem 0;
+            font-size: 2rem;
+            font-weight: 700;
+            color: #2dd4bf;
+        }
+
+        #game-board {
+            margin-bottom: 0.75rem;
+            background-color: #1f2937;
+            padding: 8px;
+            border-radius: 0.5rem;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+        }
+
+        canvas {
+            display: block;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+            touch-action: none;
+            border: 2px solid #4a5568;
+            background-color: #1a202c;
+            max-width: 100%;
+            height: auto;
+        }
+
+        #statusMessage {
+            font-size: 1.2rem;
+            min-height: 1.8rem;
+            margin-bottom: 0.5rem;
+            text-align: center;
+            font-weight: 600;
+            color: #fde047;
+        }
+
+        .action-row {
+            display: flex;
+            align-items: center;
+            gap: 1.25rem;
+            margin-bottom: 0.75rem;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        #restartButton {
+            background-color: #ef4444;
+            color: #ffffff;
+            border: none;
+            border-radius: 0.5rem;
+            padding: 0.65rem 1.4rem;
+            font-family: inherit;
+            font-size: 1rem;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+            transition: background-color 0.15s ease;
+        }
+
+        #restartButton:hover {
+            background-color: #b91c1c;
+        }
+
+        .sprite-toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            font-size: 0.95rem;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .sprite-toggle input {
+            cursor: pointer;
+            width: 16px;
+            height: 16px;
+        }
+
+        .how-to-play {
+            width: 100%;
+            padding: 0.75rem 1rem;
+            background-color: #1f2937;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            font-size: 0.85rem;
+            line-height: 1.45;
+        }
+
+        .how-to-play h2 {
+            margin: 0 0 0.35rem 0;
+            font-size: 1rem;
+            color: #5eead4;
+        }
+
+        .how-to-play p {
+            margin: 0.2rem 0;
+        }
+
+        .highlight {
+            color: #facc15;
+            font-weight: 700;
+        }
+
+        .hint-muted {
+            font-size: 0.78rem;
+            color: #9ca3af;
+            margin-top: 0.35rem;
+        }
+
+        .controls-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 56px);
+            gap: 0.45rem;
+            margin-top: 0.85rem;
+        }
+
+        .controls-grid button {
+            aspect-ratio: 1 / 1;
+            font-size: 1.1rem;
+            font-weight: 700;
+            font-family: inherit;
+            border: none;
+            border-radius: 0.375rem;
+            color: #ffffff;
+            background-color: #2563eb;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+            transition: background-color 0.12s ease;
+        }
+
+        .controls-grid button:hover:not(:disabled) {
+            background-color: #1d4ed8;
+        }
+
+        .controls-grid button:disabled {
+            background-color: #374151;
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1>Robot Chase</h1>
+
+        <div id="game-board">
+            <canvas id="gameCanvas"></canvas>
+        </div>
+
+        <div id="statusMessage">Click 'New Game' to Start!</div>
+
+        <div class="action-row">
+            <button id="restartButton" type="button">New Game</button>
+            <label class="sprite-toggle" for="spriteToggle">
+                <input type="checkbox" id="spriteToggle">
+                <span>Use Sprites</span>
+            </label>
+        </div>
+
+        <div class="how-to-play">
+            <h2>How to Play</h2>
+            <p><span class="highlight">Goal:</span> Lure robots (🤖) into walls (🧱) or each other so they crash!</p>
+            <p><span class="highlight">You:</span> 🏃 &mdash; Avoid getting caught and do not walk into robots.</p>
+            <p><span class="highlight">Movement:</span> Numpad (1&ndash;4, 6&ndash;9 for 8-way), Arrow keys, WASD, or On-screen Pad.</p>
+            <p class="hint-muted">Sprite mode renders retro 16&times;16 GIFs from <code>images/</code> (grass, wall, player, robot).</p>
+        </div>
+
+        <div class="controls-grid" aria-label="Directional movement controls">
+            <button type="button" data-key="7" aria-label="Move up-left">7↖</button>
+            <button type="button" data-key="8" aria-label="Move up">8↑</button>
+            <button type="button" data-key="9" aria-label="Move up-right">9↗</button>
+            <button type="button" data-key="4" aria-label="Move left">4←</button>
+            <button type="button" disabled aria-label="Center">5</button>
+            <button type="button" data-key="6" aria-label="Move right">6→</button>
+            <button type="button" data-key="1" aria-label="Move down-left">1↙</button>
+            <button type="button" data-key="2" aria-label="Move down">2↓</button>
+            <button type="button" data-key="3" aria-label="Move down-right">3↘</button>
+        </div>
+    </div>
+
+    <script type="module">
+        import {
+            CELL,
+            CELL_SIZE,
+            EMOJI,
+            K_SIZE,
+            RobotChaseEngine,
+            SPRITE_SOURCES
+        } from './robotchase-engine.js';
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const statusMessageEl = document.getElementById('statusMessage');
+        const restartButtonEl = document.getElementById('restartButton');
+        const spriteToggleEl = document.getElementById('spriteToggle');
+        const controlButtons = document.querySelectorAll('.controls-grid button[data-key]');
+
+        canvas.width = K_SIZE * CELL_SIZE;
+        canvas.height = K_SIZE * CELL_SIZE;
+
+        const engine = new RobotChaseEngine();
+        let useSprites = false;
+        let spriteObjects = {};
+        let allSpritesLoadedSuccessfully = false;
+        let spriteLoadPromise = null;
+        let animationFrameId = null;
+        let lastTimestamp = 0;
+
+        function ensureSpritesLoaded() {
+            if (allSpritesLoadedSuccessfully) {
+                return Promise.resolve(true);
+            }
+            if (spriteLoadPromise) {
+                return spriteLoadPromise;
+            }
+
+            const entries = Object.entries(SPRITE_SOURCES);
+            const loaded = {};
+            let failed = 0;
+
+            spriteLoadPromise = Promise.all(
+                entries.map(([name, src]) => new Promise(resolve => {
+                    const img = new Image();
+                    img.onload = () => {
+                        loaded[name] = img;
+                        resolve(true);
+                    };
+                    img.onerror = () => {
+                        failed++;
+                        console.warn(`Failed to load sprite '${name}' from ${src}`);
+                        resolve(false);
+                    };
+                    img.src = src;
+                }))
+            ).then(() => {
+                spriteObjects = loaded;
+                allSpritesLoadedSuccessfully = failed === 0 && Object.keys(loaded).length === entries.length;
+                if (!allSpritesLoadedSuccessfully) {
+                    spriteLoadPromise = null;
+                }
+                return allSpritesLoadedSuccessfully;
+            });
+
+            return spriteLoadPromise;
+        }
+
+        function drawIdleScreen() {
+            ctx.fillStyle = '#1a202c';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const drawUsingSprites = useSprites && allSpritesLoadedSuccessfully;
+            for (let y = 0; y < K_SIZE; y++) {
+                for (let x = 0; x < K_SIZE; x++) {
+                    const cellX = x * CELL_SIZE;
+                    const cellY = y * CELL_SIZE;
+                    if (drawUsingSprites && spriteObjects.grass) {
+                        ctx.drawImage(spriteObjects.grass, cellX, cellY, CELL_SIZE, CELL_SIZE);
+                    } else {
+                        ctx.fillStyle = (x + y) % 2 === 0 ? '#2d3748' : '#3b4759';
+                        ctx.fillRect(cellX, cellY, CELL_SIZE, CELL_SIZE);
+                    }
+                    const isBorder = x < 2 || y < 2 || x >= K_SIZE - 2 || y >= K_SIZE - 2;
+                    if (isBorder) {
+                        if (drawUsingSprites && spriteObjects.wall) {
+                            ctx.drawImage(spriteObjects.wall, cellX, cellY, CELL_SIZE, CELL_SIZE);
+                        } else {
+                            ctx.font = `${CELL_SIZE * 0.7}px Arial`;
+                            ctx.textAlign = 'center';
+                            ctx.textBaseline = 'middle';
+                            ctx.fillText(EMOJI.WALL, cellX + CELL_SIZE / 2, cellY + CELL_SIZE / 2);
+                        }
+                    }
+                }
+            }
+
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+            ctx.fillRect(0, canvas.height / 2 - 44, canvas.width, 88);
+            ctx.font = 'bold 28px "Courier New", monospace';
+            ctx.fillStyle = '#2dd4bf';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('PRESS NEW GAME', canvas.width / 2, canvas.height / 2);
+        }
+
+        function drawGame() {
+            if (engine.gamePhase === 'idle') {
+                drawIdleScreen();
+                return;
+            }
+
+            ctx.fillStyle = '#1a202c';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const drawUsingSprites = useSprites && allSpritesLoadedSuccessfully;
+
+            for (let y = 0; y < engine.gridSize; y++) {
+                for (let x = 0; x < engine.gridSize; x++) {
+                    const cellX = x * CELL_SIZE;
+                    const cellY = y * CELL_SIZE;
+                    const centerX = cellX + CELL_SIZE / 2;
+                    const centerY = cellY + CELL_SIZE / 2;
+
+                    if (drawUsingSprites && spriteObjects.grass) {
+                        ctx.drawImage(spriteObjects.grass, cellX, cellY, CELL_SIZE, CELL_SIZE);
+                    } else {
+                        ctx.fillStyle = (x + y) % 2 === 0 ? '#2d3748' : '#4a5568';
+                        ctx.fillRect(cellX, cellY, CELL_SIZE, CELL_SIZE);
+                    }
+
+                    const cell = engine.map[y][x];
+                    if (drawUsingSprites) {
+                        if (cell === CELL.PLAYER && spriteObjects.player) {
+                            ctx.drawImage(spriteObjects.player, cellX, cellY, CELL_SIZE, CELL_SIZE);
+                        } else if (cell === CELL.ROBOT && spriteObjects.robot) {
+                            ctx.drawImage(spriteObjects.robot, cellX, cellY, CELL_SIZE, CELL_SIZE);
+                        } else if (cell === CELL.WALL && spriteObjects.wall) {
+                            ctx.drawImage(spriteObjects.wall, cellX, cellY, CELL_SIZE, CELL_SIZE);
+                        } else if (cell === CELL.RUBBLE) {
+                            // Subtle rubble crater over grass so destroyed walls remain readable
+                            ctx.fillStyle = 'rgba(156, 163, 175, 0.55)';
+                            ctx.beginPath();
+                            ctx.arc(centerX - 4, centerY + 2, 3, 0, Math.PI * 2);
+                            ctx.arc(centerX + 4, centerY - 2, 2.5, 0, Math.PI * 2);
+                            ctx.arc(centerX + 1, centerY + 4, 2, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+                    } else {
+                        let emoji = null;
+                        if (cell === CELL.PLAYER) emoji = EMOJI.PLAYER;
+                        else if (cell === CELL.ROBOT) emoji = EMOJI.ROBOT;
+                        else if (cell === CELL.WALL) emoji = EMOJI.WALL;
+                        else if (cell === CELL.RUBBLE) emoji = EMOJI.RUBBLE;
+
+                        if (emoji) {
+                            ctx.font = `${CELL_SIZE * 0.7}px Arial`;
+                            ctx.textAlign = 'center';
+                            ctx.textBaseline = 'middle';
+                            ctx.fillText(emoji, centerX, centerY);
+                        }
+                    }
+                }
+            }
+
+            if (engine.gamePhase === 'countdown') {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+                ctx.fillRect(0, canvas.height / 2 - 50, canvas.width, 100);
+                ctx.font = 'bold 72px "Courier New", monospace';
+                ctx.fillStyle = '#ffffff';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                if (engine.countdownValue > 0) {
+                    ctx.fillText(String(engine.countdownValue), canvas.width / 2, canvas.height / 2);
+                } else if (engine.countdownValue === 0) {
+                    ctx.fillText('Go!', canvas.width / 2, canvas.height / 2);
+                }
+            } else if (engine.gamePhase === 'over') {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+                ctx.fillRect(0, canvas.height / 2 - 60, canvas.width, 120);
+                ctx.font = 'bold 48px "Courier New", monospace';
+                ctx.fillStyle = engine.outcome === 'win' ? '#48BB78' : '#F56565';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                const message = engine.outcome === 'win' ? 'You Win!' : 'Game Over!';
+                ctx.fillText(message, canvas.width / 2, canvas.height / 2);
+            }
+        }
+
+        function stopLoop() {
+            if (animationFrameId !== null) {
+                cancelAnimationFrame(animationFrameId);
+                animationFrameId = null;
+            }
+        }
+
+        function gameLoop(timestamp) {
+            const deltaTime = timestamp - lastTimestamp;
+            lastTimestamp = timestamp;
+
+            engine.step(deltaTime);
+            statusMessageEl.textContent = engine.getStatusText();
+            drawGame();
+
+            if (engine.gamePhase !== 'over' && engine.gamePhase !== 'idle') {
+                animationFrameId = requestAnimationFrame(gameLoop);
+            } else {
+                animationFrameId = null;
+            }
+        }
+
+        let startGeneration = 0;
+
+        async function initGame() {
+            const myGen = ++startGeneration;
+            stopLoop();
+            useSprites = spriteToggleEl.checked;
+
+            if (useSprites) {
+                statusMessageEl.textContent = 'Loading sprites...';
+                await ensureSpritesLoaded();
+                if (myGen !== startGeneration) return;
+            }
+
+            engine.startNewGame();
+            statusMessageEl.textContent = engine.getStatusText();
+            lastTimestamp = performance.now();
+            drawGame();
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        async function handleSpriteToggle() {
+            useSprites = spriteToggleEl.checked;
+            if (useSprites) {
+                await ensureSpritesLoaded();
+            }
+            drawGame();
+        }
+
+        function handleKeyDown(event) {
+            if (engine.queueMoveByKey(event.key)) {
+                event.preventDefault();
+            } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
+                event.preventDefault();
+            }
+        }
+
+        function handleOnScreenButton(event) {
+            const keyVal = event.currentTarget.dataset.key;
+            if (keyVal) {
+                engine.queueMoveByKey(keyVal);
+            }
+        }
+
+        restartButtonEl.addEventListener('click', initGame);
+        spriteToggleEl.addEventListener('change', handleSpriteToggle);
+        window.addEventListener('keydown', handleKeyDown);
+        controlButtons.forEach(btn => btn.addEventListener('click', handleOnScreenButton));
+
+        // Expose engine hook for inspection/testing
+        window.__robotChaseEngine = engine;
+
+        statusMessageEl.textContent = engine.getStatusText();
+        drawGame();
+    </script>
+</body>
+</html>

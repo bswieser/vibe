@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gorgon Homage - Wrapping World</title>
+    <style>
+        body {
+            margin: 0;
+            background-color: #000;
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 16px;
+            box-sizing: border-box;
+            font-family: 'Courier New', Courier, monospace;
+        }
+        #uiContainer {
+            width: 800px;
+            max-width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 14px;
+            box-sizing: border-box;
+            background-color: #1a1a1a;
+            border: 1px solid #333;
+            border-bottom: none;
+        }
+        .hud-stats {
+            display: flex;
+            gap: 24px;
+            font-size: 18px;
+        }
+        .hud-stats span {
+            color: #00ffff;
+            font-weight: bold;
+        }
+        #restartBtn {
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 14px;
+            font-weight: bold;
+            background-color: #2b2b3d;
+            color: #fff;
+            border: 1px solid #666;
+            padding: 6px 14px;
+            cursor: pointer;
+            border-radius: 4px;
+        }
+        #restartBtn:hover {
+            background-color: #3e3e58;
+            border-color: #00ff00;
+        }
+        #radarCanvas {
+            display: block;
+            background-color: #101018;
+            border: 1px solid #333;
+            max-width: 100%;
+            height: auto;
+        }
+        #gameContainer {
+            position: relative;
+            border: 1px solid #333;
+            border-top: none;
+            overflow: hidden;
+            max-width: 100%;
+        }
+        #gameCanvas {
+            display: block;
+            background-color: #000010;
+            max-width: 100%;
+            height: auto;
+        }
+        .controls-info {
+            margin-top: 14px;
+            font-size: 13px;
+            text-align: center;
+            color: #ccc;
+            line-height: 1.5;
+        }
+    </style>
+</head>
+<body>
+    <div id="uiContainer">
+        <div class="hud-stats">
+            <div>Score: <span id="score">00000</span></div>
+            <div>Lives: <span id="lives">3</span></div>
+            <div>Saved: <span id="saved">0</span></div>
+        </div>
+        <button id="restartBtn" type="button">Restart</button>
+    </div>
+    <canvas id="radarCanvas" width="800" height="50"></canvas>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="800" height="400"></canvas>
+    </div>
+    <div class="controls-info">
+        Controls: Left/Right Arrows (Thrust) | A / Up Arrow (Up) | Z / Down Arrow (Down) | Space (Fire) | X (Flip Direction) | R (Restart)
+    </div>
+
+    <script type="module">
+        import {
+            LEVEL_WIDTH,
+            LEVEL_HEIGHT,
+            PLAYER_COLOR,
+            HUMAN_HEAD_RADIUS,
+            HUMAN_BODY_HEIGHT,
+            HUMAN_LEG_LENGTH,
+            HUMAN_ARM_LENGTH,
+            HUMAN_WIDTH,
+            HUMAN_COLOR,
+            GORGON_WIDTH,
+            GORGON_COLOR,
+            PELLET_SIZE,
+            LASER_WIDTH,
+            MOUNTAIN_LAYERS,
+            GROUND_HEIGHT,
+            wrapValue,
+            GorgonGame
+        } from './gorgon-engine.js';
+
+        const gameCanvas = document.getElementById('gameCanvas');
+        const gameCtx = gameCanvas.getContext('2d');
+        const radarCanvas = document.getElementById('radarCanvas');
+        const radarCtx = radarCanvas.getContext('2d');
+
+        const scoreDisplay = document.getElementById('score');
+        const livesDisplay = document.getElementById('lives');
+        const savedDisplay = document.getElementById('saved');
+        const restartBtn = document.getElementById('restartBtn');
+
+        const game = new GorgonGame({
+            viewportWidth: gameCanvas.width,
+            viewportHeight: gameCanvas.height
+        });
+        window.__GORGON_GAME__ = game;
+
+        const heldKeys = {
+            ArrowLeft: false,
+            ArrowRight: false,
+            ArrowUp: false,
+            ArrowDown: false,
+            a: false,
+            z: false
+        };
+        let fireQueued = false;
+        let flipQueued = false;
+
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                heldKeys[e.key] = true;
+                e.preventDefault();
+            } else if (e.key === 'a' || e.key === 'A') {
+                heldKeys.a = true;
+            } else if (e.key === 'z' || e.key === 'Z') {
+                heldKeys.z = true;
+            } else if (e.key === ' ' || e.key === 'Spacebar') {
+                fireQueued = true;
+                e.preventDefault();
+            } else if (e.key === 'x' || e.key === 'X') {
+                flipQueued = true;
+            } else if ((e.key === 'r' || e.key === 'R') || (game.gameOver && e.key === 'Enter')) {
+                restartGame();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                heldKeys[e.key] = false;
+            } else if (e.key === 'a' || e.key === 'A') {
+                heldKeys.a = false;
+            } else if (e.key === 'z' || e.key === 'Z') {
+                heldKeys.z = false;
+            }
+        });
+
+        function restartGame() {
+            fireQueued = false;
+            flipQueued = false;
+            game.reset();
+            updateUI();
+        }
+
+        restartBtn.addEventListener('click', restartGame);
+
+        function updateUI() {
+            scoreDisplay.textContent = game.score.toString().padStart(5, '0');
+            livesDisplay.textContent = String(game.lives);
+            savedDisplay.textContent = String(game.humansSaved);
+        }
+
+        function getWrappedScreenPositions(worldX) {
+            const baseX = wrapValue(worldX - game.cameraX, LEVEL_WIDTH);
+            return [baseX, baseX - LEVEL_WIDTH, baseX + LEVEL_WIDTH];
+        }
+
+        function drawPlayer() {
+            const player = game.player;
+            // Blink during brief post-respawn invulnerability
+            if (game.invulnerableFrames > 0 && Math.floor(game.invulnerableFrames / 5) % 2 === 0) {
+                return;
+            }
+
+            const fuselageHeight = 8;
+            const fuselageWidth = player.width * 0.9;
+            const wingTriangleBase = player.width;
+            const wingTriangleHeight = player.height * 1.2;
+            const tailWidth = player.width * 0.3;
+            const tailHeight = fuselageHeight * 0.8;
+
+            const drawPositions = getWrappedScreenPositions(player.x);
+            for (const currentScreenX of drawPositions) {
+                if (currentScreenX > gameCanvas.width + player.width || currentScreenX < -player.width * 2) {
+                    continue;
+                }
+
+                gameCtx.save();
+                // Align polygon center with the logical bounding box center
+                gameCtx.translate(currentScreenX + player.width / 2, player.y + player.height / 2);
+                if (player.direction === -1) {
+                    gameCtx.scale(-1, 1);
+                }
+
+                gameCtx.fillStyle = player.color;
+                gameCtx.strokeStyle = '#333';
+                gameCtx.lineWidth = 1;
+
+                // Main fuselage
+                gameCtx.beginPath();
+                gameCtx.rect(-fuselageWidth / 2, -fuselageHeight / 2, fuselageWidth, fuselageHeight);
+                gameCtx.fill();
+                gameCtx.stroke();
+
+                // Swept wing triangle
+                gameCtx.beginPath();
+                gameCtx.moveTo(fuselageWidth * 0.4, -fuselageHeight / 2);
+                gameCtx.lineTo(-wingTriangleBase / 2, -fuselageHeight / 2 - wingTriangleHeight * 0.3);
+                gameCtx.lineTo(-wingTriangleBase / 2, -fuselageHeight / 2 + wingTriangleHeight * 0.7);
+                gameCtx.closePath();
+                gameCtx.fill();
+                gameCtx.stroke();
+
+                // Rear engine/tail
+                gameCtx.beginPath();
+                gameCtx.rect(-fuselageWidth / 2 - tailWidth, -tailHeight / 2, tailWidth, tailHeight);
+                gameCtx.fillStyle = '#AAAAAA';
+                gameCtx.fill();
+                gameCtx.stroke();
+
+                gameCtx.restore();
+            }
+        }
+
+        function drawEntities(entities, drawFn, entityWidth) {
+            for (const entity of entities) {
+                const drawPositions = getWrappedScreenPositions(entity.x);
+                for (const currentScreenX of drawPositions) {
+                    if (currentScreenX > gameCanvas.width + entityWidth || currentScreenX < -entityWidth * 2) {
+                        continue;
+                    }
+                    drawFn(entity, currentScreenX, entity.y);
+                }
+            }
+        }
+
+        function drawSingleLaser(laser, screenX, screenY) {
+            gameCtx.fillStyle = laser.color;
+            gameCtx.fillRect(screenX, screenY, laser.width, laser.height);
+        }
+
+        function drawSingleHuman(human, screenX, screenY) {
+            gameCtx.strokeStyle = human.color;
+            gameCtx.lineWidth = 2;
+
+            // Head
+            gameCtx.beginPath();
+            gameCtx.arc(screenX + HUMAN_HEAD_RADIUS, screenY + HUMAN_HEAD_RADIUS, HUMAN_HEAD_RADIUS, 0, Math.PI * 2);
+            gameCtx.stroke();
+
+            // Torso
+            const bodyTopY = screenY + HUMAN_HEAD_RADIUS * 2;
+            const bodyBottomY = bodyTopY + HUMAN_BODY_HEIGHT;
+            const bodyCenterX = screenX + HUMAN_HEAD_RADIUS;
+            gameCtx.beginPath();
+            gameCtx.moveTo(bodyCenterX, bodyTopY);
+            gameCtx.lineTo(bodyCenterX, bodyBottomY);
+            gameCtx.stroke();
+
+            // Legs
+            gameCtx.beginPath();
+            gameCtx.moveTo(bodyCenterX, bodyBottomY);
+            gameCtx.lineTo(bodyCenterX - HUMAN_LEG_LENGTH / 2, bodyBottomY + HUMAN_LEG_LENGTH);
+            gameCtx.moveTo(bodyCenterX, bodyBottomY);
+            gameCtx.lineTo(bodyCenterX + HUMAN_LEG_LENGTH / 2, bodyBottomY + HUMAN_LEG_LENGTH);
+            gameCtx.stroke();
+
+            // Arms
+            const armY = bodyTopY + HUMAN_BODY_HEIGHT / 3;
+            gameCtx.beginPath();
+            gameCtx.moveTo(bodyCenterX, armY);
+            gameCtx.lineTo(bodyCenterX - HUMAN_ARM_LENGTH, armY - HUMAN_ARM_LENGTH / 2);
+            gameCtx.moveTo(bodyCenterX, armY);
+            gameCtx.lineTo(bodyCenterX + HUMAN_ARM_LENGTH, armY - HUMAN_ARM_LENGTH / 2);
+            gameCtx.stroke();
+        }
+
+        function drawSingleGorgon(gorgon, screenX, screenY) {
+            gameCtx.fillStyle = gorgon.color;
+            const w = gorgon.width;
+            const h = gorgon.height;
+
+            gameCtx.beginPath();
+            gameCtx.moveTo(screenX + w / 2, screenY);
+            gameCtx.lineTo(screenX + w, screenY + h / 2);
+            gameCtx.lineTo(screenX + w / 2, screenY + h);
+            gameCtx.lineTo(screenX, screenY + h / 2);
+            gameCtx.closePath();
+            gameCtx.fill();
+
+            // Eyes
+            gameCtx.fillStyle = 'yellow';
+            gameCtx.fillRect(screenX + w / 4, screenY + h / 4, 3, 3);
+            gameCtx.fillRect(screenX + w - w / 4 - 3, screenY + h / 4, 3, 3);
+        }
+
+        function drawSinglePellet(pellet, screenX, screenY) {
+            gameCtx.fillStyle = pellet.color;
+            gameCtx.beginPath();
+            gameCtx.arc(screenX + pellet.size / 2, screenY + pellet.size / 2, pellet.size, 0, Math.PI * 2);
+            gameCtx.fill();
+        }
+
+        function drawStars() {
+            for (const star of game.stars) {
+                const parallaxFactor = 0.1 + (star.size / 2) * 0.2;
+                const starScreenX = wrapValue(star.x - game.cameraX * parallaxFactor, LEVEL_WIDTH);
+
+                if (starScreenX < gameCanvas.width + star.size) {
+                    gameCtx.globalAlpha = star.opacity;
+                    gameCtx.fillStyle = '#FFFFFF';
+                    gameCtx.fillRect(starScreenX, star.y, star.size, star.size);
+                }
+            }
+            gameCtx.globalAlpha = 1.0;
+        }
+
+        function drawTerrain() {
+            for (let i = MOUNTAIN_LAYERS - 1; i >= 0; i--) {
+                const layer = game.mountains[i];
+                const parallaxFactor = 0.2 + i * 0.25;
+                // Wrap effective camera offset so terrain stays continuous across infinite laps
+                const layerEffectiveCamX = wrapValue(game.cameraX * parallaxFactor, LEVEL_WIDTH);
+
+                const baseGrey = 30 + i * 25;
+                gameCtx.fillStyle = `rgb(${baseGrey}, ${baseGrey + 5 + i * 2}, ${baseGrey + 10 + i * 5})`;
+
+                for (const offsetX of [-LEVEL_WIDTH, 0, LEVEL_WIDTH]) {
+                    gameCtx.beginPath();
+                    gameCtx.moveTo(offsetX - layerEffectiveCamX - 100, LEVEL_HEIGHT);
+                    for (const peak of layer) {
+                        const peakBaseX = peak.x + offsetX - layerEffectiveCamX;
+                        gameCtx.lineTo(peakBaseX, LEVEL_HEIGHT - peak.height);
+                        gameCtx.lineTo(peakBaseX + peak.width / 2, LEVEL_HEIGHT - peak.height * (0.7 - i * 0.05));
+                        gameCtx.lineTo(peakBaseX + peak.width, LEVEL_HEIGHT - peak.height);
+                    }
+                    gameCtx.lineTo(LEVEL_WIDTH + offsetX - layerEffectiveCamX + 100, LEVEL_HEIGHT);
+                    gameCtx.closePath();
+                    gameCtx.fill();
+                }
+            }
+
+            // Foreground surface strip
+            gameCtx.fillStyle = '#181510';
+            gameCtx.fillRect(0, game.groundY, gameCanvas.width, LEVEL_HEIGHT - game.groundY);
+        }
+
+        function drawRadar() {
+            radarCtx.clearRect(0, 0, radarCanvas.width, radarCanvas.height);
+            const radarScaleX = radarCanvas.width / LEVEL_WIDTH;
+            const radarScaleY = radarCanvas.height / LEVEL_HEIGHT;
+
+            radarCtx.fillStyle = '#101018';
+            radarCtx.fillRect(0, 0, radarCanvas.width, radarCanvas.height);
+
+            // Player blip
+            radarCtx.fillStyle = PLAYER_COLOR;
+            radarCtx.fillRect(game.player.x * radarScaleX - 1.5, game.player.y * radarScaleY - 1.5, 3, 3);
+
+            // Human blips
+            radarCtx.fillStyle = HUMAN_COLOR;
+            for (const h of game.humans) {
+                radarCtx.fillRect(h.x * radarScaleX - 1, h.y * radarScaleY - 1, 2, 2);
+            }
+
+            // Gorgon blips
+            radarCtx.fillStyle = GORGON_COLOR;
+            for (const g of game.gorgons) {
+                radarCtx.fillRect(g.x * radarScaleX - 1, g.y * radarScaleY - 1, 2, 2);
+            }
+
+            // Wrapping viewport box
+            radarCtx.strokeStyle = '#FFFFFF';
+            radarCtx.lineWidth = 1;
+            const viewX = wrapValue(game.cameraX, LEVEL_WIDTH) * radarScaleX;
+            const viewWidth = gameCanvas.width * radarScaleX;
+
+            radarCtx.strokeRect(viewX, 0, viewWidth, radarCanvas.height);
+            if (viewX + viewWidth > radarCanvas.width) {
+                radarCtx.strokeRect(viewX - radarCanvas.width, 0, viewWidth, radarCanvas.height);
+            }
+        }
+
+        function drawGameOverOverlay() {
+            gameCtx.fillStyle = 'rgba(0, 0, 0, 0.78)';
+            gameCtx.fillRect(gameCanvas.width / 4, gameCanvas.height / 2 - 52, gameCanvas.width / 2, 108);
+            gameCtx.strokeStyle = '#ff4444';
+            gameCtx.lineWidth = 2;
+            gameCtx.strokeRect(gameCanvas.width / 4, gameCanvas.height / 2 - 52, gameCanvas.width / 2, 108);
+
+            gameCtx.textAlign = 'center';
+            gameCtx.font = "bold 28px 'Courier New', monospace";
+            gameCtx.fillStyle = '#ff4444';
+            gameCtx.fillText('GAME OVER', gameCanvas.width / 2, gameCanvas.height / 2 - 14);
+
+            gameCtx.font = "bold 18px 'Courier New', monospace";
+            gameCtx.fillStyle = '#ffffff';
+            gameCtx.fillText(`Final Score: ${game.score}`, gameCanvas.width / 2, gameCanvas.height / 2 + 16);
+
+            gameCtx.font = "13px 'Courier New', monospace";
+            gameCtx.fillStyle = '#00ffff';
+            gameCtx.fillText('Press R or Click Restart', gameCanvas.width / 2, gameCanvas.height / 2 + 42);
+        }
+
+        function gameLoop(timestamp) {
+            const input = {
+                left: heldKeys.ArrowLeft,
+                right: heldKeys.ArrowRight,
+                up: heldKeys.a || heldKeys.ArrowUp,
+                down: heldKeys.z || heldKeys.ArrowDown,
+                fire: fireQueued,
+                flip: flipQueued
+            };
+            fireQueued = false;
+            flipQueued = false;
+
+            game.step(input, timestamp || performance.now());
+            updateUI();
+
+            gameCtx.clearRect(0, 0, gameCanvas.width, gameCanvas.height);
+            drawStars();
+            drawTerrain();
+
+            drawEntities(game.humans, drawSingleHuman, HUMAN_WIDTH);
+            drawEntities(game.gorgons, drawSingleGorgon, GORGON_WIDTH);
+            drawEntities(game.pellets, drawSinglePellet, PELLET_SIZE);
+            drawEntities(game.lasers, drawSingleLaser, LASER_WIDTH);
+            drawPlayer();
+            drawRadar();
+
+            if (game.gameOver) {
+                drawGameOverOverlay();
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        updateUI();
+        requestAnimationFrame(gameLoop);
+    </script>
+</body>
+</html>

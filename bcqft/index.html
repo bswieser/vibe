@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Thor's Patrol — Quest for Tires</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Press Start 2P', monospace;
+            background-color: #242428;
+            color: #fff;
+            padding: 12px;
+            user-select: none;
+        }
+
+        #gameContainer {
+            width: 800px;
+            max-width: 100%;
+            height: 450px;
+            border: 2px solid #000;
+            position: relative;
+            overflow: hidden;
+            background: linear-gradient(to bottom, #63bdd4 0%, #8cd6e3 75%, #b8e8ef 100%);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+            border-radius: 10px;
+        }
+
+        #sky {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            overflow: hidden;
+            pointer-events: none;
+        }
+
+        .cloud {
+            position: absolute;
+            opacity: 0.9;
+        }
+
+        #mountainsContainer {
+            width: 1600px;
+            height: 150px;
+            position: absolute;
+            bottom: 60px;
+            left: 0;
+            display: flex;
+            pointer-events: none;
+        }
+
+        .mountainSvgWrapper {
+            width: 800px;
+            height: 100%;
+        }
+
+        .mountainSvgWrapper svg {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        #ground {
+            width: 100%;
+            height: 60px;
+            background-color: #8B4513;
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            border-top: 5px solid #5c2d0b;
+        }
+
+        #playerContainer {
+            width: 60px;
+            height: 75px;
+            position: absolute;
+            left: 70px;
+            z-index: 4;
+        }
+
+        #playerContainer.ducking {
+            height: 42px;
+        }
+
+        #playerContainer svg,
+        #fallenThorBody svg,
+        #bouncingWheel svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        #fallenThorBody,
+        #bouncingWheel {
+            position: absolute;
+            display: none;
+            z-index: 5;
+        }
+
+        #fallenThorBody {
+            width: 50px;
+            height: 45px;
+        }
+
+        #bouncingWheel {
+            width: 24px;
+            height: 24px;
+        }
+
+        .obstacle {
+            position: absolute;
+            z-index: 3;
+        }
+
+        .obstacle svg {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        #uiContainer {
+            position: absolute;
+            top: 12px;
+            left: 14px;
+            right: 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: #fff;
+            text-shadow: 2px 2px 0 #000;
+            z-index: 10;
+            gap: 12px;
+        }
+
+        #score { font-size: 18px; }
+        #highScore { font-size: 13px; color: #ffe066; }
+        #speedDisplay { font-size: 14px; }
+
+        #gameOverMessage {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #FF4136;
+            text-align: center;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            background-color: rgba(0, 0, 0, 0.82);
+            padding: 24px 32px;
+            border-radius: 10px;
+            border: 3px solid #FF4136;
+            z-index: 100;
+            min-width: 300px;
+        }
+
+        #gameOverMessage h2 {
+            margin: 0;
+            font-size: 26px;
+        }
+
+        #gameOverReason {
+            margin: 0;
+            font-size: 12px;
+            color: #ffd166;
+        }
+
+        #finalScore {
+            margin: 4px 0 8px 0;
+            font-size: 15px;
+            color: #fff;
+        }
+
+        #restartButton {
+            font-family: 'Press Start 2P', monospace;
+            font-size: 15px;
+            padding: 12px 22px;
+            background-color: #2ECC40;
+            color: white;
+            border: 2px solid #111;
+            border-radius: 6px;
+            cursor: pointer;
+            box-shadow: 0 4px #1d8a2b;
+            transition: transform 0.1s ease, background-color 0.1s ease;
+        }
+
+        #restartButton:hover { background-color: #3D9970; }
+        #restartButton:active {
+            box-shadow: 0 2px #1d8a2b;
+            transform: translateY(2px);
+        }
+
+        #controlsContainer {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-top: 14px;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .control-button {
+            font-family: 'Press Start 2P', monospace;
+            font-size: 16px;
+            padding: 12px 18px;
+            background-color: #4A4A4A;
+            color: white;
+            border: 2px solid #222;
+            border-radius: 8px;
+            cursor: pointer;
+            box-shadow: 0 4px #000;
+            transition: transform 0.1s ease, background-color 0.1s ease;
+            min-width: 64px;
+            text-align: center;
+        }
+
+        .control-button:hover { background-color: #666; }
+        .control-button:active,
+        .control-button.pressed {
+            box-shadow: 0 2px #000;
+            transform: translateY(2px);
+            background-color: #6b6b6b;
+        }
+
+        #hintBar {
+            margin-top: 10px;
+            font-size: 10px;
+            color: #bbb;
+            text-align: center;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+<body>
+
+<div id="gameContainer" role="application" aria-label="Thor's Patrol Game">
+    <div id="sky"></div>
+    <div id="mountainsContainer">
+        <div class="mountainSvgWrapper" id="mountain1"></div>
+        <div class="mountainSvgWrapper" id="mountain2"></div>
+    </div>
+    <div id="ground"></div>
+    <div id="playerContainer"></div>
+    <div id="fallenThorBody"></div>
+    <div id="bouncingWheel"></div>
+    <div id="obstaclesContainer"></div>
+    <div id="uiContainer">
+        <div id="score">Score: 0</div>
+        <div id="highScore">Best: 0</div>
+        <div id="speedDisplay">Speed: 3.50</div>
+    </div>
+    <div id="gameOverMessage">
+        <h2>GAME OVER!</h2>
+        <p id="gameOverReason"></p>
+        <p id="finalScore">Your Score: 0</p>
+        <button id="restartButton" type="button">Restart</button>
+    </div>
+</div>
+
+<div id="controlsContainer">
+    <button id="slowDownButton" class="control-button" type="button" title="Slow Down (Left Arrow)">&larr;</button>
+    <button id="jumpButton" class="control-button" type="button" title="Jump (Space / Up / W)">&uarr;</button>
+    <button id="duckButton" class="control-button" type="button" title="Duck (Down Arrow / S)">&darr;</button>
+    <button id="speedUpButton" class="control-button" type="button" title="Speed Up (Right Arrow)">&rarr;</button>
+</div>
+<div id="hintBar">
+    [SPACE / &uarr; / W] Jump &nbsp;|&nbsp; [&darr; / S] Duck under branches &nbsp;|&nbsp; [&larr; / &rarr;] Adjust Speed &nbsp;|&nbsp; [R / ENTER] Restart
+</div>
+
+<script type="module">
+    import { BcqftEngine, SPEED_STEP } from './bcqft-engine.js';
+
+    const STORAGE_KEY = 'bcqft_high_score_v1';
+
+    function loadHighScore() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            return raw ? Math.max(0, parseInt(raw, 10) || 0) : 0;
+        } catch {
+            return 0;
+        }
+    }
+
+    function saveHighScore(val) {
+        try {
+            localStorage.setItem(STORAGE_KEY, String(val));
+        } catch {}
+    }
+
+    // DOM references
+    const sky = document.getElementById('sky');
+    const mountainsContainer = document.getElementById('mountainsContainer');
+    const mountain1Wrapper = document.getElementById('mountain1');
+    const mountain2Wrapper = document.getElementById('mountain2');
+    const playerContainer = document.getElementById('playerContainer');
+    const fallenThorBodyContainer = document.getElementById('fallenThorBody');
+    const bouncingWheelContainer = document.getElementById('bouncingWheel');
+    const obstaclesContainer = document.getElementById('obstaclesContainer');
+    const scoreDisplay = document.getElementById('score');
+    const highScoreDisplay = document.getElementById('highScore');
+    const speedDisplay = document.getElementById('speedDisplay');
+    const gameOverMessage = document.getElementById('gameOverMessage');
+    const gameOverReasonEl = document.getElementById('gameOverReason');
+    const finalScoreDisplay = document.getElementById('finalScore');
+    const restartButton = document.getElementById('restartButton');
+    const jumpButton = document.getElementById('jumpButton');
+    const duckButton = document.getElementById('duckButton');
+    const slowDownButton = document.getElementById('slowDownButton');
+    const speedUpButton = document.getElementById('speedUpButton');
+
+    // Distinct 4-frame pedaling animation (fixed duplicate frames from bcqft1.htm) + rotating stone wheel spokes
+    const playerSVGFrames = [
+        `<svg viewBox="0 0 60 75" preserveAspectRatio="xMidYMid meet">
+            <circle cx="30" cy="60" r="12" fill="#808080" stroke="#505050" stroke-width="2.5"/>
+            <line x1="30" y1="49" x2="30" y2="71" stroke="#5c5c5c" stroke-width="1.5"/>
+            <circle cx="30" cy="60" r="4" fill="#505050"/>
+            <line x1="30" y1="20" x2="30" y2="50" stroke="#A0522D" stroke-width="5"/>
+            <circle cx="30" cy="15" r="10" fill="#FFDAB9" stroke="#A0522D" stroke-width="2"/>
+            <polygon points="25,5 35,5 38,12 22,12" fill="#3B240B"/>
+            <circle cx="35" cy="13" r="1.5" fill="black"/>
+            <line x1="30" y1="50" x2="39" y2="63" stroke="#A0522D" stroke-width="4"/>
+            <line x1="30" y1="50" x2="23" y2="53" stroke="#7a3b1e" stroke-width="4"/>
+        </svg>`,
+        `<svg viewBox="0 0 60 75" preserveAspectRatio="xMidYMid meet">
+            <circle cx="30" cy="60" r="12" fill="#808080" stroke="#505050" stroke-width="2.5"/>
+            <line x1="22" y1="52" x2="38" y2="68" stroke="#5c5c5c" stroke-width="1.5"/>
+            <circle cx="30" cy="60" r="4" fill="#505050"/>
+            <line x1="30" y1="20" x2="30" y2="50" stroke="#A0522D" stroke-width="5"/>
+            <circle cx="30" cy="15" r="10" fill="#FFDAB9" stroke="#A0522D" stroke-width="2"/>
+            <polygon points="25,5 35,5 38,12 22,12" fill="#3B240B"/>
+            <circle cx="35" cy="13" r="1.5" fill="black"/>
+            <line x1="30" y1="50" x2="21" y2="58" stroke="#A0522D" stroke-width="4"/>
+            <line x1="30" y1="50" x2="38" y2="57" stroke="#7a3b1e" stroke-width="4"/>
+        </svg>`,
+        `<svg viewBox="0 0 60 75" preserveAspectRatio="xMidYMid meet">
+            <circle cx="30" cy="60" r="12" fill="#808080" stroke="#505050" stroke-width="2.5"/>
+            <line x1="19" y1="60" x2="41" y2="60" stroke="#5c5c5c" stroke-width="1.5"/>
+            <circle cx="30" cy="60" r="4" fill="#505050"/>
+            <line x1="30" y1="20" x2="30" y2="50" stroke="#A0522D" stroke-width="5"/>
+            <circle cx="30" cy="15" r="10" fill="#FFDAB9" stroke="#A0522D" stroke-width="2"/>
+            <polygon points="25,5 35,5 38,12 22,12" fill="#3B240B"/>
+            <circle cx="35" cy="13" r="1.5" fill="black"/>
+            <line x1="30" y1="50" x2="22" y2="63" stroke="#A0522D" stroke-width="4"/>
+            <line x1="30" y1="50" x2="38" y2="53" stroke="#7a3b1e" stroke-width="4"/>
+        </svg>`,
+        `<svg viewBox="0 0 60 75" preserveAspectRatio="xMidYMid meet">
+            <circle cx="30" cy="60" r="12" fill="#808080" stroke="#505050" stroke-width="2.5"/>
+            <line x1="22" y1="68" x2="38" y2="52" stroke="#5c5c5c" stroke-width="1.5"/>
+            <circle cx="30" cy="60" r="4" fill="#505050"/>
+            <line x1="30" y1="20" x2="30" y2="50" stroke="#A0522D" stroke-width="5"/>
+            <circle cx="30" cy="15" r="10" fill="#FFDAB9" stroke="#A0522D" stroke-width="2"/>
+            <polygon points="25,5 35,5 38,12 22,12" fill="#3B240B"/>
+            <circle cx="35" cy="13" r="1.5" fill="black"/>
+            <line x1="30" y1="50" x2="38" y2="58" stroke="#A0522D" stroke-width="4"/>
+            <line x1="30" y1="50" x2="21" y2="57" stroke="#7a3b1e" stroke-width="4"/>
+        </svg>`
+    ];
+
+    // Crouching Thor SVG (restored ducking mechanic from bcqft.htm)
+    const playerDuckSVG = `<svg viewBox="0 0 60 42" preserveAspectRatio="xMidYMid meet">
+        <circle cx="30" cy="28" r="12" fill="#808080" stroke="#505050" stroke-width="2.5"/>
+        <circle cx="30" cy="28" r="4" fill="#505050"/>
+        <line x1="22" y1="15" x2="38" y2="18" stroke="#A0522D" stroke-width="5"/>
+        <circle cx="44" cy="13" r="9" fill="#FFDAB9" stroke="#A0522D" stroke-width="2"/>
+        <polygon points="39,4 49,4 52,10 36,10" fill="#3B240B"/>
+        <circle cx="48" cy="12" r="1.5" fill="black"/>
+        <line x1="24" y1="18" x2="28" y2="30" stroke="#A0522D" stroke-width="4"/>
+    </svg>`;
+
+    const fallenThorBodySVG = `<svg viewBox="0 0 50 45" preserveAspectRatio="xMidYMid meet">
+        <line x1="25" y1="5" x2="25" y2="35" stroke="#A0522D" stroke-width="5"/>
+        <circle cx="25" cy="10" r="10" fill="#FFDAB9" stroke="#A0522D" stroke-width="2"/>
+        <polygon points="20,0 30,0 33,7 17,7" fill="#3B240B"/>
+        <circle cx="29" cy="8" r="1.5" fill="black"/>
+        <line x1="25" y1="20" x2="15" y2="15" stroke="#A0522D" stroke-width="4"/>
+        <line x1="25" y1="20" x2="35" y2="15" stroke="#A0522D" stroke-width="4"/>
+        <line x1="25" y1="35" x2="18" y2="43" stroke="#A0522D" stroke-width="4"/>
+        <line x1="25" y1="35" x2="32" y2="43" stroke="#A0522D" stroke-width="4"/>
+    </svg>`;
+
+    const bouncingWheelSVG = `<svg viewBox="0 0 24 24" preserveAspectRatio="xMidYMid meet">
+        <circle cx="12" cy="12" r="10.5" fill="#808080" stroke="#505050" stroke-width="2.5"/>
+        <line x1="12" y1="2" x2="12" y2="22" stroke="#5c5c5c" stroke-width="1.5"/>
+        <circle cx="12" cy="12" r="3" fill="#505050"/>
+    </svg>`;
+
+    const rockSVG = `<svg viewBox="0 0 50 50" preserveAspectRatio="xMidYMid meet">
+        <polygon points="5,45 15,10 25,5 35,10 45,45 30,50 20,50" fill="#696969" stroke="#404040" stroke-width="2"/>
+    </svg>`;
+
+    const cactusSVG = `<svg viewBox="0 0 40 60" preserveAspectRatio="xMidYMid meet">
+        <rect x="15" y="15" width="10" height="45" fill="#228B22" stroke="#006400" stroke-width="1"/>
+        <rect x="5" y="25" width="10" height="15" fill="#228B22" stroke="#006400" stroke-width="1" transform="rotate(-30 10 32.5)"/>
+        <rect x="25" y="20" width="10" height="15" fill="#228B22" stroke="#006400" stroke-width="1" transform="rotate(30 30 27.5)"/>
+    </svg>`;
+
+    const pitSVG = (width) => `<svg viewBox="0 0 ${width} 60" preserveAspectRatio="none">
+        <path d="M0,0 L0,50 C${width * 0.25},60 ${width * 0.75},60 ${width},50 L${width},0 Z" fill="#5c2d0b" stroke="#3b1b05" stroke-width="1.5"/>
+        <path d="M3,3 L3,48 C${width * 0.3},55 ${width * 0.7},55 ${width - 3},48 L${width - 3},3 Z" fill="#1e0e04" opacity="0.85"/>
+    </svg>`;
+
+    const branchSVG = (width) => `<svg viewBox="0 0 ${width} 26" preserveAspectRatio="none">
+        <rect x="0" y="7" width="${width}" height="12" rx="6" fill="#6B3E16" stroke="#3E220A" stroke-width="2"/>
+        <ellipse cx="${width * 0.22}" cy="6" rx="12" ry="5" fill="#2E7D32"/>
+        <ellipse cx="${width * 0.55}" cy="5" rx="14" ry="5" fill="#388E3C"/>
+        <ellipse cx="${width * 0.82}" cy="7" rx="11" ry="5" fill="#2E7D32"/>
+    </svg>`;
+
+    const cloudSVGs = [
+        `<svg viewBox="0 0 100 60" width="120" height="72"><circle cx="25" cy="35" r="15" fill="white" opacity="0.85"/><circle cx="50" cy="30" r="20" fill="white" opacity="0.85"/><circle cx="75" cy="40" r="18" fill="white" opacity="0.85"/></svg>`,
+        `<svg viewBox="0 0 120 70" width="150" height="90"><circle cx="30" cy="40" r="20" fill="white" opacity="0.85"/><circle cx="60" cy="30" r="25" fill="white" opacity="0.85"/><circle cx="90" cy="45" r="22" fill="white" opacity="0.85"/><circle cx="45" cy="50" r="15" fill="white" opacity="0.85"/></svg>`
+    ];
+
+    const tileableMountainSVG = `<svg width="800" height="150" viewBox="0 0 800 150" preserveAspectRatio="none">
+        <path d="M0,100 C100,50 150,30 250,80 S350,130 400,100 S500,20 550,60 S650,120 700,90 L800,100 L800,150 L0,150 Z" fill="#a9a9a9" opacity="0.7"/>
+        <path d="M0,120 C80,80 130,70 220,100 S320,140 380,120 S480,50 530,80 S630,130 680,110 L800,120 L800,150 L0,150 Z" fill="#808080" opacity="0.5" transform="translate(0, 5)"/>
+    </svg>`;
+
+    // Initialize static SVGs
+    mountain1Wrapper.innerHTML = tileableMountainSVG;
+    mountain2Wrapper.innerHTML = tileableMountainSVG;
+    fallenThorBodyContainer.innerHTML = fallenThorBodySVG;
+    bouncingWheelContainer.innerHTML = bouncingWheelSVG;
+
+    const engine = new BcqftEngine({ highScore: loadHighScore() });
+    // Expose engine for automated smoke testing / debugging
+    window.__bcqftEngine = engine;
+
+    const obstacleEls = new Map();
+    const cloudEls = new Map();
+    let lastRenderedPlayerKey = '';
+    let lastSavedHighScore = engine.highScore;
+    let lastFrameTime = 0;
+
+    function syncDOM() {
+        const s = engine.getSnapshot();
+
+        // HUD
+        scoreDisplay.textContent = `Score: ${s.score}`;
+        highScoreDisplay.textContent = `Best: ${s.highScore}`;
+        speedDisplay.textContent = `Speed: ${s.speed.toFixed(2)}`;
+        if (s.highScore > lastSavedHighScore) {
+            lastSavedHighScore = s.highScore;
+            saveHighScore(s.highScore);
+        }
+
+        // Mountains
+        mountainsContainer.style.transform = `translateX(${s.mountainsX}px)`;
+
+        // Clouds
+        const activeCloudIds = new Set();
+        for (const c of s.clouds) {
+            activeCloudIds.add(c.id);
+            let el = cloudEls.get(c.id);
+            if (!el) {
+                el = document.createElement('div');
+                el.className = 'cloud';
+                el.innerHTML = cloudSVGs[c.variant];
+                sky.appendChild(el);
+                cloudEls.set(c.id, el);
+            }
+            el.style.left = `${c.x}px`;
+            el.style.top = `${c.y}px`;
+        }
+        for (const [id, el] of cloudEls.entries()) {
+            if (!activeCloudIds.has(id)) {
+                el.remove();
+                cloudEls.delete(id);
+            }
+        }
+
+        // Obstacles
+        const activeObsIds = new Set();
+        for (const o of s.obstacles) {
+            activeObsIds.add(o.id);
+            let el = obstacleEls.get(o.id);
+            if (!el) {
+                el = document.createElement('div');
+                el.className = `obstacle ${o.type}`;
+                el.style.width = `${o.width}px`;
+                el.style.height = `${o.height}px`;
+                if (o.type === 'rock') el.innerHTML = rockSVG;
+                else if (o.type === 'cactus') el.innerHTML = cactusSVG;
+                else if (o.type === 'pit') el.innerHTML = pitSVG(o.width);
+                else el.innerHTML = branchSVG(o.width);
+                obstaclesContainer.appendChild(el);
+                obstacleEls.set(o.id, el);
+            }
+            el.style.left = `${o.x}px`;
+            el.style.bottom = `${o.y}px`;
+        }
+        for (const [id, el] of obstacleEls.entries()) {
+            if (!activeObsIds.has(id)) {
+                el.remove();
+                obstacleEls.delete(id);
+            }
+        }
+
+        // Player
+        if (s.running) {
+            playerContainer.style.display = 'block';
+            playerContainer.classList.toggle('ducking', s.player.isDucking);
+            playerContainer.style.bottom = `${s.player.y + s.player.bounceOffset}px`;
+            const key = s.player.isDucking ? 'duck' : `f${s.player.animFrame}`;
+            if (key !== lastRenderedPlayerKey) {
+                playerContainer.innerHTML = s.player.isDucking ? playerDuckSVG : playerSVGFrames[s.player.animFrame];
+                lastRenderedPlayerKey = key;
+            }
+        } else {
+            playerContainer.style.display = 'none';
+        }
+
+        // Death animation entities
+        if (s.fallenThor.active) {
+            fallenThorBodyContainer.style.display = 'block';
+            fallenThorBodyContainer.style.left = `${s.fallenThor.x}px`;
+            fallenThorBodyContainer.style.bottom = `${s.fallenThor.y}px`;
+            fallenThorBodyContainer.style.transform = `rotate(${s.fallenThor.angle}deg)`;
+        } else {
+            fallenThorBodyContainer.style.display = 'none';
+        }
+
+        if (s.bouncingWheel.active) {
+            bouncingWheelContainer.style.display = 'block';
+            bouncingWheelContainer.style.left = `${s.bouncingWheel.x}px`;
+            bouncingWheelContainer.style.bottom = `${s.bouncingWheel.y}px`;
+            bouncingWheelContainer.style.transform = `rotate(${s.bouncingWheel.rotation}deg)`;
+        } else {
+            bouncingWheelContainer.style.display = 'none';
+        }
+
+        // Game Over overlay
+        if (s.showGameOverModal) {
+            gameOverReasonEl.textContent = s.gameOverReason;
+            finalScoreDisplay.textContent = `Your Score: ${s.score}`;
+            gameOverMessage.style.display = 'flex';
+        } else {
+            gameOverMessage.style.display = 'none';
+        }
+    }
+
+    function restartGame() {
+        engine.reset();
+        lastRenderedPlayerKey = '';
+        syncDOM();
+    }
+
+    // Input bindings
+    document.addEventListener('keydown', (e) => {
+        if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+            e.preventDefault();
+        }
+        if (engine.running) {
+            if (e.key === ' ' || e.key === 'ArrowUp' || e.key.toLowerCase() === 'w') {
+                engine.jump();
+            } else if (e.key === 'ArrowDown' || e.key.toLowerCase() === 's') {
+                engine.setDucking(true);
+                duckButton.classList.add('pressed');
+            } else if (e.key === 'ArrowLeft') {
+                engine.adjustSpeed(-SPEED_STEP);
+            } else if (e.key === 'ArrowRight') {
+                engine.adjustSpeed(SPEED_STEP);
+            }
+        } else if (engine.showGameOverModal && (e.key === 'Enter' || e.key.toLowerCase() === 'r')) {
+            restartGame();
+        }
+    });
+
+    document.addEventListener('keyup', (e) => {
+        if (e.key === 'ArrowDown' || e.key.toLowerCase() === 's') {
+            engine.setDucking(false);
+            duckButton.classList.remove('pressed');
+        }
+    });
+
+    jumpButton.addEventListener('click', () => engine.jump());
+    slowDownButton.addEventListener('click', () => engine.adjustSpeed(-SPEED_STEP));
+    speedUpButton.addEventListener('click', () => engine.adjustSpeed(SPEED_STEP));
+
+    duckButton.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        engine.setDucking(true);
+        duckButton.classList.add('pressed');
+    });
+    const releaseDuck = () => {
+        engine.setDucking(false);
+        duckButton.classList.remove('pressed');
+    };
+    duckButton.addEventListener('pointerup', releaseDuck);
+    duckButton.addEventListener('pointerleave', releaseDuck);
+    duckButton.addEventListener('pointercancel', releaseDuck);
+
+    restartButton.addEventListener('click', restartGame);
+
+    function frame(timestamp) {
+        if (!lastFrameTime) lastFrameTime = timestamp;
+        const dt = timestamp - lastFrameTime;
+        lastFrameTime = timestamp;
+
+        engine.step(dt);
+        syncDOM();
+        requestAnimationFrame(frame);
+    }
+
+    syncDOM();
+    requestAnimationFrame(frame);
+</script>
+</body>
+</html>
