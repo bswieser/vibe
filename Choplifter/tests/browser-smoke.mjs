@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import { runBrowserSmoke } from '../../tests/cdp-harness.mjs';
+
+await runBrowserSmoke('/Choplifter/index.html', async ({ cdp }) => {
+    // 1. Verify canvas, minimap, HUD, and live game loop
+    const initial = await cdp.eval(`(() => {
+        const g = window.__choplifterGame;
+        return {
+            level: document.getElementById('currentLevelDisplay').textContent,
+            health: document.getElementById('chopperHealth').textContent,
+            targetTotal: document.getElementById('totalHostagesInLevelDisplay').textContent,
+            canvasW: document.getElementById('gameCanvas').width,
+            minimapW: document.getElementById('minimapCanvas').width,
+            frame0: g.gameFrame
+        };
+    })()`);
+    assert.equal(initial.level, '1');
+    assert.equal(initial.health, '100');
+    assert.equal(initial.targetTotal, '8');
+    assert.equal(initial.canvasW, 800);
+    assert.equal(initial.minimapW, 200);
+
+    // Wait for a few animation frames to confirm loop is ticking
+    await cdp.waitForCondition(`window.__choplifterGame.gameFrame > ${initial.frame0 + 3}`, 5000);
+
+    // 2. Test Rotate button, Fire button, and keyboard flight
+    const interacted = await cdp.eval(`(() => {
+        const g = window.__choplifterGame;
+        const startX = g.helicopter.worldX;
+        document.getElementById('btnRotate').click();
+        document.getElementById('btnFire').click();
+        // Also press ArrowRight via keyboard
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight', bubbles: true }));
+        for (let i = 0; i < 20; i++) g.step({ ArrowRight: true });
+        window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowRight', bubbles: true }));
+        const fired = g.firePlayerWeapon();
+        return {
+            movedRight: g.helicopter.worldX > startX,
+            orientationChanged: g.helicopter.logicalOrientation !== 2,
+            firedOk: Boolean(fired)
+        };
+    })()`);
+    assert.equal(interacted.movedRight, true, 'Helicopter should move right under ArrowRight thrust');
+    assert.equal(interacted.orientationChanged, true, 'Rotate button should change helicopter orientation');
+    assert.equal(interacted.firedOk, true, 'Firing weapon should spawn projectile');
+
+    // 3. Trigger Game Over overlay and verify Restart button restores Level 1 cleanly
+    await cdp.eval(`window.__choplifterGame.triggerGameOver('Test crash');`);
+    await cdp.waitForCondition(`document.getElementById('gameOverScreen').style.display === 'flex'`, 3000);
+    await cdp.eval(`document.getElementById('gameOverRestartButton').click()`);
+    const restarted = await cdp.eval(`({
+        gameOver: window.__choplifterGame.gameOver,
+        overlayDisplay: document.getElementById('gameOverScreen').style.display,
+        health: document.getElementById('chopperHealth').textContent
+    })`);
+    assert.equal(restarted.gameOver, false);
+    assert.equal(restarted.overlayDisplay, 'none');
+    assert.equal(restarted.health, '100');
+
+    console.log('PASS: Choplifter browser smoke test passed with 0 errors.');
+});

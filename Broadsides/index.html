@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Broadsides — Naval Combat</title>
+    <style>
+        :root {
+            --ocean-deep: #1e3a5f;
+            --ocean-surface: #7ec8e3;
+            --panel-bg: #0f2137;
+            --panel-border: #2a4a6e;
+            --text-main: #e8f1f8;
+            --text-muted: #9bb8d3;
+            --player-accent: #4f86f7;
+            --ai-accent: #e04f5f;
+            --gold: #f0b429;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            margin: 0;
+            padding: 16px;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: radial-gradient(circle at top, #18324f 0%, #0b1929 100%);
+            color: var(--text-main);
+        }
+
+        header {
+            width: 100%;
+            max-width: 800px;
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            margin-bottom: 10px;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 1.5rem;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: var(--gold);
+        }
+
+        .subtitle {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+
+        .stage {
+            position: relative;
+            width: 800px;
+            max-width: 100%;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
+            border: 2px solid var(--panel-border);
+        }
+
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: auto;
+            background: linear-gradient(180deg, #8fd3ea 0%, #6cbcd9 100%);
+        }
+
+        #gameOverMessage {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            min-width: 340px;
+            padding: 24px 28px;
+            border-radius: 12px;
+            background: rgba(11, 25, 41, 0.92);
+            border: 2px solid var(--gold);
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+            text-align: center;
+            display: none;
+        }
+
+        #gameOverTitle {
+            margin: 0 0 8px 0;
+            font-size: 2rem;
+            font-weight: 800;
+        }
+
+        #gameOverDetail {
+            margin: 0 0 18px 0;
+            color: var(--text-muted);
+            font-size: 0.95rem;
+        }
+
+        .btn {
+            background: var(--gold);
+            color: #0b1929;
+            border: none;
+            border-radius: 6px;
+            padding: 9px 18px;
+            font-size: 0.95rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform 0.1s ease, filter 0.15s ease;
+        }
+
+        .btn:hover { filter: brightness(1.08); }
+        .btn:active { transform: scale(0.97); }
+        .btn-secondary {
+            background: #223f60;
+            color: var(--text-main);
+            border: 1px solid var(--panel-border);
+            padding: 6px 12px;
+            font-size: 0.85rem;
+        }
+
+        #ui {
+            width: 800px;
+            max-width: 100%;
+            margin-top: 10px;
+            padding: 12px 16px;
+            background: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            border-radius: 8px;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            font-size: 0.9rem;
+        }
+
+        .hud-card {
+            background: rgba(255, 255, 255, 0.04);
+            border-radius: 6px;
+            padding: 8px 10px;
+            border-left: 3px solid var(--panel-border);
+        }
+
+        .hud-card.player { border-left-color: var(--player-accent); }
+        .hud-card.ai { border-left-color: var(--ai-accent); }
+        .hud-card.wind { border-left-color: var(--gold); }
+
+        .hud-card h2 {
+            margin: 0 0 4px 0;
+            font-size: 0.78rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+        }
+
+        .hud-card p {
+            margin: 2px 0;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .controls-bar {
+            width: 800px;
+            max-width: 100%;
+            margin-top: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            font-size: 0.82rem;
+            color: var(--text-muted);
+            flex-wrap: wrap;
+        }
+
+        kbd {
+            display: inline-block;
+            padding: 2px 6px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 0.78rem;
+            color: var(--text-main);
+            background: #1b3452;
+            border: 1px solid #355880;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Broadsides</h1>
+        <span class="subtitle">Age of Sail Naval Combat</span>
+    </header>
+
+    <div class="stage">
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        <div id="gameOverMessage" role="status" aria-live="polite">
+            <p id="gameOverTitle"></p>
+            <p id="gameOverDetail"></p>
+            <button id="playAgainButton" class="btn" type="button">Play Again</button>
+        </div>
+    </div>
+
+    <div id="ui">
+        <div class="hud-card player">
+            <h2>Player Frigate (Blue)</h2>
+            <p>Hull: <strong id="playerHull">100</strong>% | Sails: <strong id="playerSails">100</strong>%</p>
+            <p>Sail Setting: <strong id="playerSailSetting">0/5</strong> | Cannons: <strong id="playerReload">Ready</strong></p>
+        </div>
+        <div class="hud-card wind">
+            <h2>Wind &amp; Helm</h2>
+            <p>Wind: <strong id="windInfo">N (0&deg;)</strong></p>
+            <p>Speed: <strong id="windSpeedInfo">5.0</strong> knots</p>
+        </div>
+        <div class="hud-card ai">
+            <h2>Enemy Frigate (Red)</h2>
+            <p>Hull: <strong id="aiHull">100</strong>% | Sails: <strong id="aiSails">100</strong>%</p>
+            <p>Sail Setting: <strong id="aiSailSetting">2/5</strong></p>
+        </div>
+    </div>
+
+    <div class="controls-bar">
+        <div>
+            <kbd>A</kbd>/<kbd>D</kbd> or <kbd>&larr;</kbd>/<kbd>&rarr;</kbd> Rudder &nbsp;|&nbsp;
+            <kbd>W</kbd>/<kbd>S</kbd> or <kbd>&uarr;</kbd>/<kbd>&darr;</kbd> or <kbd>0</kbd>-<kbd>5</kbd> Sails &nbsp;|&nbsp;
+            <kbd>Space</kbd> Fire Broadside &nbsp;|&nbsp;
+            <kbd>R</kbd> Restart
+        </div>
+        <button id="restartButton" class="btn btn-secondary" type="button">Restart Battle</button>
+    </div>
+
+    <script type="module">
+        import { BroadsidesEngine } from './broadsides-engine.js';
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const ui = {
+            playerHull: document.getElementById('playerHull'),
+            playerSails: document.getElementById('playerSails'),
+            playerSailSetting: document.getElementById('playerSailSetting'),
+            playerReload: document.getElementById('playerReload'),
+            aiHull: document.getElementById('aiHull'),
+            aiSails: document.getElementById('aiSails'),
+            aiSailSetting: document.getElementById('aiSailSetting'),
+            windInfo: document.getElementById('windInfo'),
+            windSpeedInfo: document.getElementById('windSpeedInfo'),
+            gameOverBox: document.getElementById('gameOverMessage'),
+            gameOverTitle: document.getElementById('gameOverTitle'),
+            gameOverDetail: document.getElementById('gameOverDetail'),
+            playAgainBtn: document.getElementById('playAgainButton'),
+            restartBtn: document.getElementById('restartButton')
+        };
+
+        const engine = new BroadsidesEngine();
+        window.__broadsidesEngine = engine;
+
+        const keysHeld = new Set();
+
+        function syncInputFromKeys() {
+            engine.setPlayerInput({
+                left: keysHeld.has('a') || keysHeld.has('arrowleft'),
+                right: keysHeld.has('d') || keysHeld.has('arrowright'),
+                fire: keysHeld.has(' ')
+            });
+        }
+
+        window.addEventListener('keydown', (e) => {
+            const key = e.key.toLowerCase();
+            if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) {
+                e.preventDefault();
+            }
+            if (!keysHeld.has(key)) {
+                if (key === 'w' || key === 'arrowup') {
+                    engine.adjustPlayerSail(1);
+                } else if (key === 's' || key === 'arrowdown') {
+                    engine.adjustPlayerSail(-1);
+                } else if (key >= '0' && key <= '5') {
+                    engine.setPlayerSailSetting(Number(key));
+                } else if (key === 'r') {
+                    restartBattle();
+                    return;
+                }
+            }
+            keysHeld.add(key);
+            syncInputFromKeys();
+        });
+
+        window.addEventListener('keyup', (e) => {
+            keysHeld.delete(e.key.toLowerCase());
+            syncInputFromKeys();
+        });
+
+        window.addEventListener('blur', () => {
+            keysHeld.clear();
+            syncInputFromKeys();
+        });
+
+        function restartBattle() {
+            keysHeld.clear();
+            engine.reset();
+            ui.gameOverBox.style.display = 'none';
+            render();
+        }
+
+        ui.playAgainBtn.addEventListener('click', restartBattle);
+        ui.restartBtn.addEventListener('click', restartBattle);
+
+        function drawWater(elapsedMs) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Subtle animated wave crests drifting with wind
+            const driftX = Math.sin(engine.wind.direction) * (elapsedMs * 0.015);
+            const driftY = -Math.cos(engine.wind.direction) * (elapsedMs * 0.015);
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+            ctx.lineWidth = 1.5;
+
+            for (let row = 0; row < 10; row++) {
+                for (let col = 0; col < 10; col++) {
+                    const wx = ((col * 90 + (row % 2) * 45 + driftX) % (canvas.width + 60) + (canvas.width + 60)) % (canvas.width + 60) - 30;
+                    const wy = ((row * 70 + driftY) % (canvas.height + 60) + (canvas.height + 60)) % (canvas.height + 60) - 30;
+                    ctx.beginPath();
+                    ctx.moveTo(wx - 10, wy);
+                    ctx.quadraticCurveTo(wx, wy - 4, wx + 10, wy);
+                    ctx.stroke();
+                }
+            }
+        }
+
+        function drawShip(ship) {
+            ctx.save();
+            ctx.translate(ship.x, ship.y);
+            ctx.rotate(ship.angle);
+
+            // Wake lines when moving
+            if (ship.speed > 0.25) {
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+                ctx.lineWidth = 1.5;
+                const wakeLen = Math.min(32, ship.speed * 10);
+                ctx.beginPath();
+                ctx.moveTo(-ship.width * 0.35, ship.height / 2 + 4);
+                ctx.lineTo(-ship.width * 0.7, ship.height / 2 + 4 + wakeLen);
+                ctx.moveTo(ship.width * 0.35, ship.height / 2 + 4);
+                ctx.lineTo(ship.width * 0.7, ship.height / 2 + 4 + wakeLen);
+                ctx.stroke();
+            }
+
+            // Hull body
+            ctx.fillStyle = ship.color;
+            ctx.fillRect(-ship.width / 2, -ship.height / 2, ship.width, ship.height);
+
+            // Bow triangle
+            ctx.beginPath();
+            ctx.moveTo(0, -ship.height / 2 - ship.width / 1.5);
+            ctx.lineTo(ship.width / 2, -ship.height / 2);
+            ctx.lineTo(-ship.width / 2, -ship.height / 2);
+            ctx.closePath();
+            ctx.fill();
+
+            // Stern cap
+            ctx.fillRect(-ship.width / 2, ship.height / 2, ship.width, ship.height * 0.1);
+
+            // Hull outline
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(-ship.width / 2, -ship.height / 2, ship.width, ship.height);
+
+            // Cannons (3 per side)
+            ctx.fillStyle = '#363b42';
+            const cannonOffsetY = -ship.height * 0.1;
+            const nCannons = ship.cannons.numCannonsPerSide;
+            for (let i = 0; i < nCannons; i++) {
+                const yPos = cannonOffsetY + (i - (nCannons - 1) / 2) * ((ship.height * 0.6) / nCannons);
+                ctx.fillRect(
+                    -ship.width / 2 - ship.cannons.cannonLength,
+                    yPos - ship.cannons.cannonWidth / 2,
+                    ship.cannons.cannonLength,
+                    ship.cannons.cannonWidth
+                );
+                ctx.fillRect(
+                    ship.width / 2,
+                    yPos - ship.cannons.cannonWidth / 2,
+                    ship.cannons.cannonLength,
+                    ship.cannons.cannonWidth
+                );
+            }
+
+            // Deterministic hull cracks when damaged (< 80%)
+            if (ship.hullHealth < 80) {
+                ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+                ctx.lineWidth = 1.2;
+                const numCracks = Math.min(ship.crackLines.length, Math.floor((100 - ship.hullHealth) / 20));
+                for (let i = 0; i < numCracks; i++) {
+                    const c = ship.crackLines[i];
+                    ctx.beginPath();
+                    ctx.moveTo(c.x1 * ship.width, c.y1 * ship.height);
+                    ctx.lineTo(c.x2 * ship.width, c.y2 * ship.height);
+                    ctx.stroke();
+                }
+            }
+
+            // Mast
+            const mastYOffset = -ship.height * 0.1;
+            ctx.fillStyle = 'saddlebrown';
+            ctx.fillRect(-2, mastYOffset - ship.mastHeight / 2, 4, ship.mastHeight);
+
+            // Sails
+            if (ship.sailHealth > 0 && ship.currentSailSetting > 0) {
+                const healthPercent = ship.sailHealth / 100;
+                const grayness = Math.floor((1 - healthPercent) * 100);
+                ctx.fillStyle = `rgb(${245 - grayness}, ${245 - grayness}, ${235 - grayness})`;
+
+                const visualHeight = ship.maxSailHeight * (ship.currentSailSetting / 5) * healthPercent;
+                const sailWidth = Math.max(ship.width * 0.5, ship.width * 2.5 * healthPercent);
+
+                ctx.fillRect(-sailWidth / 2, mastYOffset - visualHeight / 2, sailWidth, visualHeight);
+                ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)';
+                ctx.strokeRect(-sailWidth / 2, mastYOffset - visualHeight / 2, sailWidth, visualHeight);
+
+                // Deterministic tatter holes when sail health < 70%
+                if (ship.sailHealth < 70 && visualHeight > 8 && sailWidth > 6) {
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+                    const count = ship.sailHealth < 40 ? ship.tatterHoles.length : 2;
+                    for (let i = 0; i < count; i++) {
+                        const t = ship.tatterHoles[i];
+                        ctx.beginPath();
+                        ctx.arc(t.rx * sailWidth * 0.7, mastYOffset + t.ry * visualHeight * 0.7, t.r, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            } else if (ship.sailHealth > 0) {
+                // Furled sail on yardarm
+                ctx.fillStyle = 'rgb(210, 210, 200)';
+                ctx.fillRect(-ship.width * 0.8, mastYOffset - 3, ship.width * 1.6, 6);
+            }
+
+            ctx.restore();
+        }
+
+        function drawProjectiles() {
+            ctx.fillStyle = '#111';
+            for (const p of engine.projectiles) {
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function drawEffects() {
+            for (const fx of engine.recentEffects) {
+                const alpha = Math.max(0, fx.ttlMs / 350);
+                ctx.save();
+                if (fx.type === 'smoke') {
+                    ctx.fillStyle = `rgba(240, 240, 240, ${alpha * 0.5})`;
+                    ctx.beginPath();
+                    ctx.arc(fx.x, fx.y, 18 + (1 - alpha) * 14, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (fx.type === 'hullHit') {
+                    ctx.fillStyle = `rgba(255, 110, 30, ${alpha * 0.85})`;
+                    ctx.beginPath();
+                    ctx.arc(fx.x, fx.y, 6 + (1 - alpha) * 8, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    ctx.strokeStyle = `rgba(255, 255, 255, ${alpha * 0.9})`;
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.arc(fx.x, fx.y, 5 + (1 - alpha) * 10, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+        }
+
+        function drawWindIndicator() {
+            const indicatorX = 56;
+            const indicatorY = canvas.height - 56;
+            const arrowLengthBase = 18;
+            const arrowLength = arrowLengthBase + engine.wind.speed * 2.2;
+
+            // Compass rose backing
+            ctx.save();
+            ctx.fillStyle = 'rgba(15, 33, 55, 0.35)';
+            ctx.beginPath();
+            ctx.arc(indicatorX, indicatorY, arrowLengthBase * 1.65, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(15, 33, 55, 0.65)';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            ctx.font = 'bold 10px sans-serif';
+            ctx.fillStyle = '#0f2137';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            const labelDist = arrowLengthBase * 1.65 + 10;
+            ctx.fillText('N', indicatorX, indicatorY - labelDist);
+            ctx.fillText('S', indicatorX, indicatorY + labelDist);
+            ctx.fillText('W', indicatorX - labelDist, indicatorY);
+            ctx.fillText('E', indicatorX + labelDist, indicatorY);
+
+            // Rotating wind direction arrow
+            ctx.translate(indicatorX, indicatorY);
+            ctx.rotate(engine.wind.direction);
+
+            ctx.beginPath();
+            ctx.moveTo(0, arrowLength / 2);
+            ctx.lineTo(0, -arrowLength / 2);
+            ctx.strokeStyle = '#0f2137';
+            ctx.lineWidth = 2.5 + engine.wind.speed * 0.35;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(0, -arrowLength / 2 - 2);
+            ctx.lineTo(-arrowLength / 4, -arrowLength / 2 + arrowLength / 4);
+            ctx.lineTo(arrowLength / 4, -arrowLength / 2 + arrowLength / 4);
+            ctx.closePath();
+            ctx.fillStyle = '#0f2137';
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function updateUI() {
+            const snap = engine.getSnapshot();
+            ui.playerHull.textContent = snap.player.hullHealth.toFixed(0);
+            ui.playerSails.textContent = snap.player.sailHealth.toFixed(0);
+            ui.playerSailSetting.textContent = `${snap.player.sailSetting}/5`;
+            ui.playerReload.textContent =
+                snap.player.reloadRemainingMs <= 0
+                    ? 'Ready'
+                    : `${(snap.player.reloadRemainingMs / 1000).toFixed(1)}s`;
+
+            ui.aiHull.textContent = snap.ai.hullHealth.toFixed(0);
+            ui.aiSails.textContent = snap.ai.sailHealth.toFixed(0);
+            ui.aiSailSetting.textContent = `${snap.ai.sailSetting}/5`;
+
+            ui.windInfo.textContent = `${snap.wind.cardinal} (${snap.wind.degrees}°)`;
+            ui.windSpeedInfo.textContent = snap.wind.speed.toFixed(1);
+
+            if (snap.gameOver) {
+                ui.gameOverBox.style.display = 'block';
+                if (snap.gameWinner === 'player') {
+                    ui.gameOverTitle.textContent = 'YOU WIN!';
+                    ui.gameOverTitle.style.color = '#4ade80';
+                    ui.gameOverDetail.textContent = `Enemy frigate sunk! Hits landed: ${snap.stats.playerHits}`;
+                } else if (snap.gameWinner === 'ai') {
+                    ui.gameOverTitle.textContent = 'GAME OVER';
+                    ui.gameOverTitle.style.color = '#f87171';
+                    ui.gameOverDetail.textContent = 'Your ship has been sunk!';
+                } else {
+                    ui.gameOverTitle.textContent = 'MUTUAL SINKING';
+                    ui.gameOverTitle.style.color = '#f0b429';
+                    ui.gameOverDetail.textContent = 'Both ships went down together!';
+                }
+            }
+        }
+
+        function render() {
+            drawWater(engine.elapsedMs);
+            drawShip(engine.playerShip);
+            drawShip(engine.aiShip);
+            drawProjectiles();
+            drawEffects();
+            drawWindIndicator();
+            updateUI();
+        }
+
+        let lastTimestamp = performance.now();
+        function frame(now) {
+            const dt = now - lastTimestamp;
+            lastTimestamp = now;
+            engine.step(dt);
+            render();
+            requestAnimationFrame(frame);
+        }
+
+        render();
+        requestAnimationFrame(frame);
+    </script>
+</body>
+</html>

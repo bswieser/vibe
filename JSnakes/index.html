@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JSnakes</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Press Start 2P', 'Courier New', monospace;
+            background-color: #1a1a1a;
+            color: #e0e0e0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 12px 8px;
+        }
+        .game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 14px;
+            width: 100%;
+            max-width: 1000px;
+        }
+        .title {
+            font-size: 2rem;
+            margin: 4px 0 6px;
+            color: #4ade80;
+            letter-spacing: 0.08em;
+        }
+        .controls-panel {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+            gap: 12px;
+            padding: 12px;
+            background-color: #2a2a2a;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+            width: 100%;
+        }
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+        }
+        label {
+            font-size: 0.72rem;
+            color: #a0a0a0;
+            text-align: center;
+        }
+        select, button, input[type="checkbox"] {
+            font-family: inherit;
+            padding: 8px 12px;
+            border: 2px solid #4f4f4f;
+            background-color: #333;
+            color: #e0e0e0;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background-color 0.2s, border-color 0.2s;
+            font-size: 0.78rem;
+        }
+        input[type="checkbox"] {
+            padding: 0;
+            height: 20px;
+            width: 20px;
+            accent-color: #00ff00;
+        }
+        select:hover, button:hover {
+            background-color: #444;
+            border-color: #666;
+        }
+        button:active {
+            background-color: #555;
+        }
+        #gameCanvas {
+            border: 5px solid #4f4f4f;
+            background-color: #000;
+            border-radius: 8px;
+            box-shadow: 0 0 20px rgba(0, 255, 0, 0.3);
+            max-width: 100%;
+            height: auto;
+            image-rendering: pixelated;
+        }
+        .info-panel {
+            display: flex;
+            justify-content: space-around;
+            width: 100%;
+            padding: 8px;
+            background-color: #2a2a2a;
+            border-radius: 12px;
+        }
+        .score, .message-area {
+            font-size: 0.9rem;
+        }
+        .message-area {
+            color: #ffcc00;
+            min-height: 20px;
+            text-align: center;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0, 0, 0, 0.7);
+            justify-content: center;
+            align-items: center;
+        }
+        .modal-content {
+            background-color: #2a2a2a;
+            margin: auto;
+            padding: 25px;
+            border: 3px solid #4f4f4f;
+            border-radius: 12px;
+            width: 85%;
+            max-width: 460px;
+            text-align: center;
+            box-shadow: 0 5px 25px rgba(0, 0, 0, 0.7);
+        }
+        .modal-content h2 {
+            font-size: 1.3rem;
+            margin-bottom: 15px;
+            color: #00ff00;
+        }
+        .modal-content p {
+            font-size: 0.85rem;
+            margin-bottom: 16px;
+            line-height: 1.6;
+        }
+        .modal-button {
+            font-family: inherit;
+            padding: 10px 18px;
+            border: 2px solid #00ff00;
+            background-color: #1a1a1a;
+            color: #00ff00;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background-color 0.2s, color 0.2s;
+            font-size: 0.9rem;
+        }
+        .modal-button:hover {
+            background-color: #00ff00;
+            color: #1a1a1a;
+        }
+        #fruitLegend {
+            width: 100%;
+            padding: 10px;
+            background-color: #2a2a2a;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+        }
+        #fruitLegend h3 {
+            font-size: 0.95rem;
+            text-align: center;
+            margin: 0 0 8px;
+            color: #ffcc00;
+        }
+        #fruitLegend ul {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
+            gap: 8px;
+            align-items: center;
+            justify-items: center;
+        }
+        #fruitLegend li {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 6px 10px;
+            background-color: #333;
+            border-radius: 6px;
+        }
+        #fruitLegend img {
+            width: 24px;
+            height: 24px;
+            object-fit: contain;
+            image-rendering: pixelated;
+        }
+        #fruitLegend span {
+            margin-top: 4px;
+            font-size: 0.68rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1 class="title">JSnakes</h1>
+
+        <div class="controls-panel">
+            <div class="control-group">
+                <label for="aiOpponents">AI Opponents:</label>
+                <select id="aiOpponents">
+                    <option value="0">0 AI</option>
+                    <option value="1">1 AI</option>
+                    <option value="2">2 AI</option>
+                    <option value="3" selected>3 AI</option>
+                    <option value="4">4 AI</option>
+                    <option value="5">5 AI</option>
+                    <option value="6">6 AI</option>
+                    <option value="7">7 AI</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label for="gameTheme">Theme:</label>
+                <select id="gameTheme">
+                    <option value="cycles">Cycles</option>
+                    <option value="snakes" selected>Snakes</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label for="gameSpeed">Speed:</label>
+                <select id="gameSpeed">
+                    <option value="150">Slow</option>
+                    <option value="100" selected>Normal</option>
+                    <option value="60">Fast</option>
+                    <option value="30">Insane</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label for="addHappy">Add Happy (Snakes):</label>
+                <input type="checkbox" id="addHappy">
+            </div>
+            <button id="startButton">Start Game</button>
+        </div>
+
+        <canvas id="gameCanvas" width="600" height="400"></canvas>
+
+        <div class="info-panel">
+            <div class="score">Score: <span id="scoreDisplay">0</span></div>
+        </div>
+        <div class="message-area" id="messageArea">Select options and press Start!</div>
+
+        <div id="fruitLegend" style="display: none;"></div>
+    </div>
+
+    <div id="gameOverModal" class="modal">
+        <div class="modal-content">
+            <h2 id="gameOverTitle">Game Over!</h2>
+            <p id="gameOverMessage">Your final score was 0.</p>
+            <p id="finalScoreRow">Score: <span id="finalScore">0</span></p>
+            <button id="restartButton" class="modal-button">Play Again</button>
+        </div>
+    </div>
+
+    <script type="module">
+        import {
+            CELL_SIZE,
+            CANVAS_WIDTH,
+            CANVAS_HEIGHT,
+            DIR_UP,
+            DIR_DOWN,
+            DIR_LEFT,
+            DIR_RIGHT,
+            FOOD_FALLBACK_COLOR,
+            HAPPY_FALLBACK_COLOR,
+            FOOD_TYPES_SNAKES,
+            PARSED_GAME_CONFIGS,
+            buildSpritePaths,
+            JSnakesEngine
+        } from './jsnakes-engine.js';
+
+        const canvas = document.getElementById('gameCanvas');
+        canvas.width = CANVAS_WIDTH;
+        canvas.height = CANVAS_HEIGHT;
+        const ctx = canvas.getContext('2d');
+
+        const startButton = document.getElementById('startButton');
+        const aiOpponentsSelect = document.getElementById('aiOpponents');
+        const gameThemeSelect = document.getElementById('gameTheme');
+        const gameSpeedSelect = document.getElementById('gameSpeed');
+        const addHappyCheckbox = document.getElementById('addHappy');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const messageArea = document.getElementById('messageArea');
+        const fruitLegend = document.getElementById('fruitLegend');
+        const gameOverModal = document.getElementById('gameOverModal');
+        const gameOverTitle = document.getElementById('gameOverTitle');
+        const gameOverMessage = document.getElementById('gameOverMessage');
+        const finalScoreRow = document.getElementById('finalScoreRow');
+        const finalScoreSpan = document.getElementById('finalScore');
+        const restartButton = document.getElementById('restartButton');
+
+        const engine = new JSnakesEngine({
+            theme: 'snakes',
+            numAIOpponents: 3,
+            addHappy: false
+        });
+        window.__jsnakesEngine = engine;
+
+        const sprites = {};
+        let gameSpeed = 100;
+        let gameLoopTimeout = null;
+        let assetLoadToken = 0;
+
+        function loadSprites(theme, numAI, callback) {
+            const token = ++assetLoadToken;
+            const spritePaths = buildSpritePaths(theme, numAI);
+            const keys = Object.keys(spritePaths);
+            for (const key in sprites) delete sprites[key];
+
+            if (keys.length === 0) {
+                if (callback) callback();
+                return;
+            }
+
+            let finished = 0;
+            const onDone = () => {
+                finished++;
+                if (finished === keys.length && token === assetLoadToken && callback) {
+                    callback();
+                }
+            };
+
+            for (const keyName of keys) {
+                const imgPath = spritePaths[keyName];
+                const img = new Image();
+                img.onload = () => {
+                    img.loaded = true;
+                    sprites[keyName] = img;
+                    onDone();
+                };
+                img.onerror = () => {
+                    sprites[keyName] = { loaded: false, path: imgPath };
+                    onDone();
+                };
+                img.src = imgPath;
+            }
+        }
+
+        function drawSnake(snake) {
+            const segments = snake.getRenderSegments(engine.theme);
+            for (const seg of segments) {
+                const sprite = sprites[seg.spriteKey];
+                if (sprite && sprite.loaded) {
+                    ctx.drawImage(sprite, seg.x * CELL_SIZE, seg.y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+                } else {
+                    ctx.fillStyle = seg.fallbackColor;
+                    ctx.fillRect(seg.x * CELL_SIZE, seg.y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+                }
+            }
+        }
+
+        function drawFood(food) {
+            if (engine.theme !== 'snakes' || !food || !food.currentFoodDetails || food.x === -1) return;
+            const sprite = sprites[food.currentFoodDetails.spriteKey];
+            if (sprite && sprite.loaded) {
+                ctx.drawImage(sprite, food.x * CELL_SIZE, food.y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+            } else {
+                ctx.fillStyle = FOOD_FALLBACK_COLOR;
+                ctx.beginPath();
+                ctx.arc(food.x * CELL_SIZE + CELL_SIZE / 2, food.y * CELL_SIZE + CELL_SIZE / 2, CELL_SIZE / 3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function drawHappy(happy) {
+            if (!happy || !happy.isActive) return;
+            const sprite = sprites[happy.currentSpriteKey];
+            if (sprite && sprite.loaded) {
+                ctx.drawImage(sprite, happy.x * CELL_SIZE, happy.y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+            } else {
+                ctx.fillStyle = HAPPY_FALLBACK_COLOR;
+                ctx.beginPath();
+                ctx.ellipse(
+                    happy.x * CELL_SIZE + CELL_SIZE / 2,
+                    happy.y * CELL_SIZE + CELL_SIZE / 2,
+                    CELL_SIZE / 2,
+                    CELL_SIZE / 2.5,
+                    (Math.PI / 4) * happy.currentFrame,
+                    0,
+                    Math.PI * 2
+                );
+                ctx.fill();
+            }
+        }
+
+        function drawGame() {
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+            if (!engine.playerSnake) return;
+            const allSnakes = [engine.playerSnake, ...engine.aiSnakes];
+
+            for (const s of allSnakes) {
+                if (!s.alive && s.body.length > 0) drawSnake(s);
+            }
+            if (engine.theme === 'snakes' && engine.currentFood) {
+                drawFood(engine.currentFood);
+            }
+            for (const s of allSnakes) {
+                if (s.alive && !s.isDisintegrating) drawSnake(s);
+            }
+            if (engine.happyEnemy && engine.happyEnemy.isActive) {
+                drawHappy(engine.happyEnemy);
+            }
+        }
+
+        function drawSplash() {
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+            ctx.fillStyle = '#4ade80';
+            ctx.font = "20px 'Press Start 2P', monospace";
+            ctx.textAlign = 'center';
+            ctx.fillText('JSnakes HTML', CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 24);
+            ctx.fillStyle = '#a0a0a0';
+            ctx.font = "12px 'Press Start 2P', monospace";
+            ctx.fillText('Select options & Start!', CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 16);
+        }
+
+        function updateScoreDisplay() {
+            scoreDisplay.textContent = engine.theme === 'cycles' ? 'N/A' : String(engine.score);
+        }
+
+        function populateFruitLegend() {
+            fruitLegend.innerHTML = '<h3>Fruit Points</h3>';
+            if (engine.theme !== 'snakes') {
+                fruitLegend.style.display = 'none';
+                addHappyCheckbox.disabled = true;
+                addHappyCheckbox.parentElement.style.opacity = '0.5';
+                return;
+            }
+            fruitLegend.style.display = 'block';
+            addHappyCheckbox.disabled = false;
+            addHappyCheckbox.parentElement.style.opacity = '1';
+
+            const activeSnakesConfig = PARSED_GAME_CONFIGS.snakes;
+            const basePath = activeSnakesConfig.imagePath;
+            const list = document.createElement('ul');
+            for (const fruitData of FOOD_TYPES_SNAKES) {
+                const spriteFilename = activeSnakesConfig.sprites[fruitData.configFileKey];
+                if (spriteFilename) {
+                    const listItem = document.createElement('li');
+                    const img = document.createElement('img');
+                    img.src = basePath + spriteFilename;
+                    img.alt = fruitData.name;
+                    img.onerror = () => {
+                        img.style.display = 'none';
+                    };
+                    const text = document.createElement('span');
+                    text.textContent = `${fruitData.points} pts`;
+                    listItem.appendChild(img);
+                    listItem.appendChild(text);
+                    list.appendChild(listItem);
+                }
+            }
+            fruitLegend.appendChild(list);
+        }
+
+        function showGameOverModal() {
+            if (engine.theme === 'cycles') {
+                if (engine.playerWon) {
+                    gameOverTitle.textContent = 'VICTORY!';
+                    gameOverMessage.textContent = 'You are the last cycle standing!';
+                } else {
+                    gameOverTitle.textContent = 'Eliminated!';
+                    gameOverMessage.textContent = 'Your cycle was eliminated.';
+                }
+                finalScoreRow.style.display = 'none';
+            } else {
+                if (engine.playerWon) {
+                    gameOverTitle.textContent = 'VICTORY!';
+                    gameOverMessage.textContent = 'You are the last snake standing!';
+                } else {
+                    gameOverTitle.textContent = 'Game Over!';
+                    gameOverMessage.textContent = engine.message || 'You were eliminated!';
+                }
+                finalScoreSpan.textContent = String(engine.score);
+                finalScoreRow.style.display = 'block';
+            }
+            gameOverModal.style.display = 'flex';
+        }
+
+        function gameLoop() {
+            if (engine.gameOver) {
+                drawGame();
+                updateScoreDisplay();
+                messageArea.textContent = engine.message;
+                showGameOverModal();
+                return;
+            }
+            if (!engine.gameRunning) return;
+
+            engine.step();
+            drawGame();
+            updateScoreDisplay();
+            messageArea.textContent = engine.message;
+
+            if (engine.gameOver) {
+                showGameOverModal();
+                return;
+            }
+            gameLoopTimeout = setTimeout(gameLoop, gameSpeed);
+        }
+
+        function startGameSequence() {
+            if (gameLoopTimeout) {
+                clearTimeout(gameLoopTimeout);
+                gameLoopTimeout = null;
+            }
+            const numAI = parseInt(aiOpponentsSelect.value, 10);
+            const theme = gameThemeSelect.value;
+            gameSpeed = parseInt(gameSpeedSelect.value, 10);
+            const addHappy = addHappyCheckbox.checked;
+
+            gameOverModal.style.display = 'none';
+            messageArea.textContent = 'Loading assets...';
+
+            loadSprites(theme, numAI, () => {
+                engine.start({ theme, numAIOpponents: numAI, addHappy });
+                startButton.textContent = 'Restart Game';
+                populateFruitLegend();
+                updateScoreDisplay();
+                messageArea.textContent = engine.message;
+                drawGame();
+                gameLoopTimeout = setTimeout(gameLoop, gameSpeed);
+            });
+        }
+
+        function handleKeyPress(event) {
+            const key = event.key.toLowerCase();
+            if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key) && engine.gameRunning) {
+                event.preventDefault();
+            }
+            switch (key) {
+                case 'arrowup':
+                case 'w':
+                    engine.setPlayerDirection(DIR_UP);
+                    break;
+                case 'arrowdown':
+                case 's':
+                    engine.setPlayerDirection(DIR_DOWN);
+                    break;
+                case 'arrowleft':
+                case 'a':
+                    engine.setPlayerDirection(DIR_LEFT);
+                    break;
+                case 'arrowright':
+                case 'd':
+                    engine.setPlayerDirection(DIR_RIGHT);
+                    break;
+            }
+        }
+
+        gameThemeSelect.addEventListener('change', () => {
+            engine.theme = gameThemeSelect.value;
+            populateFruitLegend();
+            updateScoreDisplay();
+        });
+        startButton.addEventListener('click', startGameSequence);
+        restartButton.addEventListener('click', () => {
+            gameOverModal.style.display = 'none';
+            startGameSequence();
+        });
+        window.addEventListener('keydown', handleKeyPress);
+
+        aiOpponentsSelect.value = String(engine.numAIOpponents);
+        gameThemeSelect.value = engine.theme;
+        gameSpeedSelect.value = String(gameSpeed);
+        addHappyCheckbox.checked = engine.addHappy;
+        populateFruitLegend();
+        updateScoreDisplay();
+        drawSplash();
+    </script>
+</body>
+</html>

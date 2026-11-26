@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wireframe Choplifter Enhanced</title>
+<style>
+    body {
+        margin: 0;
+        background-color: #000000;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        height: 100vh;
+        overflow: hidden;
+        font-family: 'Courier New', Courier, monospace;
+        position: relative;
+    }
+    #mainGameContainer { position: relative; }
+    canvas { border: 1px solid lime; background-color: #000000; display: block; }
+    #uiControls {
+        margin-top: 14px;
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        justify-content: center;
+    }
+    .control-button {
+        background-color: #1c1c1c;
+        color: lime;
+        border: 1px solid lime;
+        padding: 9px 13px;
+        border-radius: 0;
+        font-size: 13px;
+        font-family: inherit;
+        cursor: pointer;
+        transition: background-color 0.2s, color 0.2s;
+        box-shadow: 0 0 5px lime inset;
+    }
+    .control-button:hover { background-color: lime; color: black; }
+    .control-button:active { background-color: #0a480a; transform: translateY(1px); }
+    .control-button .key {
+        font-weight: bold;
+        background-color: rgba(0, 255, 0, 0.2);
+        padding: 2px 5px;
+        border-radius: 3px;
+        margin-left: 4px;
+    }
+
+    #infoPanels {
+        display: flex;
+        justify-content: space-between;
+        width: 800px;
+        margin-bottom: 10px;
+        gap: 10px;
+    }
+    .info-panel {
+        color: lime;
+        font-size: 14px;
+        padding: 6px 10px;
+        background-color: rgba(0, 50, 0, 0.3);
+        border: 1px dashed lime;
+    }
+    #levelDisplay {
+        color: yellow;
+        font-size: 20px;
+        margin-bottom: 6px;
+        text-align: center;
+        width: 100%;
+    }
+
+    #minimapContainer {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        border: 1px solid lime;
+        background-color: rgba(0, 20, 0, 0.65);
+        z-index: 60;
+    }
+    #minimapCanvas { display: block; border: none; }
+
+    #gameOverScreen {
+        position: absolute;
+        top: 0; left: 0; right: 0; bottom: 0;
+        background-color: rgba(0, 0, 0, 0.85);
+        display: none;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+        z-index: 100;
+    }
+    #gameOverScreen h1 { font-size: 48px; color: red; margin-bottom: 20px; }
+    #gameOverScreen p { font-size: 20px; color: lime; margin-bottom: 30px; }
+    #gameOverRestartButton {
+        background-color: #550000;
+        color: #ffaaaa;
+        border: 2px solid #ff5555;
+        padding: 15px 30px;
+        font-size: 20px;
+        font-family: inherit;
+        cursor: pointer;
+        box-shadow: 0 0 10px #ff5555 inset;
+        transition: background-color 0.2s, color 0.2s;
+    }
+    #gameOverRestartButton:hover { background-color: #ff5555; color: black; }
+</style>
+</head>
+<body>
+
+<div id="levelDisplay">Level: <span id="currentLevelDisplay">1</span></div>
+
+<div id="infoPanels">
+    <div class="info-panel" id="controlsInfo">Arrows: Move (2x &larr;/&rarr; or R: Turn) | Space: Land/Takeoff | F: Fire</div>
+    <div class="info-panel" id="scoreBoard">
+        Rescued: <span id="rescuedCount">0</span> | Onboard: <span id="onboardCount">0</span> | Health: <span id="chopperHealth">100</span>
+        <br>Level Rescue Target: <span id="hostagesToRescueDisplay">0</span> / <span id="totalHostagesInLevelDisplay">0</span>
+    </div>
+</div>
+
+<div id="mainGameContainer">
+    <canvas id="gameCanvas"></canvas>
+    <div id="minimapContainer">
+        <canvas id="minimapCanvas"></canvas>
+    </div>
+</div>
+
+<div id="uiControls">
+    <button class="control-button" id="btnUp">Up <span class="key">&uarr;</span></button>
+    <button class="control-button" id="btnDown">Down <span class="key">&darr;</span></button>
+    <button class="control-button" id="btnLeft">Left <span class="key">&larr;</span></button>
+    <button class="control-button" id="btnRight">Right <span class="key">&rarr;</span></button>
+    <button class="control-button" id="btnRotate">Rotate <span class="key">R</span></button>
+    <button class="control-button" id="btnLand">Land/Takeoff <span class="key">Space</span></button>
+    <button class="control-button" id="btnFire">Fire <span class="key">F</span></button>
+</div>
+
+<div id="gameOverScreen">
+    <h1 id="gameOverTitle">GAME OVER</h1>
+    <p id="gameOverMessage">Your helicopter was destroyed!</p>
+    <button id="gameOverRestartButton">Restart Game</button>
+</div>
+
+<script type="module">
+import {
+    ChoplifterGame,
+    CANVAS_WIDTH,
+    CANVAS_HEIGHT,
+    WIREFRAME_COLOR,
+    ENEMY_COLOR,
+    SAFE_ZONE_COLOR,
+    ORIENTATION_LEFT,
+    ORIENTATION_FORWARD,
+    ORIENTATION_TRANSITION_F_R,
+    ORIENTATION_TRANSITION_F_L,
+    HOSTAGE_HEIGHT,
+    HOSTAGE_WIDTH
+} from './choplifter-engine.js';
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const minimapCanvas = document.getElementById('minimapCanvas');
+const minimapCtx = minimapCanvas.getContext('2d');
+
+const gameOverScreen = document.getElementById('gameOverScreen');
+const gameOverMessage = document.getElementById('gameOverMessage');
+const gameOverRestartButton = document.getElementById('gameOverRestartButton');
+const uiControls = document.getElementById('uiControls');
+const currentLevelDisplay = document.getElementById('currentLevelDisplay');
+const rescuedCountEl = document.getElementById('rescuedCount');
+const onboardCountEl = document.getElementById('onboardCount');
+const chopperHealthEl = document.getElementById('chopperHealth');
+const hostagesToRescueDisplay = document.getElementById('hostagesToRescueDisplay');
+const totalHostagesInLevelDisplay = document.getElementById('totalHostagesInLevelDisplay');
+
+canvas.width = CANVAS_WIDTH;
+canvas.height = CANVAS_HEIGHT;
+
+const MINIMAP_WIDTH = 200;
+const MINIMAP_HEIGHT = 60;
+const MINIMAP_GROUND_Y = MINIMAP_HEIGHT - 10;
+minimapCanvas.width = MINIMAP_WIDTH;
+minimapCanvas.height = MINIMAP_HEIGHT;
+
+const game = new ChoplifterGame({ canvasWidth: CANVAS_WIDTH, canvasHeight: CANVAS_HEIGHT });
+window.__choplifterGame = game;
+
+const keys = {};
+let animationFrameId = null;
+
+function updateScoreboard() {
+    rescuedCountEl.textContent = game.score.rescued;
+    onboardCountEl.textContent = game.score.onboard;
+    chopperHealthEl.textContent = Math.max(0, game.helicopter.health);
+    currentLevelDisplay.textContent = game.currentLevel;
+    hostagesToRescueDisplay.textContent = game.hostagesRescuedThisLevel;
+    totalHostagesInLevelDisplay.textContent = game.totalHostagesInLevel;
+
+    if (game.gameOver) {
+        gameOverMessage.textContent = game.gameOverMessage;
+        gameOverScreen.style.display = 'flex';
+        uiControls.style.display = 'none';
+    } else {
+        gameOverScreen.style.display = 'none';
+        uiControls.style.display = 'flex';
+    }
+}
+
+function drawText(text, worldX, worldY, color = WIREFRAME_COLOR, size = '16px "Courier New"', align = 'left', onCanvas = false) {
+    let canvasX, canvasY;
+    if (onCanvas) {
+        canvasX = worldX;
+        canvasY = worldY;
+    } else {
+        canvasX = worldX - game.camera.x;
+        canvasY = worldY - game.camera.y;
+        if (canvasX < -200 || canvasX > game.camera.width + 200) return;
+    }
+    ctx.fillStyle = color;
+    ctx.font = size;
+    ctx.textAlign = align;
+    ctx.fillText(text, canvasX, canvasY);
+}
+
+function drawScenery() {
+    for (const s of game.scenery) {
+        const canvasX = s.worldX - game.camera.x;
+        if (canvasX < -s.size * 2 || canvasX > game.camera.width + s.size * 2) continue;
+        ctx.strokeStyle = WIREFRAME_COLOR;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(canvasX, s.worldY);
+        ctx.lineTo(canvasX, s.worldY - s.size * 0.4);
+        ctx.stroke();
+
+        if (s.type === 'pineTree') {
+            ctx.beginPath();
+            ctx.moveTo(canvasX, s.worldY - s.size);
+            ctx.lineTo(canvasX - s.size * 0.35, s.worldY - s.size * 0.3);
+            ctx.lineTo(canvasX + s.size * 0.35, s.worldY - s.size * 0.3);
+            ctx.closePath();
+            ctx.stroke();
+        } else {
+            ctx.beginPath();
+            ctx.arc(canvasX, s.worldY - s.size * 0.7, s.size * 0.35, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+    }
+}
+
+function drawBase() {
+    const b = game.base;
+    const canvasX = b.worldX - game.camera.x;
+    if (canvasX + b.width >= 0 && canvasX <= game.camera.width) {
+        ctx.strokeStyle = WIREFRAME_COLOR;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.rect(canvasX + 10, b.worldY, b.width - 20, b.height);
+        ctx.stroke();
+
+        const doorWidth = (b.width - 20) * 0.4;
+        const doorVisualX = canvasX + 10 + (b.width - 20) * 0.3;
+        ctx.beginPath();
+        ctx.rect(doorVisualX, b.worldY + b.height * 0.4, doorWidth, b.height * 0.6);
+        ctx.stroke();
+        drawText('BASE', b.worldX + b.width / 2, b.worldY + 20, WIREFRAME_COLOR, '18px "Courier New"', 'center');
+    }
+
+    const safeStart = Math.max(0, b.worldX - game.camera.x);
+    const safeEnd = Math.min(game.camera.width, b.safeZoneBoundaryX - game.camera.x);
+    if (safeEnd > safeStart) {
+        ctx.fillStyle = SAFE_ZONE_COLOR;
+        ctx.fillRect(safeStart, 0, safeEnd - safeStart, game.groundLevel);
+    }
+}
+
+function drawEnemyBase() {
+    const eb = game.enemyBase;
+    if (!eb) return;
+    const canvasX = eb.worldX - game.camera.x;
+    if (canvasX > game.camera.width || canvasX + eb.width < 0) return;
+
+    ctx.strokeStyle = ENEMY_COLOR;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.rect(canvasX, eb.worldY, eb.width, eb.height); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(canvasX + 20, eb.worldY + 20); ctx.lineTo(canvasX + eb.width - 20, eb.worldY + 20); ctx.stroke();
+    ctx.beginPath(); ctx.rect(canvasX + eb.width / 2 - 20, eb.worldY - 30, 40, 30); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(canvasX + eb.width / 2, eb.worldY - 30); ctx.lineTo(canvasX + eb.width / 2, eb.worldY - 60); ctx.stroke();
+    ctx.beginPath(); ctx.arc(canvasX + eb.width / 2, eb.worldY - 60, 5, 0, Math.PI * 2); ctx.stroke();
+    drawText('ENEMY BASE', eb.worldX + eb.width / 2, eb.worldY + eb.height - 15, ENEMY_COLOR, '18px "Courier New"', 'center');
+}
+
+function drawBuildings() {
+    for (const bldg of game.hostageBuildings) {
+        const canvasX = bldg.worldX - game.camera.x;
+        if (canvasX + bldg.width < 0 || canvasX > game.camera.width) continue;
+        ctx.strokeStyle = bldg.isOpen ? 'orange' : WIREFRAME_COLOR;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.rect(canvasX, bldg.worldY, bldg.width, bldg.height);
+        ctx.stroke();
+        if (!bldg.isOpen) {
+            drawText(`H: ${bldg.hostagesInside - bldg.hostagesReleased}`, bldg.worldX + 10, bldg.worldY + 20, WIREFRAME_COLOR);
+        } else {
+            drawText('OPEN', bldg.worldX + bldg.width / 2, bldg.worldY + 20, 'orange', '16px "Courier New"', 'center');
+        }
+    }
+}
+
+function drawTank() {
+    const t = game.tank;
+    if (!t || t.health <= 0) return;
+    const canvasX = t.worldX - game.camera.x;
+    if (canvasX + t.width / 2 < 0 || canvasX - t.width / 2 > game.camera.width) return;
+
+    ctx.strokeStyle = ENEMY_COLOR;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.rect(canvasX - t.width / 2, t.worldY - t.height / 2, t.width, t.height);
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(canvasX, t.worldY - t.height / 4);
+    ctx.rotate(t.turretAngle);
+    ctx.beginPath();
+    ctx.rect(0, -2.5, 30, 5);
+    ctx.stroke();
+    ctx.restore();
+
+    if (t.health < t.maxHealth) {
+        drawText(`HP: ${t.health}`, t.worldX, t.worldY - t.height / 2 - 15, ENEMY_COLOR, '12px "Courier New"', 'center');
+    }
+}
+
+function drawStickFigure(worldX, worldY, legAngle, isRunning, currentFrame) {
+    const canvasX = worldX - game.camera.x;
+    const canvasY = worldY;
+    if (canvasX < -20 || canvasX > game.camera.width + 20) return;
+
+    const figWidth = HOSTAGE_WIDTH;
+    const figHeight = HOSTAGE_HEIGHT;
+    ctx.save();
+    ctx.strokeStyle = WIREFRAME_COLOR;
+    ctx.lineWidth = 1;
+    ctx.translate(canvasX, canvasY - figHeight);
+    ctx.beginPath(); ctx.arc(0, figWidth / 2, figWidth / 2, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, figWidth); ctx.lineTo(0, figWidth + figHeight * 0.4); ctx.stroke();
+
+    const legLength = figHeight * 0.5;
+    const torsoBottomY = figWidth + figHeight * 0.4;
+    ctx.beginPath(); ctx.moveTo(0, torsoBottomY); ctx.lineTo(Math.sin(legAngle) * legLength * 0.5, torsoBottomY + Math.cos(legAngle) * legLength); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, torsoBottomY); ctx.lineTo(Math.sin(-legAngle) * legLength * 0.5, torsoBottomY + Math.cos(-legAngle) * legLength); ctx.stroke();
+
+    if (isRunning) {
+        const armLength = figHeight * 0.3;
+        const shoulderY = figWidth + figHeight * 0.1;
+        ctx.beginPath();
+        ctx.moveTo(0, shoulderY); ctx.lineTo(-armLength, shoulderY + Math.sin(currentFrame * 0.15) * armLength * 0.5);
+        ctx.moveTo(0, shoulderY); ctx.lineTo(armLength, shoulderY - Math.sin(currentFrame * 0.15) * armLength * 0.5);
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
+function drawHelicopter(chopper) {
+    if (!chopper || chopper.health <= 0) return;
+    const canvasX = chopper.worldX - game.camera.x;
+    if (canvasX < -chopper.width * 2 || canvasX > game.camera.width + chopper.width * 2) return;
+
+    ctx.strokeStyle = chopper.color;
+    ctx.lineWidth = 1.5;
+
+    ctx.save();
+    ctx.translate(canvasX, chopper.worldY);
+    const drawOrientation = chopper.isTurning ? chopper.visualOrientation : chopper.logicalOrientation;
+    let currentRollAngle = 0;
+    if (drawOrientation === ORIENTATION_TRANSITION_F_R) currentRollAngle = chopper.transitionTiltAngle;
+    else if (drawOrientation === ORIENTATION_TRANSITION_F_L) currentRollAngle = -chopper.transitionTiltAngle;
+    else if (chopper.logicalOrientation === ORIENTATION_FORWARD) currentRollAngle = chopper.forwardTiltAngle;
+    else currentRollAngle = chopper.tiltAngle;
+    ctx.rotate(currentRollAngle);
+
+    if (drawOrientation === ORIENTATION_TRANSITION_F_R || drawOrientation === ORIENTATION_TRANSITION_F_L) {
+        ctx.beginPath(); ctx.rect(-chopper.width / 2 * 0.8, -chopper.height / 2, chopper.width * 0.8, chopper.height); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(chopper.width / 2 * 0.3, -chopper.height / 2); ctx.lineTo(chopper.width / 2 * 0.4, 0); ctx.lineTo(chopper.width / 2 * 0.3, chopper.height / 2); ctx.stroke();
+    } else if (chopper.logicalOrientation === ORIENTATION_FORWARD) {
+        ctx.beginPath(); ctx.rect(-chopper.width / 2 + 5, -chopper.height / 2, chopper.width - 10, chopper.height); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, -chopper.height / 2 - 5); ctx.lineTo(-chopper.width / 2 + 8, -chopper.height / 2 + 5); ctx.lineTo(chopper.width / 2 - 8, -chopper.height / 2 + 5); ctx.closePath(); ctx.stroke();
+        ctx.beginPath(); ctx.rect(-4, chopper.height / 2 - 5, 8, 15); ctx.stroke();
+    } else {
+        ctx.save();
+        if (chopper.logicalOrientation === ORIENTATION_LEFT) ctx.scale(-1, 1);
+        ctx.beginPath();
+        ctx.moveTo(-chopper.width / 2, -chopper.height / 2);
+        ctx.lineTo(chopper.width / 2 - 10, -chopper.height / 2);
+        ctx.lineTo(chopper.width / 2, 0);
+        ctx.lineTo(chopper.width / 2 - 10, chopper.height / 2);
+        ctx.lineTo(-chopper.width / 2, chopper.height / 2);
+        ctx.closePath();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(-chopper.width / 2, 0);
+        ctx.lineTo(-chopper.width / 2 - 20, -chopper.height / 4 + 2);
+        ctx.lineTo(-chopper.width / 2 - 18, chopper.height / 4 - 2);
+        ctx.closePath();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(-chopper.width / 2 - 20, 0); ctx.lineTo(-chopper.width / 2 - 25, -5);
+        ctx.moveTo(-chopper.width / 2 - 20, 0); ctx.lineTo(-chopper.width / 2 - 25, 5);
+        ctx.stroke();
+        ctx.restore();
+    }
+    ctx.restore();
+
+    // Rotor & landing skids
+    ctx.save();
+    ctx.translate(canvasX, chopper.worldY);
+    ctx.save();
+    ctx.rotate(chopper.rotorAngle);
+    ctx.beginPath();
+    const rotorBladeLength = chopper.width / 1.8 * (0.5 + Math.min(1, chopper.rotorSpeed / chopper.defaultRotorSpeed * 0.5));
+    ctx.moveTo(-rotorBladeLength, 0); ctx.lineTo(rotorBladeLength, 0);
+    ctx.moveTo(0, -rotorBladeLength); ctx.lineTo(0, rotorBladeLength);
+    ctx.lineWidth = (chopper.rotorSpeed < 0.05) ? 1.5 : 1;
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.moveTo(-chopper.width / 4, chopper.height / 2); ctx.lineTo(-chopper.width / 4, chopper.height / 2 + 8);
+    ctx.moveTo(chopper.width / 4, chopper.height / 2); ctx.lineTo(chopper.width / 4, chopper.height / 2 + 8);
+    ctx.stroke();
+    ctx.restore();
+
+    if (chopper.health < chopper.maxHealth) {
+        drawText(`HP: ${chopper.health}`, chopper.worldX, chopper.worldY - chopper.height / 2 - 20, chopper.color, '12px "Courier New"', 'center');
+    }
+    if (chopper.isPlayer && chopper.isInSafeZone) {
+        drawText('SAFE', chopper.worldX, chopper.worldY + chopper.height / 2 + 20, 'cyan', '10px "Courier New"', 'center');
+    }
+}
+
+function drawBullets() {
+    for (const b of game.bullets) {
+        const canvasX = b.worldX - game.camera.x;
+        const canvasY = b.worldY - game.camera.y;
+        if (canvasX < -b.width || canvasX > game.camera.width + b.width || canvasY < -b.height || canvasY > game.camera.height + b.height) continue;
+        ctx.strokeStyle = b.color;
+        ctx.lineWidth = 1;
+        if (b.isBomb) {
+            ctx.beginPath(); ctx.arc(canvasX, canvasY, b.width / 2, 0, Math.PI * 2); ctx.stroke();
+        } else if (b.isShell) {
+            ctx.beginPath(); ctx.arc(canvasX, canvasY, b.width, 0, Math.PI * 2); ctx.stroke();
+        } else {
+            ctx.beginPath(); ctx.rect(canvasX - b.width / 2, canvasY - b.height / 2, b.width, b.height); ctx.stroke();
+        }
+    }
+}
+
+function drawEffects() {
+    for (const eff of game.effects) {
+        const cx = eff.worldX - game.camera.x;
+        const cy = eff.worldY - game.camera.y;
+        const progress = eff.maxTimer > 0 ? 1 - (eff.timer / eff.maxTimer) : 1;
+
+        if (eff.type === 'spark') {
+            for (const p of eff.particles) {
+                const pcx = p.sx - game.camera.x;
+                const pcy = p.sy - game.camera.y;
+                if (pcx < 0 || pcx > game.camera.width || pcy < 0 || pcy > game.camera.height) continue;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(pcx - eff.sizeMultiplier, pcy - eff.sizeMultiplier, 2 * eff.sizeMultiplier, 2 * eff.sizeMultiplier);
+            }
+        } else if (eff.type === 'groundBullet') {
+            if (cx < -eff.maxRadius || cx > game.camera.width + eff.maxRadius) continue;
+            const currentRadius = eff.radius + (eff.maxRadius - eff.radius) * progress;
+            ctx.strokeStyle = `rgba(165, 42, 42, ${1 - progress})`;
+            ctx.lineWidth = 1 + progress * 2;
+            ctx.beginPath(); ctx.arc(cx, eff.worldY, currentRadius, 0, Math.PI * 2); ctx.stroke();
+            if (progress < 0.5) {
+                ctx.fillStyle = `rgba(255, 100, 50, ${(0.5 - progress)})`;
+                ctx.beginPath(); ctx.arc(cx, eff.worldY, currentRadius * 0.4, 0, Math.PI * 2); ctx.fill();
+            }
+        } else if (eff.type === 'groundBomb' || eff.type === 'enemyGroundBomb') {
+            if (cx < -eff.maxRadius || cx > game.camera.width + eff.maxRadius) continue;
+            const currentRadius = eff.radius + (eff.maxRadius - eff.radius) * progress;
+            ctx.strokeStyle = eff.type === 'enemyGroundBomb'
+                ? `rgba(255, 69, 0, ${1 - progress * 0.6})`
+                : `rgba(255, 165, 0, ${1 - progress * 0.6})`;
+            ctx.lineWidth = 4 + progress * 4;
+            ctx.beginPath(); ctx.arc(cx, eff.worldY, currentRadius, 0, Math.PI * 2); ctx.stroke();
+            if (progress < 0.34) {
+                ctx.fillStyle = `rgba(255, 255, 180, ${(0.34 - progress) * 2.5})`;
+                ctx.beginPath(); ctx.arc(cx, eff.worldY, currentRadius * 0.7, 0, Math.PI * 2); ctx.fill();
+            }
+        } else if (eff.type === 'tankHit') {
+            if (cx < -40 || cx > game.camera.width + 40) continue;
+            ctx.fillStyle = `rgba(255, 220, 50, ${(1 - progress) * 0.95})`;
+            ctx.beginPath(); ctx.arc(cx, eff.worldY, (10 + 20 * progress) * eff.sizeMultiplier, 0, Math.PI * 2); ctx.fill();
+        } else if (eff.type === 'explosion') {
+            if (cx < -eff.maxRadius * 2.5 || cx > game.camera.width + eff.maxRadius * 2.5) continue;
+            ctx.strokeStyle = `rgba(255, 100, 0, ${0.6 * (1 - progress)})`;
+            ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(cx, cy, eff.maxRadius * progress * 1.8, 0, Math.PI * 2); ctx.stroke();
+            ctx.strokeStyle = `rgba(255, 165, 0, ${0.9 * (1 - progress)})`;
+            ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(cx, cy, eff.maxRadius * progress * 1.2, 0, Math.PI * 2); ctx.stroke();
+            ctx.fillStyle = `rgba(255, ${80 + Math.floor(175 * (1 - progress))}, 0, ${0.8 * (1 - progress) + 0.2})`;
+            ctx.beginPath(); ctx.arc(cx, cy, eff.maxRadius * (0.4 + 0.6 * progress), 0, Math.PI * 2); ctx.fill();
+            for (const p of eff.particles) {
+                const pcx = p.sx - game.camera.x;
+                const pcy = p.sy - game.camera.y;
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+                ctx.fillRect(pcx - p.size / 2, pcy - p.size / 2, p.size, p.size);
+                ctx.globalAlpha = 1.0;
+            }
+        }
+    }
+}
+
+function drawMinimap() {
+    minimapCtx.clearRect(0, 0, MINIMAP_WIDTH, MINIMAP_HEIGHT);
+    minimapCtx.strokeStyle = WIREFRAME_COLOR;
+    minimapCtx.lineWidth = 1;
+    minimapCtx.strokeRect(0, 0, MINIMAP_WIDTH, MINIMAP_HEIGHT);
+    minimapCtx.beginPath(); minimapCtx.moveTo(0, MINIMAP_GROUND_Y); minimapCtx.lineTo(MINIMAP_WIDTH, MINIMAP_GROUND_Y); minimapCtx.stroke();
+
+    const scaleX = MINIMAP_WIDTH / game.worldWidth;
+    const minimapPlayableHeight = MINIMAP_GROUND_Y - 5;
+
+    function drawDot(worldX, color, size = 2, yPos = MINIMAP_GROUND_Y - size / 2 - 1) {
+        minimapCtx.fillStyle = color;
+        minimapCtx.beginPath();
+        minimapCtx.arc(worldX * scaleX, yPos, size, 0, Math.PI * 2);
+        minimapCtx.fill();
+    }
+    function drawRect(worldX, worldWidth, color, height = 4) {
+        const minimapX = worldX * scaleX;
+        const minimapObjWidth = Math.max(2, worldWidth * scaleX);
+        minimapCtx.fillStyle = color;
+        minimapCtx.fillRect(minimapX - minimapObjWidth / 2, MINIMAP_GROUND_Y - height - 1, minimapObjWidth, height);
+    }
+
+    drawRect(game.base.worldX + game.base.width / 2, game.base.width, 'blue', 6);
+    if (game.enemyBase) drawRect(game.enemyBase.worldX + game.enemyBase.width / 2, game.enemyBase.width, 'darkred', 6);
+    for (const bldg of game.hostageBuildings) {
+        drawRect(bldg.worldX + bldg.width / 2, bldg.width, bldg.isOpen ? 'orange' : 'yellow', 4);
+    }
+
+    if (game.tank && game.tank.health > 0) drawDot(game.tank.worldX, ENEMY_COLOR, 3);
+    if (game.enemyChopper && game.enemyChopper.health > 0) {
+        const ecY = 5 + (game.enemyChopper.worldY / game.groundLevel) * (minimapPlayableHeight - 5);
+        drawDot(game.enemyChopper.worldX, ENEMY_COLOR, 3, ecY);
+    }
+
+    const chopperX = game.helicopter.worldX * scaleX;
+    const chopperY = 5 + (game.helicopter.worldY / game.groundLevel) * (minimapPlayableHeight - 5);
+    minimapCtx.fillStyle = 'white';
+    minimapCtx.beginPath();
+    minimapCtx.moveTo(chopperX, chopperY - 2);
+    minimapCtx.lineTo(chopperX - 2, chopperY + 2);
+    minimapCtx.lineTo(chopperX + 2, chopperY + 2);
+    minimapCtx.closePath();
+    minimapCtx.fill();
+
+    minimapCtx.strokeStyle = 'rgba(200, 200, 200, 0.5)';
+    minimapCtx.lineWidth = 1;
+    minimapCtx.strokeRect(game.camera.x * scaleX, 1, game.camera.width * scaleX, MINIMAP_HEIGHT - 2);
+}
+
+function render() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Ground line
+    ctx.strokeStyle = WIREFRAME_COLOR;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, game.groundLevel);
+    ctx.lineTo(canvas.width, game.groundLevel);
+    ctx.stroke();
+
+    drawScenery();
+    drawBase();
+    drawBuildings();
+    drawEnemyBase();
+    drawTank();
+    drawHelicopter(game.enemyChopper);
+
+    for (const h of game.hostages) {
+        drawStickFigure(h.worldX, h.worldY, h.legAngle, h.isRunningToChopper || h.isWandering, h.animFrame);
+    }
+    drawHelicopter(game.helicopter);
+    for (const dh of game.disembarkingHostages) {
+        drawStickFigure(dh.worldX, dh.worldY, dh.legAngle, dh.isRunning, dh.animFrame);
+    }
+
+    drawBullets();
+    drawEffects();
+    drawMinimap();
+
+    if (game.levelMessageTimer > 0) {
+        drawText(game.levelMessage, canvas.width / 2, 60, 'yellow', '24px "Courier New"', 'center', true);
+    }
+}
+
+function gameLoop() {
+    game.step(keys);
+    render();
+    updateScoreboard();
+    if (!game.gameOver) {
+        animationFrameId = requestAnimationFrame(gameLoop);
+    } else {
+        animationFrameId = null;
+    }
+}
+
+function restartGame() {
+    for (const k of Object.keys(keys)) keys[k] = false;
+    game.restart();
+    updateScoreboard();
+    render();
+    if (!animationFrameId) {
+        animationFrameId = requestAnimationFrame(gameLoop);
+    }
+}
+
+window.addEventListener('keydown', (e) => {
+    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'KeyF', 'KeyR'].includes(e.code)) {
+        e.preventDefault();
+    }
+    if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+    if (game.gameOver || game.levelTransitionActive) return;
+
+    const firstPress = !keys[e.code];
+    keys[e.code] = true;
+
+    if (firstPress) {
+        const now = Date.now();
+        if (e.code === 'ArrowLeft') game.handleTapLeft(now);
+        else if (e.code === 'ArrowRight') game.handleTapRight(now);
+        else if (e.code === 'KeyR') game.rotatePlayerOrientation();
+        else if (e.code === 'Space') game.toggleLanding();
+        else if (e.code === 'KeyF') game.firePlayerWeapon();
+    }
+});
+
+window.addEventListener('keyup', (e) => {
+    keys[e.code] = false;
+});
+
+function bindHoldButton(id, keyCode, onClick) {
+    const el = document.getElementById(id);
+    el.addEventListener('mousedown', () => {
+        if (!game.gameOver && !game.levelTransitionActive) keys[keyCode] = true;
+    });
+    el.addEventListener('mouseup', () => { keys[keyCode] = false; });
+    el.addEventListener('mouseleave', () => { keys[keyCode] = false; });
+    if (onClick) el.addEventListener('click', onClick);
+}
+
+bindHoldButton('btnUp', 'ArrowUp');
+bindHoldButton('btnDown', 'ArrowDown');
+bindHoldButton('btnLeft', 'ArrowLeft', () => game.handleTapLeft(Date.now()));
+bindHoldButton('btnRight', 'ArrowRight', () => game.handleTapRight(Date.now()));
+
+document.getElementById('btnRotate').addEventListener('click', () => game.rotatePlayerOrientation());
+document.getElementById('btnLand').addEventListener('click', () => game.toggleLanding());
+document.getElementById('btnFire').addEventListener('click', () => game.firePlayerWeapon());
+gameOverRestartButton.addEventListener('click', restartGame);
+
+updateScoreboard();
+render();
+animationFrameId = requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>

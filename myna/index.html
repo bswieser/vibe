@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Myna / Mimus AI v2 — Vocal Mimicry Simulator</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --surface: #1e293b;
+            --surface-dark: #0b1220;
+            --border: #334155;
+            --teal: #14b8a6;
+            --sky: #38bdf8;
+            --amber: #f59e0b;
+            --indigo: #6366f1;
+            --red: #ef4444;
+            --text: #e2e8f0;
+            --muted: #94a3b8;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Segoe UI', Inter, system-ui, sans-serif;
+            padding: 20px 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .container {
+            max-width: 960px;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+        }
+
+        header {
+            text-align: center;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 2rem;
+            color: var(--teal);
+            letter-spacing: -0.02em;
+        }
+
+        .subtitle {
+            margin: 6px 0 0;
+            color: var(--muted);
+            font-size: 0.95rem;
+        }
+
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+            background: var(--surface);
+            padding: 14px;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+        }
+
+        @media (max-width: 680px) {
+            .controls { grid-template-columns: repeat(2, 1fr); }
+        }
+
+        .btn {
+            border: none;
+            border-radius: 10px;
+            padding: 12px 10px;
+            font-weight: 700;
+            font-size: 0.95rem;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 3px;
+            transition: transform 0.12s, filter 0.15s, opacity 0.15s;
+        }
+
+        .btn:active:not(:disabled) { transform: scale(0.96); }
+        .btn:hover:not(:disabled) { filter: brightness(1.1); }
+        .btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        .btn small {
+            font-size: 0.72rem;
+            font-weight: 500;
+            opacity: 0.85;
+        }
+
+        .btn-init { background: var(--indigo); color: #fff; }
+        .btn-record { background: var(--red); color: #fff; }
+        .btn-record.recording { background: #475569; animation: pulse 1.2s infinite; }
+        .btn-train { background: var(--amber); color: #0f172a; }
+        .btn-play { background: var(--teal); color: #042f2e; }
+
+        @keyframes pulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); }
+            50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+        }
+
+        .preset-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            background: var(--surface);
+            padding: 10px 14px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            font-size: 0.85rem;
+            color: var(--muted);
+        }
+
+        .preset-btn {
+            background: #334155;
+            color: var(--text);
+            border: 1px solid #475569;
+            border-radius: 999px;
+            padding: 6px 12px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .preset-btn:hover { background: #475569; }
+        .preset-btn.active {
+            border-color: var(--teal);
+            color: var(--teal);
+        }
+
+        .viz-box {
+            position: relative;
+            width: 100%;
+            height: 300px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            overflow: hidden;
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            background: var(--surface-dark);
+        }
+
+        .badges {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            right: 12px;
+            display: flex;
+            justify-content: space-between;
+            pointer-events: none;
+            gap: 8px;
+        }
+
+        .badge {
+            background: rgba(15, 23, 42, 0.88);
+            border: 1px solid #475569;
+            border-radius: 999px;
+            padding: 4px 12px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 0.78rem;
+            color: var(--text);
+        }
+
+        #metricBadge { color: #5eead4; }
+
+        #trainingOverlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.86);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            z-index: 10;
+        }
+
+        #trainingOverlay.hidden { display: none; }
+
+        .progress-track {
+            width: 260px;
+            height: 10px;
+            background: #1e293b;
+            border-radius: 999px;
+            overflow: hidden;
+            border: 1px solid #475569;
+        }
+
+        #trainProgress {
+            height: 100%;
+            width: 0%;
+            background: var(--amber);
+            transition: width 0.08s linear;
+        }
+
+        .bottom-grid {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 14px;
+        }
+
+        @media (max-width: 760px) {
+            .bottom-grid { grid-template-columns: 1fr; }
+        }
+
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+
+        @media (max-width: 680px) {
+            .cards { grid-template-columns: 1fr; }
+        }
+
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 12px;
+            font-size: 0.82rem;
+            color: var(--muted);
+            line-height: 1.45;
+        }
+
+        .card strong {
+            display: block;
+            color: var(--text);
+            margin-bottom: 4px;
+            font-size: 0.88rem;
+        }
+
+        .songbook {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .songbook h2 {
+            margin: 0;
+            font-size: 0.9rem;
+            color: var(--teal);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        #songbookList {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            max-height: 145px;
+            overflow-y: auto;
+        }
+
+        .song-item {
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            padding: 8px 10px;
+            color: var(--text);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            font-size: 0.82rem;
+            text-align: left;
+        }
+        .song-item:hover { border-color: var(--teal); }
+        .song-meta { color: var(--muted); font-size: 0.72rem; font-family: monospace; }
+        .empty-note { color: var(--muted); font-size: 0.8rem; font-style: italic; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Mimus AI v2 (Myna)</h1>
+            <p class="subtitle">Self-Supervised Vocal Mimicry with Cadence, Pitch Slides &amp; Auditory Feedback</p>
+        </header>
+
+        <div class="controls">
+            <button id="btnInit" class="btn btn-init" type="button">
+                <span>1. Init Mic</span>
+                <small>Enable Live Ear</small>
+            </button>
+            <button id="btnRecord" class="btn btn-record" type="button" disabled>
+                <span id="recordText">2. Record</span>
+                <small>Whistle a sequence</small>
+            </button>
+            <button id="btnTrain" class="btn btn-train" type="button" disabled>
+                <span>3. Babble</span>
+                <small>Auditory Self-Tuning</small>
+            </button>
+            <button id="btnPlay" class="btn btn-play" type="button" disabled>
+                <span>4. Mimic</span>
+                <small>Play Learned Sequence</small>
+            </button>
+        </div>
+
+        <div class="preset-bar">
+            <span><strong>Tutor Presets (No Mic Needed):</strong></span>
+            <button class="preset-btn" data-preset="catcall" type="button">Cat-Call Whistle</button>
+            <button class="preset-btn" data-preset="robin" type="button">Two-Tone Robin</button>
+            <button class="preset-btn" data-preset="chirp" type="button">Descending Chirp</button>
+        </div>
+
+        <div class="viz-box">
+            <canvas id="visualizer"></canvas>
+            <div class="badges">
+                <div id="statusBadge" class="badge">Status: Ready — Init Mic or pick a Tutor Preset</div>
+                <div id="metricBadge" class="badge">Pitch: -- Hz</div>
+            </div>
+            <div id="trainingOverlay" class="hidden">
+                <strong style="color: var(--amber); font-size: 1.1rem;">Module D: Auditory Self-Feedback</strong>
+                <div class="progress-track"><div id="trainProgress"></div></div>
+                <div id="trainLog" style="font-family: monospace; font-size: 0.85rem; color: var(--muted);">Syllable 1 / Gen 1</div>
+                <div id="plasticityLog" style="font-family: monospace; font-size: 0.78rem; color: #a5b4fc;">Plasticity (η): 1.000</div>
+            </div>
+        </div>
+
+        <div class="bottom-grid">
+            <div class="cards">
+                <div class="card">
+                    <strong>Module A: Cadence &amp; Slides</strong>
+                    Autocorrelation captures start/end pitch trajectories and inter-syllable timing gaps to represent glides and rhythm.
+                </div>
+                <div class="card">
+                    <strong>Module C &amp; D: Self-Listening</strong>
+                    During babbling, each candidate FM voice is rendered offline, pitched by its own ear, and evolved toward the tutor.
+                </div>
+                <div class="card">
+                    <strong>Lifecycle Aging</strong>
+                    As generations advance, plasticity decays (η × 0.6), hardening exploration into crystallized mimicry saved to LTM.
+                </div>
+            </div>
+
+            <div class="songbook">
+                <h2>Long-Term Memory</h2>
+                <div id="songbookList">
+                    <div class="empty-note">No calls crystallized yet. Load a preset or record a whistle, then press Babble!</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import {
+            DEFAULT_CONFIG,
+            PRESET_CALLS,
+            autoCorrelate,
+            createRecorderState,
+            processPitchSample,
+            finalizeRecording,
+            createInitialPopulation,
+            evaluateCandidate,
+            evolveGeneration,
+            createMynaState,
+            loadPresetIntoState,
+            saveLearnedSong
+        } from './myna-engine.js';
+
+        // --- Live Audio State ---
+        let audioCtx = null;
+        let micStream = null;
+        let analyser = null;
+        let micReady = false;
+        let isRecording = false;
+        let isBusy = false;
+        let animationId = null;
+        let recorder = null;
+        let activePresetLabel = null;
+
+        const state = createMynaState();
+
+        // --- DOM Refs ---
+        const canvas = document.getElementById('visualizer');
+        const ctx = canvas.getContext('2d');
+        const btnInit = document.getElementById('btnInit');
+        const btnRecord = document.getElementById('btnRecord');
+        const recordText = document.getElementById('recordText');
+        const btnTrain = document.getElementById('btnTrain');
+        const btnPlay = document.getElementById('btnPlay');
+        const statusBadge = document.getElementById('statusBadge');
+        const metricBadge = document.getElementById('metricBadge');
+        const trainingOverlay = document.getElementById('trainingOverlay');
+        const trainProgress = document.getElementById('trainProgress');
+        const trainLog = document.getElementById('trainLog');
+        const plasticityLog = document.getElementById('plasticityLog');
+        const songbookList = document.getElementById('songbookList');
+        const presetButtons = Array.from(document.querySelectorAll('.preset-btn'));
+
+        // Expose testable hooks
+        window.__myna = { state };
+
+        function resizeCanvas() {
+            const rect = canvas.getBoundingClientRect();
+            canvas.width = Math.max(300, Math.floor(rect.width));
+            canvas.height = Math.max(180, Math.floor(rect.height));
+            redrawCurrentView();
+        }
+        window.addEventListener('resize', resizeCanvas);
+
+        function ensureAudioContext() {
+            if (!audioCtx) {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (AudioCtx) audioCtx = new AudioCtx();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume().catch(() => {});
+            }
+            return audioCtx;
+        }
+
+        // --- Live FM Synthesizer ---
+        const FMSynth = {
+            playLive(context, cFreqStart, cFreqEnd, mFreq, mIndex, durationMs) {
+                if (!context) return Promise.resolve();
+                return new Promise((resolve) => {
+                    const t = context.currentTime;
+                    const dur = Math.max(0.05, durationMs / 1000);
+                    const startHz = Math.max(80, Math.min(4000, cFreqStart));
+                    const endHz = Math.max(80, Math.min(4000, cFreqEnd));
+
+                    const carrier = context.createOscillator();
+                    const modulator = context.createOscillator();
+                    const modGain = context.createGain();
+                    const mainGain = context.createGain();
+
+                    modulator.connect(modGain);
+                    modGain.connect(carrier.frequency);
+                    carrier.connect(mainGain);
+                    mainGain.connect(context.destination);
+
+                    carrier.type = 'sine';
+                    modulator.type = 'sine';
+                    carrier.frequency.setValueAtTime(startHz, t);
+                    carrier.frequency.linearRampToValueAtTime(endHz, t + dur);
+                    modulator.frequency.setValueAtTime(Math.max(1, mFreq), t);
+                    modGain.gain.setValueAtTime(Math.max(0, mFreq * mIndex), t);
+
+                    mainGain.gain.setValueAtTime(0, t);
+                    mainGain.gain.linearRampToValueAtTime(0.4, t + dur * 0.1);
+                    mainGain.gain.linearRampToValueAtTime(0.25, t + dur * 0.8);
+                    mainGain.gain.linearRampToValueAtTime(0, t + dur);
+
+                    carrier.start(t);
+                    modulator.start(t);
+                    carrier.stop(t + dur);
+                    modulator.stop(t + dur);
+
+                    setTimeout(resolve, Math.min(durationMs, 1500));
+                });
+            }
+        };
+
+        // --- Visualization Helpers ---
+        function drawGrid() {
+            ctx.fillStyle = '#0b1220';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+            ctx.lineWidth = 1;
+            ctx.font = '11px monospace';
+            ctx.fillStyle = 'rgba(148, 163, 184, 0.5)';
+
+            const freqs = [500, 1000, 1500, 2000];
+            for (const f of freqs) {
+                const y = freqToY(f);
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(canvas.width, y);
+                ctx.stroke();
+                ctx.fillText(`${f} Hz`, 8, y - 4);
+            }
+        }
+
+        function freqToY(freq) {
+            const clamped = Math.max(0, Math.min(2500, freq));
+            return canvas.height - (clamped / 2500) * (canvas.height - 24) - 12;
+        }
+
+        function drawSequence(seq, color, highlightIndex = -1) {
+            drawGrid();
+            if (!seq || seq.length === 0) return;
+
+            const padX = 28;
+            const usableW = Math.max(40, canvas.width - padX * 2);
+            const totalTime = Math.max(1, seq.reduce((acc, syl) => acc + syl.duration + (syl.gapBefore || 0), 0));
+            let currentX = padX;
+
+            seq.forEach((syl, i) => {
+                const fStart = syl.startPitch ?? syl.carrierStart;
+                const fEnd = syl.endPitch ?? syl.carrierEnd;
+                const yStart = freqToY(fStart);
+                const yEnd = freqToY(fEnd);
+
+                const gapW = ((syl.gapBefore || 0) / totalTime) * usableW;
+                const durW = Math.max(8, (syl.duration / totalTime) * usableW);
+                currentX += gapW;
+
+                if (i === highlightIndex) {
+                    ctx.fillStyle = 'rgba(20, 184, 166, 0.16)';
+                    ctx.fillRect(currentX - 4, 0, durW + 8, canvas.height);
+                }
+
+                // Draw background target ghost when showing learned mimicry
+                if (state.targetSequence[i] && seq !== state.targetSequence) {
+                    const tyStart = freqToY(state.targetSequence[i].startPitch);
+                    const tyEnd = freqToY(state.targetSequence[i].endPitch);
+                    ctx.beginPath();
+                    ctx.moveTo(currentX, tyStart);
+                    ctx.lineTo(currentX + durW, tyEnd);
+                    ctx.lineWidth = 18;
+                    ctx.lineCap = 'round';
+                    ctx.strokeStyle = 'rgba(59, 130, 246, 0.25)';
+                    ctx.stroke();
+                }
+
+                ctx.beginPath();
+                ctx.moveTo(currentX, yStart);
+                ctx.lineTo(currentX + durW, yEnd);
+                ctx.lineWidth = 9;
+                ctx.lineCap = 'round';
+                ctx.strokeStyle = color;
+                ctx.stroke();
+
+                currentX += durW;
+            });
+        }
+
+        function redrawCurrentView() {
+            if (state.learnedMotorSequence.length > 0) {
+                drawSequence(state.learnedMotorSequence, '#14b8a6');
+            } else if (state.targetSequence.length > 0) {
+                drawSequence(state.targetSequence, '#3b82f6');
+            } else {
+                drawGrid();
+            }
+        }
+
+        function updateButtons() {
+            btnRecord.disabled = !micReady || isBusy;
+            btnTrain.disabled = isBusy || isRecording || state.targetSequence.length === 0;
+            btnPlay.disabled = isBusy || isRecording || state.learnedMotorSequence.length === 0;
+            presetButtons.forEach((b) => { b.disabled = isBusy || isRecording; });
+        }
+
+        function renderSongbook() {
+            if (state.songbook.length === 0) {
+                songbookList.innerHTML = '<div class="empty-note">No calls crystallized yet. Load a preset or record a whistle, then press Babble!</div>';
+                return;
+            }
+            songbookList.innerHTML = '';
+            for (const song of state.songbook) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'song-item';
+                btn.innerHTML = `
+                    <div>
+                        <div style="font-weight: 700; color: #5eead4;">${song.name}</div>
+                        <div class="song-meta">${song.syllables.length} syl • ${song.avgMatchPct.toFixed(1)}% match</div>
+                    </div>
+                    <span>▶</span>
+                `;
+                btn.addEventListener('click', () => playLearnedSequence(song.syllables, song.target));
+                songbookList.appendChild(btn);
+            }
+        }
+
+        // --- Mic Init & Idle Loop ---
+        btnInit.addEventListener('click', async () => {
+            try {
+                ensureAudioContext();
+                if (!navigator.mediaDevices?.getUserMedia) {
+                    throw new Error('Microphone API unavailable');
+                }
+                micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+                const source = audioCtx.createMediaStreamSource(micStream);
+                analyser = audioCtx.createAnalyser();
+                analyser.fftSize = 2048;
+                source.connect(analyser);
+
+                micReady = true;
+                btnInit.disabled = true;
+                btnInit.innerHTML = '<span>Mic Active</span><small>Ear connected</small>';
+                statusBadge.textContent = 'Status: Listening (Mic Active)';
+                updateButtons();
+                drawIdleLoop();
+            } catch (err) {
+                statusBadge.textContent = 'Status: Mic unavailable — use a Tutor Preset below';
+                updateButtons();
+            }
+        });
+
+        function drawIdleLoop() {
+            if (!micReady || isRecording || isBusy) return;
+            const buf = new Float32Array(analyser.fftSize);
+            analyser.getFloatTimeDomainData(buf);
+            const pitch = autoCorrelate(buf, audioCtx.sampleRate, DEFAULT_CONFIG);
+
+            redrawCurrentView();
+            if (pitch > -1) {
+                metricBadge.textContent = `Pitch: ${Math.round(pitch)} Hz`;
+                const y = freqToY(pitch);
+                ctx.fillStyle = '#14b8a6';
+                ctx.beginPath();
+                ctx.arc(canvas.width - 36, y, 8, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                metricBadge.textContent = 'Pitch: -- Hz';
+            }
+            animationId = requestAnimationFrame(drawIdleLoop);
+        }
+
+        // --- Tutor Presets (No Mic Required) ---
+        presetButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                if (isBusy || isRecording) return;
+                const presetId = btn.dataset.preset;
+                if (!loadPresetIntoState(state, presetId)) return;
+
+                activePresetLabel = PRESET_CALLS[presetId].label;
+                presetButtons.forEach((b) => b.classList.toggle('active', b === btn));
+                statusBadge.textContent = `Status: Loaded "${activePresetLabel}" (${state.targetSequence.length} syllables)`;
+                metricBadge.textContent = `Target: ${Math.round(state.targetSequence[0].startPitch)}→${Math.round(state.targetSequence[0].endPitch)} Hz`;
+                drawSequence(state.targetSequence, '#3b82f6');
+                updateButtons();
+            });
+        });
+
+        // --- Recording (Module A: Ear) ---
+        btnRecord.addEventListener('click', () => {
+            if (!micReady || isBusy) return;
+
+            if (!isRecording) {
+                cancelAnimationFrame(animationId);
+                isRecording = true;
+                activePresetLabel = null;
+                presetButtons.forEach((b) => b.classList.remove('active'));
+                state.targetSequence = [];
+                state.learnedMotorSequence = [];
+                recorder = createRecorderState(performance.now());
+
+                recordText.textContent = 'Stop Recording';
+                btnRecord.classList.add('recording');
+                statusBadge.textContent = 'Status: Module A Active (Extracting Syllables)';
+                updateButtons();
+                recordLoop();
+            } else {
+                isRecording = false;
+                state.targetSequence = finalizeRecording(recorder, performance.now(), DEFAULT_CONFIG);
+                recordText.textContent = '2. Record';
+                btnRecord.classList.remove('recording');
+                statusBadge.textContent = `Status: Extracted ${state.targetSequence.length} Syllables`;
+                drawSequence(state.targetSequence, '#3b82f6');
+                updateButtons();
+                drawIdleLoop();
+            }
+        });
+
+        function recordLoop() {
+            if (!isRecording) return;
+            const buf = new Float32Array(analyser.fftSize);
+            analyser.getFloatTimeDomainData(buf);
+            const pitch = autoCorrelate(buf, audioCtx.sampleRate, DEFAULT_CONFIG);
+            const now = performance.now();
+
+            processPitchSample(recorder, pitch, now, DEFAULT_CONFIG);
+            state.targetSequence = recorder.syllables;
+
+            drawSequence(state.targetSequence, '#3b82f6');
+            if (pitch > -1) {
+                metricBadge.textContent = `Pitch: ${Math.round(pitch)} Hz`;
+                ctx.fillStyle = '#ef4444';
+                ctx.beginPath();
+                ctx.arc(canvas.width - 36, freqToY(pitch), 9, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                metricBadge.textContent = 'Pitch: -- Hz';
+            }
+
+            requestAnimationFrame(recordLoop);
+        }
+
+        // --- Evolutionary Babbling (Module D: Auditory Self-Feedback) ---
+        btnTrain.addEventListener('click', async () => {
+            if (isBusy || state.targetSequence.length === 0) return;
+
+            cancelAnimationFrame(animationId);
+            isBusy = true;
+            state.learnedMotorSequence = [];
+            trainingOverlay.classList.remove('hidden');
+            updateButtons();
+
+            const liveCtx = ensureAudioContext();
+            const sampleRate = liveCtx?.sampleRate || DEFAULT_CONFIG.sampleRate;
+            const totalSteps = state.targetSequence.length * DEFAULT_CONFIG.generations;
+
+            for (let i = 0; i < state.targetSequence.length; i++) {
+                const target = state.targetSequence[i];
+                let population = createInitialPopulation(DEFAULT_CONFIG.populationSize, DEFAULT_CONFIG);
+                let plasticity = DEFAULT_CONFIG.initialPlasticity;
+                let best = null;
+
+                for (let gen = 0; gen < DEFAULT_CONFIG.generations; gen++) {
+                    const stepIndex = i * DEFAULT_CONFIG.generations + gen + 1;
+                    trainLog.textContent = `Syllable ${i + 1}/${state.targetSequence.length} | Gen ${gen + 1}/${DEFAULT_CONFIG.generations}`;
+                    plasticityLog.textContent = `Plasticity (η): ${plasticity.toFixed(3)}`;
+                    trainProgress.style.width = `${(stepIndex / totalSteps) * 100}%`;
+
+                    const evaluated = population.map((ind) => evaluateCandidate(ind, target, sampleRate, DEFAULT_CONFIG));
+                    const evolved = evolveGeneration(evaluated, plasticity, DEFAULT_CONFIG);
+                    best = evolved.best;
+
+                    // Draw live tuning comparison
+                    drawGrid();
+                    ctx.beginPath();
+                    ctx.moveTo(30, freqToY(target.startPitch));
+                    ctx.lineTo(canvas.width - 30, freqToY(target.endPitch));
+                    ctx.lineWidth = 5;
+                    ctx.lineCap = 'round';
+                    ctx.strokeStyle = '#3b82f6';
+                    ctx.stroke();
+
+                    ctx.beginPath();
+                    ctx.moveTo(30, freqToY(best.carrierStart));
+                    ctx.lineTo(canvas.width - 30, freqToY(best.carrierEnd));
+                    ctx.lineWidth = 10;
+                    ctx.lineCap = 'round';
+                    ctx.strokeStyle = '#f59e0b';
+                    ctx.stroke();
+
+                    metricBadge.textContent = `Match: ${best.matchPct.toFixed(1)}%`;
+
+                    // Audible babble preview on key generations if AudioContext is running
+                    if (liveCtx && liveCtx.state === 'running' && (gen === 0 || gen === DEFAULT_CONFIG.generations - 1)) {
+                        await FMSynth.playLive(liveCtx, best.carrierStart, best.carrierEnd, best.mod, best.index, 90);
+                    } else {
+                        await new Promise((r) => setTimeout(r, 15));
+                    }
+
+                    population = evolved.nextPopulation;
+                    plasticity = evolved.nextPlasticity;
+                }
+
+                state.learnedMotorSequence.push({
+                    carrierStart: best.carrierStart,
+                    carrierEnd: best.carrierEnd,
+                    mod: best.mod,
+                    index: best.index,
+                    duration: target.duration,
+                    gapBefore: target.gapBefore ?? 0,
+                    matchPct: best.matchPct
+                });
+            }
+
+            const saved = saveLearnedSong(state, activePresetLabel || undefined);
+            renderSongbook();
+
+            trainingOverlay.classList.add('hidden');
+            isBusy = false;
+            statusBadge.textContent = saved
+                ? `Status: Hardened "${saved.name}" (${saved.avgMatchPct.toFixed(1)}% match)`
+                : 'Status: Motor Pathway Hardened';
+            drawSequence(state.learnedMotorSequence, '#14b8a6');
+            updateButtons();
+            if (micReady) drawIdleLoop();
+        });
+
+        // --- Mimicry Playback (Module B -> C) ---
+        async function playLearnedSequence(sequence, ghostTarget = state.targetSequence) {
+            if (isBusy || !sequence || sequence.length === 0) return;
+
+            cancelAnimationFrame(animationId);
+            isBusy = true;
+            updateButtons();
+            statusBadge.textContent = 'Status: Mimicking (HVC→RA active)';
+
+            const liveCtx = ensureAudioContext();
+            const prevTarget = state.targetSequence;
+            state.targetSequence = ghostTarget;
+
+            for (let i = 0; i < sequence.length; i++) {
+                const note = sequence[i];
+                if (note.gapBefore > 0) {
+                    await new Promise((r) => setTimeout(r, Math.min(note.gapBefore, 1000)));
+                }
+                drawSequence(sequence, '#14b8a6', i);
+                metricBadge.textContent = `Singing: ${Math.round(note.carrierStart)}→${Math.round(note.carrierEnd)} Hz`;
+                if (liveCtx && liveCtx.state === 'running') {
+                    await FMSynth.playLive(liveCtx, note.carrierStart, note.carrierEnd, note.mod, note.index, note.duration);
+                } else {
+                    await new Promise((r) => setTimeout(r, Math.min(note.duration, 300)));
+                }
+            }
+
+            state.targetSequence = prevTarget;
+            drawSequence(sequence, '#14b8a6');
+            isBusy = false;
+            statusBadge.textContent = 'Status: Idle';
+            updateButtons();
+            if (micReady) drawIdleLoop();
+        }
+
+        btnPlay.addEventListener('click', () => playLearnedSequence(state.learnedMotorSequence));
+
+        // Initial render
+        resizeCanvas();
+        renderSongbook();
+        updateButtons();
+    </script>
+</body>
+</html>

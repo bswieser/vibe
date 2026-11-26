@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vector Sabotage</title>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            background-color: #000010;
+            color: #00ff00;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding-top: 10px;
+            overflow-x: hidden;
+        }
+        .game-container, #debugContainer {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        #gameCanvas {
+            border: 2px solid #00ff00;
+            background-color: #000000;
+            border-radius: 8px;
+            box-shadow: 0 0 15px #00ff00;
+            cursor: crosshair;
+        }
+        .game-info {
+            display: flex;
+            justify-content: space-between;
+            width: 800px;
+            margin-bottom: 10px;
+            font-size: 1.5em;
+        }
+        #score, #waveDisplay, #landedDisplay {
+            padding: 5px 10px;
+            background-color: rgba(0, 50, 0, 0.5);
+            border-radius: 5px;
+        }
+        #messageOverlay, #waveNoticeOverlay, #pauseOverlay {
+            position: fixed;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(0, 20, 0, 0.88);
+            color: #00ff00;
+            padding: 30px;
+            border-radius: 10px;
+            border: 2px solid #00ff00;
+            text-align: center;
+            font-size: 2em;
+            z-index: 100;
+            display: none;
+            box-shadow: 0 0 20px #00ff00;
+        }
+        #messageOverlay { top: 50%; }
+        #waveNoticeOverlay { top: 40%; font-size: 1.8em; border-color: #00dd00; box-shadow: 0 0 15px #00dd00; }
+        #pauseOverlay { top: 50%; font-size: 2.5em; padding: 40px; }
+        #messageOverlay button {
+            background-color: #003300;
+            color: #00ff00;
+            border: 1px solid #00ff00;
+            padding: 10px 20px;
+            font-size: 0.8em;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: background-color 0.3s, color 0.3s;
+        }
+        #messageOverlay button:hover {
+            background-color: #00ff00;
+            color: #000010;
+        }
+        .controls-info {
+            margin-top: 15px;
+            font-size: 0.9em;
+            color: #aaa;
+            text-align: center;
+            width: 800px;
+        }
+        .game-debug-controls {
+            margin-top: 10px;
+            color: #0f0;
+        }
+
+        /* Debug Mode Styles */
+        #debugOverlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background-color: rgba(10, 20, 10, 0.98);
+            color: #0f0;
+            padding: 20px;
+            box-sizing: border-box;
+            overflow-y: auto;
+            z-index: 200;
+            display: none;
+        }
+        .debug-section {
+            margin-bottom: 20px;
+            padding: 15px;
+            border: 1px solid #00cc00;
+            border-radius: 8px;
+            background-color: rgba(0, 0, 0, 0.3);
+        }
+        .debug-section h3 { margin-top: 0; color: #00ffaa; }
+        .debug-canvas-container { display: flex; gap: 10px; margin-bottom: 10px; align-items: flex-start; }
+        .debug-canvas { border: 1px dashed #008800; background-color: #111; }
+        .debug-textarea {
+            width: 100%;
+            min-height: 150px;
+            background-color: #001100;
+            color: #00ff00;
+            border: 1px solid #00aa00;
+            font-family: monospace;
+            font-size: 0.9em;
+            white-space: pre;
+            overflow-wrap: normal;
+            overflow-x: scroll;
+            border-radius: 4px;
+            margin-top: 10px;
+        }
+        .debug-controls button {
+            background-color: #005500;
+            color: #00ff00;
+            border: 1px solid #00ff00;
+            padding: 8px 15px;
+            margin-right: 10px;
+            margin-bottom: 5px;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        .debug-controls button:hover { background-color: #008800; }
+        .debug-error { color: red; font-weight: bold; margin-top: 5px; }
+        .debug-slider-controls {
+            display: grid;
+            grid-template-columns: auto 1fr auto;
+            gap: 5px 10px;
+            align-items: center;
+            margin-bottom: 8px;
+            font-size: 0.9em;
+        }
+        .debug-slider-controls label { white-space: nowrap; }
+        .debug-slider-controls input[type="range"] { width: 100%; cursor: pointer; }
+        .debug-slider-controls span { min-width: 35px; text-align: right; }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <div class="game-info">
+            <div id="score">Score: 0</div>
+            <div id="waveDisplay">Wave: 1</div>
+            <div id="landedDisplay">Landed (L/R): 0/0</div>
+        </div>
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        <div class="controls-info">
+            Controls: Left/Right Arrows = Rotate Turret | Space/Up Arrow = Fire | Click = Aim &amp; Fire | 'D' = Debug | 'J' = Spawn Jet | '`' or 'P' = Pause
+        </div>
+        <div class="game-debug-controls">
+            <label for="simpleDrawCheckbox">Simple Draw (Rectangles): </label>
+            <input type="checkbox" id="simpleDrawCheckbox">
+        </div>
+    </div>
+
+    <div id="messageOverlay">
+        <p id="messageText">Game Over!</p>
+        <button id="restartButton">Restart Game</button>
+    </div>
+    <div id="waveNoticeOverlay">
+        <p id="waveNoticeText"></p>
+    </div>
+    <div id="pauseOverlay">
+        <p>Paused</p>
+    </div>
+
+    <div id="debugOverlay">
+        <h2>Asset Debugger</h2>
+        <div class="debug-controls">
+            <button id="submitAssetChanges">Apply JSON Changes</button>
+            <button id="animateDebugAssets">Toggle Animation</button>
+            <button id="randomizeParaAnglesBtn">Randomize Paratrooper Angles</button>
+            <button id="copyDebugDataBtn">Copy All Debug Data</button>
+            <button id="exitDebugMode">Exit Debug Mode</button>
+        </div>
+        <div id="debugContentContainer"></div>
+    </div>
+
+    <script type="module">
+        import {
+            CANVAS_WIDTH,
+            CANVAS_HEIGHT,
+            GROUND_LINE_THICKNESS,
+            GROUND_SURFACE_Y,
+            COLORS,
+            DEBUG_POSE_KEYS,
+            formatPoseForDisplay,
+            SabotageEngine
+        } from './sabotage-engine.js';
+
+        const canvas = document.getElementById('gameCanvas');
+        canvas.width = CANVAS_WIDTH;
+        canvas.height = CANVAS_HEIGHT;
+        const ctx = canvas.getContext('2d');
+        const gameContainer = document.querySelector('.game-container');
+
+        const scoreDisplay = document.getElementById('score');
+        const waveDisplay = document.getElementById('waveDisplay');
+        const landedDisplay = document.getElementById('landedDisplay');
+        const gameOverMessageOverlay = document.getElementById('messageOverlay');
+        const gameOverMessageText = document.getElementById('messageText');
+        const restartButton = document.getElementById('restartButton');
+        const waveNoticeOverlay = document.getElementById('waveNoticeOverlay');
+        const waveNoticeText = document.getElementById('waveNoticeText');
+        const pauseOverlay = document.getElementById('pauseOverlay');
+        const simpleDrawCheckbox = document.getElementById('simpleDrawCheckbox');
+
+        const debugOverlay = document.getElementById('debugOverlay');
+        const debugContentContainer = document.getElementById('debugContentContainer');
+        const submitAssetChangesBtn = document.getElementById('submitAssetChanges');
+        const animateDebugAssetsBtn = document.getElementById('animateDebugAssets');
+        const randomizeParaAnglesBtn = document.getElementById('randomizeParaAnglesBtn');
+        const copyDebugDataBtn = document.getElementById('copyDebugDataBtn');
+        const exitDebugModeBtn = document.getElementById('exitDebugMode');
+
+        const engine = new SabotageEngine({ canvasWidth: CANVAS_WIDTH, canvasHeight: CANVAS_HEIGHT });
+        window.__sabotageEngine = engine;
+
+        let simpleDrawMode = false;
+        let debugModeActive = false;
+        let debugAnimationActive = false;
+        let debugCycleFrame = 0;
+        let animationFrameId = null;
+
+        const keys = {
+            ArrowLeft: false,
+            ArrowRight: false,
+            Space: false,
+            ArrowUp: false,
+            KeyD: false,
+            KeyJ: false,
+            Backquote: false,
+            KeyP: false
+        };
+
+        const debugElements = {};
+        const DEBUG_CANVAS_WIDTH = 100;
+        const DEBUG_CANVAS_HEIGHT = 120;
+        const DEBUG_AIRCRAFT_CANVAS_WIDTH = 150;
+        const DEBUG_AIRCRAFT_CANVAS_HEIGHT = 100;
+        const DEBUG_SCALE = 2.5;
+        const DEBUG_AIRCRAFT_SCALE_HELI = 0.6;
+        const DEBUG_AIRCRAFT_SCALE_PLANE = 0.7;
+
+        function drawStickMan(x, centerY, color, options = {}, targetCtx = ctx, customScale = 1) {
+            const { state, cycleFrame = 0, attackType, direction } = options;
+            targetCtx.strokeStyle = color;
+            targetCtx.lineWidth = 2 * customScale;
+            let poseKeyToUse = state;
+            if (state === 'falling_parachute') {
+                poseKeyToUse = `falling_parachute_${Math.floor(cycleFrame / 15) % 2}`;
+            } else if (state === 'landed_running') {
+                poseKeyToUse = `running_${Math.floor(cycleFrame / 10) % 2}`;
+            } else if (state === 'landed_attacking') {
+                if (attackType === 'punch') poseKeyToUse = 'attacking_punch';
+                else if (attackType === 'kick') poseKeyToUse = 'attacking_kick';
+                else poseKeyToUse = 'attacking_idle';
+            }
+
+            if (options.debugAnimateFromIdle && debugAnimationActive) {
+                poseKeyToUse = (debugCycleFrame % 60 < 30) ? 'attacking_idle' : state;
+            }
+
+            const pose = engine.paratrooperPoses[poseKeyToUse] || engine.paratrooperPoses.default;
+            const stickHeight = 30 * customScale;
+            const headRadius = stickHeight * 0.15;
+            const torsoLength = stickHeight * 0.35;
+            const armLength = stickHeight * 0.30;
+            const legLength = stickHeight * 0.40;
+            const shoulderY = centerY - (torsoLength / 2) * Math.cos(pose.torsoLean);
+            const hipY = centerY + (torsoLength / 2) * Math.cos(pose.torsoLean);
+            const headCenterY = shoulderY - headRadius - (2 * customScale);
+
+            targetCtx.save();
+            targetCtx.translate(x, 0);
+            if (direction === 'left') targetCtx.scale(-1, 1);
+
+            const torsoStartX = Math.sin(pose.torsoLean) * (torsoLength / 2);
+            const torsoEndX = -Math.sin(pose.torsoLean) * (torsoLength / 2);
+            targetCtx.beginPath();
+            targetCtx.moveTo(torsoStartX, hipY);
+            targetCtx.lineTo(torsoEndX, shoulderY);
+            targetCtx.stroke();
+
+            targetCtx.beginPath();
+            targetCtx.arc(torsoEndX, headCenterY, headRadius, 0, Math.PI * 2);
+            targetCtx.stroke();
+
+            const drawLimb = (sX, sY, len, ang, bnd, segRatio = 0.5) => {
+                const L1 = len * segRatio;
+                const L2 = len * (1 - segRatio);
+                const jX = sX + Math.cos(ang) * L1;
+                const jY = sY + Math.sin(ang) * L1;
+                const eAng = ang + bnd;
+                const eX = jX + Math.cos(eAng) * L2;
+                const eY = jY + Math.sin(eAng) * L2;
+                targetCtx.beginPath();
+                targetCtx.moveTo(sX, sY);
+                targetCtx.lineTo(jX, jY);
+                targetCtx.lineTo(eX, eY);
+                targetCtx.stroke();
+            };
+            drawLimb(torsoEndX, shoulderY, armLength, pose.arm1.angle, pose.arm1.bend);
+            drawLimb(torsoEndX, shoulderY, armLength, pose.arm2.angle, pose.arm2.bend);
+            drawLimb(torsoStartX, hipY, legLength, pose.leg1.angle, pose.leg1.bend);
+            drawLimb(torsoStartX, hipY, legLength, pose.leg2.angle, pose.leg2.bend);
+            targetCtx.restore();
+        }
+
+        function drawParachute(x, paratrooperCenterY, color, targetCtx = ctx, customScale = 1) {
+            targetCtx.strokeStyle = color;
+            targetCtx.lineWidth = 2 * customScale;
+            const sH = 30 * customScale;
+            const hR = sH * 0.15;
+            const tL = sH * 0.35;
+            const hTY = paratrooperCenterY - tL / 2 - hR * 2;
+            const cCY = hTY - 5 * customScale;
+            const cR = 18 * customScale;
+            targetCtx.beginPath();
+            targetCtx.arc(x, cCY, cR, Math.PI, 0);
+            targetCtx.stroke();
+            const sY = paratrooperCenterY - tL / 2;
+            targetCtx.beginPath();
+            targetCtx.moveTo(x - cR * 0.8, cCY);
+            targetCtx.lineTo(x - 5 * customScale, sY);
+            targetCtx.stroke();
+            targetCtx.beginPath();
+            targetCtx.moveTo(x + cR * 0.8, cCY);
+            targetCtx.lineTo(x + 5 * customScale, sY);
+            targetCtx.stroke();
+            targetCtx.beginPath();
+            targetCtx.moveTo(x, cCY - cR);
+            targetCtx.lineTo(x, sY);
+            targetCtx.stroke();
+        }
+
+        function drawShapeFromData(targetCtx, centerX, centerY, shapeDataToDraw, direction = 'right', customScale = 1) {
+            targetCtx.save();
+            targetCtx.translate(centerX, centerY);
+            if (direction === 'left') targetCtx.scale(-1, 1);
+
+            for (const part of shapeDataToDraw.parts) {
+                targetCtx.save();
+                targetCtx.fillStyle = part.color || '#CCCCCC';
+                targetCtx.strokeStyle = part.strokeColor || part.color || '#CCCCCC';
+                targetCtx.lineWidth = (part.lineWidth || 2) * customScale;
+
+                const hasParent = part.parentX !== undefined && part.parentY !== undefined;
+                const translateX = (hasParent ? part.parentX : (part.x || 0)) * customScale;
+                const translateY = (hasParent ? part.parentY : (part.y || 0)) * customScale;
+                targetCtx.translate(translateX, translateY);
+
+                if (part.rotationGroup) {
+                    const rotationAngle = part.rotationGroup === 'mainRotor'
+                        ? (shapeDataToDraw.mainRotorAngle || 0)
+                        : (part.rotationGroup === 'tailRotor' ? (shapeDataToDraw.tailRotorAngle || 0) : 0);
+                    targetCtx.rotate(rotationAngle);
+                }
+
+                if (part.type === 'ellipse') {
+                    const ex = hasParent && part.x ? part.x * customScale : 0;
+                    const ey = hasParent && part.y ? part.y * customScale : 0;
+                    targetCtx.beginPath();
+                    targetCtx.ellipse(ex, ey, (part.rx || 10) * customScale, (part.ry || 10) * customScale, 0, 0, Math.PI * 2);
+                    targetCtx.fill();
+                } else if (part.type === 'polygon' && Array.isArray(part.points) && part.points.length > 0) {
+                    const ox = hasParent && part.x ? part.x * customScale : 0;
+                    const oy = hasParent && part.y ? part.y * customScale : 0;
+                    targetCtx.beginPath();
+                    targetCtx.moveTo(part.points[0].x * customScale + ox, part.points[0].y * customScale + oy);
+                    for (let i = 1; i < part.points.length; i++) {
+                        targetCtx.lineTo(part.points[i].x * customScale + ox, part.points[i].y * customScale + oy);
+                    }
+                    targetCtx.closePath();
+                    targetCtx.fill();
+                } else if (part.type === 'line') {
+                    targetCtx.beginPath();
+                    targetCtx.moveTo(part.x1 * customScale, part.y1 * customScale);
+                    targetCtx.lineTo(part.x2 * customScale, part.y2 * customScale);
+                    targetCtx.stroke();
+                }
+                targetCtx.restore();
+            }
+            targetCtx.restore();
+        }
+
+        function drawParticle(p, targetCtx = ctx) {
+            targetCtx.save();
+            targetCtx.globalAlpha = p.alpha;
+            targetCtx.fillStyle = p.color;
+            targetCtx.beginPath();
+            targetCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            targetCtx.fill();
+            targetCtx.restore();
+        }
+
+        function drawTurret(turret) {
+            if (turret.shattered) {
+                ctx.fillStyle = COLORS.PLAYER;
+                for (const p of turret.shatterPieces) {
+                    ctx.save();
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate(p.angle);
+                    ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+                    ctx.restore();
+                }
+                ctx.fillStyle = COLORS.GROUND;
+                ctx.fillRect(
+                    turret.x - turret.platformWidth / 2 + 5,
+                    turret.y + turret.height / 2 - turret.platformHeight / 2 + 5,
+                    turret.platformWidth - 10,
+                    turret.platformHeight + turret.platformRaise - 10
+                );
+                if (turret.isOnFire) {
+                    const platformTopEdgeY = turret.y + turret.height / 2 - turret.platformHeight / 2;
+                    for (const flame of turret.flameShapes) {
+                        ctx.save();
+                        ctx.globalAlpha = flame.alpha;
+                        ctx.fillStyle = flame.color;
+                        ctx.beginPath();
+                        const h = flame.baseHeight + Math.sin(turret.flameAnimationTime + flame.offset) * flame.bleedAmount;
+                        ctx.moveTo(flame.baseX - flame.baseWidth / 2, platformTopEdgeY);
+                        ctx.lineTo(flame.baseX + flame.baseWidth / 2, platformTopEdgeY);
+                        ctx.lineTo(flame.baseX, platformTopEdgeY - h);
+                        ctx.closePath();
+                        ctx.fill();
+                        ctx.restore();
+                    }
+                }
+                return;
+            }
+            if (simpleDrawMode) {
+                ctx.fillStyle = COLORS.PLAYER;
+                ctx.fillRect(turret.x - turret.width / 2, turret.y - turret.height / 2, turret.width, turret.height);
+                return;
+            }
+            ctx.fillStyle = COLORS.GROUND;
+            ctx.fillRect(
+                turret.x - turret.platformWidth / 2,
+                turret.y + turret.height / 2 - turret.platformHeight / 2,
+                turret.platformWidth,
+                turret.platformHeight + turret.platformRaise
+            );
+            ctx.fillStyle = COLORS.PLAYER;
+            ctx.beginPath();
+            ctx.moveTo(turret.x - turret.width / 2, turret.y + turret.height / 2);
+            ctx.lineTo(turret.x + turret.width / 2, turret.y + turret.height / 2);
+            ctx.lineTo(turret.x + turret.width / 3, turret.y - turret.height / 2);
+            ctx.lineTo(turret.x - turret.width / 3, turret.y - turret.height / 2);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.save();
+            ctx.translate(turret.x, turret.y);
+            ctx.rotate(turret.angle);
+            ctx.fillStyle = COLORS.PLAYER;
+            ctx.fillRect(0, -turret.barrelWidth / 2, turret.barrelLength, turret.barrelWidth);
+            ctx.restore();
+        }
+
+        function drawObjects() {
+            ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+            ctx.strokeStyle = COLORS.GROUND;
+            ctx.lineWidth = GROUND_LINE_THICKNESS;
+            ctx.beginPath();
+            ctx.moveTo(0, GROUND_SURFACE_Y + GROUND_LINE_THICKNESS / 2);
+            ctx.lineTo(CANVAS_WIDTH, GROUND_SURFACE_Y + GROUND_LINE_THICKNESS / 2);
+            ctx.stroke();
+
+            drawTurret(engine.turret);
+
+            for (const b of engine.bullets) {
+                ctx.fillStyle = COLORS.BULLET;
+                if (simpleDrawMode) {
+                    ctx.fillRect(b.x - b.radius, b.y - b.radius, b.radius * 2, b.radius * 2);
+                } else {
+                    ctx.beginPath();
+                    ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            for (const h of engine.helicopters) {
+                if (simpleDrawMode) {
+                    ctx.fillStyle = COLORS.HELICOPTER;
+                    ctx.fillRect(h.x - h.width / 2, h.y - h.height / 2, h.width, h.height);
+                } else {
+                    const heliShape = { ...engine.helicopterShapeData, mainRotorAngle: h.mainRotorAngle, tailRotorAngle: h.tailRotorAngle };
+                    drawShapeFromData(ctx, h.x, h.y, heliShape, h.direction === 1 ? 'left' : 'right', 1);
+                }
+            }
+
+            for (const pt of engine.paratroopers) {
+                if (simpleDrawMode) {
+                    ctx.fillStyle = COLORS.PARATROOPER;
+                    ctx.fillRect(pt.x - pt.width / 2, pt.y - pt.height / 2, pt.width, pt.height);
+                    if (pt.state === 'falling_parachute') {
+                        ctx.fillStyle = COLORS.PARACHUTE;
+                        ctx.fillRect(pt.x - pt.parachuteRadius, pt.y - pt.height / 2 - pt.parachuteRadius * 1.5, pt.parachuteRadius * 2, pt.parachuteRadius);
+                    }
+                    continue;
+                }
+                if (pt.state === 'landed_squashed_on_platform' || pt.state === 'shot_dead') continue;
+                if (pt.state === 'falling_parachute') {
+                    drawParachute(pt.x, pt.y, COLORS.PARACHUTE);
+                }
+                let dir = pt.direction;
+                if (pt.state === 'landed_running' || pt.state === 'landed_attacking') {
+                    dir = pt.runTargetX > engine.turret.x ? 'left' : 'right';
+                }
+                drawStickMan(pt.x, pt.y, COLORS.PARATROOPER, {
+                    state: pt.state,
+                    cycleFrame: pt.cycleFrame,
+                    attackType: pt.attackType,
+                    direction: dir
+                });
+            }
+
+            for (const pl of engine.planes) {
+                if (simpleDrawMode) {
+                    ctx.fillStyle = COLORS.PLANE;
+                    ctx.fillRect(pl.x - pl.width / 2, pl.y - pl.height / 2, pl.width, pl.height);
+                } else {
+                    drawShapeFromData(ctx, pl.x, pl.y, engine.planeShapeData, pl.direction === 1 ? 'left' : 'right', 1);
+                    for (const jp of pl.jetTrailParticles) drawParticle(jp, ctx);
+                }
+            }
+
+            for (const bo of engine.bombs) {
+                if (simpleDrawMode) {
+                    ctx.fillStyle = COLORS.BOMB;
+                    ctx.fillRect(bo.x - bo.radius, bo.y - bo.radius, bo.radius * 2, bo.radius * 2);
+                } else {
+                    ctx.fillStyle = COLORS.BOMB;
+                    ctx.beginPath();
+                    ctx.ellipse(bo.x, bo.y, bo.radius * 0.7, bo.radius, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = COLORS.BOMB;
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(bo.x, bo.y - bo.radius);
+                    ctx.lineTo(bo.x - bo.radius * 0.5, bo.y - bo.radius * 1.3);
+                    ctx.moveTo(bo.x, bo.y - bo.radius);
+                    ctx.lineTo(bo.x + bo.radius * 0.5, bo.y - bo.radius * 1.3);
+                    ctx.stroke();
+                }
+            }
+
+            for (const p of engine.particles) drawParticle(p, ctx);
+        }
+
+        function syncOverlaysAndHUD() {
+            scoreDisplay.textContent = `Score: ${engine.score}`;
+            waveDisplay.textContent = `Wave: ${engine.wave}`;
+            landedDisplay.textContent = `Landed (L/R): ${engine.landedCounts.left}/${engine.landedCounts.right}`;
+
+            if (engine.waveNoticeActive && !engine.gameOver) {
+                waveNoticeText.textContent = `Wave ${engine.wave + 1} Incoming!`;
+                waveNoticeOverlay.style.display = 'block';
+            } else {
+                waveNoticeOverlay.style.display = 'none';
+            }
+
+            pauseOverlay.style.display = (engine.gamePaused && !debugModeActive && !engine.gameOver) ? 'block' : 'none';
+
+            if (engine.gameOver) {
+                gameOverMessageText.innerHTML = `${engine.gameOverReason}<br>Final Score: ${engine.score}<br>Wave Reached: ${engine.wave}`;
+                gameOverMessageOverlay.style.display = 'block';
+            } else {
+                gameOverMessageOverlay.style.display = 'none';
+            }
+        }
+
+        function setupDebugUI() {
+            debugContentContainer.innerHTML = '';
+            const paratrooperHeader = document.createElement('h2');
+            paratrooperHeader.textContent = 'Paratrooper Poses';
+            debugContentContainer.appendChild(paratrooperHeader);
+
+            for (const poseKey of DEBUG_POSE_KEYS) {
+                const section = document.createElement('div');
+                section.className = 'debug-section';
+                section.innerHTML = `<h3>${poseKey.replace(/_/g, ' ')}</h3>`;
+
+                const canvasContainer = document.createElement('div');
+                canvasContainer.className = 'debug-canvas-container';
+                const canvasRight = document.createElement('canvas');
+                canvasRight.width = DEBUG_CANVAS_WIDTH;
+                canvasRight.height = DEBUG_CANVAS_HEIGHT;
+                canvasRight.className = 'debug-canvas';
+                canvasContainer.appendChild(canvasRight);
+                debugElements[poseKey + '_right_canvas'] = canvasRight;
+
+                if (poseKey.includes('running') || poseKey.includes('attacking') || poseKey === 'default') {
+                    const canvasLeft = document.createElement('canvas');
+                    canvasLeft.width = DEBUG_CANVAS_WIDTH;
+                    canvasLeft.height = DEBUG_CANVAS_HEIGHT;
+                    canvasLeft.className = 'debug-canvas';
+                    canvasContainer.appendChild(canvasLeft);
+                    debugElements[poseKey + '_left_canvas'] = canvasLeft;
+                }
+                section.appendChild(canvasContainer);
+
+                const controlsContainer = document.createElement('div');
+                const addSliderControl = (limb, property, min, max, step, parentPoseKey) => {
+                    const sliderControlsDiv = document.createElement('div');
+                    sliderControlsDiv.className = 'debug-slider-controls';
+                    const poseObject = engine.paratrooperPoses[parentPoseKey];
+                    let initialValue = 0;
+                    if (limb && poseObject && poseObject[limb]) {
+                        initialValue = poseObject[limb][property] ?? 0;
+                    } else if (!limb && poseObject) {
+                        initialValue = poseObject[property] ?? 0;
+                    }
+                    const label = document.createElement('label');
+                    label.textContent = `${limb ? limb + '.' : ''}${property}: `;
+                    const slider = document.createElement('input');
+                    slider.type = 'range';
+                    slider.min = String(min);
+                    slider.max = String(max);
+                    slider.step = String(step);
+                    slider.value = String(initialValue);
+                    const valueDisplay = document.createElement('span');
+                    valueDisplay.textContent = parseFloat(initialValue).toFixed(2);
+                    debugElements[`${parentPoseKey}_slider_${limb ? limb + '_' : ''}${property}`] = slider;
+                    debugElements[`${parentPoseKey}_display_${limb ? limb + '_' : ''}${property}`] = valueDisplay;
+
+                    slider.addEventListener('input', e => {
+                        const newValue = parseFloat(e.target.value);
+                        valueDisplay.textContent = newValue.toFixed(2);
+                        if (limb) {
+                            if (!engine.paratrooperPoses[parentPoseKey][limb]) engine.paratrooperPoses[parentPoseKey][limb] = {};
+                            engine.paratrooperPoses[parentPoseKey][limb][property] = newValue;
+                        } else {
+                            engine.paratrooperPoses[parentPoseKey][property] = newValue;
+                        }
+                        const textarea = debugElements[parentPoseKey + '_textarea'];
+                        if (textarea) textarea.value = JSON.stringify(formatPoseForDisplay(engine.paratrooperPoses[parentPoseKey]), null, 2);
+                        renderDebugPose(parentPoseKey, debugAnimationActive ? debugCycleFrame : 0);
+                    });
+                    sliderControlsDiv.appendChild(label);
+                    sliderControlsDiv.appendChild(slider);
+                    sliderControlsDiv.appendChild(valueDisplay);
+                    controlsContainer.appendChild(sliderControlsDiv);
+                };
+
+                if (engine.paratrooperPoses[poseKey]) {
+                    addSliderControl(null, 'torsoLean', -1, 1, 0.01, poseKey);
+                    for (const limb of ['arm1', 'arm2', 'leg1', 'leg2']) {
+                        if (engine.paratrooperPoses[poseKey][limb]) {
+                            addSliderControl(limb, 'angle', -Math.PI, Math.PI, 0.01, poseKey);
+                            addSliderControl(limb, 'bend', -1.5, 1.5, 0.01, poseKey);
+                        }
+                    }
+                }
+                section.appendChild(controlsContainer);
+
+                const textarea = document.createElement('textarea');
+                textarea.className = 'debug-textarea';
+                textarea.value = JSON.stringify(formatPoseForDisplay(engine.paratrooperPoses[poseKey] || {}), null, 2);
+                debugElements[poseKey + '_textarea'] = textarea;
+                section.appendChild(textarea);
+
+                const errorDiv = document.createElement('div');
+                errorDiv.className = 'debug-error';
+                debugElements[poseKey + '_error'] = errorDiv;
+                section.appendChild(errorDiv);
+                debugContentContainer.appendChild(section);
+            }
+
+            // Helicopter section
+            const heliHeader = document.createElement('h2');
+            heliHeader.textContent = 'Helicopter Shape';
+            debugContentContainer.appendChild(heliHeader);
+            const heliSection = document.createElement('div');
+            heliSection.className = 'debug-section';
+            heliSection.innerHTML = '<h3>Helicopter (Drawn facing right)</h3>';
+            const heliCanvasContainer = document.createElement('div');
+            heliCanvasContainer.className = 'debug-canvas-container';
+            const heliCanvasRight = document.createElement('canvas');
+            heliCanvasRight.width = DEBUG_AIRCRAFT_CANVAS_WIDTH;
+            heliCanvasRight.height = DEBUG_AIRCRAFT_CANVAS_HEIGHT;
+            heliCanvasRight.className = 'debug-canvas';
+            heliCanvasContainer.appendChild(heliCanvasRight);
+            debugElements.helicopter_right_canvas = heliCanvasRight;
+            const heliCanvasLeft = document.createElement('canvas');
+            heliCanvasLeft.width = DEBUG_AIRCRAFT_CANVAS_WIDTH;
+            heliCanvasLeft.height = DEBUG_AIRCRAFT_CANVAS_HEIGHT;
+            heliCanvasLeft.className = 'debug-canvas';
+            heliCanvasContainer.appendChild(heliCanvasLeft);
+            debugElements.helicopter_left_canvas = heliCanvasLeft;
+            heliSection.appendChild(heliCanvasContainer);
+            const heliTextarea = document.createElement('textarea');
+            heliTextarea.className = 'debug-textarea';
+            heliTextarea.style.minHeight = '220px';
+            heliTextarea.value = JSON.stringify(engine.helicopterShapeData, null, 2);
+            debugElements.helicopter_textarea = heliTextarea;
+            heliSection.appendChild(heliTextarea);
+            const heliErrorDiv = document.createElement('div');
+            heliErrorDiv.className = 'debug-error';
+            debugElements.helicopter_error = heliErrorDiv;
+            heliSection.appendChild(heliErrorDiv);
+            debugContentContainer.appendChild(heliSection);
+
+            // Plane section
+            const planeHeader = document.createElement('h2');
+            planeHeader.textContent = 'Plane Shape';
+            debugContentContainer.appendChild(planeHeader);
+            const planeSection = document.createElement('div');
+            planeSection.className = 'debug-section';
+            planeSection.innerHTML = '<h3>Plane (Drawn facing right)</h3>';
+            const planeCanvasContainer = document.createElement('div');
+            planeCanvasContainer.className = 'debug-canvas-container';
+            const planeCanvasRight = document.createElement('canvas');
+            planeCanvasRight.width = DEBUG_AIRCRAFT_CANVAS_WIDTH;
+            planeCanvasRight.height = DEBUG_AIRCRAFT_CANVAS_HEIGHT;
+            planeCanvasRight.className = 'debug-canvas';
+            planeCanvasContainer.appendChild(planeCanvasRight);
+            debugElements.plane_right_canvas = planeCanvasRight;
+            const planeCanvasLeft = document.createElement('canvas');
+            planeCanvasLeft.width = DEBUG_AIRCRAFT_CANVAS_WIDTH;
+            planeCanvasLeft.height = DEBUG_AIRCRAFT_CANVAS_HEIGHT;
+            planeCanvasLeft.className = 'debug-canvas';
+            planeCanvasContainer.appendChild(planeCanvasLeft);
+            debugElements.plane_left_canvas = planeCanvasLeft;
+            planeSection.appendChild(planeCanvasContainer);
+            const planeTextarea = document.createElement('textarea');
+            planeTextarea.className = 'debug-textarea';
+            planeTextarea.style.minHeight = '180px';
+            planeTextarea.value = JSON.stringify(engine.planeShapeData, null, 2);
+            debugElements.plane_textarea = planeTextarea;
+            planeSection.appendChild(planeTextarea);
+            const planeErrorDiv = document.createElement('div');
+            planeErrorDiv.className = 'debug-error';
+            debugElements.plane_error = planeErrorDiv;
+            planeSection.appendChild(planeErrorDiv);
+            debugContentContainer.appendChild(planeSection);
+
+            renderAllDebugPoses();
+            renderDebugAircraft();
+        }
+
+        function renderDebugPose(poseKey, currentCycleFrame = 0) {
+            let stateForDrawing = poseKey;
+            let attackTypeForDrawing = 'idle';
+            let debugAnimateFromIdle = false;
+            let directionForIdleFlip = 'right';
+
+            if (!debugAnimationActive) {
+                if (poseKey === 'attacking_punch') attackTypeForDrawing = 'punch';
+                else if (poseKey === 'attacking_kick') attackTypeForDrawing = 'kick';
+            } else {
+                if (poseKey.startsWith('falling_parachute_')) stateForDrawing = 'falling_parachute';
+                else if (poseKey.startsWith('running_')) stateForDrawing = 'landed_running';
+                else if (poseKey === 'attacking_punch') { attackTypeForDrawing = 'punch'; debugAnimateFromIdle = true; }
+                else if (poseKey === 'attacking_kick') { attackTypeForDrawing = 'kick'; debugAnimateFromIdle = true; }
+                else if (poseKey === 'attacking_idle') { directionForIdleFlip = (currentCycleFrame % 80 < 40) ? 'right' : 'left'; }
+            }
+
+            const drawInto = (canvasEl, dir) => {
+                if (!canvasEl) return;
+                const c = canvasEl.getContext('2d');
+                c.clearRect(0, 0, canvasEl.width, canvasEl.height);
+                const cy = canvasEl.height - 15 * DEBUG_SCALE;
+                drawStickMan(canvasEl.width / 2, cy, COLORS.PARATROOPER, {
+                    state: stateForDrawing,
+                    cycleFrame: currentCycleFrame,
+                    attackType: attackTypeForDrawing,
+                    direction: dir,
+                    debugAnimateFromIdle
+                }, c, DEBUG_SCALE);
+                if (stateForDrawing === 'falling_parachute' || (poseKey.startsWith('falling_parachute_') && !debugAnimationActive)) {
+                    drawParachute(canvasEl.width / 2, cy, COLORS.PARACHUTE, c, DEBUG_SCALE);
+                }
+            };
+
+            drawInto(debugElements[poseKey + '_right_canvas'], (poseKey === 'attacking_idle' && debugAnimationActive) ? directionForIdleFlip : 'right');
+            drawInto(debugElements[poseKey + '_left_canvas'], (poseKey === 'attacking_idle' && debugAnimationActive) ? (directionForIdleFlip === 'right' ? 'left' : 'right') : 'left');
+        }
+
+        function renderAllDebugPoses(currentCycleFrame = 0) {
+            for (const key of DEBUG_POSE_KEYS) renderDebugPose(key, currentCycleFrame);
+        }
+
+        function renderDebugAircraft() {
+            const heliCopy = {
+                ...engine.helicopterShapeData,
+                mainRotorAngle: debugAnimationActive ? debugCycleFrame * 0.15 : 0,
+                tailRotorAngle: debugAnimationActive ? debugCycleFrame * 0.25 : 0
+            };
+            const drawCraft = (canvasEl, data, dir, scale) => {
+                if (!canvasEl) return;
+                const c = canvasEl.getContext('2d');
+                c.clearRect(0, 0, canvasEl.width, canvasEl.height);
+                drawShapeFromData(c, canvasEl.width / 2, canvasEl.height / 2, data, dir, scale);
+            };
+            drawCraft(debugElements.helicopter_right_canvas, heliCopy, 'right', DEBUG_AIRCRAFT_SCALE_HELI);
+            drawCraft(debugElements.helicopter_left_canvas, heliCopy, 'left', DEBUG_AIRCRAFT_SCALE_HELI);
+            drawCraft(debugElements.plane_right_canvas, engine.planeShapeData, 'right', DEBUG_AIRCRAFT_SCALE_PLANE);
+            drawCraft(debugElements.plane_left_canvas, engine.planeShapeData, 'left', DEBUG_AIRCRAFT_SCALE_PLANE);
+        }
+
+        submitAssetChangesBtn.addEventListener('click', () => {
+            for (const poseKey of DEBUG_POSE_KEYS) {
+                const textarea = debugElements[poseKey + '_textarea'];
+                const errorDiv = debugElements[poseKey + '_error'];
+                if (!textarea || !errorDiv) continue;
+                errorDiv.textContent = '';
+                try {
+                    const parsedPose = JSON.parse(textarea.value);
+                    const numericPose = { torsoLean: parseFloat(parsedPose.torsoLean) };
+                    for (const limbKey of ['arm1', 'arm2', 'leg1', 'leg2']) {
+                        if (parsedPose[limbKey]) {
+                            numericPose[limbKey] = {
+                                angle: parseFloat(parsedPose[limbKey].angle),
+                                bend: parseFloat(parsedPose[limbKey].bend)
+                            };
+                        }
+                    }
+                    engine.paratrooperPoses[poseKey] = numericPose;
+                    const sLean = debugElements[poseKey + '_slider_torsoLean'];
+                    const dLean = debugElements[poseKey + '_display_torsoLean'];
+                    if (sLean && !Number.isNaN(numericPose.torsoLean)) sLean.value = String(numericPose.torsoLean);
+                    if (dLean) dLean.textContent = Number.isNaN(numericPose.torsoLean) ? 'N/A' : numericPose.torsoLean.toFixed(2);
+                    for (const limb of ['arm1', 'arm2', 'leg1', 'leg2']) {
+                        if (!numericPose[limb]) continue;
+                        for (const prop of ['angle', 'bend']) {
+                            const sl = debugElements[`${poseKey}_slider_${limb}_${prop}`];
+                            const dp = debugElements[`${poseKey}_display_${limb}_${prop}`];
+                            const val = numericPose[limb][prop];
+                            if (sl && !Number.isNaN(val)) sl.value = String(val);
+                            if (dp) dp.textContent = Number.isNaN(val) ? 'N/A' : val.toFixed(2);
+                        }
+                    }
+                } catch (e) {
+                    errorDiv.textContent = `Error processing JSON for ${poseKey}: ${e.message}`;
+                }
+            }
+            renderAllDebugPoses(debugAnimationActive ? debugCycleFrame : 0);
+            if (debugElements.helicopter_textarea) {
+                debugElements.helicopter_error.textContent = '';
+                try { engine.helicopterShapeData = JSON.parse(debugElements.helicopter_textarea.value); }
+                catch (e) { debugElements.helicopter_error.textContent = `Error Helicopter JSON: ${e.message}`; }
+            }
+            if (debugElements.plane_textarea) {
+                debugElements.plane_error.textContent = '';
+                try { engine.planeShapeData = JSON.parse(debugElements.plane_textarea.value); }
+                catch (e) { debugElements.plane_error.textContent = `Error Plane JSON: ${e.message}`; }
+            }
+            renderDebugAircraft();
+        });
+
+        animateDebugAssetsBtn.addEventListener('click', () => {
+            debugAnimationActive = !debugAnimationActive;
+            animateDebugAssetsBtn.textContent = debugAnimationActive ? 'Stop Animation' : 'Toggle Animation';
+            if (!debugAnimationActive) debugCycleFrame = 0;
+            renderAllDebugPoses(debugAnimationActive ? debugCycleFrame : 0);
+            renderDebugAircraft();
+        });
+
+        randomizeParaAnglesBtn.addEventListener('click', () => {
+            for (const poseKey of DEBUG_POSE_KEYS) {
+                const pose = engine.paratrooperPoses[poseKey];
+                if (!pose) continue;
+                pose.torsoLean = parseFloat(((Math.random() - 0.5) * 0.8).toFixed(2));
+                for (const limbKey of ['arm1', 'arm2', 'leg1', 'leg2']) {
+                    if (pose[limbKey]) {
+                        pose[limbKey].angle = parseFloat(((Math.random() * Math.PI * 2) - Math.PI).toFixed(2));
+                        pose[limbKey].bend = parseFloat(((Math.random() * 2.0) - 1.0).toFixed(2));
+                    }
+                }
+                if (debugElements[poseKey + '_textarea']) {
+                    debugElements[poseKey + '_textarea'].value = JSON.stringify(formatPoseForDisplay(pose), null, 2);
+                }
+                if (debugElements[poseKey + '_slider_torsoLean']) debugElements[poseKey + '_slider_torsoLean'].value = String(pose.torsoLean);
+                if (debugElements[poseKey + '_display_torsoLean']) debugElements[poseKey + '_display_torsoLean'].textContent = pose.torsoLean.toFixed(2);
+                for (const limb of ['arm1', 'arm2', 'leg1', 'leg2']) {
+                    if (!pose[limb]) continue;
+                    for (const prop of ['angle', 'bend']) {
+                        const sl = debugElements[`${poseKey}_slider_${limb}_${prop}`];
+                        const dp = debugElements[`${poseKey}_display_${limb}_${prop}`];
+                        if (sl) sl.value = String(pose[limb][prop]);
+                        if (dp) dp.textContent = pose[limb][prop].toFixed(2);
+                    }
+                }
+            }
+            renderAllDebugPoses(debugAnimationActive ? debugCycleFrame : 0);
+        });
+
+        copyDebugDataBtn.addEventListener('click', async () => {
+            const payload = JSON.stringify({
+                paratrooperPoses: engine.paratrooperPoses,
+                helicopterShapeData: engine.helicopterShapeData,
+                planeShapeData: engine.planeShapeData
+            }, null, 2);
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(payload);
+                } else {
+                    const tmp = document.createElement('textarea');
+                    tmp.value = payload;
+                    tmp.style.position = 'fixed';
+                    tmp.style.left = '-9999px';
+                    document.body.appendChild(tmp);
+                    tmp.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(tmp);
+                }
+                copyDebugDataBtn.textContent = 'Copied!';
+            } catch {
+                copyDebugDataBtn.textContent = 'Copy Failed!';
+            }
+            setTimeout(() => { copyDebugDataBtn.textContent = 'Copy All Debug Data'; }, 1500);
+        });
+
+        function toggleDebugMode() {
+            debugModeActive = !debugModeActive;
+            if (debugModeActive) {
+                gameContainer.style.display = 'none';
+                pauseOverlay.style.display = 'none';
+                setupDebugUI();
+                debugOverlay.style.display = 'block';
+                renderAllDebugPoses(0);
+                renderDebugAircraft();
+            } else {
+                debugOverlay.style.display = 'none';
+                gameContainer.style.display = 'flex';
+                syncOverlaysAndHUD();
+            }
+            ensureLoopRunning();
+        }
+
+        exitDebugModeBtn.addEventListener('click', () => {
+            if (debugModeActive) toggleDebugMode();
+        });
+
+        function ensureLoopRunning() {
+            if (!animationFrameId) {
+                animationFrameId = requestAnimationFrame(gameLoop);
+            }
+        }
+
+        function gameLoop() {
+            animationFrameId = null;
+
+            if (debugModeActive) {
+                if (debugAnimationActive) debugCycleFrame++;
+                renderAllDebugPoses(debugAnimationActive ? debugCycleFrame : 0);
+                renderDebugAircraft();
+                animationFrameId = requestAnimationFrame(gameLoop);
+                return;
+            }
+
+            engine.step(keys);
+            drawObjects();
+            syncOverlaysAndHUD();
+
+            if (!engine.gameOver || engine.gameOverAnimationActive) {
+                animationFrameId = requestAnimationFrame(gameLoop);
+            }
+        }
+
+        function initGame() {
+            if (animationFrameId) {
+                cancelAnimationFrame(animationFrameId);
+                animationFrameId = null;
+            }
+            engine.reset();
+            drawObjects();
+            syncOverlaysAndHUD();
+            if (!debugModeActive) {
+                animationFrameId = requestAnimationFrame(gameLoop);
+            }
+        }
+
+        window.addEventListener('keydown', e => {
+            if (e.code === 'Backquote' || e.code === 'KeyP') {
+                if (!debugModeActive && !keys[e.code]) {
+                    engine.togglePause();
+                    syncOverlaysAndHUD();
+                    ensureLoopRunning();
+                }
+                keys[e.code] = true;
+                return;
+            }
+            if (e.code === 'KeyD') {
+                if (!keys.KeyD) toggleDebugMode();
+                keys.KeyD = true;
+                return;
+            }
+            if (e.code === 'KeyJ') {
+                if (!debugModeActive && !keys.KeyJ) {
+                    engine.spawnPlane();
+                }
+                keys.KeyJ = true;
+                return;
+            }
+            if (debugModeActive || engine.gamePaused) return;
+            if (e.code === 'ArrowLeft' || e.code === 'ArrowRight' || e.code === 'Space' || e.code === 'ArrowUp') {
+                e.preventDefault();
+            }
+            if (Object.prototype.hasOwnProperty.call(keys, e.code)) {
+                keys[e.code] = true;
+            }
+        });
+
+        window.addEventListener('keyup', e => {
+            if (Object.prototype.hasOwnProperty.call(keys, e.code)) {
+                keys[e.code] = false;
+            }
+        });
+
+        window.addEventListener('blur', () => {
+            for (const k in keys) keys[k] = false;
+        });
+
+        restartButton.addEventListener('click', initGame);
+        simpleDrawCheckbox.addEventListener('change', e => {
+            simpleDrawMode = e.target.checked;
+        });
+        canvas.addEventListener('click', e => {
+            if (debugModeActive) return;
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            engine.aimAndShootAt((e.clientX - rect.left) * scaleX, (e.clientY - rect.top) * scaleY);
+        });
+
+        initGame();
+    </script>
+</body>
+</html>

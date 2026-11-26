@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Obsidian Labyrinth</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        *, *::before, *::after { box-sizing: border-box; }
+        body {
+            font-family: 'Press Start 2P', 'Courier New', monospace;
+            background-color: #1a1a1a;
+            color: #e0e0e0;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            overflow-y: auto;
+            line-height: 1.6;
+        }
+        .game-container {
+            background-color: #2c2c2c;
+            border: 4px solid #4a4a4a;
+            border-radius: 10px;
+            padding: 20px;
+            width: 100%;
+            max-width: 920px;
+            box-shadow: 0 0 24px rgba(0, 0, 0, 0.55);
+        }
+        .title-main {
+            font-size: 1.6rem;
+            text-align: center;
+            margin: 0 0 20px;
+            color: #ffa500;
+            text-shadow: 2px 2px #000;
+        }
+        .screen {
+            border: 2px solid #5a5a5a;
+            padding: 16px;
+            margin-bottom: 16px;
+            border-radius: 8px;
+            background-color: #333333;
+        }
+        .hidden { display: none !important; }
+        h1, h2, h3, h4 {
+            color: #ffa500;
+            text-shadow: 2px 2px #000;
+            margin-top: 0;
+        }
+        h2 { font-size: 1.15rem; margin-bottom: 14px; }
+        h3 { font-size: 0.9rem; margin-bottom: 10px; }
+        h4 { font-size: 0.78rem; margin: 10px 0 6px; color: #4ade80; }
+        p { font-size: 0.75rem; margin: 0 0 10px; }
+
+        button {
+            font-family: inherit;
+            font-size: 0.72rem;
+            background-color: #ffa500;
+            color: #000;
+            border: 2px solid #000;
+            padding: 10px 14px;
+            border-radius: 5px;
+            cursor: pointer;
+            text-transform: uppercase;
+            box-shadow: 3px 3px #000;
+            transition: all 0.1s ease;
+            margin-top: 8px;
+            margin-right: 8px;
+        }
+        button:hover:not(:disabled) {
+            background-color: #ffc864;
+            box-shadow: 1px 1px #000;
+            transform: translate(2px, 2px);
+        }
+        button:disabled {
+            background-color: #555;
+            color: #888;
+            cursor: not-allowed;
+            box-shadow: none;
+            transform: none;
+        }
+        button.btn-secondary {
+            background-color: #4b5563;
+            color: #f3f4f6;
+        }
+        button.btn-secondary:hover:not(:disabled) {
+            background-color: #6b7280;
+        }
+        button.btn-danger {
+            background-color: #dc2626;
+            color: #ffffff;
+        }
+        button.btn-danger:hover:not(:disabled) {
+            background-color: #ef4444;
+        }
+
+        select, input[type="text"], input[type="number"] {
+            font-family: inherit;
+            font-size: 0.75rem;
+            background-color: #1a1a1a;
+            color: #e0e0e0;
+            border: 2px solid #5a5a5a;
+            padding: 8px;
+            border-radius: 5px;
+            margin-bottom: 10px;
+            width: 100%;
+        }
+        label {
+            display: block;
+            font-size: 0.72rem;
+            margin-bottom: 5px;
+            color: #cccccc;
+        }
+        .row-controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+        .party-size-select { max-width: 240px; margin-bottom: 0; }
+
+        .party-member-slot {
+            border: 2px dashed #6b7280;
+            padding: 14px;
+            margin-bottom: 16px;
+            border-radius: 8px;
+            background-color: #2a2a2a;
+        }
+        .party-member-slot.confirmed {
+            border-style: solid;
+            border-color: #4ade80;
+        }
+        .human-bonus-selector {
+            background-color: #222;
+            border: 1px solid #555;
+            border-radius: 6px;
+            padding: 10px;
+            margin-bottom: 10px;
+        }
+        .ability-scores {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+            margin: 10px 0;
+            font-size: 0.72rem;
+            background: #1f1f1f;
+            padding: 10px;
+            border-radius: 6px;
+            border: 1px solid #444;
+        }
+        .character-sheet {
+            background-color: #242424;
+            border: 2px solid #444;
+            padding: 12px;
+            margin-top: 10px;
+            border-radius: 6px;
+        }
+        .character-sheet p { font-size: 0.7rem; margin-bottom: 6px; }
+
+        #message-box {
+            padding: 12px;
+            margin-bottom: 14px;
+            border-radius: 6px;
+            text-align: center;
+            font-size: 0.75rem;
+            border: 2px solid #000;
+        }
+        #message-box.msg-info { background-color: #1d4ed8; color: #fff; border-color: #93c5fd; }
+        #message-box.msg-error { background-color: #b91c1c; color: #fff; border-color: #fca5a5; }
+        #message-box.msg-success { background-color: #15803d; color: #fff; border-color: #86efac; }
+
+        /* Dungeon Layout */
+        .dungeon-stage {
+            display: grid;
+            grid-template-columns: 1fr 220px;
+            gap: 14px;
+            margin-bottom: 14px;
+        }
+        @media (max-width: 720px) {
+            .dungeon-stage { grid-template-columns: 1fr; }
+        }
+        #dungeon-view {
+            background-color: #0b0f0b;
+            color: #4ade80;
+            padding: 14px;
+            border: 2px solid #4b5563;
+            border-radius: 6px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            min-height: 250px;
+        }
+        .ascii-viewport {
+            font-family: 'Courier New', monospace;
+            font-size: 0.9rem;
+            line-height: 1.25;
+            margin: 0 0 10px;
+            color: #86efac;
+            white-space: pre;
+        }
+        .dungeon-log {
+            border-top: 1px solid #1f3b26;
+            padding-top: 8px;
+            font-size: 0.65rem;
+            max-height: 92px;
+            overflow-y: auto;
+            color: #bbf7d0;
+        }
+        .dungeon-log p { font-size: 0.65rem; margin-bottom: 4px; }
+
+        .minimap-box {
+            background-color: #141414;
+            border: 2px solid #4b5563;
+            border-radius: 6px;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .minimap-grid {
+            display: grid;
+            grid-template-columns: repeat(9, 18px);
+            gap: 2px;
+            margin: 6px 0 8px;
+        }
+        .map-cell {
+            width: 18px;
+            height: 18px;
+            font-size: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 2px;
+            background: #1f1f1f;
+            color: #6b7280;
+        }
+        .map-cell.wall { background: #374151; }
+        .map-cell.floor { background: #111827; color: #9ca3af; }
+        .map-cell.player { background: #ffa500; color: #000; font-weight: bold; }
+        .map-cell.treasure { background: #854d0e; color: #fef08a; }
+        .map-cell.fountain { background: #0e7490; color: #cffafe; }
+        .map-cell.enemy { background: #7f1d1d; color: #fecaca; }
+        .map-cell.boss { background: #581c87; color: #f5d0fe; }
+
+        .party-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 10px;
+            margin-top: 8px;
+        }
+        .status-card {
+            background: #222;
+            border: 2px solid #4b5563;
+            border-radius: 6px;
+            padding: 10px;
+            font-size: 0.68rem;
+        }
+        .status-card.active-turn { border-color: #ffa500; box-shadow: 0 0 10px rgba(255, 165, 0, 0.35); }
+        .status-card.fallen { opacity: 0.55; border-color: #991b1b; }
+        .hp-bar-track {
+            width: 100%;
+            height: 8px;
+            background: #111;
+            border: 1px solid #444;
+            border-radius: 3px;
+            overflow: hidden;
+            margin: 4px 0 6px;
+        }
+        .hp-bar-fill { height: 100%; background: #22c55e; transition: width 0.2s ease; }
+        .hp-bar-fill.enemy { background: #ef4444; }
+        .hp-bar-fill.mp { background: #3b82f6; }
+
+        #combat-grid {
+            background-color: #1f2937;
+            padding: 14px;
+            border: 2px solid #4b5563;
+            border-radius: 6px;
+            margin-bottom: 12px;
+        }
+        #combat-log {
+            background-color: #0b0b0b;
+            padding: 10px;
+            height: 125px;
+            border: 2px solid #4b5563;
+            border-radius: 6px;
+            overflow-y: auto;
+            font-size: 0.66rem;
+        }
+        #combat-log p { font-size: 0.66rem; margin-bottom: 5px; color: #e5e7eb; }
+        .meta-bar {
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 10px;
+            font-size: 0.7rem;
+            color: #fde68a;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container" class="game-container">
+        <h1 class="title-main">The Obsidian Labyrinth</h1>
+
+        <div id="message-box" class="hidden" role="status"></div>
+
+        <!-- Character Creation Screen -->
+        <div id="character-creation-screen" class="screen">
+            <h2>Create Your Party (1-4 Members)</h2>
+
+            <div class="row-controls">
+                <label for="party-size" style="margin-bottom:0;">Adventurers:</label>
+                <select id="party-size" class="party-size-select">
+                    <option value="1">1</option>
+                    <option value="2">2</option>
+                    <option value="3">3</option>
+                    <option value="4">4</option>
+                </select>
+                <button id="confirm-party-size" style="margin-top:0;">Set Party Size</button>
+                <button id="reset-party-size" class="btn-secondary hidden" style="margin-top:0;">Change Size</button>
+            </div>
+
+            <div id="party-creation-area"></div>
+
+            <button id="finalize-party-button" class="hidden">Finalize Party &amp; Start Adventure</button>
+        </div>
+
+        <!-- Town Screen -->
+        <div id="town-screen" class="screen hidden">
+            <h2>Oakhaven Village</h2>
+            <div class="meta-bar">
+                <span id="town-gold">Gold: 25</span>
+                <span id="town-quest">Quest: Defeat The Obsidian Warden</span>
+            </div>
+            <p>You arrive at the village of Oakhaven, nestled at the edge of the ominous Obsidian Labyrinth. The Stout Barrel tavern buzzes with hushed whispers of recent troubles.</p>
+            <div id="town-party-display" class="party-grid" style="margin-bottom:14px;"></div>
+            <div>
+                <button id="enter-labyrinth-button">Enter the Obsidian Labyrinth</button>
+                <button id="visit-tavern-button">Visit The Stout Barrel Tavern</button>
+                <button id="rest-tavern-button" class="btn-secondary">Rest &amp; Heal</button>
+                <button id="new-party-button" class="btn-danger">New Party</button>
+            </div>
+        </div>
+
+        <!-- Dungeon Screen -->
+        <div id="dungeon-screen" class="screen hidden">
+            <h2 id="dungeon-header">The Obsidian Labyrinth</h2>
+            <div class="meta-bar">
+                <span id="dungeon-coords">Pos: (4, 7) | Facing: North</span>
+                <span id="dungeon-gold">Gold: 25</span>
+            </div>
+            <div class="dungeon-stage">
+                <div id="dungeon-view">
+                    <pre id="dungeon-ascii" class="ascii-viewport"></pre>
+                    <p id="dungeon-prompt" style="margin-bottom:6px; color:#86efac;">[W] Forward [A] Left [D] Right [S] Back</p>
+                    <div id="dungeon-log" class="dungeon-log"></div>
+                </div>
+                <div class="minimap-box">
+                    <h3 style="font-size:0.72rem; margin-bottom:4px;">Map</h3>
+                    <div id="minimap-grid" class="minimap-grid"></div>
+                    <p style="font-size:0.55rem; color:#9ca3af; text-align:center; margin:0;">
+                        @ You | T Chest | F Spring<br>G Foe | B Warden
+                    </p>
+                </div>
+            </div>
+            <div id="dungeon-controls" style="margin-bottom:12px;">
+                <button id="btn-move-forward">Move Forward (W)</button>
+                <button id="btn-turn-left">Turn Left (A)</button>
+                <button id="btn-turn-right">Turn Right (D)</button>
+                <button id="btn-move-backward">Move Backward (S)</button>
+                <button id="return-to-town-button" class="btn-secondary">Return to Oakhaven</button>
+            </div>
+            <div id="party-display-dungeon"></div>
+        </div>
+
+        <!-- Combat Screen -->
+        <div id="combat-screen" class="screen hidden">
+            <h2 id="combat-header">Combat!</h2>
+            <div id="combat-grid">
+                <div id="enemy-display-combat" class="party-grid"></div>
+            </div>
+            <div id="combat-turn-banner" style="font-size:0.75rem; color:#fde68a; margin-bottom:8px;"></div>
+            <div id="combat-actions" style="margin-bottom:12px;">
+                <button id="btn-combat-attack">Attack</button>
+                <button id="btn-combat-spell">Cast Spell</button>
+                <button id="btn-combat-item">Use Potion</button>
+                <button id="btn-combat-defend" class="btn-secondary">Defend</button>
+                <button id="btn-combat-flee" class="btn-danger">Flee</button>
+                <button id="btn-combat-continue" class="hidden">Continue</button>
+            </div>
+            <div id="combat-log"></div>
+            <div id="party-display-combat" style="margin-top:12px;"></div>
+        </div>
+    </div>
+
+    <script type="module">
+        import {
+            STORAGE_KEY,
+            RACES,
+            CLASSES,
+            ABILITY_SCORES,
+            ObsidianGame,
+            rollRawAbilityScores,
+            applyRacialBonuses,
+            calculateModifier,
+            calculateDerivedStats,
+            buildCharacter
+        } from './obsidian-engine.js';
+
+        // Load or initialize game engine
+        let game = ObsidianGame.fromJSON(window.localStorage.getItem(STORAGE_KEY));
+
+        // Character creation draft state (pure data, never scraped from DOM)
+        let creationDrafts = [];
+        let messageTimer = null;
+
+        // DOM references
+        const screens = {
+            'character-creation': document.getElementById('character-creation-screen'),
+            'town': document.getElementById('town-screen'),
+            'dungeon': document.getElementById('dungeon-screen'),
+            'combat': document.getElementById('combat-screen')
+        };
+        const messageBox = document.getElementById('message-box');
+        const partySizeSelect = document.getElementById('party-size');
+        const confirmPartySizeButton = document.getElementById('confirm-party-size');
+        const resetPartySizeButton = document.getElementById('reset-party-size');
+        const partyCreationArea = document.getElementById('party-creation-area');
+        const finalizePartyButton = document.getElementById('finalize-party-button');
+
+        function persist() {
+            try {
+                window.localStorage.setItem(STORAGE_KEY, game.serialize());
+            } catch { /* ignore storage quota errors */ }
+        }
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function showMessage(message, type = 'info') {
+            if (messageTimer) clearTimeout(messageTimer);
+            messageBox.textContent = message;
+            messageBox.className = `msg-${type}`;
+            messageBox.classList.remove('hidden');
+            messageTimer = setTimeout(() => {
+                messageBox.classList.add('hidden');
+                messageTimer = null;
+            }, 3500);
+        }
+
+        function renderScreenVisibility() {
+            for (const [key, el] of Object.entries(screens)) {
+                el.classList.toggle('hidden', game.screen !== key);
+            }
+        }
+
+        // --- Character Creation UI ---
+        function initPartyCreationSlots(size) {
+            creationDrafts = Array.from({ length: size }, (_, i) => ({
+                slotIndex: i,
+                name: `Adventurer ${i + 1}`,
+                raceKey: 'HUMAN',
+                classKey: Object.keys(CLASSES)[i % Object.keys(CLASSES).length],
+                humanStat1: 'STR',
+                humanStat2: 'CON',
+                rawScores: null,
+                confirmedCharacter: null
+            }));
+
+            partyCreationArea.innerHTML = '';
+            creationDrafts.forEach(draft => renderSlot(draft));
+            confirmPartySizeButton.disabled = true;
+            partySizeSelect.disabled = true;
+            resetPartySizeButton.classList.remove('hidden');
+            finalizePartyButton.classList.add('hidden');
+        }
+
+        function renderSlot(draft) {
+            const i = draft.slotIndex;
+            let slotDiv = document.getElementById(`character-slot-${i}`);
+            if (!slotDiv) {
+                slotDiv = document.createElement('div');
+                slotDiv.id = `character-slot-${i}`;
+                slotDiv.className = 'party-member-slot';
+                partyCreationArea.appendChild(slotDiv);
+            }
+            const locked = Boolean(draft.confirmedCharacter);
+            slotDiv.classList.toggle('confirmed', locked);
+
+            slotDiv.innerHTML = `
+                <h3>Adventurer ${i + 1}${locked ? ' — CONFIRMED' : ''}</h3>
+                <label for="name-${i}">Name:</label>
+                <input type="text" id="name-${i}" value="${escapeHtml(draft.name)}" ${locked ? 'disabled' : ''}>
+
+                <label for="race-${i}">Race:</label>
+                <select id="race-${i}" ${locked ? 'disabled' : ''}>
+                    ${Object.entries(RACES).map(([k, r]) => `<option value="${k}" ${draft.raceKey === k ? 'selected' : ''}>${r.name}</option>`).join('')}
+                </select>
+
+                <label for="class-${i}">Class:</label>
+                <select id="class-${i}" ${locked ? 'disabled' : ''}>
+                    ${Object.entries(CLASSES).map(([k, c]) => `<option value="${k}" ${draft.classKey === k ? 'selected' : ''}>${c.name}</option>`).join('')}
+                </select>
+
+                <div id="human-bonus-${i}" class="human-bonus-selector ${draft.raceKey === 'HUMAN' ? '' : 'hidden'}">
+                    <p style="color:#9ca3af; font-size:0.65rem;">${RACES.HUMAN.special}</p>
+                    <label for="human-stat1-${i}">Bonus Stat 1 (+1):</label>
+                    <select id="human-stat1-${i}" ${locked ? 'disabled' : ''}>
+                        ${ABILITY_SCORES.map(stat => `<option value="${stat}" ${draft.humanStat1 === stat ? 'selected' : ''}>${stat}</option>`).join('')}
+                    </select>
+                    <label for="human-stat2-${i}">Bonus Stat 2 (+1):</label>
+                    <select id="human-stat2-${i}" ${locked ? 'disabled' : ''}>
+                        ${ABILITY_SCORES.map(stat => `<option value="${stat}" ${draft.humanStat2 === stat ? 'selected' : ''}>${stat}</option>`).join('')}
+                    </select>
+                </div>
+
+                <button id="roll-stats-${i}" ${locked ? 'disabled' : ''}>Roll Ability Scores</button>
+                <button id="confirm-char-${i}" class="${draft.rawScores && !locked ? '' : 'hidden'}">Confirm Adventurer ${i + 1}</button>
+
+                <div id="stats-display-${i}" class="ability-scores ${draft.rawScores ? '' : 'hidden'}"></div>
+                <div id="character-sheet-${i}" class="character-sheet ${draft.rawScores ? '' : 'hidden'}"></div>
+            `;
+
+            const nameEl = slotDiv.querySelector(`#name-${i}`);
+            const raceEl = slotDiv.querySelector(`#race-${i}`);
+            const classEl = slotDiv.querySelector(`#class-${i}`);
+            const stat1El = slotDiv.querySelector(`#human-stat1-${i}`);
+            const stat2El = slotDiv.querySelector(`#human-stat2-${i}`);
+
+            nameEl.addEventListener('input', () => { draft.name = nameEl.value; updateSheetPreview(draft); });
+            raceEl.addEventListener('change', () => {
+                draft.raceKey = raceEl.value;
+                slotDiv.querySelector(`#human-bonus-${i}`).classList.toggle('hidden', draft.raceKey !== 'HUMAN');
+                updateSheetPreview(draft);
+            });
+            classEl.addEventListener('change', () => { draft.classKey = classEl.value; updateSheetPreview(draft); });
+            stat1El.addEventListener('change', () => { draft.humanStat1 = stat1El.value; updateSheetPreview(draft); });
+            stat2El.addEventListener('change', () => { draft.humanStat2 = stat2El.value; updateSheetPreview(draft); });
+
+            slotDiv.querySelector(`#roll-stats-${i}`).addEventListener('click', () => {
+                draft.rawScores = rollRawAbilityScores();
+                slotDiv.querySelector(`#stats-display-${i}`).classList.remove('hidden');
+                slotDiv.querySelector(`#character-sheet-${i}`).classList.remove('hidden');
+                slotDiv.querySelector(`#confirm-char-${i}`).classList.remove('hidden');
+                updateSheetPreview(draft);
+            });
+
+            slotDiv.querySelector(`#confirm-char-${i}`).addEventListener('click', () => {
+                const res = buildCharacter({
+                    slotIndex: i,
+                    name: draft.name,
+                    raceKey: draft.raceKey,
+                    classKey: draft.classKey,
+                    rawScores: draft.rawScores,
+                    humanBonusStats: [draft.humanStat1, draft.humanStat2]
+                });
+                if (!res.ok) {
+                    showMessage(res.error, 'error');
+                    return;
+                }
+                draft.confirmedCharacter = res.character;
+                showMessage(`${res.character.name} the ${RACES[res.character.race].name} ${CLASSES[res.character.class].name} confirmed!`, 'success');
+                renderSlot(draft);
+                if (creationDrafts.every(d => d.confirmedCharacter)) {
+                    finalizePartyButton.classList.remove('hidden');
+                }
+            });
+
+            if (draft.rawScores) {
+                updateSheetPreview(draft);
+            }
+        }
+
+        function updateSheetPreview(draft) {
+            if (!draft.rawScores) return;
+            const i = draft.slotIndex;
+            const statsDisplay = document.getElementById(`stats-display-${i}`);
+            const sheetEl = document.getElementById(`character-sheet-${i}`);
+            if (!statsDisplay || !sheetEl) return;
+
+            statsDisplay.innerHTML = ABILITY_SCORES.map(s => `<div><strong>${s}:</strong> ${draft.rawScores[s]}</div>`).join('');
+
+            const race = RACES[draft.raceKey];
+            const cls = CLASSES[draft.classKey];
+            const bonusCheck = applyRacialBonuses(draft.rawScores, draft.raceKey, [draft.humanStat1, draft.humanStat2]);
+            const scores = bonusCheck.ok ? bonusCheck.scores : draft.rawScores;
+            const derived = calculateDerivedStats(scores, draft.raceKey, draft.classKey);
+
+            sheetEl.innerHTML = `
+                <p><strong>Name:</strong> ${escapeHtml(draft.name || `Adventurer ${i + 1}`)}</p>
+                <p><strong>Race:</strong> ${race.name} (${race.special})</p>
+                <p><strong>Class:</strong> ${cls.name}</p>
+                ${!bonusCheck.ok ? `<p style="color:#f87171;">${escapeHtml(bonusCheck.error)}</p>` : ''}
+                <h4>Ability Scores (Final):</h4>
+                <p>${ABILITY_SCORES.map(s => `${s}:${scores[s]} (${calculateModifier(scores[s]) >= 0 ? '+' : ''}${calculateModifier(scores[s])})`).join(' | ')}</p>
+                <h4>Combat Stats:</h4>
+                <p>HP: ${derived.hp} | MP: ${derived.mp} | AC: ${derived.ac}</p>
+                <h4>Starting Gear:</h4>
+                <p>${cls.starting_gear.join(', ')}</p>
+                ${cls.spells_known_by_level ? `<h4>Level 1 Spells:</h4><p>${cls.spells_known_by_level[1].join(', ')}</p>` : ''}
+                <h4>Level 1 Abilities:</h4>
+                <p>${cls.abilities_by_level[1].join(', ')}</p>
+            `;
+        }
+
+        // --- Party Card Renderer ---
+        function renderPartyCards(containerEl, activeIndex = -1) {
+            containerEl.innerHTML = game.party.map((m, idx) => {
+                const hpPct = Math.round((m.hp / Math.max(1, m.max_hp)) * 100);
+                const mpPct = Math.round((m.mp / Math.max(1, m.max_mp)) * 100);
+                const cls = CLASSES[m.class];
+                return `
+                    <div class="status-card ${idx === activeIndex ? 'active-turn' : ''} ${m.hp <= 0 ? 'fallen' : ''}">
+                        <div style="color:#ffa500; margin-bottom:4px;">${escapeHtml(m.name)} (Lv.${m.level} ${cls.name})</div>
+                        <div>HP: ${m.hp}/${m.max_hp} | AC: ${m.ac}${m.defending ? '+3' : ''}</div>
+                        <div class="hp-bar-track"><div class="hp-bar-fill" style="width:${hpPct}%"></div></div>
+                        <div>MP: ${m.mp}/${m.max_mp} | Potions: ${m.potions}</div>
+                        <div class="hp-bar-track"><div class="hp-bar-fill mp" style="width:${mpPct}%"></div></div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // --- Town UI ---
+        function renderTown() {
+            document.getElementById('town-gold').textContent = `Gold: ${game.gold}`;
+            document.getElementById('town-quest').textContent = game.dungeon.bossDefeated
+                ? 'Quest: Obsidian Warden Defeated!'
+                : 'Quest: Defeat The Obsidian Warden';
+            renderPartyCards(document.getElementById('town-party-display'));
+        }
+
+        // --- Dungeon UI ---
+        function renderDungeon() {
+            const view = game.getFirstPersonView();
+            document.getElementById('dungeon-coords').textContent = `Pos: (${view.x}, ${view.y}) | Facing: ${view.facing}`;
+            document.getElementById('dungeon-gold').textContent = `Gold: ${game.gold}`;
+            document.getElementById('dungeon-ascii').textContent = view.ascii;
+
+            const logEl = document.getElementById('dungeon-log');
+            logEl.innerHTML = game.dungeon.log.slice(-6).map(line => `<p>&gt; ${escapeHtml(line)}</p>`).join('');
+            logEl.scrollTop = logEl.scrollHeight;
+
+            // Minimap
+            const mapGrid = document.getElementById('minimap-grid');
+            const cells = [];
+            for (let y = 0; y < game.dungeon.height; y++) {
+                for (let x = 0; x < game.dungeon.width; x++) {
+                    const key = `${x},${y}`;
+                    const tile = game.getTile(x, y);
+                    const isPlayer = x === view.x && y === view.y;
+                    const visited = game.dungeon.visited.includes(key) ||
+                        Math.abs(x - view.x) + Math.abs(y - view.y) <= 1;
+                    const cleared = game.dungeon.clearedTiles.includes(key);
+
+                    let clsName = 'map-cell';
+                    let glyph = '';
+                    if (isPlayer) {
+                        clsName += ' player';
+                        glyph = '@';
+                    } else if (!visited) {
+                        glyph = '';
+                    } else if (tile === '#') {
+                        clsName += ' wall';
+                    } else if (tile === 'T' && !cleared) {
+                        clsName += ' treasure';
+                        glyph = 'T';
+                    } else if (tile === 'F') {
+                        clsName += ' fountain';
+                        glyph = 'F';
+                    } else if (tile === 'G' && !cleared) {
+                        clsName += ' enemy';
+                        glyph = 'G';
+                    } else if (tile === 'B' && !cleared) {
+                        clsName += ' boss';
+                        glyph = 'B';
+                    } else {
+                        clsName += ' floor';
+                        glyph = tile === 'E' ? 'E' : '.';
+                    }
+                    cells.push(`<div class="${clsName}">${glyph}</div>`);
+                }
+            }
+            mapGrid.innerHTML = cells.join('');
+
+            const partyBox = document.getElementById('party-display-dungeon');
+            partyBox.innerHTML = '<h3>Party Status:</h3><div id="dungeon-party-grid" class="party-grid"></div>';
+            renderPartyCards(document.getElementById('dungeon-party-grid'));
+        }
+
+        // --- Combat UI ---
+        function renderCombat() {
+            const c = game.combat;
+            if (!c) return;
+            document.getElementById('combat-header').textContent = c.isBoss ? 'BOSS BATTLE!' : `Combat — Round ${c.round}`;
+
+            const enemyEl = document.getElementById('enemy-display-combat');
+            enemyEl.innerHTML = c.enemies.map(e => {
+                const pct = Math.round((e.hp / Math.max(1, e.max_hp)) * 100);
+                return `
+                    <div class="status-card ${e.hp <= 0 ? 'fallen' : ''}">
+                        <div style="color:#f87171; margin-bottom:4px;">${escapeHtml(e.name)}</div>
+                        <div>HP: ${e.hp}/${e.max_hp} | AC: ${e.ac}</div>
+                        <div class="hp-bar-track"><div class="hp-bar-fill enemy" style="width:${pct}%"></div></div>
+                    </div>
+                `;
+            }).join('');
+
+            const ongoing = c.status === 'ongoing';
+            const actor = game.getActiveCombatant();
+            const banner = document.getElementById('combat-turn-banner');
+            if (ongoing && actor) {
+                banner.textContent = `Turn: ${actor.name} (${CLASSES[actor.class].name}) — Choose an action`;
+            } else if (c.status === 'victory') {
+                banner.textContent = 'Victory! Press Continue to resume exploring.';
+            } else {
+                banner.textContent = 'Defeat! Press Continue to recover in Oakhaven.';
+            }
+
+            const spellBtn = document.getElementById('btn-combat-spell');
+            const attackBtn = document.getElementById('btn-combat-attack');
+            const itemBtn = document.getElementById('btn-combat-item');
+            const defendBtn = document.getElementById('btn-combat-defend');
+            const fleeBtn = document.getElementById('btn-combat-flee');
+            const continueBtn = document.getElementById('btn-combat-continue');
+
+            [attackBtn, spellBtn, itemBtn, defendBtn, fleeBtn].forEach(b => b.classList.toggle('hidden', !ongoing));
+            continueBtn.classList.toggle('hidden', ongoing);
+
+            if (ongoing && actor) {
+                spellBtn.textContent = `${CLASSES[actor.class].special_label} (${actor.mp} MP)`;
+                spellBtn.disabled = actor.mp <= 0;
+                itemBtn.textContent = `Use Potion (${actor.potions})`;
+                itemBtn.disabled = actor.potions <= 0;
+                fleeBtn.disabled = c.isBoss;
+            }
+
+            const logEl = document.getElementById('combat-log');
+            logEl.innerHTML = c.log.map(line => `<p>&gt; ${escapeHtml(line)}</p>`).join('');
+            logEl.scrollTop = logEl.scrollHeight;
+
+            const partyBox = document.getElementById('party-display-combat');
+            partyBox.innerHTML = '<h3>Party:</h3><div id="combat-party-grid" class="party-grid"></div>';
+            renderPartyCards(document.getElementById('combat-party-grid'), ongoing ? c.activeMemberIndex : -1);
+        }
+
+        function renderAll() {
+            renderScreenVisibility();
+            if (game.screen === 'town') renderTown();
+            else if (game.screen === 'dungeon') renderDungeon();
+            else if (game.screen === 'combat') renderCombat();
+            persist();
+        }
+
+        // --- Event Bindings ---
+        confirmPartySizeButton.addEventListener('click', () => {
+            const size = parseInt(partySizeSelect.value, 10);
+            initPartyCreationSlots(size);
+            showMessage(`Party size set to ${size}. Roll stats and confirm each adventurer.`, 'info');
+        });
+
+        resetPartySizeButton.addEventListener('click', () => {
+            creationDrafts = [];
+            partyCreationArea.innerHTML = '';
+            confirmPartySizeButton.disabled = false;
+            partySizeSelect.disabled = false;
+            resetPartySizeButton.classList.add('hidden');
+            finalizePartyButton.classList.add('hidden');
+        });
+
+        finalizePartyButton.addEventListener('click', () => {
+            if (creationDrafts.length === 0 || creationDrafts.some(d => !d.confirmedCharacter)) {
+                showMessage('Please confirm all party members before starting!', 'error');
+                return;
+            }
+            const res = game.setParty(creationDrafts.map(d => d.confirmedCharacter));
+            if (!res.ok) {
+                showMessage(res.error, 'error');
+                return;
+            }
+            showMessage('Party finalized! Welcome to Oakhaven Village!', 'success');
+            renderAll();
+        });
+
+        document.getElementById('enter-labyrinth-button').addEventListener('click', () => {
+            game.enterLabyrinth();
+            renderAll();
+        });
+        document.getElementById('visit-tavern-button').addEventListener('click', () => {
+            showMessage(game.visitTavern(), 'info');
+            persist();
+        });
+        document.getElementById('rest-tavern-button').addEventListener('click', () => {
+            showMessage(game.restAtTavern(), 'success');
+            renderAll();
+        });
+        document.getElementById('new-party-button').addEventListener('click', () => {
+            game.reset();
+            creationDrafts = [];
+            partyCreationArea.innerHTML = '';
+            confirmPartySizeButton.disabled = false;
+            partySizeSelect.disabled = false;
+            resetPartySizeButton.classList.add('hidden');
+            finalizePartyButton.classList.add('hidden');
+            try { window.localStorage.removeItem(STORAGE_KEY); } catch {}
+            renderAll();
+        });
+
+        document.getElementById('btn-move-forward').addEventListener('click', () => {
+            const res = game.moveForward();
+            if (res.message) showMessage(res.message, 'success');
+            renderAll();
+        });
+        document.getElementById('btn-turn-left').addEventListener('click', () => { game.turnLeft(); renderAll(); });
+        document.getElementById('btn-turn-right').addEventListener('click', () => { game.turnRight(); renderAll(); });
+        document.getElementById('btn-move-backward').addEventListener('click', () => {
+            const res = game.moveBackward();
+            if (res.message) showMessage(res.message, 'success');
+            renderAll();
+        });
+        document.getElementById('return-to-town-button').addEventListener('click', () => {
+            game.returnToTown();
+            renderAll();
+        });
+
+        function handleCombatButton(action) {
+            const res = game.performCombatAction(action);
+            if (!res.ok && res.error) showMessage(res.error, 'error');
+            renderAll();
+        }
+        document.getElementById('btn-combat-attack').addEventListener('click', () => handleCombatButton('attack'));
+        document.getElementById('btn-combat-spell').addEventListener('click', () => handleCombatButton('spell'));
+        document.getElementById('btn-combat-item').addEventListener('click', () => handleCombatButton('item'));
+        document.getElementById('btn-combat-defend').addEventListener('click', () => handleCombatButton('defend'));
+        document.getElementById('btn-combat-flee').addEventListener('click', () => handleCombatButton('flee'));
+        document.getElementById('btn-combat-continue').addEventListener('click', () => {
+            game.finishCombat();
+            renderAll();
+        });
+
+        // Keyboard controls in dungeon
+        document.addEventListener('keydown', (e) => {
+            if (game.screen !== 'dungeon') return;
+            if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+            const k = e.key.toLowerCase();
+            if (k === 'w' || e.key === 'ArrowUp') { e.preventDefault(); const r = game.moveForward(); if (r.message) showMessage(r.message, 'success'); renderAll(); }
+            else if (k === 'a' || e.key === 'ArrowLeft') { e.preventDefault(); game.turnLeft(); renderAll(); }
+            else if (k === 'd' || e.key === 'ArrowRight') { e.preventDefault(); game.turnRight(); renderAll(); }
+            else if (k === 's' || e.key === 'ArrowDown') { e.preventDefault(); const r = game.moveBackward(); if (r.message) showMessage(r.message, 'success'); renderAll(); }
+        });
+
+        renderAll();
+    </script>
+</body>
+</html>

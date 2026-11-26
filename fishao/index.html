@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FishAO — Fishing Game AO</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --panel: #1e293b;
+            --border: #334155;
+            --accent: #38bdf8;
+            --success: #22c55e;
+            --danger: #ef4444;
+            --text: #f1f5f9;
+            --muted: #94a3b8;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            background: radial-gradient(circle at top, #1e293b 0%, #0f172a 70%);
+            color: var(--text);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+        }
+
+        .wrapper {
+            width: 100%;
+            max-width: 840px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+        }
+
+        header {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 1.75rem;
+            letter-spacing: 0.03em;
+            color: var(--accent);
+        }
+
+        .hud {
+            display: flex;
+            gap: 16px;
+            flex-wrap: wrap;
+            font-size: 1rem;
+            font-weight: 600;
+        }
+
+        .hud-pill {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            padding: 6px 14px;
+            border-radius: 999px;
+        }
+
+        #statusDisplay {
+            width: 100%;
+            text-align: center;
+            padding: 10px 14px;
+            border-radius: 10px;
+            background: var(--panel);
+            border: 1px solid var(--border);
+            font-weight: 600;
+            color: #e2e8f0;
+        }
+
+        canvas {
+            width: 100%;
+            max-width: 800px;
+            height: auto;
+            border: 2px solid var(--border);
+            border-radius: 12px;
+            background-color: #87CEEB;
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+            display: block;
+        }
+
+        .controls {
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 10px 20px;
+            font-size: 0.95rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform 0.1s, background-color 0.15s;
+            background: var(--panel);
+            color: var(--text);
+        }
+
+        button:active { transform: scale(0.96); }
+        button:hover { background: #334155; }
+
+        #castBtn {
+            background: var(--accent);
+            color: #082f49;
+            border-color: #7dd3fc;
+            min-width: 150px;
+        }
+        #castBtn:hover { background: #7dd3fc; }
+        #castBtn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .pull-btn {
+            min-width: 120px;
+        }
+        .pull-btn.active {
+            background: var(--success);
+            color: #052e16;
+            border-color: #86efac;
+        }
+
+        .legend {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+            font-size: 0.85rem;
+            color: var(--muted);
+            padding: 4px 2px;
+        }
+    </style>
+</head>
+<body>
+    <div class="wrapper">
+        <header>
+            <h1>🎣 Fishing Fun! (FishAO)</h1>
+            <div class="hud">
+                <div class="hud-pill" id="scoreDisplay">Score: 0</div>
+                <div class="hud-pill" id="catchesDisplay">Caught: 0</div>
+                <div class="hud-pill" id="timerDisplay">Time: 10</div>
+            </div>
+        </header>
+
+        <div id="statusDisplay">Press SPACE or click Cast to throw your line.</div>
+
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+
+        <div class="controls">
+            <button id="pullLeftBtn" class="pull-btn" type="button">◄ Pull Left (← / A)</button>
+            <button id="castBtn" type="button">Cast Line (Space)</button>
+            <button id="pullRightBtn" class="pull-btn" type="button">Pull Right (→ / D) ►</button>
+        </div>
+
+        <div class="legend">
+            <span>Fish: Minnow (10 pts) • Bass (50 pts) • Tuna (100 pts)</span>
+            <span id="streakDisplay">Streak: 0 (Best: 0)</span>
+        </div>
+    </div>
+
+    <script type="module">
+        import {
+            GAME_STATES,
+            createFishaoState,
+            setPlayerInput,
+            startCasting,
+            stepFishao,
+            getStatusText
+        } from './fishao-engine.js';
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const catchesDisplay = document.getElementById('catchesDisplay');
+        const timerDisplay = document.getElementById('timerDisplay');
+        const statusDisplay = document.getElementById('statusDisplay');
+        const streakDisplay = document.getElementById('streakDisplay');
+        const castBtn = document.getElementById('castBtn');
+        const pullLeftBtn = document.getElementById('pullLeftBtn');
+        const pullRightBtn = document.getElementById('pullRightBtn');
+
+        const state = createFishaoState({
+            canvasWidth: canvas.width,
+            canvasHeight: canvas.height
+        });
+
+        // Expose state & step helper for automated testing / inspection
+        window.__fishao = {
+            state,
+            startCasting: () => {
+                const started = startCasting(state);
+                syncHUD();
+                return started;
+            },
+            step: (dt, rng) => {
+                const ev = stepFishao(state, dt, rng);
+                syncHUD();
+                return ev;
+            }
+        };
+
+        // --- Input Handling ---
+        function updatePullButtons() {
+            pullLeftBtn.classList.toggle('active', state.input.left);
+            pullRightBtn.classList.toggle('active', state.input.right);
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' || e.key === ' ') {
+                e.preventDefault();
+                startCasting(state);
+                syncHUD();
+            } else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+                e.preventDefault();
+                setPlayerInput(state, { left: true });
+                updatePullButtons();
+            } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+                e.preventDefault();
+                setPlayerInput(state, { right: true });
+                updatePullButtons();
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+                setPlayerInput(state, { left: false });
+                updatePullButtons();
+            } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+                setPlayerInput(state, { right: false });
+                updatePullButtons();
+            }
+        });
+
+        castBtn.addEventListener('click', () => {
+            startCasting(state);
+            syncHUD();
+        });
+
+        function bindHoldButton(btn, key) {
+            const down = (e) => {
+                e.preventDefault();
+                setPlayerInput(state, { [key]: true });
+                updatePullButtons();
+            };
+            const up = () => {
+                setPlayerInput(state, { [key]: false });
+                updatePullButtons();
+            };
+            btn.addEventListener('mousedown', down);
+            btn.addEventListener('mouseup', up);
+            btn.addEventListener('mouseleave', up);
+            btn.addEventListener('touchstart', down, { passive: false });
+            btn.addEventListener('touchend', up);
+            btn.addEventListener('touchcancel', up);
+        }
+        bindHoldButton(pullLeftBtn, 'left');
+        bindHoldButton(pullRightBtn, 'right');
+
+        // --- HUD Sync ---
+        function syncHUD() {
+            scoreDisplay.textContent = `Score: ${state.score}`;
+            catchesDisplay.textContent = `Caught: ${state.catches}`;
+            timerDisplay.textContent = `Time: ${Math.max(0, Math.ceil(state.fightTimer))}`;
+            statusDisplay.textContent = getStatusText(state);
+            streakDisplay.textContent = `Streak: ${state.streak} (Best: ${state.bestStreak})`;
+            const canCast =
+                state.gameState === GAME_STATES.IDLE ||
+                state.gameState === GAME_STATES.CAUGHT ||
+                state.gameState === GAME_STATES.LOST;
+            castBtn.disabled = !canCast;
+        }
+
+        // --- Rendering ---
+        function drawSkyAndDock() {
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, state.waterLevelY);
+            skyGrad.addColorStop(0, '#60a5fa');
+            skyGrad.addColorStop(1, '#bae6fd');
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, canvas.width, state.waterLevelY);
+
+            // Sun
+            ctx.fillStyle = '#fde047';
+            ctx.beginPath();
+            ctx.arc(690, 85, 36, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Wooden pier under angler
+            ctx.fillStyle = '#78350f';
+            ctx.fillRect(0, state.waterLevelY - 26, state.rod.x + 28, 26);
+            ctx.fillStyle = '#92400e';
+            ctx.fillRect(0, state.waterLevelY - 30, state.rod.x + 32, 8);
+            // Pier posts
+            ctx.fillStyle = '#451a03';
+            ctx.fillRect(40, state.waterLevelY, 16, 80);
+            ctx.fillRect(state.rod.x - 10, state.waterLevelY, 16, 80);
+        }
+
+        function drawWater() {
+            const waterGrad = ctx.createLinearGradient(0, state.waterLevelY, 0, canvas.height);
+            waterGrad.addColorStop(0, '#0284c7');
+            waterGrad.addColorStop(1, '#1e3a8a');
+            ctx.fillStyle = waterGrad;
+            ctx.fillRect(0, state.waterLevelY, canvas.width, canvas.height - state.waterLevelY);
+
+            // Gentle surface wave shimmer
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (let x = 0; x <= canvas.width; x += 20) {
+                const y = state.waterLevelY + Math.sin(x * 0.04 + state.elapsedTime * 3) * 3;
+                if (x === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+        }
+
+        function drawAnglerAndRod() {
+            // Simple angler silhouette on pier
+            const px = state.rod.x - 24;
+            const py = state.waterLevelY - 30;
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(px - 10, py - 42, 20, 42);
+            ctx.beginPath();
+            ctx.arc(px, py - 54, 12, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Rod
+            ctx.strokeStyle = '#111827';
+            ctx.lineWidth = 5;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(state.rod.x, state.rod.y);
+            ctx.lineTo(state.rod.tipX, state.rod.tipY);
+            ctx.stroke();
+        }
+
+        function drawFishShape(x, y, scale, color, facingRight = true) {
+            ctx.save();
+            ctx.translate(x, y);
+            if (!facingRight) ctx.scale(-1, 1);
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 26 * scale, 13 * scale, 0, 0, Math.PI * 2);
+            ctx.fill();
+            // Tail
+            ctx.beginPath();
+            ctx.moveTo(-22 * scale, 0);
+            ctx.lineTo(-36 * scale, -11 * scale);
+            ctx.lineTo(-36 * scale, 11 * scale);
+            ctx.closePath();
+            ctx.fill();
+            // Eye
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(13 * scale, -3 * scale, 3 * scale, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.arc(14 * scale, -3 * scale, 1.5 * scale, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function drawLineAndHook() {
+            const { rod, hook, gauge, gameState, currentFish } = state;
+            if (rod.lineLength <= 0 && !rod.isCast && gameState !== GAME_STATES.FIGHTING_FISH) return;
+
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(rod.tipX, rod.tipY);
+
+            if (gameState === GAME_STATES.FIGHTING_FISH && currentFish) {
+                const offset = (gauge.indicatorPos - gauge.width / 2) * 0.75;
+                const fishX = Math.max(260, Math.min(canvas.width - 80, hook.x + offset));
+                const fishY = state.waterLevelY + 55 + Math.sin(state.elapsedTime * 14) * 6;
+                ctx.lineTo(fishX, fishY);
+                ctx.stroke();
+
+                const scale = currentFish.size === 'large' ? 1.25 : currentFish.size === 'medium' ? 0.95 : 0.7;
+                drawFishShape(fishX, fishY, scale, currentFish.color, currentFish.pullDirection >= 0);
+            } else {
+                const bobOffset = gameState === GAME_STATES.WAITING_FOR_BITE
+                    ? Math.sin(state.elapsedTime * 4) * 3
+                    : 0;
+                const hy = hook.y + bobOffset;
+                ctx.lineTo(hook.x, hy);
+                ctx.stroke();
+
+                // Bobber / hook
+                ctx.fillStyle = '#ef4444';
+                ctx.beginPath();
+                ctx.arc(hook.x, hy, 6, Math.PI, 0);
+                ctx.fill();
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(hook.x, hy, 6, 0, Math.PI);
+                ctx.fill();
+            }
+        }
+
+        function drawGauge() {
+            const { gauge, gameState, currentFish } = state;
+            if (gameState !== GAME_STATES.FIGHTING_FISH || !currentFish) return;
+
+            // Gauge background
+            ctx.fillStyle = '#cbd5e1';
+            ctx.fillRect(gauge.x, gauge.y, gauge.width, gauge.height);
+
+            // Sweet spot
+            ctx.fillStyle = '#22c55e';
+            ctx.fillRect(gauge.x + gauge.sweetSpotPos, gauge.y, gauge.sweetSpotWidth, gauge.height);
+
+            // Indicator
+            const indicatorWidth = 6;
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(gauge.x + gauge.indicatorPos - indicatorWidth / 2, gauge.y - 3, indicatorWidth, gauge.height + 6);
+
+            // Outline
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(gauge.x, gauge.y, gauge.width, gauge.height);
+
+            // Label & Fish pull arrow
+            ctx.fillStyle = '#0f172a';
+            ctx.font = 'bold 14px Segoe UI, Arial, sans-serif';
+            ctx.textAlign = 'center';
+            const arrow = currentFish.pullDirection < 0 ? '◄ Pulling Left' : 'Pulling Right ►';
+            ctx.fillText(`${currentFish.name} (${currentFish.points} pts) — ${arrow}`, gauge.x + gauge.width / 2, gauge.y - 10);
+            ctx.textAlign = 'left';
+        }
+
+        function drawOutcomeOverlay() {
+            const { gameState, lastOutcomeFish } = state;
+            if ((gameState !== GAME_STATES.CAUGHT && gameState !== GAME_STATES.LOST) || !lastOutcomeFish) return;
+
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+            ctx.fillRect(canvas.width / 2 - 200, canvas.height / 2 - 80, 400, 150);
+            ctx.strokeStyle = gameState === GAME_STATES.CAUGHT ? '#22c55e' : '#ef4444';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(canvas.width / 2 - 200, canvas.height / 2 - 80, 400, 150);
+
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = 'bold 22px Segoe UI, Arial, sans-serif';
+            ctx.textAlign = 'center';
+            if (gameState === GAME_STATES.CAUGHT) {
+                ctx.fillText(`Caught a ${lastOutcomeFish.name}! (+${lastOutcomeFish.points})`, canvas.width / 2, canvas.height / 2 - 36);
+                drawFishShape(canvas.width / 2, canvas.height / 2 + 16, 1.4, lastOutcomeFish.color, true);
+            } else {
+                ctx.fillText(`The ${lastOutcomeFish.name} got away...`, canvas.width / 2, canvas.height / 2 - 6);
+                ctx.font = '15px Segoe UI, Arial, sans-serif';
+                ctx.fillStyle = '#cbd5e1';
+                ctx.fillText('Press SPACE to cast again', canvas.width / 2, canvas.height / 2 + 30);
+            }
+            ctx.textAlign = 'left';
+        }
+
+        function drawIdlePrompt() {
+            if (state.gameState !== GAME_STATES.IDLE) return;
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+            ctx.font = 'bold 22px Segoe UI, Arial, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('Press SPACE or Click Cast', canvas.width / 2, canvas.height - 40);
+            ctx.textAlign = 'left';
+        }
+
+        function render() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawSkyAndDock();
+            drawWater();
+            drawAnglerAndRod();
+            drawLineAndHook();
+            drawGauge();
+            drawOutcomeOverlay();
+            drawIdlePrompt();
+        }
+
+        // --- Main Loop ---
+        let lastTimestamp = null;
+        function loop(timestamp) {
+            if (lastTimestamp === null) lastTimestamp = timestamp;
+            const dt = (timestamp - lastTimestamp) / 1000;
+            lastTimestamp = timestamp;
+
+            stepFishao(state, dt);
+            syncHUD();
+            render();
+            requestAnimationFrame(loop);
+        }
+
+        syncHUD();
+        render();
+        requestAnimationFrame(loop);
+    </script>
+</body>
+</html>

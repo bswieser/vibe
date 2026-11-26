@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CityChase — City Runner Game</title>
+    <style>
+        :root {
+            --bg-dark: #111827;
+            --panel-bg: #1f2937;
+            --panel-border: #374151;
+            --canvas-bg: #0b1120;
+            --text-main: #f3f4f6;
+            --text-muted: #9ca3af;
+            --player-blue: #3b82f6;
+            --ai-red: #ef4444;
+            --win-green: #22c55e;
+            --accent-amber: #f59e0b;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            padding: 16px;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: radial-gradient(circle at top, #1f2937 0%, #0f172a 100%);
+            color: var(--text-main);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        }
+
+        .hud-bar {
+            width: 800px;
+            max-width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            background: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            border-radius: 8px 8px 0 0;
+            padding: 10px 14px;
+            font-size: 0.9rem;
+        }
+
+        .hud-stats {
+            display: flex;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+
+        .stat-player { color: #60a5fa; font-weight: 700; }
+        .stat-ai { color: #f87171; font-weight: 700; }
+        .stat-level { color: #fbbf24; font-weight: 700; }
+
+        .hud-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        button {
+            font-family: inherit;
+            font-size: 0.85rem;
+            font-weight: 700;
+            border: none;
+            border-radius: 6px;
+            padding: 7px 14px;
+            cursor: pointer;
+            transition: filter 0.15s ease, transform 0.1s ease;
+        }
+
+        button:hover { filter: brightness(1.1); }
+        button:active { transform: scale(0.97); }
+
+        #restartButton {
+            background: #334155;
+            color: var(--text-main);
+            border: 1px solid #475569;
+        }
+
+        #nextLevelButton {
+            background: var(--win-green);
+            color: #052e16;
+            display: none;
+        }
+
+        .canvas-wrap {
+            position: relative;
+            width: 800px;
+            max-width: 100%;
+            border-left: 1px solid var(--panel-border);
+            border-right: 1px solid var(--panel-border);
+            background: var(--canvas-bg);
+        }
+
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: auto;
+            background-color: var(--canvas-bg);
+            cursor: crosshair;
+        }
+
+        .status-bar {
+            width: 800px;
+            max-width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            background: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            border-radius: 0 0 8px 8px;
+            padding: 9px 14px;
+            font-size: 0.88rem;
+        }
+
+        #message {
+            margin: 0;
+            color: #e2e8f0;
+            font-weight: 600;
+        }
+
+        .hint {
+            color: var(--text-muted);
+            font-size: 0.78rem;
+            white-space: nowrap;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-info" class="hud-bar">
+        <div class="hud-stats">
+            <span class="stat-level">Level: <span id="level">1</span></span>
+            <span class="stat-player">Player Cities: <span id="playerCities">1</span></span>
+            <span class="stat-ai">AI Cities: <span id="aiCities">1</span></span>
+            <span>Neutral: <span id="neutralCities">10</span></span>
+            <span>AI Speed: <span id="aiSpeed">1.5</span></span>
+        </div>
+        <div class="hud-actions">
+            <button id="nextLevelButton" type="button">Next Level</button>
+            <button id="restartButton" type="button">Restart Game</button>
+        </div>
+    </div>
+
+    <div class="canvas-wrap">
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+    </div>
+
+    <div class="status-bar">
+        <p id="message">Prepare for Level 1!</p>
+        <span class="hint">Click a gray city to capture &bull; Never cross any line or enter a red city</span>
+    </div>
+
+    <script type="module">
+        import { CityChaseEngine } from './citychase-engine.js';
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const ui = {
+            level: document.getElementById('level'),
+            playerCities: document.getElementById('playerCities'),
+            aiCities: document.getElementById('aiCities'),
+            neutralCities: document.getElementById('neutralCities'),
+            aiSpeed: document.getElementById('aiSpeed'),
+            message: document.getElementById('message'),
+            restartButton: document.getElementById('restartButton'),
+            nextLevelButton: document.getElementById('nextLevelButton')
+        };
+
+        const engine = new CityChaseEngine();
+        window.__cityChaseEngine = engine;
+
+        let hoveredCity = null;
+
+        function getCanvasCoords(event) {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            return {
+                x: (event.clientX - rect.left) * scaleX,
+                y: (event.clientY - rect.top) * scaleY
+            };
+        }
+
+        canvas.addEventListener('mousemove', (event) => {
+            const { x, y } = getCanvasCoords(event);
+            hoveredCity = engine.findCityAt(x, y);
+            canvas.style.cursor = hoveredCity && engine.phase === 'playing' && !engine.player.targetCity
+                ? 'pointer'
+                : 'crosshair';
+        });
+
+        canvas.addEventListener('mouseleave', () => {
+            hoveredCity = null;
+        });
+
+        canvas.addEventListener('click', (event) => {
+            const { x, y } = getCanvasCoords(event);
+            engine.selectCityAt(x, y);
+            updateUI();
+        });
+
+        ui.restartButton.addEventListener('click', () => {
+            engine.resetGame();
+            updateUI();
+            draw();
+        });
+
+        ui.nextLevelButton.addEventListener('click', () => {
+            engine.nextLevel();
+            updateUI();
+            draw();
+        });
+
+        function updateUI() {
+            const snap = engine.getSnapshot();
+            ui.level.textContent = String(snap.level);
+            ui.playerCities.textContent = String(snap.playerCities);
+            ui.aiCities.textContent = String(snap.aiCities);
+            ui.neutralCities.textContent = String(snap.neutralCities);
+            ui.aiSpeed.textContent = snap.aiSpeed.toFixed(1);
+            ui.message.textContent = snap.message;
+
+            if (snap.phase === 'ended' && snap.outcome === 'win') {
+                ui.nextLevelButton.style.display = 'inline-block';
+            } else {
+                ui.nextLevelButton.style.display = 'none';
+            }
+        }
+
+        function drawGrid() {
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
+            ctx.lineWidth = 1;
+            const step = 40;
+            ctx.beginPath();
+            for (let x = step; x < canvas.width; x += step) {
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, canvas.height);
+            }
+            for (let y = step; y < canvas.height; y += step) {
+                ctx.moveTo(0, y);
+                ctx.lineTo(canvas.width, y);
+            }
+            ctx.stroke();
+        }
+
+        function draw() {
+            const { width, height, cityRadius, lineWidth, playerColor, aiColor } = engine.config;
+            ctx.clearRect(0, 0, width, height);
+            drawGrid();
+
+            // Subtle aiming preview when hovering a neutral city while idle
+            if (
+                engine.phase === 'playing' &&
+                engine.player &&
+                !engine.player.targetCity &&
+                hoveredCity &&
+                hoveredCity.owner === null
+            ) {
+                ctx.save();
+                ctx.setLineDash([6, 6]);
+                ctx.strokeStyle = 'rgba(96, 165, 250, 0.45)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(engine.player.x, engine.player.y);
+                ctx.lineTo(hoveredCity.x, hoveredCity.y);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // Locked-in permanent lines
+            ctx.lineWidth = lineWidth;
+            ctx.lineCap = 'round';
+            for (const line of engine.allLines) {
+                ctx.strokeStyle = line.ownerColor;
+                ctx.beginPath();
+                ctx.moveTo(line.x1, line.y1);
+                ctx.lineTo(line.x2, line.y2);
+                ctx.stroke();
+            }
+
+            // Active moving paths
+            if (engine.player && engine.player.path.length > 1) {
+                ctx.strokeStyle = playerColor;
+                ctx.beginPath();
+                ctx.moveTo(engine.player.path[0].x, engine.player.path[0].y);
+                for (let i = 1; i < engine.player.path.length; i++) {
+                    ctx.lineTo(engine.player.path[i].x, engine.player.path[i].y);
+                }
+                ctx.stroke();
+            }
+
+            if (engine.ai && engine.ai.path.length > 1) {
+                ctx.strokeStyle = aiColor;
+                ctx.beginPath();
+                ctx.moveTo(engine.ai.path[0].x, engine.ai.path[0].y);
+                for (let i = 1; i < engine.ai.path.length; i++) {
+                    ctx.lineTo(engine.ai.path[i].x, engine.ai.path[i].y);
+                }
+                ctx.stroke();
+            }
+
+            // Cities
+            for (const city of engine.cities) {
+                ctx.beginPath();
+                ctx.arc(city.x, city.y, cityRadius, 0, Math.PI * 2);
+                ctx.fillStyle = city.color;
+                ctx.fill();
+                ctx.strokeStyle = hoveredCity === city ? '#fbbf24' : '#ffffff';
+                ctx.lineWidth = hoveredCity === city ? 2.5 : 1.5;
+                ctx.stroke();
+
+                // Highlight current target ring for player
+                if (engine.player && engine.player.targetCity === city) {
+                    ctx.beginPath();
+                    ctx.arc(city.x, city.y, cityRadius + 5, 0, Math.PI * 2);
+                    ctx.strokeStyle = 'rgba(96, 165, 250, 0.75)';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                }
+            }
+
+            // Runners (drawn on top with white border so visible over cities)
+            for (const runner of [engine.player, engine.ai]) {
+                if (!runner) continue;
+                ctx.beginPath();
+                ctx.arc(runner.x, runner.y, cityRadius * 0.52, 0, Math.PI * 2);
+                ctx.fillStyle = runner.color;
+                ctx.fill();
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+
+            // Center banner ONLY for countdown or end-of-round (never obscures active play)
+            if (engine.phase === 'countdown') {
+                const secs = Math.max(1, Math.ceil(engine.countdownRemainingMs / 1000));
+                drawBanner(`LEVEL ${engine.level}`, `Starts in ${secs}...`, '#fbbf24');
+            } else if (engine.phase === 'ended') {
+                const title =
+                    engine.outcome === 'win'
+                        ? 'LEVEL CLEARED!'
+                        : engine.outcome === 'loss'
+                            ? 'GAME OVER'
+                            : 'DRAW';
+                const accent =
+                    engine.outcome === 'win'
+                        ? '#22c55e'
+                        : engine.outcome === 'loss'
+                            ? '#ef4444'
+                            : '#fbbf24';
+                drawBanner(title, engine.endReason, accent);
+            }
+        }
+
+        function drawBanner(title, subtitle, accentColor) {
+            const cx = canvas.width / 2;
+            const cy = canvas.height / 2;
+            ctx.save();
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+            ctx.strokeStyle = accentColor;
+            ctx.lineWidth = 2;
+            const boxW = 460;
+            const boxH = 110;
+            ctx.beginPath();
+            ctx.roundRect(cx - boxW / 2, cy - boxH / 2, boxW, boxH, 12);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = accentColor;
+            ctx.font = 'bold 34px ui-monospace, monospace';
+            ctx.fillText(title, cx, cy - 16);
+
+            ctx.fillStyle = '#e2e8f0';
+            ctx.font = '15px ui-monospace, monospace';
+            ctx.fillText(subtitle, cx, cy + 24);
+            ctx.restore();
+        }
+
+        let lastTime = performance.now();
+        function gameLoop(now) {
+            const dt = now - lastTime;
+            lastTime = now;
+            engine.step(dt);
+            updateUI();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        updateUI();
+        draw();
+        requestAnimationFrame(gameLoop);
+    </script>
+</body>
+</html>

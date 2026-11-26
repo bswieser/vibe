@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spaceward Ho! Lite</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            background-color: #0c0c12;
+            color: #e0e0e0;
+            overflow: hidden;
+        }
+
+        #main-game-area {
+            display: flex;
+            flex-grow: 1;
+            width: 100%;
+            overflow: hidden;
+        }
+
+        #map-panel {
+            flex-grow: 3;
+            position: relative;
+            background-color: #000;
+            border-right: 1px solid #333;
+            overflow: auto;
+        }
+
+        #game-canvas {
+            display: block;
+            background-color: #000010;
+            cursor: default;
+        }
+
+        #minimap-canvas {
+            position: fixed;
+            top: 10px;
+            left: 10px;
+            width: 200px;
+            height: 150px;
+            border: 1px solid #777;
+            background-color: rgba(0, 0, 10, 0.85);
+            z-index: 1001;
+            box-shadow: 0 0 10px rgba(100, 150, 255, 0.3);
+            cursor: pointer;
+        }
+
+        #ui-panel {
+            flex-basis: 340px;
+            flex-shrink: 0;
+            padding: 15px;
+            background-color: #1a1a2a;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            overflow-y: auto;
+            border-left: 1px solid #333;
+        }
+
+        .info-box {
+            background-color: #252535;
+            padding: 10px;
+            border-radius: 6px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+        }
+        .info-box h3 {
+            margin-top: 0;
+            margin-bottom: 8px;
+            color: #87cefa;
+            border-bottom: 1px solid #444;
+            padding-bottom: 5px;
+        }
+        .info-box p { margin: 5px 0; font-size: 0.95em; }
+        .info-box span { color: #f0f0f0; font-weight: bold; }
+
+        .tech-slider-container { margin-bottom: 8px; }
+        .tech-slider-container label { display: block; margin-bottom: 3px; font-size: 0.9em; }
+        .tech-slider-container input[type="range"] { width: 100%; }
+        .tech-slider-container .tech-value-display { font-size: 0.85em; color: #bbb; }
+
+        button {
+            padding: 9px 14px;
+            background-color: #4a69bd;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background-color 0.2s ease;
+            font-size: 0.95em;
+            width: 100%;
+            box-sizing: border-box;
+            margin-top: 5px;
+        }
+        button:hover { background-color: #5a79cd; }
+        button:disabled { background-color: #555; color: #888; cursor: not-allowed; }
+        .secondary-btn { background-color: #364156; }
+        .secondary-btn:hover { background-color: #475570; }
+        .hidden { display: none; }
+
+        #log-container {
+            height: 120px;
+            flex-shrink: 0;
+            background-color: rgba(10, 10, 20, 0.85);
+            backdrop-filter: blur(3px);
+            border-top: 1px solid #333;
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        #log-container h3 { margin: 5px 10px; font-size: 1em; color: #87cefa; }
+        #game-log-content { flex-grow: 1; overflow-y: auto; padding: 0 10px 5px 10px; }
+        #game-log-content p { margin: 3px 0; font-size: 0.85em; color: #ccc; }
+
+        #tooltip {
+            position: fixed;
+            background-color: rgba(0, 0, 0, 0.88);
+            border: 1px solid #445;
+            color: white;
+            padding: 6px 9px;
+            border-radius: 4px;
+            font-size: 0.8em;
+            pointer-events: none;
+            z-index: 1002;
+            white-space: nowrap;
+        }
+    </style>
+</head>
+<body>
+    <div id="main-game-area">
+        <div id="map-panel">
+            <canvas id="game-canvas"></canvas>
+        </div>
+        <div id="ui-panel">
+            <div class="info-box">
+                <h3>Player Stats (<span id="current-player-name">Player 1</span>)</h3>
+                <p>Money: <span id="player-money">0</span></p>
+                <p>Metal: <span id="player-metal">0</span></p>
+                <p>Colonies: <span id="player-colonies">0</span> | Fleets: <span id="player-fleets">0</span></p>
+                <p>Turn: <span id="game-turn">0</span></p>
+            </div>
+
+            <div id="research-info-box" class="info-box">
+                <h3>Research &amp; Development</h3>
+                <p>Max Research Budget: <span id="max-research-budget">0</span> Money/Turn</p>
+                <div class="tech-slider-container">
+                    <label for="range-tech-slider">Range Tech (Lvl <span id="range-tech-level">1</span>): <span id="range-tech-progress">0%</span></label>
+                    <input type="range" id="range-tech-slider" min="0" max="100" value="25">
+                    <span class="tech-value-display">Spending: <span id="range-tech-spending">0</span> M</span>
+                </div>
+                <div class="tech-slider-container">
+                    <label for="speed-tech-slider">Speed Tech (Lvl <span id="speed-tech-level">1</span>): <span id="speed-tech-progress">0%</span></label>
+                    <input type="range" id="speed-tech-slider" min="0" max="100" value="25">
+                    <span class="tech-value-display">Spending: <span id="speed-tech-spending">0</span> M</span>
+                </div>
+                <div class="tech-slider-container">
+                    <label for="weapons-tech-slider">Weapons Tech (Lvl <span id="weapons-tech-level">1</span>): <span id="weapons-tech-progress">0%</span></label>
+                    <input type="range" id="weapons-tech-slider" min="0" max="100" value="25">
+                    <span class="tech-value-display">Spending: <span id="weapons-tech-spending">0</span> M</span>
+                </div>
+                <div class="tech-slider-container">
+                    <label for="shields-tech-slider">Shields Tech (Lvl <span id="shields-tech-level">1</span>): <span id="shields-tech-progress">0%</span></label>
+                    <input type="range" id="shields-tech-slider" min="0" max="100" value="25">
+                    <span class="tech-value-display">Spending: <span id="shields-tech-spending">0</span> M</span>
+                </div>
+                <p style="font-size:0.8em; color:#aaa;">Adjust sliders to allocate research budget.</p>
+            </div>
+
+            <div id="planet-info-box" class="info-box hidden">
+                <h3 id="planet-name">Planet Name</h3>
+                <p>Owner: <span id="planet-owner">-</span></p>
+                <p>Temp: <span id="planet-temp">-</span>&deg;</p>
+                <p>Gravity: <span id="planet-gravity">-</span>G</p>
+                <p>Metal: <span id="planet-metal-val">-</span> (Rate: <span id="planet-mining-rate">0</span>/turn)</p>
+                <p>Population: <span id="planet-pop">-</span></p>
+                <p>Income: <span id="planet-income">-</span></p>
+                <button id="toggle-mining-btn">Toggle Mining</button>
+                <button id="build-scout-btn">Build Scout (100M, 50Fe)</button>
+                <button id="build-fighter-btn">Build Fighter (250M, 120Fe)</button>
+                <button id="build-colony-btn">Build Colony Ship (500M, 200Fe)</button>
+            </div>
+
+            <div id="fleet-info-box" class="info-box hidden">
+                <h3 id="fleet-id">Fleet ID</h3>
+                <p>Owner: <span id="fleet-owner">-</span></p>
+                <p>Type: <span id="fleet-type">-</span></p>
+                <p>Ships: <span id="fleet-count">-</span></p>
+                <p>Location: <span id="fleet-location">-</span></p>
+                <p>Range: <span id="fleet-range">-</span> u (Lvl <span id="fleet-range-tech">1</span>)</p>
+                <p>Speed: <span id="fleet-speed">-</span> u/t (Lvl <span id="fleet-speed-tech">1</span>)</p>
+                <p>Weapons: <span id="fleet-weapons">-</span> (Lvl <span id="fleet-weapons-tech">1</span>)</p>
+                <p>Shields: <span id="fleet-shields">-</span> (Lvl <span id="fleet-shields-tech">1</span>)</p>
+            </div>
+
+            <div class="info-box">
+                <button id="next-turn-btn">End Turn</button>
+                <button id="new-game-btn" class="secondary-btn">New Galaxy</button>
+            </div>
+        </div>
+    </div>
+
+    <canvas id="minimap-canvas" title="Click or drag to pan galaxy map"></canvas>
+    <div id="tooltip" class="hidden"></div>
+
+    <div id="log-container">
+        <h3>Game Log</h3>
+        <div id="game-log-content"></div>
+    </div>
+
+    <script type="module">
+        import { SpacewardGame, CANVAS_WIDTH, CANVAS_HEIGHT } from './spaceward-engine.js';
+
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        const minimapCanvas = document.getElementById('minimap-canvas');
+        const mmCtx = minimapCanvas.getContext('2d');
+        const mapPanel = document.getElementById('map-panel');
+        const tooltipEl = document.getElementById('tooltip');
+
+        canvas.width = CANVAS_WIDTH;
+        canvas.height = CANVAS_HEIGHT;
+
+        const MINIMAP_WIDTH = 200;
+        const MINIMAP_HEIGHT = 150;
+        minimapCanvas.width = MINIMAP_WIDTH;
+        minimapCanvas.height = MINIMAP_HEIGHT;
+
+        const currentPlayerNameEl = document.getElementById('current-player-name');
+        const playerMoneyEl = document.getElementById('player-money');
+        const playerMetalEl = document.getElementById('player-metal');
+        const playerColoniesEl = document.getElementById('player-colonies');
+        const playerFleetsEl = document.getElementById('player-fleets');
+        const gameTurnEl = document.getElementById('game-turn');
+
+        const maxResearchBudgetEl = document.getElementById('max-research-budget');
+        const rangeTechSlider = document.getElementById('range-tech-slider');
+        const speedTechSlider = document.getElementById('speed-tech-slider');
+        const weaponsTechSlider = document.getElementById('weapons-tech-slider');
+        const shieldsTechSlider = document.getElementById('shields-tech-slider');
+        const rangeTechLevelEl = document.getElementById('range-tech-level');
+        const speedTechLevelEl = document.getElementById('speed-tech-level');
+        const weaponsTechLevelEl = document.getElementById('weapons-tech-level');
+        const shieldsTechLevelEl = document.getElementById('shields-tech-level');
+        const rangeTechProgressEl = document.getElementById('range-tech-progress');
+        const speedTechProgressEl = document.getElementById('speed-tech-progress');
+        const weaponsTechProgressEl = document.getElementById('weapons-tech-progress');
+        const shieldsTechProgressEl = document.getElementById('shields-tech-progress');
+        const rangeTechSpendingEl = document.getElementById('range-tech-spending');
+        const speedTechSpendingEl = document.getElementById('speed-tech-spending');
+        const weaponsTechSpendingEl = document.getElementById('weapons-tech-spending');
+        const shieldsTechSpendingEl = document.getElementById('shields-tech-spending');
+
+        const planetInfoBox = document.getElementById('planet-info-box');
+        const planetNameEl = document.getElementById('planet-name');
+        const planetOwnerEl = document.getElementById('planet-owner');
+        const planetTempEl = document.getElementById('planet-temp');
+        const planetGravityEl = document.getElementById('planet-gravity');
+        const planetMetalEl = document.getElementById('planet-metal-val');
+        const planetMiningRateEl = document.getElementById('planet-mining-rate');
+        const planetPopEl = document.getElementById('planet-pop');
+        const planetIncomeEl = document.getElementById('planet-income');
+        const toggleMiningBtn = document.getElementById('toggle-mining-btn');
+
+        const fleetInfoBox = document.getElementById('fleet-info-box');
+        const fleetIdEl = document.getElementById('fleet-id');
+        const fleetOwnerEl = document.getElementById('fleet-owner');
+        const fleetTypeEl = document.getElementById('fleet-type');
+        const fleetCountEl = document.getElementById('fleet-count');
+        const fleetLocationEl = document.getElementById('fleet-location');
+        const fleetRangeEl = document.getElementById('fleet-range');
+        const fleetSpeedEl = document.getElementById('fleet-speed');
+        const fleetWeaponsEl = document.getElementById('fleet-weapons');
+        const fleetShieldsEl = document.getElementById('fleet-shields');
+        const fleetRangeTechEl = document.getElementById('fleet-range-tech');
+        const fleetSpeedTechEl = document.getElementById('fleet-speed-tech');
+        const fleetWeaponsTechEl = document.getElementById('fleet-weapons-tech');
+        const fleetShieldsTechEl = document.getElementById('fleet-shields-tech');
+
+        const buildScoutBtn = document.getElementById('build-scout-btn');
+        const buildFighterBtn = document.getElementById('build-fighter-btn');
+        const buildColonyBtn = document.getElementById('build-colony-btn');
+        const nextTurnBtn = document.getElementById('next-turn-btn');
+        const newGameBtn = document.getElementById('new-game-btn');
+        const gameLogContentEl = document.getElementById('game-log-content');
+
+        const game = new SpacewardGame({ width: CANVAS_WIDTH, height: CANVAS_HEIGHT });
+        window.__spacewardGame = game;
+
+        // Subtle deterministic background starfield
+        const stars = Array.from({ length: 240 }, (_, i) => ({
+            x: ((i * 7919 + 137) % CANVAS_WIDTH),
+            y: ((i * 6271 + 431) % CANVAS_HEIGHT),
+            r: (i % 5 === 0) ? 1.5 : 0.9,
+            a: 0.25 + ((i * 37) % 50) / 100
+        }));
+
+        let draggingFleet = null;
+        let isMouseDown = false;
+        let isMinimapDragging = false;
+        const mouseDragPath = { startX: 0, startY: 0, endX: 0, endY: 0, isValidTarget: false };
+
+        function getCanvasCoords(event) {
+            const rect = canvas.getBoundingClientRect();
+            return {
+                x: event.clientX - rect.left,
+                y: event.clientY - rect.top
+            };
+        }
+
+        function drawPlanet(planet) {
+            ctx.beginPath();
+            ctx.arc(planet.x, planet.y, planet.radius, 0, Math.PI * 2);
+            ctx.fillStyle = planet.owner ? planet.owner.color : '#666';
+            if (game.selectedPlanet === planet) {
+                ctx.strokeStyle = '#FFF';
+                ctx.lineWidth = 3;
+                ctx.shadowColor = '#FFF';
+                ctx.shadowBlur = 10;
+            } else {
+                ctx.strokeStyle = planet.owner ? planet.owner.color : '#555';
+                ctx.lineWidth = 1;
+                ctx.shadowColor = 'transparent';
+                ctx.shadowBlur = 0;
+            }
+            ctx.fill();
+            ctx.stroke();
+            ctx.shadowColor = 'transparent';
+            ctx.shadowBlur = 0;
+
+            ctx.fillStyle = '#fff';
+            ctx.textAlign = 'center';
+            ctx.font = '10px Segoe UI';
+            ctx.fillText(planet.name, planet.x, planet.y + planet.radius + 12);
+
+            if (planet.owner && !planet.isMiningActive) {
+                ctx.fillStyle = 'rgba(255, 100, 100, 0.8)';
+                ctx.beginPath();
+                ctx.arc(planet.x, planet.y, planet.radius * 0.5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function drawFleet(fleet) {
+            const size = (fleet.type === 'ColonyShip') ? 10 : (fleet.type === 'Fighter' ? 9 : 8);
+            let angle = 0;
+            if (fleet.destinationPlanet && fleet.originPlanet) {
+                angle = Math.atan2(fleet.destinationPlanet.y - fleet.originPlanet.y, fleet.destinationPlanet.x - fleet.originPlanet.x);
+            } else if (fleet.planetLocation) {
+                angle = Math.atan2(fleet.y - fleet.planetLocation.y, fleet.x - fleet.planetLocation.x) + Math.PI / 2;
+            }
+
+            ctx.save();
+            ctx.translate(fleet.x, fleet.y);
+            ctx.rotate(angle);
+            ctx.beginPath();
+            ctx.fillStyle = fleet.owner.color;
+            ctx.strokeStyle = (game.selectedFleet === fleet) ? '#FFD700' : '#FFF';
+            ctx.lineWidth = (game.selectedFleet === fleet) ? 2.5 : 1;
+            if (game.selectedFleet === fleet) {
+                ctx.shadowColor = '#FFD700';
+                ctx.shadowBlur = 6;
+            } else {
+                ctx.shadowColor = 'transparent';
+                ctx.shadowBlur = 0;
+            }
+
+            if (fleet.owner.faction === 'Federation') {
+                ctx.ellipse(0, 0, size * 0.8, size * 0.5, 0, 0, Math.PI * 2);
+                ctx.fill(); ctx.stroke();
+                ctx.beginPath(); ctx.rect(-size * 0.7, -size * 0.15, size * 0.6, size * 0.3);
+                ctx.fill(); ctx.stroke();
+                ctx.beginPath(); ctx.rect(-size * 0.6, -size * 0.45, size, size * 0.2);
+                ctx.fill(); ctx.stroke();
+                ctx.beginPath(); ctx.rect(-size * 0.6, size * 0.25, size, size * 0.2);
+            } else if (fleet.owner.faction === 'Klingon') {
+                ctx.beginPath(); ctx.ellipse(size * 0.6, 0, size * 0.4, size * 0.3, 0, 0, Math.PI * 2);
+                ctx.fill(); ctx.stroke();
+                ctx.beginPath(); ctx.rect(-size * 0.3, -size * 0.1, size * 0.5, size * 0.2);
+                ctx.fill(); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(-size * 0.3, 0); ctx.lineTo(-size, -size * 0.6); ctx.lineTo(-size * 0.8, -size * 0.5); ctx.closePath();
+                ctx.fill(); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(-size * 0.3, 0); ctx.lineTo(-size, size * 0.6); ctx.lineTo(-size * 0.8, size * 0.5); ctx.closePath();
+            } else if (fleet.owner.faction === 'Romulan') {
+                ctx.beginPath(); ctx.moveTo(size, 0); ctx.lineTo(-size * 0.6, -size * 0.8); ctx.lineTo(-size * 0.3, 0); ctx.lineTo(-size * 0.6, size * 0.8); ctx.closePath();
+            } else if (fleet.owner.faction === 'Gorn') {
+                for (let i = 0; i < 4; i++) {
+                    ctx.save(); ctx.rotate(i * Math.PI / 2);
+                    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(size, size * 0.2); ctx.lineTo(size, -size * 0.2); ctx.closePath();
+                    ctx.fill(); ctx.stroke();
+                    ctx.restore();
+                }
+            } else {
+                if (fleet.type === 'ColonyShip') {
+                    ctx.rect(-size / 2, -size / 2, size, size);
+                } else {
+                    ctx.moveTo(size / 2, 0); ctx.lineTo(-size / 2, -size / 3); ctx.lineTo(-size / 2, size / 3); ctx.closePath();
+                }
+            }
+            ctx.fill();
+            ctx.stroke();
+            ctx.shadowColor = 'transparent';
+            ctx.shadowBlur = 0;
+            ctx.restore();
+
+            if (fleet.destinationPlanet && fleet.owner === game.getCurrentHumanPlayer()) {
+                ctx.beginPath();
+                ctx.moveTo(fleet.x, fleet.y);
+                ctx.lineTo(fleet.destinationPlanet.x, fleet.destinationPlanet.y);
+                ctx.strokeStyle = 'rgba(255, 255, 0, 0.45)';
+                ctx.lineWidth = 1;
+                ctx.setLineDash([4, 2]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+        }
+
+        function drawMinimap() {
+            const scaleX = MINIMAP_WIDTH / CANVAS_WIDTH;
+            const scaleY = MINIMAP_HEIGHT / CANVAS_HEIGHT;
+
+            mmCtx.clearRect(0, 0, MINIMAP_WIDTH, MINIMAP_HEIGHT);
+            mmCtx.fillStyle = 'rgba(0, 0, 10, 0.85)';
+            mmCtx.fillRect(0, 0, MINIMAP_WIDTH, MINIMAP_HEIGHT);
+            mmCtx.strokeStyle = '#444';
+            mmCtx.lineWidth = 1;
+            mmCtx.strokeRect(0.5, 0.5, MINIMAP_WIDTH - 1, MINIMAP_HEIGHT - 1);
+
+            for (const planet of game.planets) {
+                const mmX = planet.x * scaleX;
+                const mmY = planet.y * scaleY;
+                const mmRadius = Math.max(1.8, planet.radius * Math.min(scaleX, scaleY) * 0.35);
+                mmCtx.beginPath();
+                mmCtx.arc(mmX, mmY, mmRadius, 0, Math.PI * 2);
+                mmCtx.fillStyle = planet.owner ? planet.owner.color.replace('0.8', '1') : '#777';
+                mmCtx.fill();
+            }
+
+            const viewX = mapPanel.scrollLeft * scaleX;
+            const viewY = mapPanel.scrollTop * scaleY;
+            const viewWidth = mapPanel.clientWidth * scaleX;
+            const viewHeight = mapPanel.clientHeight * scaleY;
+            mmCtx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+            mmCtx.lineWidth = 1.5;
+            mmCtx.strokeRect(viewX, viewY, viewWidth, viewHeight);
+        }
+
+        function render() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            for (const s of stars) {
+                ctx.fillStyle = `rgba(210, 225, 255, ${s.a})`;
+                ctx.fillRect(s.x, s.y, s.r, s.r);
+            }
+
+            for (const p of game.planets) drawPlanet(p);
+            for (const player of game.players) {
+                for (const f of player.fleets) drawFleet(f);
+            }
+
+            if (draggingFleet && isMouseDown) {
+                ctx.beginPath();
+                ctx.moveTo(mouseDragPath.startX, mouseDragPath.startY);
+                ctx.lineTo(mouseDragPath.endX, mouseDragPath.endY);
+                ctx.strokeStyle = mouseDragPath.isValidTarget ? 'rgba(0, 255, 0, 0.75)' : 'rgba(255, 0, 0, 0.75)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([5, 5]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                ctx.beginPath();
+                ctx.arc(mouseDragPath.startX, mouseDragPath.startY, draggingFleet.range, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(255, 255, 0, 0.35)';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+            }
+
+            drawMinimap();
+        }
+
+        function updateUI() {
+            const humanPlayer = game.getCurrentHumanPlayer();
+            if (!humanPlayer) return;
+
+            currentPlayerNameEl.textContent = humanPlayer.name;
+            playerMoneyEl.textContent = humanPlayer.money;
+            playerMetalEl.textContent = humanPlayer.metal;
+            playerColoniesEl.textContent = humanPlayer.planets.length;
+            playerFleetsEl.textContent = humanPlayer.fleets.length;
+            gameTurnEl.textContent = game.turn;
+
+            maxResearchBudgetEl.textContent = humanPlayer.getMaxResearchBudget();
+            rangeTechLevelEl.textContent = humanPlayer.technologies.range;
+            speedTechLevelEl.textContent = humanPlayer.technologies.speed;
+            weaponsTechLevelEl.textContent = humanPlayer.technologies.weapons;
+            shieldsTechLevelEl.textContent = humanPlayer.technologies.shields;
+
+            rangeTechProgressEl.textContent = `${Math.min(100, (humanPlayer.techProgress.range / humanPlayer.getTechLevelUpCost('range')) * 100).toFixed(0)}%`;
+            speedTechProgressEl.textContent = `${Math.min(100, (humanPlayer.techProgress.speed / humanPlayer.getTechLevelUpCost('speed')) * 100).toFixed(0)}%`;
+            weaponsTechProgressEl.textContent = `${Math.min(100, (humanPlayer.techProgress.weapons / humanPlayer.getTechLevelUpCost('weapons')) * 100).toFixed(0)}%`;
+            shieldsTechProgressEl.textContent = `${Math.min(100, (humanPlayer.techProgress.shields / humanPlayer.getTechLevelUpCost('shields')) * 100).toFixed(0)}%`;
+
+            rangeTechSpendingEl.textContent = humanPlayer.techSpending.range;
+            speedTechSpendingEl.textContent = humanPlayer.techSpending.speed;
+            weaponsTechSpendingEl.textContent = humanPlayer.techSpending.weapons;
+            shieldsTechSpendingEl.textContent = humanPlayer.techSpending.shields;
+
+            if (game.selectedPlanet) {
+                const p = game.selectedPlanet;
+                const ownsPlanet = p.owner === humanPlayer;
+                planetInfoBox.classList.remove('hidden');
+                planetNameEl.textContent = p.name;
+                planetOwnerEl.textContent = p.owner ? p.owner.name : 'Uninhabited';
+                planetTempEl.textContent = p.temperature.toFixed(1);
+                planetGravityEl.textContent = p.gravity.toFixed(2);
+                planetMetalEl.textContent = p.metalRemaining;
+                planetMiningRateEl.textContent = p.miningRatePerTurn;
+                planetPopEl.textContent = p.population;
+                planetIncomeEl.textContent = p.calculateIncome();
+                toggleMiningBtn.textContent = `Mining: ${p.isMiningActive ? 'ON' : 'OFF'}`;
+                toggleMiningBtn.disabled = !ownsPlanet;
+                buildScoutBtn.disabled = !ownsPlanet;
+                buildFighterBtn.disabled = !ownsPlanet;
+                buildColonyBtn.disabled = !ownsPlanet;
+            } else {
+                planetInfoBox.classList.add('hidden');
+            }
+
+            if (game.selectedFleet) {
+                const f = game.selectedFleet;
+                fleetInfoBox.classList.remove('hidden');
+                fleetIdEl.textContent = f.id;
+                fleetOwnerEl.textContent = f.owner.name;
+                fleetTypeEl.textContent = f.type;
+                fleetCountEl.textContent = f.count;
+                fleetLocationEl.textContent = f.planetLocation
+                    ? f.planetLocation.name
+                    : `In Transit -> ${f.destinationPlanet?.name ?? '?'} (${f.turnsRemaining}t)`;
+                fleetRangeEl.textContent = f.range.toFixed(0);
+                fleetSpeedEl.textContent = f.speed.toFixed(0);
+                fleetWeaponsEl.textContent = f.weaponPower.toFixed(0);
+                fleetShieldsEl.textContent = f.shieldPower.toFixed(0);
+                fleetRangeTechEl.textContent = f.owner.technologies.range;
+                fleetSpeedTechEl.textContent = f.owner.technologies.speed;
+                fleetWeaponsTechEl.textContent = f.owner.technologies.weapons;
+                fleetShieldsTechEl.textContent = f.owner.technologies.shields;
+            } else {
+                fleetInfoBox.classList.add('hidden');
+            }
+
+            gameLogContentEl.replaceChildren();
+            const recentLogs = game.logs.slice(-20).reverse();
+            for (const entry of recentLogs) {
+                const pEl = document.createElement('p');
+                pEl.textContent = entry;
+                gameLogContentEl.appendChild(pEl);
+            }
+        }
+
+        function syncResearchSliders() {
+            const humanPlayer = game.getCurrentHumanPlayer();
+            if (!humanPlayer) return;
+            humanPlayer.allocateResearch({
+                range: parseInt(rangeTechSlider.value, 10),
+                speed: parseInt(speedTechSlider.value, 10),
+                weapons: parseInt(weaponsTechSlider.value, 10),
+                shields: parseInt(shieldsTechSlider.value, 10)
+            });
+            updateUI();
+        }
+
+        function panFromMinimap(event) {
+            const rect = minimapCanvas.getBoundingClientRect();
+            const relX = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+            const relY = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+            const targetWorldX = relX * CANVAS_WIDTH;
+            const targetWorldY = relY * CANVAS_HEIGHT;
+            mapPanel.scrollLeft = Math.max(0, targetWorldX - mapPanel.clientWidth / 2);
+            mapPanel.scrollTop = Math.max(0, targetWorldY - mapPanel.clientHeight / 2);
+            drawMinimap();
+        }
+
+        function positionTooltip(clientX, clientY) {
+            const left = Math.min(window.innerWidth - 220, clientX + 12);
+            const top = Math.min(window.innerHeight - 90, clientY + 12);
+            tooltipEl.style.left = `${left}px`;
+            tooltipEl.style.top = `${top}px`;
+        }
+
+        function handleMouseDown(event) {
+            const humanPlayer = game.getCurrentHumanPlayer();
+            if (!humanPlayer) return;
+            const { x, y } = getCanvasCoords(event);
+            isMouseDown = true;
+
+            const clickedFleet = game.findFleetAt(x, y);
+            if (clickedFleet && clickedFleet.owner === humanPlayer && clickedFleet.planetLocation) {
+                game.selectedFleet = clickedFleet;
+                game.selectedPlanet = null;
+                draggingFleet = clickedFleet;
+                mouseDragPath.startX = clickedFleet.x;
+                mouseDragPath.startY = clickedFleet.y;
+                mouseDragPath.endX = x;
+                mouseDragPath.endY = y;
+                mouseDragPath.isValidTarget = false;
+                game.log(`Selected Fleet ${draggingFleet.id} for move order.`);
+            } else {
+                draggingFleet = null;
+                if (clickedFleet) {
+                    game.selectedFleet = clickedFleet;
+                    game.selectedPlanet = null;
+                } else {
+                    const clickedPlanet = game.findPlanetAt(x, y);
+                    if (clickedPlanet) {
+                        game.selectedPlanet = clickedPlanet;
+                        game.selectedFleet = null;
+                    } else {
+                        game.selectedPlanet = null;
+                        game.selectedFleet = null;
+                    }
+                }
+            }
+            updateUI();
+            render();
+        }
+
+        function handleMouseMove(event) {
+            const { x: canvasX, y: canvasY } = getCanvasCoords(event);
+            const fleetOnTooltip = game.findFleetAt(canvasX, canvasY);
+            const planetOnTooltip = !fleetOnTooltip ? game.findPlanetAt(canvasX, canvasY) : null;
+
+            if (fleetOnTooltip) {
+                tooltipEl.innerHTML = `Fleet: ${fleetOnTooltip.id} (${fleetOnTooltip.type})<br>Owner: ${fleetOnTooltip.owner.name}<br>W:${fleetOnTooltip.weaponPower}, S:${fleetOnTooltip.shieldPower}`;
+                positionTooltip(event.clientX, event.clientY);
+                tooltipEl.classList.remove('hidden');
+            } else if (planetOnTooltip) {
+                tooltipEl.innerHTML = `Planet: ${planetOnTooltip.name}<br>Owner: ${planetOnTooltip.owner ? planetOnTooltip.owner.name : 'Unowned'}<br>Metal: ${planetOnTooltip.metalRemaining}`;
+                positionTooltip(event.clientX, event.clientY);
+                tooltipEl.classList.remove('hidden');
+            } else {
+                tooltipEl.classList.add('hidden');
+            }
+
+            if (draggingFleet && isMouseDown) {
+                mouseDragPath.endX = canvasX;
+                mouseDragPath.endY = canvasY;
+                const targetPlanet = game.findPlanetAt(canvasX, canvasY);
+                mouseDragPath.isValidTarget = Boolean(targetPlanet && game.isValidFleetTarget(draggingFleet, targetPlanet));
+                render();
+            }
+        }
+
+        function handleMouseUp(event) {
+            if (!isMouseDown) return;
+            isMouseDown = false;
+            if (draggingFleet) {
+                const { x, y } = getCanvasCoords(event);
+                const targetPlanet = game.findPlanetAt(x, y);
+                if (targetPlanet && game.isValidFleetTarget(draggingFleet, targetPlanet)) {
+                    game.orderFleetMove(draggingFleet, targetPlanet);
+                } else {
+                    game.log(`Move order for Fleet ${draggingFleet.id} cancelled or invalid target.`);
+                }
+                draggingFleet = null;
+                updateUI();
+                render();
+            }
+        }
+
+        function startNewGame() {
+            draggingFleet = null;
+            isMouseDown = false;
+            game.setup();
+            syncResearchSliders();
+            const humanPlayer = game.getCurrentHumanPlayer();
+            if (humanPlayer && humanPlayer.planets.length > 0) {
+                const startPlanet = humanPlayer.planets[0];
+                mapPanel.scrollLeft = Math.max(0, startPlanet.x - mapPanel.clientWidth / 2);
+                mapPanel.scrollTop = Math.max(0, startPlanet.y - mapPanel.clientHeight / 2);
+            } else {
+                mapPanel.scrollLeft = 0;
+                mapPanel.scrollTop = 0;
+            }
+            updateUI();
+            render();
+        }
+
+        [rangeTechSlider, speedTechSlider, weaponsTechSlider, shieldsTechSlider].forEach(slider => {
+            slider.addEventListener('input', syncResearchSliders);
+        });
+
+        window.addEventListener('resize', render);
+        canvas.addEventListener('mousedown', handleMouseDown);
+        canvas.addEventListener('mousemove', handleMouseMove);
+        canvas.addEventListener('mouseup', handleMouseUp);
+        canvas.addEventListener('mouseleave', () => {
+            tooltipEl.classList.add('hidden');
+            if (isMouseDown && draggingFleet) {
+                isMouseDown = false;
+                draggingFleet = null;
+                game.log('Fleet move cancelled: mouse left map.');
+                updateUI();
+                render();
+            }
+        });
+        mapPanel.addEventListener('scroll', drawMinimap);
+
+        minimapCanvas.addEventListener('mousedown', (e) => {
+            isMinimapDragging = true;
+            panFromMinimap(e);
+        });
+        window.addEventListener('mousemove', (e) => {
+            if (isMinimapDragging) panFromMinimap(e);
+        });
+        window.addEventListener('mouseup', () => {
+            isMinimapDragging = false;
+        });
+
+        nextTurnBtn.addEventListener('click', () => {
+            game.nextTurn();
+            syncResearchSliders();
+            render();
+        });
+
+        newGameBtn.addEventListener('click', startNewGame);
+
+        buildScoutBtn.addEventListener('click', () => {
+            const humanPlayer = game.getCurrentHumanPlayer();
+            if (game.selectedPlanet && game.selectedPlanet.owner === humanPlayer) {
+                game.buildShip(humanPlayer, game.selectedPlanet, 'Scout');
+                syncResearchSliders();
+                render();
+            }
+        });
+
+        buildFighterBtn.addEventListener('click', () => {
+            const humanPlayer = game.getCurrentHumanPlayer();
+            if (game.selectedPlanet && game.selectedPlanet.owner === humanPlayer) {
+                game.buildShip(humanPlayer, game.selectedPlanet, 'Fighter');
+                syncResearchSliders();
+                render();
+            }
+        });
+
+        buildColonyBtn.addEventListener('click', () => {
+            const humanPlayer = game.getCurrentHumanPlayer();
+            if (game.selectedPlanet && game.selectedPlanet.owner === humanPlayer) {
+                game.buildShip(humanPlayer, game.selectedPlanet, 'ColonyShip');
+                syncResearchSliders();
+                render();
+            }
+        });
+
+        toggleMiningBtn.addEventListener('click', () => {
+            const humanPlayer = game.getCurrentHumanPlayer();
+            if (game.selectedPlanet && game.selectedPlanet.owner === humanPlayer) {
+                game.selectedPlanet.toggleMining(humanPlayer, msg => game.log(msg));
+                updateUI();
+                render();
+            }
+        });
+
+        startNewGame();
+    </script>
+</body>
+</html>
