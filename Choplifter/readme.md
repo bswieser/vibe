@@ -12,14 +12,14 @@ To open the companion **3D Apache Modeler & SVG Animation Studio**, visit **http
 For the separate 3D chase-camera helicopter game, see **Choplifter 3D** (`../Choplifter3D/`).
 
 ## Controls
-- **Arrow Keys** (or on-screen **Up / Down / Left / Right** buttons): Fly with realistic helicopter thrust and momentum.
-- **Double-tap `←` or `→`** (or press **`R`** / click **Rotate**): Turn helicopter between facing **Left**, **Forward** (camera-facing bomb mode), and **Right**.
-- **`Space`** (or **Land/Takeoff**): Land when near the ground, or lift off from landed state.
-- **`F`** (or **Fire**): Fire cannons horizontally when facing Left/Right, or drop bombs downward when facing Forward.
+- **Arrow Keys** (or on-screen **Up / Down / Left / Right** buttons): Fly with momentum-driven helicopter thrust.
+- **Hold `↓` gently near ground** or press **`Space`** (or **Land/Takeoff**): Land smoothly to board or drop off hostages; press **`↑`** or **`Space`** to lift off.
+- **`R`** (or **Rotate** / double-tap `←` or `→`): Rotate helicopter between facing **Right**, **Forward** (camera-facing bomb mode), and **Left**.
+- **Hold `F`** (or **Fire**): Auto-fire angled cannons when facing Right/Left, or drop splash-damage bombs when facing Forward.
 
 ## Objective & Gameplay Tips
-1. Fly right out of your green **BASE** safe zone and locate the hostage bunkers (`H: 8`) using the top-right **radar minimap**.
-2. Shoot or bomb a bunker to break it open and release the hostages inside.
-3. Eliminate or evade the patrolling **Enemy Tank** (and **Enemy Chopper** starting on Level 2) — enemies will target exposed hostages as well as your helicopter!
-4. Descend gently (avoid hard landings!) and press **`Space`** to land near liberated hostages. Up to **8 hostages** can board at once.
-5. Fly back to **BASE**, land with **`Space`** to let passengers run safely inside, and rescue at least one hostage before all hostages in the level are accounted for to advance to the next level.
+1. You launch right above the cyan **HELIPAD `[H]`** inside the green **SAFE ZONE**, facing **Right** toward the mission.
+2. Fly right to locate the hostage bunkers (`HOSTAGES: 8`) shown in yellow on the top-right **radar minimap**, and hold **`F`** to breach a bunker and release the hostages inside.
+3. Watch for patrolling **Enemy Tanks** (orange dots on radar — reinforcements roll out from `ENEMY BASE` over time) and the **Enemy Chopper** starting on Level 2. Destroy tanks with 3 cannon shots or 2 bombs before landing!
+4. Descend gently near liberated hostages (hold **`↓`** until touchdown or press **`Space`**) — hostages within `180px` will sprint aboard (up to **8 onboard**).
+5. Fly back to the **HELIPAD `[H]`** next to **BASE** and land to disembark your passengers safely inside. Rescue at least one hostage before all hostages in the level are accounted for to advance to the next level.

@@ -27,19 +27,24 @@ await runBrowserSmoke('/Choplifter/index.html', async ({ cdp }) => {
     const interacted = await cdp.eval(`(() => {
         const g = window.__choplifterGame;
         const startX = g.helicopter.worldX;
+        const startOri = g.helicopter.logicalOrientation;
         document.getElementById('btnRotate').click();
-        document.getElementById('btnFire').click();
-        // Also press ArrowRight via keyboard
-        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight', bubbles: true }));
-        for (let i = 0; i < 20; i++) g.step({ ArrowRight: true });
-        window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowRight', bubbles: true }));
-        const fired = g.firePlayerWeapon();
+        // Step through turn transition and fly right + hold F to auto-fire
+        let sawAutoFire = false;
+        for (let i = 0; i < 20; i++) {
+            g.step({ ArrowRight: true, KeyF: true });
+            if (g.bullets.length > 0) sawAutoFire = true;
+        }
+        g.helicopter.fireCooldown = 0;
+        const fired = Boolean(g.firePlayerWeapon());
         return {
+            clearOfBaseWall: startX - g.helicopter.width / 2 > g.base.worldX + g.base.width,
             movedRight: g.helicopter.worldX > startX,
-            orientationChanged: g.helicopter.logicalOrientation !== 2,
-            firedOk: Boolean(fired)
+            orientationChanged: g.helicopter.logicalOrientation !== startOri,
+            firedOk: sawAutoFire && fired
         };
     })()`);
+    assert.equal(interacted.clearOfBaseWall, true, 'Helicopter should start over Helipad clear of BASE wall');
     assert.equal(interacted.movedRight, true, 'Helicopter should move right under ArrowRight thrust');
     assert.equal(interacted.orientationChanged, true, 'Rotate button should change helicopter orientation');
     assert.equal(interacted.firedOk, true, 'Firing weapon should spawn projectile');

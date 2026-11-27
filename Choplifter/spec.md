@@ -27,21 +27,22 @@ Choplifter/
   - Properly tapered tail boom (`fuselageRootRadius = 0.58` at `x = -3.0` tapering down to `tailTipRadius = 0.22` at `x = -8.0`), backward-swept tail fin with horizontal stabilizer and 4-blade tail rotor, 4-strut landing skids rigidly connected to the fuselage underside (`y = -0.25` to `y = -1.15`), and a horizontal 4-blade overhead main rotor spinning in the 3D XZ plane.
   - Smooth 3D yaw interpolation across `LEFT ↔ 3/4 ↔ FORWARD ↔ 3/4 ↔ RIGHT` with live pitch/roll bank tilt.
 - **World & Camera**: Main viewport `800 × 550` (`GROUND_LEVEL = 500`). World width scales per level: `800 * (2 + currentLevel)` (2400px on Level 1, 3200px on Level 2, etc.). A top-right `200 × 60` radar minimap displays the base, enemy base, bunkers, tank, enemy chopper, player helicopter, and camera viewport.
-- **Flight Physics & Orientations**:
-  - Thrust (`0.15`) + drag (`0.97`) capped at `3.5` horizontal / `2.5` vertical px/frame.
-  - Three logical orientations: **Forward** (strafe at `0.6×` thrust, drops bombs downward), **Left**, and **Right** (fires horizontal rounds tilted by roll angle), with 12-frame visual turn transitions.
-  - Touching ground with `|velocityY| > 1.5` deals `10` hard-landing damage.
+- **Flight Physics, Base & Orientations**:
+  - **Base & Helipad (`Safe Zone: worldX < 280`)**: BASE building sits at `x = 15..125` with a dedicated **`HELIPAD [H]`** beside it (`x = 140..250`). The player helicopter spawns centered above the Helipad (`worldX = 195, worldY = groundLevel - 95`) facing **Right** toward the battlefield.
+  - Thrust (`0.16`) + drag (`0.965`) capped at `3.8` horizontal / `2.6` vertical px/frame.
+  - Three logical orientations: **Right**, **Left** (side cannons with slight natural `9°` downward depression + flight tilt, holding `F` auto-fires), and **Forward** (strafe at `0.65×` thrust, drops bombs with `55px` ground splash damage).
+  - **Landing & Takeoff**: Holding `↓` for a gentle touchdown (`|velocityY| <= 2.0`) auto-lands; pressing `↑` while landed auto-takes-off; `Space` toggles Land/Takeoff within a forgiving `30px` clearance window. Slamming down with `|velocityY| > 2.0` deals `15` hard-landing damage.
 - **Rescue Loop**:
-  - Each level spawns `currentLevel` bunkers (`100 HP`, `8` hostages each). Shooting/bombing a bunker to `0 HP` opens it and releases wandering hostages.
-  - Landing within `100px` of hostages while `< 8` are onboard draws them to board the helicopter. If the chopper takes off or fills up, remaining hostages return to wandering.
-  - Landing at **BASE** (`worldX ∈ [0, 150]`) disembarks onboard hostages who sprint to the base door and increment `rescued` / `hostagesRescuedThisLevel`.
-- **Enemies & Safe Zone**:
-  - **Safe Zone** (`worldX < 200`): Protects player helicopter and hostages from enemy targeting and enemy fire.
-  - **Enemy Tank**: Patrols outside the safe zone, prioritizes hostages (`priority 5`) over the chopper (`priority 1`), fires turret shells, and crushes ground hostages on contact.
+  - Each level spawns `currentLevel` bunkers (`75 HP`, `8` hostages each, with live HP bars). Shooting/bombing a bunker to `0 HP` breaches it and releases waving/wandering hostages standing on `groundLevel`.
+  - Landing within `180px` of hostages while `< 8` are onboard draws them to sprint aboard. Taking off or filling the cabin causes remaining hostages to resume wandering.
+  - Landing on the **HELIPAD `[H]` / BASE** zone (`worldX ∈ [0, 265]`) disembarks onboard hostages who sprint into the BASE door and increment `rescued` / `hostagesRescuedThisLevel`.
+- **Enemies, Tank Waves & Safe Zone**:
+  - **Safe Zone** (`worldX < 280`): Protects player helicopter and hostages from enemy targeting and enemy fire.
+  - **Enemy Tanks (`this.tanks`)**: Level-scaled waves deploying from `ENEMY BASE` (`Level 1`: max `1` active / `2` total; `Level 2`: max `2` active / `4` total; `Level 3+`: up to `3` active / `2 × level` total). Tanks maintain a `115px` standoff distance from the player so their turret shells (`20` dmg, swept-segment hit detection) never overshoot a low or landed chopper; direct hull collisions deal `25` dmg + knockback.
   - **Enemy Chopper (Level 2+)**: Hunts hostages (`priority 25`) and player (`priority 10`), switches between side cannon fire and forward bombing passes, and actively tracks player altitude.
 - **Level Progression & Game Over**:
   - When zero hostages remain in bunkers, on the ground, onboard, or disembarking: if `hostagesRescuedThisLevel > 0`, displays a 180-frame level-cleared banner and advances to `currentLevel + 1`; otherwise triggers Mission Failed Game Over.
-  - Reaching `0 HP` triggers Game Over with a Restart option.
+  - Reaching `0 HP` plays a visible `75`-frame destruction explosion sequence (`playerDying`) with screen shake before displaying the Game Over screen.
 
 ## 4. Verification
 ```bash
