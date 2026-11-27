@@ -134,6 +134,7 @@
     <button class="control-button" id="btnRotate">Rotate <span class="key">R</span></button>
     <button class="control-button" id="btnLand">Land/Takeoff <span class="key">Space</span></button>
     <button class="control-button" id="btnFire">Fire <span class="key">F</span></button>
+    <a class="control-button" href="modeler.html" target="_blank" style="text-decoration:none;display:inline-flex;align-items:center;">3D Apache Modeler ↗</a>
 </div>
 
 <div id="gameOverScreen">
@@ -157,6 +158,10 @@ import {
     HOSTAGE_HEIGHT,
     HOSTAGE_WIDTH
 } from './choplifter-engine.js';
+import {
+    projectApacheWireframe,
+    getTargetYawForOrientation
+} from './apache-model.js';
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
@@ -368,70 +373,51 @@ function drawHelicopter(chopper) {
     const canvasX = chopper.worldX - game.camera.x;
     if (canvasX < -chopper.width * 2 || canvasX > game.camera.width + chopper.width * 2) return;
 
-    ctx.strokeStyle = chopper.color;
-    ctx.lineWidth = 1.5;
-
-    ctx.save();
-    ctx.translate(canvasX, chopper.worldY);
+    // Smoothly interpolate 3D yaw between Left (-PI), 3/4, Forward (-PI/2), and Right (0)
     const drawOrientation = chopper.isTurning ? chopper.visualOrientation : chopper.logicalOrientation;
-    let currentRollAngle = 0;
-    if (drawOrientation === ORIENTATION_TRANSITION_F_R) currentRollAngle = chopper.transitionTiltAngle;
-    else if (drawOrientation === ORIENTATION_TRANSITION_F_L) currentRollAngle = -chopper.transitionTiltAngle;
-    else if (chopper.logicalOrientation === ORIENTATION_FORWARD) currentRollAngle = chopper.forwardTiltAngle;
-    else currentRollAngle = chopper.tiltAngle;
-    ctx.rotate(currentRollAngle);
-
-    if (drawOrientation === ORIENTATION_TRANSITION_F_R || drawOrientation === ORIENTATION_TRANSITION_F_L) {
-        ctx.beginPath(); ctx.rect(-chopper.width / 2 * 0.8, -chopper.height / 2, chopper.width * 0.8, chopper.height); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(chopper.width / 2 * 0.3, -chopper.height / 2); ctx.lineTo(chopper.width / 2 * 0.4, 0); ctx.lineTo(chopper.width / 2 * 0.3, chopper.height / 2); ctx.stroke();
-    } else if (chopper.logicalOrientation === ORIENTATION_FORWARD) {
-        ctx.beginPath(); ctx.rect(-chopper.width / 2 + 5, -chopper.height / 2, chopper.width - 10, chopper.height); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(0, -chopper.height / 2 - 5); ctx.lineTo(-chopper.width / 2 + 8, -chopper.height / 2 + 5); ctx.lineTo(chopper.width / 2 - 8, -chopper.height / 2 + 5); ctx.closePath(); ctx.stroke();
-        ctx.beginPath(); ctx.rect(-4, chopper.height / 2 - 5, 8, 15); ctx.stroke();
+    const targetYaw = getTargetYawForOrientation(drawOrientation);
+    if (typeof chopper._visualYaw !== 'number') {
+        chopper._visualYaw = targetYaw;
     } else {
-        ctx.save();
-        if (chopper.logicalOrientation === ORIENTATION_LEFT) ctx.scale(-1, 1);
-        ctx.beginPath();
-        ctx.moveTo(-chopper.width / 2, -chopper.height / 2);
-        ctx.lineTo(chopper.width / 2 - 10, -chopper.height / 2);
-        ctx.lineTo(chopper.width / 2, 0);
-        ctx.lineTo(chopper.width / 2 - 10, chopper.height / 2);
-        ctx.lineTo(-chopper.width / 2, chopper.height / 2);
-        ctx.closePath();
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(-chopper.width / 2, 0);
-        ctx.lineTo(-chopper.width / 2 - 20, -chopper.height / 4 + 2);
-        ctx.lineTo(-chopper.width / 2 - 18, chopper.height / 4 - 2);
-        ctx.closePath();
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(-chopper.width / 2 - 20, 0); ctx.lineTo(-chopper.width / 2 - 25, -5);
-        ctx.moveTo(-chopper.width / 2 - 20, 0); ctx.lineTo(-chopper.width / 2 - 25, 5);
-        ctx.stroke();
-        ctx.restore();
+        chopper._visualYaw += (targetYaw - chopper._visualYaw) * 0.24;
     }
-    ctx.restore();
 
-    // Rotor & landing skids
-    ctx.save();
-    ctx.translate(canvasX, chopper.worldY);
-    ctx.save();
-    ctx.rotate(chopper.rotorAngle);
-    ctx.beginPath();
-    const rotorBladeLength = chopper.width / 1.8 * (0.5 + Math.min(1, chopper.rotorSpeed / chopper.defaultRotorSpeed * 0.5));
-    ctx.moveTo(-rotorBladeLength, 0); ctx.lineTo(rotorBladeLength, 0);
-    ctx.moveTo(0, -rotorBladeLength); ctx.lineTo(0, rotorBladeLength);
-    ctx.lineWidth = (chopper.rotorSpeed < 0.05) ? 1.5 : 1;
-    ctx.stroke();
-    ctx.restore();
+    // Map 2D engine tilt to true 3D pitch (nose dip forward) and roll (bank when facing camera)
+    const isForward = chopper.logicalOrientation === ORIENTATION_FORWARD;
+    const pitch3D = isForward ? 0 : (chopper.logicalOrientation === ORIENTATION_LEFT ? chopper.tiltAngle : -chopper.tiltAngle);
+    const roll3D = isForward ? -chopper.forwardTiltAngle : 0;
 
-    ctx.beginPath();
-    ctx.moveTo(-chopper.width / 4, chopper.height / 2); ctx.lineTo(-chopper.width / 4, chopper.height / 2 + 8);
-    ctx.moveTo(chopper.width / 4, chopper.height / 2); ctx.lineTo(chopper.width / 4, chopper.height / 2 + 8);
-    ctx.stroke();
+    // Project fixed 3D Apache wireframe (properly tapered tail boom, connected landing skids, horizontal overhead rotor)
+    const scale = 6.2;
+    const rotorScale = 0.72 + Math.min(0.28, (chopper.rotorSpeed / (chopper.defaultRotorSpeed || 0.3)) * 0.28);
+    // Offset vertically so skid runners rest flush on groundLevel when landed (chopper.worldY = groundLevel - 15)
+    const centerY = chopper.worldY + 3.5;
+
+    const segments = projectApacheWireframe({
+        yaw: chopper._visualYaw,
+        pitch: pitch3D,
+        roll: roll3D,
+        mainRotorAngle: chopper.rotorAngle,
+        tailRotorAngle: chopper.rotorAngle * 1.8,
+        rotorRadiusScale: rotorScale,
+        centerX: canvasX,
+        centerY,
+        scale,
+        cameraDistance: 28,
+        cameraElevation: 0.22
+    });
+
+    ctx.save();
+    for (const seg of segments) {
+        const isRotor = seg.part === 'mainRotor' || seg.part === 'tailRotor';
+        ctx.strokeStyle = chopper.color;
+        ctx.lineWidth = isRotor ? 1.25 : (seg.detail ? 1.0 : 1.45);
+        ctx.globalAlpha = isRotor ? 0.92 : (seg.detail ? 0.78 : 1.0);
+        ctx.beginPath();
+        ctx.moveTo(seg.x1, seg.y1);
+        ctx.lineTo(seg.x2, seg.y2);
+        ctx.stroke();
+    }
     ctx.restore();
 
     if (chopper.health < chopper.maxHealth) {

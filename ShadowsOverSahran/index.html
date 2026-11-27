@@ -1,0 +1,1599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shadows over Sahran - Tactical Demo</title>
+    <style>
+        :root {
+            --sahran-gold: #c5a059;
+            --sahran-gold-bright: #e6c67c;
+            --sahran-shadow: #1a1a2e;
+            --sahran-obsidian: #050505;
+            --sahran-panel: rgba(16, 16, 24, 0.94);
+            --acid-green: #4ade80;
+            --crimson: #9e1b1b;
+            --crimson-bright: #f87171;
+            --arcane-cyan: #38bdf8;
+            --text-main: #e6e2d8;
+            --text-muted: #9ca3af;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            background: radial-gradient(circle at 50% 38%, #151726 0%, #09090f 55%, var(--sahran-obsidian) 100%);
+            color: var(--text-main);
+            font-family: 'Spectral', Georgia, 'Times New Roman', serif;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        h1, h2, h3, button, .font-title {
+            font-family: 'Cinzel', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        #app {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Top Header */
+        .top-header {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            padding: 14px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: linear-gradient(to bottom, rgba(5, 5, 8, 0.95), rgba(5, 5, 8, 0.45) 75%, transparent);
+            z-index: 15;
+            pointer-events: none;
+        }
+
+        .top-header > * {
+            pointer-events: auto;
+        }
+
+        .brand-title {
+            margin: 0;
+            font-size: 1.45rem;
+            letter-spacing: 0.14em;
+            color: var(--sahran-gold);
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+        }
+
+        .brand-subtitle {
+            margin: 2px 0 0;
+            font-size: 0.8rem;
+            font-style: italic;
+            color: var(--text-muted);
+        }
+
+        .header-controls {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .hdr-btn {
+            padding: 8px 14px;
+            background: rgba(26, 26, 46, 0.9);
+            color: var(--text-main);
+            border: 1px solid rgba(197, 160, 89, 0.45);
+            border-radius: 5px;
+            font-size: 0.8rem;
+            letter-spacing: 0.05em;
+            cursor: pointer;
+            transition: border-color 0.2s, background 0.2s, transform 0.1s;
+        }
+
+        .hdr-btn:hover {
+            border-color: var(--sahran-gold-bright);
+            background: rgba(197, 160, 89, 0.2);
+        }
+
+        .hdr-btn.has-new {
+            border-color: var(--sahran-gold-bright);
+            box-shadow: 0 0 12px rgba(197, 160, 89, 0.45);
+        }
+
+        #turn-indicator {
+            padding: 8px 18px;
+            background: var(--sahran-gold);
+            color: #0b0b0e;
+            font-weight: 700;
+            font-size: 0.82rem;
+            letter-spacing: 0.08em;
+            border-radius: 5px;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            min-width: 152px;
+            text-align: center;
+        }
+
+        #turn-indicator.enemy-phase {
+            background: var(--crimson);
+            color: #fff;
+        }
+
+        #turn-indicator.victory-phase {
+            background: #2f855a;
+            color: #fff;
+        }
+
+        #turn-indicator.defeat-phase {
+            background: #5b1111;
+            color: #fecaca;
+        }
+
+        /* Viewport & Canvas */
+        #viewport {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        #game-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+        }
+
+        .tile-info {
+            pointer-events: none;
+            position: fixed;
+            background: rgba(10, 10, 16, 0.92);
+            border: 1px solid rgba(197, 160, 89, 0.6);
+            padding: 6px 10px;
+            border-radius: 5px;
+            font-size: 0.78rem;
+            line-height: 1.35;
+            color: var(--text-main);
+            z-index: 60;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
+            max-width: 240px;
+        }
+
+        /* Bottom HUD */
+        .bottom-hud {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            padding: 10px 18px 14px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            background: linear-gradient(to top, rgba(5, 5, 8, 0.97) 58%, rgba(5, 5, 8, 0.65) 85%, transparent);
+            z-index: 15;
+            pointer-events: none;
+        }
+
+        .bottom-hud > * {
+            pointer-events: auto;
+        }
+
+        .hud-top-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        #champion-roster {
+            display: flex;
+            gap: 6px;
+        }
+
+        .roster-pill {
+            padding: 4px 10px;
+            border-radius: 999px;
+            border: 1px solid rgba(197, 160, 89, 0.35);
+            background: rgba(20, 20, 30, 0.9);
+            color: var(--text-main);
+            font-size: 0.74rem;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .roster-pill.selected {
+            border-color: var(--sahran-gold-bright);
+            background: rgba(197, 160, 89, 0.26);
+            color: var(--sahran-gold-bright);
+        }
+
+        .roster-pill:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+            text-decoration: line-through;
+        }
+
+        #unit-info {
+            color: var(--sahran-gold);
+            font-size: 0.96rem;
+            font-weight: 700;
+            letter-spacing: 0.03em;
+            text-align: center;
+        }
+
+        #bonus-strip {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .bonus-tag {
+            font-size: 0.7rem;
+            padding: 2px 8px;
+            border-radius: 4px;
+            border: 1px solid rgba(74, 222, 128, 0.5);
+            background: rgba(20, 50, 34, 0.75);
+            color: #bbf7d0;
+        }
+
+        .ui-panel {
+            background: var(--sahran-panel);
+            border: 1px solid var(--sahran-gold);
+            box-shadow: 0 6px 24px rgba(0, 0, 0, 0.7);
+            border-radius: 8px;
+        }
+
+        #action-bar {
+            display: flex;
+            gap: 8px;
+            padding: 8px;
+            align-items: stretch;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .action-btn {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 92px;
+            min-height: 76px;
+            padding: 6px 4px;
+            background: rgba(30, 35, 52, 0.92);
+            color: var(--text-main);
+            border: 1px solid rgba(148, 163, 184, 0.35);
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.18s;
+            text-align: center;
+        }
+
+        .action-btn:hover:not(:disabled) {
+            border-color: var(--sahran-gold);
+            background: rgba(197, 160, 89, 0.22);
+            transform: translateY(-1px);
+        }
+
+        .action-btn.armed {
+            border-color: var(--arcane-cyan);
+            background: rgba(56, 189, 248, 0.24);
+            box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+        }
+
+        .action-btn.end-turn-btn {
+            background: rgba(127, 29, 29, 0.45);
+            border-color: rgba(220, 38, 38, 0.65);
+        }
+
+        .action-btn.end-turn-btn:hover:not(:disabled) {
+            background: rgba(158, 27, 27, 0.75);
+            border-color: var(--crimson-bright);
+        }
+
+        .action-btn:disabled {
+            opacity: 0.45;
+            filter: grayscale(0.8);
+            cursor: not-allowed;
+        }
+
+        .action-icon {
+            font-size: 1.35rem;
+            line-height: 1.1;
+        }
+
+        .action-name {
+            font-size: 0.64rem;
+            margin-top: 4px;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+
+        .action-cost {
+            font-size: 0.62rem;
+            color: var(--text-muted);
+            margin-top: 2px;
+            font-family: 'Spectral', Georgia, serif;
+        }
+
+        #combat-log {
+            width: min(720px, 94vw);
+            height: 82px;
+            overflow-y: auto;
+            font-size: 0.78rem;
+            color: #d4d4d8;
+            padding: 6px 10px;
+            background: rgba(8, 8, 12, 0.78);
+            border: 1px solid rgba(197, 160, 89, 0.28);
+            border-radius: 6px;
+        }
+
+        .log-entry {
+            border-left: 2px solid var(--sahran-gold);
+            padding-left: 8px;
+            margin-bottom: 4px;
+            animation: fadeIn 0.25s ease-out;
+        }
+
+        .log-entry.kind-acid {
+            border-left-color: var(--acid-green);
+        }
+
+        .log-entry.kind-clue {
+            border-left-color: #facc15;
+            color: #fef08a;
+        }
+
+        .log-entry.kind-death, .log-entry.kind-defeat {
+            border-left-color: var(--crimson-bright);
+            color: #fecaca;
+        }
+
+        .log-entry.kind-victory {
+            border-left-color: var(--acid-green);
+            color: #bbf7d0;
+            font-weight: 700;
+        }
+
+        .sizzle-text {
+            color: var(--acid-green);
+            font-weight: 700;
+            text-shadow: 0 0 6px rgba(0, 0, 0, 0.9);
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateX(-8px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        /* Overlays (Deduction Board & Game Over) */
+        .overlay-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(4, 4, 8, 0.84);
+            z-index: 50;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+        }
+
+        .deduction-modal {
+            width: min(880px, 95vw);
+            max-height: 88vh;
+            padding: 24px 28px;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            overflow: hidden;
+        }
+
+        .modal-close {
+            position: absolute;
+            top: 14px;
+            right: 16px;
+            background: transparent;
+            border: 1px solid rgba(197, 160, 89, 0.4);
+            color: var(--sahran-gold);
+            width: 34px;
+            height: 34px;
+            border-radius: 6px;
+            font-size: 1.2rem;
+            cursor: pointer;
+        }
+
+        .modal-close:hover {
+            background: rgba(197, 160, 89, 0.2);
+        }
+
+        .modal-title {
+            margin: 0;
+            font-size: 1.5rem;
+            color: var(--sahran-gold);
+            letter-spacing: 0.06em;
+        }
+
+        .deduction-grid {
+            display: grid;
+            grid-template-columns: 1fr 1.65fr;
+            gap: 18px;
+            overflow-y: auto;
+            min-height: 0;
+            flex: 1;
+        }
+
+        @media (max-width: 720px) {
+            .deduction-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .deduction-col h3 {
+            margin: 0 0 10px;
+            padding-bottom: 6px;
+            border-bottom: 1px solid rgba(197, 160, 89, 0.35);
+            font-size: 0.95rem;
+            color: var(--sahran-gold-bright);
+        }
+
+        #clue-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .clue-card {
+            padding: 10px 12px;
+            background: rgba(26, 30, 46, 0.9);
+            border: 1px solid rgba(148, 163, 184, 0.35);
+            border-radius: 6px;
+            cursor: pointer;
+            text-align: left;
+            color: var(--text-main);
+            transition: border-color 0.15s, background 0.15s;
+        }
+
+        .clue-card:hover {
+            border-color: var(--sahran-gold);
+            background: rgba(197, 160, 89, 0.16);
+        }
+
+        .clue-card.selected {
+            border-color: var(--sahran-gold-bright);
+            background: rgba(197, 160, 89, 0.28);
+            box-shadow: 0 0 10px rgba(197, 160, 89, 0.35);
+        }
+
+        .clue-card.locked {
+            opacity: 0.5;
+            cursor: default;
+            font-style: italic;
+            color: var(--text-muted);
+        }
+
+        .clue-card-title {
+            font-family: 'Cinzel', Georgia, serif;
+            font-size: 0.82rem;
+            color: var(--sahran-gold-bright);
+            margin-bottom: 3px;
+        }
+
+        .clue-card-body {
+            font-size: 0.82rem;
+        }
+
+        .linking-panel {
+            background: rgba(12, 16, 28, 0.72);
+            border: 1px dashed rgba(197, 160, 89, 0.45);
+            border-radius: 8px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .linking-hint {
+            margin: 0;
+            color: var(--text-muted);
+            font-style: italic;
+            font-size: 0.88rem;
+            text-align: center;
+        }
+
+        #linking-zone {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            justify-content: center;
+            width: 100%;
+        }
+
+        .link-slot {
+            flex: 1 1 180px;
+            min-height: 62px;
+            padding: 8px 10px;
+            border-radius: 6px;
+            border: 1px solid rgba(148, 163, 184, 0.35);
+            background: rgba(20, 24, 38, 0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        .link-slot.filled {
+            border-color: var(--sahran-gold);
+            color: var(--text-main);
+            cursor: pointer;
+        }
+
+        #solve-btn {
+            padding: 9px 26px;
+            border-radius: 6px;
+            border: 1px solid var(--sahran-gold);
+            background: var(--sahran-gold);
+            color: #0b0b0e;
+            font-weight: 700;
+            font-size: 0.85rem;
+            letter-spacing: 0.08em;
+            cursor: pointer;
+            transition: opacity 0.15s, transform 0.1s;
+        }
+
+        #solve-btn:disabled {
+            background: #374151;
+            border-color: #4b5563;
+            color: #9ca3af;
+            cursor: not-allowed;
+        }
+
+        #deduction-feedback {
+            min-height: 22px;
+            font-size: 0.84rem;
+            color: var(--acid-green);
+            text-align: center;
+        }
+
+        #realizations-list {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: 4px;
+        }
+
+        .realization-card {
+            padding: 10px 12px;
+            border-radius: 6px;
+            border-left: 3px solid var(--acid-green);
+            background: rgba(18, 36, 28, 0.65);
+            font-size: 0.82rem;
+        }
+
+        .realization-title {
+            font-family: 'Cinzel', Georgia, serif;
+            color: var(--sahran-gold-bright);
+            font-weight: 700;
+            margin-bottom: 3px;
+        }
+
+        .realization-bonus {
+            margin-top: 4px;
+            color: var(--acid-green);
+            font-size: 0.78rem;
+        }
+
+        /* Game Over Modal */
+        .gameover-modal {
+            width: min(460px, 92vw);
+            padding: 28px 26px;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            align-items: center;
+        }
+
+        .gameover-stats {
+            width: 100%;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            font-size: 0.85rem;
+            background: rgba(10, 12, 20, 0.75);
+            padding: 12px;
+            border-radius: 6px;
+            border: 1px solid rgba(197, 160, 89, 0.3);
+        }
+
+        .primary-btn {
+            padding: 10px 24px;
+            background: var(--sahran-gold);
+            color: #0b0b0e;
+            border: 1px solid var(--sahran-gold-bright);
+            border-radius: 6px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            cursor: pointer;
+        }
+
+        .primary-btn:hover {
+            background: var(--sahran-gold-bright);
+        }
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <!-- Top Header -->
+    <header class="top-header">
+        <div>
+            <h1 class="brand-title">SHADOWS OVER SAHRAN</h1>
+            <p class="brand-subtitle">Act 1: The Traitor's Return</p>
+        </div>
+        <div class="header-controls">
+            <button id="btn-deduction" class="hdr-btn" type="button">Deduction Board (0/3)</button>
+            <button id="btn-restart" class="hdr-btn" type="button">Restart</button>
+            <div id="turn-indicator">PLAYER TURN · T1</div>
+        </div>
+    </header>
+
+    <!-- Main Isometric Battlefield -->
+    <main id="viewport">
+        <canvas id="game-canvas"></canvas>
+        <div id="tile-tooltip" class="tile-info hidden"></div>
+    </main>
+
+    <!-- Bottom Tactical Bar -->
+    <section class="bottom-hud" aria-label="Tactical Controls">
+        <div class="hud-top-row">
+            <div id="champion-roster"></div>
+            <div id="unit-info">Select a Champion</div>
+        </div>
+        <div id="bonus-strip"></div>
+        <div id="action-bar" class="ui-panel"></div>
+        <div id="combat-log" role="log" aria-live="polite"></div>
+    </section>
+
+    <!-- Deduction Board Overlay -->
+    <div id="deduction-overlay" class="overlay-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="deduction-title">
+        <div class="ui-panel deduction-modal">
+            <button id="btn-close-deduction" class="modal-close" type="button" aria-label="Close Deduction Board">&times;</button>
+            <h2 id="deduction-title" class="modal-title">Deduction Board: Blake's Disappearance</h2>
+            <div class="deduction-grid">
+                <div class="deduction-col">
+                    <h3>Gathered Clues</h3>
+                    <div id="clue-list"></div>
+                </div>
+                <div class="deduction-col">
+                    <h3>Link &amp; Deduce</h3>
+                    <div class="linking-panel">
+                        <p class="linking-hint">Select two discovered clues to link them and unlock a tactical realization.</p>
+                        <div id="linking-zone"></div>
+                        <button id="solve-btn" type="button" disabled>Deduce</button>
+                        <div id="deduction-feedback"></div>
+                        <div id="realizations-list"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="gameover-overlay" class="overlay-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="gameover-title">
+        <div class="ui-panel gameover-modal">
+            <h2 id="gameover-title" class="modal-title">Victory</h2>
+            <p id="gameover-subtitle" style="margin:0;color:#d1d5db;font-size:0.95rem;"></p>
+            <div id="gameover-stats" class="gameover-stats"></div>
+            <button id="btn-play-again" class="primary-btn" type="button">Play Again</button>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    import {
+        TILE_W,
+        TILE_H,
+        GRID_SIZE,
+        COLORS,
+        TEAM,
+        GAME_STATUS,
+        DEDUCTION_DEFS,
+        SahranEngine
+    } from './sahran-engine.js';
+
+    const canvas = document.getElementById('game-canvas');
+    const ctx = canvas.getContext('2d');
+    const tooltip = document.getElementById('tile-tooltip');
+    const turnIndicator = document.getElementById('turn-indicator');
+    const unitInfo = document.getElementById('unit-info');
+    const bonusStrip = document.getElementById('bonus-strip');
+    const rosterEl = document.getElementById('champion-roster');
+    const actionBar = document.getElementById('action-bar');
+    const combatLog = document.getElementById('combat-log');
+    const btnDeduction = document.getElementById('btn-deduction');
+    const btnRestart = document.getElementById('btn-restart');
+    const deductionOverlay = document.getElementById('deduction-overlay');
+    const btnCloseDeduction = document.getElementById('btn-close-deduction');
+    const clueListEl = document.getElementById('clue-list');
+    const linkingZoneEl = document.getElementById('linking-zone');
+    const solveBtn = document.getElementById('solve-btn');
+    const deductionFeedback = document.getElementById('deduction-feedback');
+    const realizationsListEl = document.getElementById('realizations-list');
+    const gameOverOverlay = document.getElementById('gameover-overlay');
+    const gameOverTitle = document.getElementById('gameover-title');
+    const gameOverSubtitle = document.getElementById('gameover-subtitle');
+    const gameOverStats = document.getElementById('gameover-stats');
+    const btnPlayAgain = document.getElementById('btn-play-again');
+
+    // Optional deterministic URL query ?seed=1337
+    const urlParams = new URLSearchParams(window.location.search);
+    const initialSeed = urlParams.has('seed') ? Number(urlParams.get('seed')) : undefined;
+    const engine = new SahranEngine(Number.isFinite(initialSeed) ? { seed: initialSeed } : {});
+
+    let hoveredTile = null;
+    let floatingTexts = [];
+    let enemyTimerId = null;
+    let knownDiscoveredClues = 0;
+
+    const uiController = {
+        enemyStepDelayMs: 480,
+        isoToScreen,
+        screenToIso,
+        renderUI,
+        openDeduction,
+        closeDeduction,
+        restartGame
+    };
+
+    window.__SAHRAN_ENGINE__ = engine;
+    window.__SAHRAN_UI__ = uiController;
+
+    function getBoardOrigin() {
+        const boardH = GRID_SIZE * TILE_H;
+        const headerH = 72;
+        const footerH = 225;
+        const availH = Math.max(boardH + 20, canvas.height - headerH - footerH);
+        const offX = canvas.width / 2;
+        const offY = headerH + Math.max(12, (availH - boardH) / 2);
+        return { offX, offY };
+    }
+
+    function isoToScreen(x, y) {
+        const { offX, offY } = getBoardOrigin();
+        return {
+            x: offX + (x - y) * (TILE_W / 2),
+            y: offY + (x + y) * (TILE_H / 2)
+        };
+    }
+
+    function screenToIso(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        const sx = clientX - rect.left;
+        const sy = clientY - rect.top;
+        const { offX, offY } = getBoardOrigin();
+        const dx = sx - offX;
+        const dy = sy - offY;
+        const x = (dx / (TILE_W / 2) + dy / (TILE_H / 2)) / 2;
+        const y = (dy / (TILE_H / 2) - dx / (TILE_W / 2)) / 2;
+        return { x: Math.floor(x), y: Math.floor(y) };
+    }
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    }
+
+    function consumeEngineEvents() {
+        const events = engine.consumeEvents();
+        const now = performance.now();
+        for (const ev of events) {
+            if (ev.type === 'floatingText') {
+                floatingTexts.push({
+                    x: ev.x,
+                    y: ev.y,
+                    text: ev.text,
+                    color: ev.color || '#fff',
+                    start: now,
+                    duration: 1200
+                });
+            }
+        }
+    }
+
+    /** CANVAS RENDERING **/
+    function drawTile(cell, overlayStyle, isHovered, now) {
+        const pos = isoToScreen(cell.x, cell.y);
+        const halfW = TILE_W / 2;
+        const halfH = TILE_H / 2;
+
+        // Subtle side bevel for isometric elevation
+        ctx.beginPath();
+        ctx.moveTo(pos.x - halfW, pos.y + halfH);
+        ctx.lineTo(pos.x, pos.y + TILE_H);
+        ctx.lineTo(pos.x, pos.y + TILE_H + 5);
+        ctx.lineTo(pos.x - halfW, pos.y + halfH + 5);
+        ctx.closePath();
+        ctx.fillStyle = '#1b1d24';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(pos.x + halfW, pos.y + halfH);
+        ctx.lineTo(pos.x, pos.y + TILE_H);
+        ctx.lineTo(pos.x, pos.y + TILE_H + 5);
+        ctx.lineTo(pos.x + halfW, pos.y + halfH + 5);
+        ctx.closePath();
+        ctx.fillStyle = '#121319';
+        ctx.fill();
+
+        // Top diamond
+        ctx.beginPath();
+        ctx.moveTo(pos.x, pos.y);
+        ctx.lineTo(pos.x + halfW, pos.y + halfH);
+        ctx.lineTo(pos.x, pos.y + TILE_H);
+        ctx.lineTo(pos.x - halfW, pos.y + halfH);
+        ctx.closePath();
+
+        ctx.fillStyle = cell.revealed ? '#5a523c' : COLORS[cell.type];
+        ctx.fill();
+
+        // Acid pool puddle
+        if (cell.acidPool) {
+            const pulse = 0.32 + 0.14 * Math.sin(now * 0.006 + cell.x + cell.y);
+            ctx.fillStyle = `rgba(74, 222, 128, ${pulse.toFixed(2)})`;
+            ctx.fill();
+            ctx.beginPath();
+            ctx.ellipse(pos.x, pos.y + halfH, 14, 7, 0, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(74, 222, 128, 0.55)';
+            ctx.fill();
+        }
+
+        // Reachable / Ability target overlay
+        if (overlayStyle) {
+            ctx.beginPath();
+            ctx.moveTo(pos.x, pos.y + 1);
+            ctx.lineTo(pos.x + halfW - 1, pos.y + halfH);
+            ctx.lineTo(pos.x, pos.y + TILE_H - 1);
+            ctx.lineTo(pos.x - halfW + 1, pos.y + halfH);
+            ctx.closePath();
+            ctx.fillStyle = overlayStyle.fill;
+            ctx.fill();
+            ctx.strokeStyle = overlayStyle.stroke;
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+        } else {
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.28)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+        }
+
+        if (isHovered) {
+            ctx.beginPath();
+            ctx.moveTo(pos.x, pos.y);
+            ctx.lineTo(pos.x + halfW, pos.y + halfH);
+            ctx.lineTo(pos.x, pos.y + TILE_H);
+            ctx.lineTo(pos.x - halfW, pos.y + halfH);
+            ctx.closePath();
+            ctx.strokeStyle = '#f5e0a3';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        // Revealed clue marker
+        if (cell.revealed && cell.clueId) {
+            ctx.save();
+            ctx.font = '13px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#facc15';
+            ctx.fillText('🔍', pos.x, pos.y + halfH + 4);
+            ctx.restore();
+        }
+    }
+
+    function drawCover(cover, now) {
+        if (!cover || cover.hp <= 0) return;
+        const pos = isoToScreen(cover.x, cover.y);
+        const cy = pos.y + TILE_H / 2;
+
+        // Isometric wooden crate / stone barricade
+        const topColor = cover.isAcidic ? '#4ade80' : '#7a5649';
+        const leftColor = cover.isAcidic ? '#22c55e' : '#5d4037';
+        const rightColor = cover.isAcidic ? '#15803d' : '#432d27';
+
+        // Left face
+        ctx.beginPath();
+        ctx.moveTo(pos.x - 13, cy - 2);
+        ctx.lineTo(pos.x, cy + 5);
+        ctx.lineTo(pos.x, cy - 15);
+        ctx.lineTo(pos.x - 13, cy - 22);
+        ctx.closePath();
+        ctx.fillStyle = leftColor;
+        ctx.fill();
+        ctx.strokeStyle = '#1f1612';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // Right face
+        ctx.beginPath();
+        ctx.moveTo(pos.x + 13, cy - 2);
+        ctx.lineTo(pos.x, cy + 5);
+        ctx.lineTo(pos.x, cy - 15);
+        ctx.lineTo(pos.x + 13, cy - 22);
+        ctx.closePath();
+        ctx.fillStyle = rightColor;
+        ctx.fill();
+        ctx.stroke();
+
+        // Top face
+        ctx.beginPath();
+        ctx.moveTo(pos.x, cy - 29);
+        ctx.lineTo(pos.x + 13, cy - 22);
+        ctx.lineTo(pos.x, cy - 15);
+        ctx.lineTo(pos.x - 13, cy - 22);
+        ctx.closePath();
+        ctx.fillStyle = topColor;
+        ctx.fill();
+        ctx.stroke();
+
+        if (cover.hp < cover.maxHp) {
+            const pct = cover.hp / cover.maxHp;
+            ctx.fillStyle = 'rgba(0,0,0,0.75)';
+            ctx.fillRect(pos.x - 14, cy - 35, 28, 4);
+            ctx.fillStyle = cover.isAcidic ? COLORS.ACID : '#d97706';
+            ctx.fillRect(pos.x - 14, cy - 35, 28 * pct, 4);
+        }
+
+        if (cover.isAcidic) {
+            const bob = Math.sin(now * 0.008 + cover.x) * 2;
+            ctx.save();
+            ctx.fillStyle = '#bbf7d0';
+            ctx.font = 'bold 9px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('SIZZLE', pos.x, cy - 38 + bob);
+            ctx.restore();
+        }
+    }
+
+    function drawUnit(unit, now) {
+        if (unit.isDead) return;
+        const pos = isoToScreen(unit.x, unit.y);
+        const baseY = pos.y + TILE_H / 2;
+        const isSelected = unit.id === engine.selectedUnitId;
+
+        // Selection ring
+        if (isSelected) {
+            const pulse = 18 + Math.sin(now * 0.008) * 2;
+            ctx.beginPath();
+            ctx.ellipse(pos.x, baseY, pulse, pulse * 0.52, 0, 0, Math.PI * 2);
+            ctx.strokeStyle = '#f5e0a3';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        // Bulwark aura
+        if (unit.bulwarkActive) {
+            ctx.beginPath();
+            ctx.ellipse(pos.x, baseY - 12, 18, 22, 0, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(197, 160, 89, 0.85)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        // Ground shadow
+        ctx.beginPath();
+        ctx.ellipse(pos.x, baseY, 15, 8, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
+        ctx.fill();
+
+        // Body circle / token
+        let fill = unit.team === TEAM.PLAYER ? COLORS.PLAYER : COLORS.ENEMY;
+        if (unit.type === 'BOSS') fill = COLORS.BOSS;
+        if (unit.type === 'MAGE') fill = '#d4af37';
+
+        ctx.beginPath();
+        ctx.arc(pos.x, baseY - 16, 13, 0, Math.PI * 2);
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.strokeStyle = isSelected ? '#ffffff' : '#111111';
+        ctx.lineWidth = isSelected ? 2.5 : 1.8;
+        ctx.stroke();
+
+        // Class glyph inside token
+        ctx.save();
+        ctx.font = '12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const glyph = unit.type === 'WARRIOR' ? '⚔' : (unit.type === 'MAGE' ? '✦' : (unit.type === 'BOSS' ? '♛' : '☠'));
+        ctx.fillStyle = unit.team === TEAM.PLAYER ? '#121218' : '#fef2f2';
+        ctx.fillText(glyph, pos.x, baseY - 16);
+        ctx.restore();
+
+        // HP Bar
+        const hpPerc = Math.max(0, unit.hp / unit.maxHp);
+        const barW = 34;
+        ctx.fillStyle = 'rgba(15, 15, 20, 0.88)';
+        ctx.fillRect(pos.x - barW / 2, baseY - 39, barW, 5);
+        ctx.fillStyle = unit.team === TEAM.PLAYER ? '#4ade80' : '#f87171';
+        ctx.fillRect(pos.x - barW / 2, baseY - 39, barW * hpPerc, 5);
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(pos.x - barW / 2, baseY - 39, barW, 5);
+
+        // Name Tag
+        ctx.save();
+        ctx.fillStyle = isSelected ? '#fde68a' : '#f3f4f6';
+        ctx.font = 'bold 10px Cinzel, Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.shadowColor = 'rgba(0,0,0,0.9)';
+        ctx.shadowBlur = 4;
+        ctx.fillText(unit.name, pos.x, baseY - 45);
+        ctx.restore();
+    }
+
+    function drawFloatingTexts(now) {
+        floatingTexts = floatingTexts.filter(ft => now - ft.start < ft.duration);
+        for (const ft of floatingTexts) {
+            const t = (now - ft.start) / ft.duration;
+            const pos = isoToScreen(ft.x, ft.y);
+            ctx.save();
+            ctx.globalAlpha = 1 - t;
+            ctx.font = 'bold 12px Cinzel, Georgia, serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = ft.color;
+            ctx.shadowColor = '#000';
+            ctx.shadowBlur = 4;
+            ctx.fillText(ft.text, pos.x, pos.y - 24 - t * 28);
+            ctx.restore();
+        }
+    }
+
+    function computeOverlayMap() {
+        const map = new Map();
+        if (engine.status !== GAME_STATUS.PLAYING || engine.turn !== TEAM.PLAYER) {
+            return map;
+        }
+        const active = engine.getUnit(engine.selectedUnitId);
+        if (!active || active.isDead) return map;
+
+        if (engine.armedAbilityIndex !== null) {
+            const abi = active.abilities[engine.armedAbilityIndex];
+            const targets = engine.getAbilityTargets(active.id, engine.armedAbilityIndex);
+            const isTeleport = abi && abi.kind === 'teleport';
+            for (const t of targets) {
+                map.set(`${t.x},${t.y}`, isTeleport
+                    ? { fill: 'rgba(56, 189, 248, 0.3)', stroke: '#38bdf8' }
+                    : { fill: 'rgba(239, 68, 68, 0.35)', stroke: '#f87171' }
+                );
+            }
+        } else {
+            const reachable = engine.getReachableTiles(active.id);
+            for (const tile of reachable) {
+                map.set(`${tile.x},${tile.y}`, {
+                    fill: 'rgba(197, 160, 89, 0.22)',
+                    stroke: 'rgba(230, 198, 124, 0.65)'
+                });
+            }
+        }
+        return map;
+    }
+
+    function animate(now = performance.now()) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        const overlayMap = computeOverlayMap();
+
+        // 1. Draw all isometric floor tiles
+        for (let x = 0; x < GRID_SIZE; x++) {
+            for (let y = 0; y < GRID_SIZE; y++) {
+                const cell = engine.grid[x][y];
+                const isHov = hoveredTile && hoveredTile.x === x && hoveredTile.y === y;
+                drawTile(cell, overlayMap.get(`${x},${y}`), isHov, now);
+            }
+        }
+
+        // 2. Painter's order (x + y) for cover & units
+        const unitByTile = new Map();
+        for (const u of engine.units) {
+            if (!u.isDead) unitByTile.set(`${u.x},${u.y}`, u);
+        }
+        for (let sum = 0; sum <= (GRID_SIZE - 1) * 2; sum++) {
+            for (let x = 0; x < GRID_SIZE; x++) {
+                const y = sum - x;
+                if (y < 0 || y >= GRID_SIZE) continue;
+                const cell = engine.grid[x][y];
+                if (cell.cover && cell.cover.hp > 0) drawCover(cell.cover, now);
+                const u = unitByTile.get(`${x},${y}`);
+                if (u) drawUnit(u, now);
+            }
+        }
+
+        // 3. Floating feedback text
+        drawFloatingTexts(now);
+
+        requestAnimationFrame(animate);
+    }
+
+    /** INTERACTION **/
+    function handleMouseMove(e) {
+        const iso = screenToIso(e.clientX, e.clientY);
+        if (engine.inBounds(iso.x, iso.y)) {
+            hoveredTile = iso;
+            const cell = engine.getCell(iso.x, iso.y);
+            const lines = [`<strong>Tile [${iso.x}, ${iso.y}]</strong> · ${cell.type}`];
+            if (cell.cover && cell.cover.hp > 0) {
+                lines.push(`Cover: ${cell.cover.hp}/${cell.cover.maxHp} HP${cell.cover.isAcidic ? ' <span class="sizzle-text">(ACIDIC)</span>' : ''}`);
+            }
+            if (cell.acidPool) {
+                lines.push('<span class="sizzle-text">Acid Pool: -8 HP on entry</span>');
+            }
+            if (cell.revealed && cell.clueId) {
+                const clue = engine.clues.find(c => c.id === cell.clueId);
+                if (clue) lines.push(`<span style="color:#facc15">Clue: ${clue.title}</span>`);
+            }
+            const u = engine.getUnitAt(iso.x, iso.y);
+            if (u) {
+                const shieldStr = u.bulwarkActive ? ` · Shield ${u.shieldHp}` : '';
+                lines.push(`<strong>${u.name}</strong> (${u.hp}/${u.maxHp} HP · ${u.ap}/${u.maxAp} AP${shieldStr})`);
+            }
+
+            tooltip.innerHTML = lines.join('<br/>');
+            tooltip.style.left = Math.min(window.innerWidth - 250, e.clientX + 16) + 'px';
+            tooltip.style.top = Math.min(window.innerHeight - 120, e.clientY + 16) + 'px';
+            tooltip.classList.remove('hidden');
+        } else {
+            hoveredTile = null;
+            tooltip.classList.add('hidden');
+        }
+    }
+
+    function handleCanvasClick(e) {
+        if (engine.status !== GAME_STATUS.PLAYING || engine.turn !== TEAM.PLAYER) return;
+        const iso = screenToIso(e.clientX, e.clientY);
+        if (!engine.inBounds(iso.x, iso.y)) return;
+
+        const clickedUnit = engine.getUnitAt(iso.x, iso.y);
+        const active = engine.getUnit(engine.selectedUnitId);
+
+        // If an ability is armed, attempt to execute it on clicked tile
+        if (active && engine.armedAbilityIndex !== null) {
+            if (clickedUnit && clickedUnit.team === TEAM.PLAYER && clickedUnit.id !== active.id) {
+                engine.selectUnit(clickedUnit.id);
+                renderUI();
+                return;
+            }
+            const res = engine.useAbility(active.id, engine.armedAbilityIndex, iso);
+            if (!res.ok) {
+                engine.cancelArmedAbility();
+            }
+            consumeEngineEvents();
+            renderUI();
+            return;
+        }
+
+        // Select friendly champion
+        if (clickedUnit && clickedUnit.team === TEAM.PLAYER) {
+            engine.selectUnit(clickedUnit.id);
+            renderUI();
+            return;
+        }
+
+        // Move active champion or inspect enemy
+        if (active && !active.isDead) {
+            if (clickedUnit && clickedUnit.team === TEAM.ENEMY) {
+                // If champion has an attack ability that reaches this enemy, arm it for instant clarity
+                const attackIdx = active.abilities.findIndex((a, idx) =>
+                    a.kind === 'attack' &&
+                    active.ap >= a.cost &&
+                    engine.getAbilityTargets(active.id, idx).some(t => t.x === iso.x && t.y === iso.y)
+                );
+                if (attackIdx >= 0) {
+                    engine.armAbility(attackIdx);
+                    engine._pushLog(`Targeted ${clickedUnit.name} — click again or press ${attackIdx + 1} to cast ${active.abilities[attackIdx].name}.`, 'info');
+                } else {
+                    engine._pushLog(`${clickedUnit.name} is out of attack range — move closer or choose an ability.`, 'warn');
+                }
+                renderUI();
+                return;
+            }
+
+            engine.moveUnit(active.id, iso.x, iso.y);
+            consumeEngineEvents();
+            renderUI();
+        }
+    }
+
+    function handleAbilityButton(index) {
+        if (engine.status !== GAME_STATUS.PLAYING || engine.turn !== TEAM.PLAYER) return;
+        const active = engine.getUnit(engine.selectedUnitId);
+        if (!active || active.isDead) return;
+
+        const abi = active.abilities[index];
+        if (!abi) return;
+
+        // Second click on an already-armed attack ability auto-fires on nearest enemy in range
+        if (engine.armedAbilityIndex === index && abi.kind === 'attack') {
+            engine.useAbility(active.id, index);
+            consumeEngineEvents();
+            renderUI();
+            return;
+        }
+
+        engine.armAbility(index);
+        consumeEngineEvents();
+        renderUI();
+    }
+
+    function handleEndTurn() {
+        if (engine.status !== GAME_STATUS.PLAYING || engine.turn !== TEAM.PLAYER) return;
+        clearTimeout(enemyTimerId);
+        const startRes = engine.endPlayerTurn();
+        consumeEngineEvents();
+        renderUI();
+
+        if (startRes.ok && engine.turn === TEAM.ENEMY && engine.status === GAME_STATUS.PLAYING) {
+            scheduleNextEnemyStep();
+        }
+    }
+
+    function scheduleNextEnemyStep() {
+        clearTimeout(enemyTimerId);
+        enemyTimerId = setTimeout(() => {
+            if (engine.turn !== TEAM.ENEMY || engine.status !== GAME_STATUS.PLAYING) {
+                renderUI();
+                return;
+            }
+            const step = engine.stepEnemyAction();
+            consumeEngineEvents();
+            renderUI();
+
+            if (!step.done && engine.turn === TEAM.ENEMY && engine.status === GAME_STATUS.PLAYING) {
+                scheduleNextEnemyStep();
+            }
+        }, uiController.enemyStepDelayMs);
+    }
+
+    function restartGame(seed) {
+        clearTimeout(enemyTimerId);
+        floatingTexts = [];
+        knownDiscoveredClues = 0;
+        deductionFeedback.textContent = '';
+        engine.reset(typeof seed === 'number' ? { seed } : {});
+        consumeEngineEvents();
+        closeDeduction();
+        gameOverOverlay.classList.add('hidden');
+        renderUI();
+    }
+
+    /** DEDUCTION BOARD **/
+    function openDeduction() {
+        deductionOverlay.classList.remove('hidden');
+        btnDeduction.classList.remove('has-new');
+        renderDeductionBoard();
+    }
+
+    function closeDeduction() {
+        deductionOverlay.classList.add('hidden');
+    }
+
+    function toggleDeduction() {
+        if (deductionOverlay.classList.contains('hidden')) openDeduction();
+        else closeDeduction();
+    }
+
+    function renderDeductionBoard() {
+        clueListEl.innerHTML = '';
+        const discoveredCount = engine.clues.filter(c => c.discovered).length;
+
+        for (const clue of engine.clues) {
+            if (clue.discovered) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'clue-card' + (engine.selectedClueIds.includes(clue.id) ? ' selected' : '');
+                btn.dataset.clueId = clue.id;
+                btn.innerHTML = `<div class="clue-card-title">${clue.title}</div><div class="clue-card-body">${clue.text}</div>`;
+                btn.addEventListener('click', () => {
+                    engine.toggleClueSelection(clue.id);
+                    deductionFeedback.textContent = '';
+                    renderDeductionBoard();
+                });
+                clueListEl.appendChild(btn);
+            } else {
+                const div = document.createElement('div');
+                div.className = 'clue-card locked';
+                div.textContent = 'Undiscovered Clue — Explore the battlefield to reveal.';
+                clueListEl.appendChild(div);
+            }
+        }
+
+        if (discoveredCount === 0) {
+            const hint = document.createElement('p');
+            hint.style.cssText = 'color:#9ca3af;font-style:italic;font-size:0.8rem;margin:6px 0 0;';
+            hint.textContent = 'Move Kaelen or Mira across the village to passively reveal hidden clues.';
+            clueListEl.appendChild(hint);
+        }
+
+        // Linking slots
+        linkingZoneEl.innerHTML = '';
+        for (let slot = 0; slot < 2; slot++) {
+            const clueId = engine.selectedClueIds[slot];
+            const slotEl = document.createElement('div');
+            if (clueId) {
+                const clue = engine.clues.find(c => c.id === clueId);
+                slotEl.className = 'link-slot filled';
+                slotEl.innerHTML = `<strong style="color:var(--sahran-gold-bright)">${clue.title}</strong><span>${clue.text}</span>`;
+                slotEl.addEventListener('click', () => {
+                    engine.toggleClueSelection(clueId);
+                    renderDeductionBoard();
+                });
+            } else {
+                slotEl.className = 'link-slot';
+                slotEl.textContent = `Clue Slot ${slot + 1}`;
+            }
+            linkingZoneEl.appendChild(slotEl);
+        }
+
+        solveBtn.disabled = engine.selectedClueIds.length !== 2;
+
+        // Solved realizations
+        realizationsListEl.innerHTML = '';
+        for (const id of engine.solvedDeductions) {
+            const def = DEDUCTION_DEFS.find(d => d.id === id);
+            if (!def) continue;
+            const card = document.createElement('div');
+            card.className = 'realization-card';
+            card.innerHTML = `
+                <div class="realization-title">${def.title}</div>
+                <div>${def.summary}</div>
+                <div class="realization-bonus">${def.bonusLabel}</div>
+            `;
+            realizationsListEl.appendChild(card);
+        }
+    }
+
+    /** HUD RENDERING **/
+    function renderUI() {
+        // Turn Indicator
+        turnIndicator.className = '';
+        if (engine.status === GAME_STATUS.VICTORY) {
+            turnIndicator.textContent = 'VICTORY';
+            turnIndicator.classList.add('victory-phase');
+        } else if (engine.status === GAME_STATUS.DEFEAT) {
+            turnIndicator.textContent = 'DEFEAT';
+            turnIndicator.classList.add('defeat-phase');
+        } else if (engine.turn === TEAM.ENEMY) {
+            turnIndicator.textContent = `ENEMY TURN · T${engine.turnNumber}`;
+            turnIndicator.classList.add('enemy-phase');
+        } else {
+            turnIndicator.textContent = `PLAYER TURN · T${engine.turnNumber}`;
+        }
+
+        // Deduction badge
+        const foundCount = engine.clues.filter(c => c.discovered).length;
+        btnDeduction.textContent = `Deduction Board (${foundCount}/${engine.clues.length})`;
+        if (foundCount > knownDiscoveredClues) {
+            knownDiscoveredClues = foundCount;
+            btnDeduction.classList.add('has-new');
+        }
+
+        // Champion roster pills
+        rosterEl.innerHTML = '';
+        for (const u of engine.units.filter(x => x.team === TEAM.PLAYER)) {
+            const pill = document.createElement('button');
+            pill.type = 'button';
+            pill.className = 'roster-pill' + (u.id === engine.selectedUnitId ? ' selected' : '');
+            pill.disabled = u.isDead || engine.turn !== TEAM.PLAYER || engine.status !== GAME_STATUS.PLAYING;
+            pill.textContent = `${u.name.split(' ')[0]} ${u.hp}/${u.maxHp} · ${u.ap} AP`;
+            pill.addEventListener('click', () => {
+                engine.selectUnit(u.id);
+                renderUI();
+            });
+            rosterEl.appendChild(pill);
+        }
+
+        // Active tactical bonuses
+        bonusStrip.innerHTML = '';
+        if (engine.bonuses.acidWard) {
+            const tag = document.createElement('span');
+            tag.className = 'bonus-tag';
+            tag.textContent = 'Acid Ward Active';
+            bonusStrip.appendChild(tag);
+        }
+        if (engine.bonuses.blakeWeakness) {
+            const tag = document.createElement('span');
+            tag.className = 'bonus-tag';
+            tag.textContent = "Traitor's Tell (+10 vs Blake)";
+            bonusStrip.appendChild(tag);
+        }
+        if (engine.bonuses.tacticalSurge) {
+            const tag = document.createElement('span');
+            tag.className = 'bonus-tag';
+            tag.textContent = 'Tactical Surge Unlocked';
+            bonusStrip.appendChild(tag);
+        }
+
+        // Unit info & Action Bar
+        actionBar.innerHTML = '';
+        const active = engine.getUnit(engine.selectedUnitId);
+
+        if (engine.status !== GAME_STATUS.PLAYING) {
+            unitInfo.textContent = engine.status === GAME_STATUS.VICTORY
+                ? 'Sahran is saved! Blake and the cultists are defeated.'
+                : 'The Wardens have fallen.';
+        } else if (engine.turn !== TEAM.PLAYER) {
+            unitInfo.textContent = 'Enemy Activity...';
+        } else if (active && !active.isDead) {
+            const shieldTxt = active.bulwarkActive ? ` | Shield: ${active.shieldHp}` : '';
+            const armedAbi = engine.armedAbilityIndex !== null ? active.abilities[engine.armedAbilityIndex] : null;
+            unitInfo.textContent = armedAbi
+                ? `${active.name} — Aiming ${armedAbi.name}: click a highlighted tile${armedAbi.kind === 'attack' ? ' (or click ability again to auto-hit)' : ''}`
+                : `${active.name} | HP: ${active.hp}/${active.maxHp} | AP: ${active.ap}/${active.maxAp}${shieldTxt}`;
+
+            active.abilities.forEach((abi, i) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'action-btn' + (engine.armedAbilityIndex === i ? ' armed' : '');
+                btn.dataset.abilityId = abi.id;
+                btn.title = abi.description;
+                btn.disabled = active.ap < abi.cost;
+                btn.innerHTML = `
+                    <span class="action-icon">${abi.icon}</span>
+                    <span class="action-name">${abi.name}</span>
+                    <span class="action-cost">AP: ${abi.cost}${abi.range > 0 ? ` · R:${abi.range}` : ''}</span>
+                `;
+                btn.addEventListener('click', () => handleAbilityButton(i));
+                actionBar.appendChild(btn);
+            });
+        } else {
+            unitInfo.textContent = 'Select a Champion';
+        }
+
+        // Always keep End Turn accessible during Player Turn
+        const endBtn = document.createElement('button');
+        endBtn.id = 'btn-end-turn';
+        endBtn.type = 'button';
+        endBtn.className = 'action-btn end-turn-btn';
+        endBtn.disabled = engine.turn !== TEAM.PLAYER || engine.status !== GAME_STATUS.PLAYING;
+        endBtn.innerHTML = `
+            <span class="action-icon">⏳</span>
+            <span class="action-name">End Turn</span>
+            <span class="action-cost">Key: E</span>
+        `;
+        endBtn.addEventListener('click', handleEndTurn);
+        actionBar.appendChild(endBtn);
+
+        // Combat Log
+        combatLog.innerHTML = '';
+        for (const entry of engine.logs.slice(0, 25)) {
+            const div = document.createElement('div');
+            div.className = `log-entry kind-${entry.kind}`;
+            if (entry.kind === 'acid') {
+                div.innerHTML = `<span class="sizzle-text">[T${entry.turn}] ${escapeHtml(entry.text)}</span>`;
+            } else {
+                div.textContent = `[T${entry.turn}] ${entry.text}`;
+            }
+            combatLog.appendChild(div);
+        }
+
+        // Update Deduction Board if open
+        if (!deductionOverlay.classList.contains('hidden')) {
+            renderDeductionBoard();
+        }
+
+        // Game Over overlay
+        if (engine.status !== GAME_STATUS.PLAYING) {
+            const isWin = engine.status === GAME_STATUS.VICTORY;
+            gameOverTitle.textContent = isWin ? 'Victory over the Shadows' : 'Defeat at Sahran';
+            gameOverSubtitle.textContent = isWin
+                ? 'Blake the Traitor and the Black Dragon Boys have been vanquished.'
+                : 'The cultists overwhelmed the village defenders.';
+            const defeatedEnemies = engine.units.filter(u => u.team === TEAM.ENEMY && u.isDead).length;
+            const totalEnemies = engine.units.filter(u => u.team === TEAM.ENEMY).length;
+            gameOverStats.innerHTML = `
+                <div>Turns Elapsed: <strong>${engine.turnNumber}</strong></div>
+                <div>Foes Defeated: <strong>${defeatedEnemies}/${totalEnemies}</strong></div>
+                <div>Clues Found: <strong>${foundCount}/${engine.clues.length}</strong></div>
+                <div>Deductions: <strong>${engine.solvedDeductions.length}/3</strong></div>
+            `;
+            gameOverOverlay.classList.remove('hidden');
+        } else {
+            gameOverOverlay.classList.add('hidden');
+        }
+    }
+
+    function escapeHtml(str) {
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
+
+    /** EVENT WIRING **/
+    window.addEventListener('resize', resize);
+    canvas.addEventListener('mousemove', handleMouseMove);
+    canvas.addEventListener('mouseleave', () => {
+        hoveredTile = null;
+        tooltip.classList.add('hidden');
+    });
+    canvas.addEventListener('click', handleCanvasClick);
+
+    btnDeduction.addEventListener('click', toggleDeduction);
+    btnCloseDeduction.addEventListener('click', closeDeduction);
+    btnRestart.addEventListener('click', () => restartGame());
+    btnPlayAgain.addEventListener('click', () => restartGame());
+
+    solveBtn.addEventListener('click', () => {
+        const res = engine.deduceSelected();
+        if (res.ok && res.realization) {
+            deductionFeedback.textContent = res.alreadySolved
+                ? `Already deduced: ${res.realization.title}.`
+                : `Realization unlocked: ${res.realization.title}!`;
+        } else {
+            deductionFeedback.textContent = 'Select two discovered clues to form a deduction.';
+        }
+        renderUI();
+    });
+
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            if (!deductionOverlay.classList.contains('hidden')) closeDeduction();
+            else {
+                engine.cancelArmedAbility();
+                renderUI();
+            }
+            return;
+        }
+        if (e.key === 'd' || e.key === 'D') {
+            toggleDeduction();
+            return;
+        }
+        if (!deductionOverlay.classList.contains('hidden') || engine.status !== GAME_STATUS.PLAYING) return;
+        if (e.key === 'e' || e.key === 'E') {
+            handleEndTurn();
+        } else if (e.key === 'Tab') {
+            e.preventDefault();
+            const champs = engine.getLivingUnits(TEAM.PLAYER);
+            if (champs.length > 0) {
+                const curIdx = champs.findIndex(u => u.id === engine.selectedUnitId);
+                const next = champs[(curIdx + 1) % champs.length];
+                engine.selectUnit(next.id);
+                renderUI();
+            }
+        } else if (e.key === '1') {
+            handleAbilityButton(0);
+        } else if (e.key === '2') {
+            handleAbilityButton(1);
+        }
+    });
+
+    // Boot
+    resize();
+    consumeEngineEvents();
+    renderUI();
+    requestAnimationFrame(animate);
+</script>
+
+</body>
+</html>

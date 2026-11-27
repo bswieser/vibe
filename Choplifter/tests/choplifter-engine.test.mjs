@@ -9,6 +9,13 @@ import {
     LEVEL_TRANSITION_FRAMES,
     createSeededRng
 } from '../choplifter-engine.js';
+import {
+    APACHE_SPECS,
+    buildApacheAirframeSegments,
+    projectApacheWireframe,
+    generateApacheSVG,
+    getTargetYawForOrientation
+} from '../apache-model.js';
 
 test('initial Level 1 state sets up base, player helicopter, bunker, tank, and no enemy chopper', () => {
     const game = new ChoplifterGame({ rng: createSeededRng(10) });
@@ -167,4 +174,35 @@ test('weapons firing, tank destruction, hard landing, and bullet game-over reaso
     game.step({});
     assert.equal(game.gameOver, true);
     assert.match(game.gameOverMessage, /shot down/i);
+});
+
+test('3D Apache model fixes inverted tail boom taper, connects landing skids to fuselage, and spins horizontal overhead rotor', () => {
+    assert.ok(
+        APACHE_SPECS.fuselageRootRadius > APACHE_SPECS.tailTipRadius,
+        'Tail boom must be wider at the fuselage root than at the tail tip'
+    );
+    const segs = buildApacheAirframeSegments();
+    const boomSegs = segs.filter(s => s.part === 'tailBoom');
+    assert.ok(boomSegs.length > 0, 'Tail boom segments must exist');
+
+    const rootPts = boomSegs.flatMap(s => [s.a, s.b]).filter(p => Math.abs(p.x - APACHE_SPECS.fuselageRootX) < 0.05);
+    const tipPts = boomSegs.flatMap(s => [s.a, s.b]).filter(p => Math.abs(p.x - APACHE_SPECS.tailTipX) < 0.05);
+    const maxRootZ = Math.max(...rootPts.map(p => Math.abs(p.z)));
+    const maxTipZ = Math.max(...tipPts.map(p => Math.abs(p.z)));
+    assert.ok(maxRootZ > maxTipZ * 2, `Expected root half-width (${maxRootZ}) > 2x tip (${maxTipZ})`);
+
+    const skidSegs = segs.filter(s => s.part === 'landingSkid');
+    const attachesToFuselage = skidSegs.some(s =>
+        Math.abs(s.a.y - APACHE_SPECS.fuselageBottomY) < 0.01 &&
+        Math.abs(s.b.y - APACHE_SPECS.skidBottomY) < 0.01
+    );
+    assert.equal(attachesToFuselage, true, 'Landing struts must directly connect fuselage bottom to skid runners');
+
+    for (const ori of [0, 10, 2, 11, 1]) {
+        const proj = projectApacheWireframe({ yaw: getTargetYawForOrientation(ori), mainRotorAngle: 0.7 });
+        assert.ok(proj.length > 60, `Expected > 60 projected edges for orientation ${ori}`);
+        assert.ok(proj.every(l => Number.isFinite(l.x1) && Number.isFinite(l.y1) && Number.isFinite(l.x2) && Number.isFinite(l.y2)));
+    }
+    const svg = generateApacheSVG({ applyDepthEffect: true, applyHeuristics: true });
+    assert.ok(svg.startsWith('<svg') && svg.includes('<line'));
 });

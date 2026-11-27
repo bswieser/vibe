@@ -59,3 +59,20 @@ await runBrowserSmoke('/Choplifter/index.html', async ({ cdp }) => {
 
     console.log('PASS: Choplifter browser smoke test passed with 0 errors.');
 });
+
+await runBrowserSmoke('/Choplifter/modeler.html', async ({ cdp }) => {
+    await cdp.waitForCondition(`document.getElementById('svg-output').value.includes('<svg')`, 4000);
+    // Test preset buttons, SVG generation modes, and adding frames to film strip
+    await cdp.eval(`(() => {
+        document.querySelector('[data-preset="front-right"]').click();
+        document.getElementById('svg-depth').click();
+        document.getElementById('add-animation-frame').click();
+        document.querySelector('[data-preset="left"]').click();
+        document.getElementById('svg-simplified').click();
+        document.getElementById('add-animation-frame').click();
+        document.getElementById('toggle-main-2d-animation').click();
+    })()`);
+    const frameCount = await cdp.eval(`document.querySelectorAll('#film-strip-frames-container .film-strip-frame').length`);
+    assert.equal(frameCount, 2, 'Expected 2 captured frames in film strip');
+    console.log('PASS: Choplifter 3D Apache Modeler smoke test passed with 0 errors.');
+});

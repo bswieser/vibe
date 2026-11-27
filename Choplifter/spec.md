@@ -6,18 +6,26 @@ Side-scrolling retro vector-wireframe arcade rescue game inspired by *Choplifter
 ## 2. Project Layout
 ```
 Choplifter/
-├── index.html                        # Vector Canvas renderer, radar minimap, HUD & keyboard/button bindings
+├── index.html                        # Vector Canvas renderer (3D wireframe Apache), radar minimap, HUD & controls
+├── modeler.html                      # Interactive 3D Apache wireframe modeler & SVG animation film-strip studio
+├── apache-model.js                   # Pure zero-DOM 3D Apache geometry, perspective projector & SVG exporter
 ├── choplifter-engine.js              # Pure headless ChoplifterGame simulation engine
 ├── tests/
-│   ├── choplifter-engine.test.mjs    # Headless Node.js unit test suite
-│   └── browser-smoke.mjs             # Automated Chromium CDP end-to-end smoke test
+│   ├── choplifter-engine.test.mjs    # Headless Node.js unit test suite (game + 3D Apache geometry)
+│   └── browser-smoke.mjs             # Automated Chromium CDP end-to-end smoke test (game + modeler)
 ├── spec.md                           # Technical specification
-├── vers.md                           # Version archaeology (including 3D Apache tools & cl3d.htm)
+├── vers.md                           # Version archaeology (including 3D Apache tools & promotion of Choplifter3D/)
 ├── readme.md                         # User manual
 └── turf/                             # Archived original 15 files (gitignored)
 ```
 
+> **Related standalone project**: The 3D chase-camera game originally archived as `turf/cl3d.htm` has been promoted into its own standalone project at `../Choplifter3D/`.
+
 ## 3. Core Mechanics & Rules
+- **3D Wireframe Apache Model (`apache-model.js`)**:
+  - Shared zero-DOM 3D vector model used by both `index.html` (real-time gameplay) and `modeler.html` (interactive inspection & SVG film-strip export).
+  - Properly tapered tail boom (`fuselageRootRadius = 0.58` at `x = -3.0` tapering down to `tailTipRadius = 0.22` at `x = -8.0`), backward-swept tail fin with horizontal stabilizer and 4-blade tail rotor, 4-strut landing skids rigidly connected to the fuselage underside (`y = -0.25` to `y = -1.15`), and a horizontal 4-blade overhead main rotor spinning in the 3D XZ plane.
+  - Smooth 3D yaw interpolation across `LEFT ↔ 3/4 ↔ FORWARD ↔ 3/4 ↔ RIGHT` with live pitch/roll bank tilt.
 - **World & Camera**: Main viewport `800 × 550` (`GROUND_LEVEL = 500`). World width scales per level: `800 * (2 + currentLevel)` (2400px on Level 1, 3200px on Level 2, etc.). A top-right `200 × 60` radar minimap displays the base, enemy base, bunkers, tank, enemy chopper, player helicopter, and camera viewport.
 - **Flight Physics & Orientations**:
   - Thrust (`0.15`) + drag (`0.97`) capped at `3.5` horizontal / `2.5` vertical px/frame.

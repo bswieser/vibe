@@ -1,0 +1,1244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Choplifter 3D</title>
+    <style>
+        * { box-sizing: border-box; }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #161b22;
+            display: flex;
+            flex-direction: column;
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            color: #f0f4f8;
+            user-select: none;
+        }
+        #game-container {
+            flex: 1 1 auto;
+            position: relative;
+            width: 100%;
+            min-height: 0;
+            overflow: hidden;
+            background: #2b4257;
+        }
+        canvas#gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        #info-panel {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            padding: 10px 14px;
+            background: rgba(10, 16, 24, 0.78);
+            border: 1px solid rgba(120, 175, 220, 0.35);
+            border-radius: 8px;
+            font-size: 14px;
+            line-height: 1.55;
+            min-width: 196px;
+            backdrop-filter: blur(4px);
+            z-index: 10;
+        }
+        .hud-title {
+            font-size: 13px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: #7cc4fa;
+            margin-bottom: 4px;
+        }
+        .hud-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 14px;
+        }
+        .hud-label { color: #b6c6d6; }
+        .hud-value { font-weight: 700; font-variant-numeric: tabular-nums; color: #ffffff; }
+        .hud-value.accent-green { color: #6ee7b7; }
+        .hud-value.accent-yellow { color: #fde047; }
+        .hud-value.accent-blue { color: #60a5fa; }
+        .hud-status {
+            margin-top: 6px;
+            padding-top: 5px;
+            border-top: 1px solid rgba(255, 255, 255, 0.12);
+            font-size: 12px;
+            color: #93c5fd;
+        }
+        #event-banner {
+            position: absolute;
+            top: 14px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 7px 16px;
+            background: rgba(12, 26, 44, 0.88);
+            border: 1px solid rgba(96, 165, 250, 0.65);
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: 600;
+            color: #e0f2fe;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+            z-index: 11;
+            white-space: nowrap;
+        }
+        #event-banner.visible { opacity: 1; }
+
+        #minimap-container {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            width: 156px;
+            height: 156px;
+            border: 2px solid rgba(120, 175, 220, 0.55);
+            border-radius: 8px;
+            background: rgba(6, 12, 20, 0.78);
+            z-index: 10;
+            overflow: hidden;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+        }
+        canvas#minimapCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        #minimap-label {
+            position: absolute;
+            bottom: 3px;
+            left: 6px;
+            font-size: 10px;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: rgba(180, 210, 240, 0.75);
+            pointer-events: none;
+        }
+
+        #controls-display {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 7px 14px;
+            background: rgba(10, 16, 24, 0.78);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 6px;
+            font-size: 12px;
+            color: #d8e4f0;
+            text-align: center;
+            z-index: 10;
+            max-width: calc(100% - 24px);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        #ui-bottom-bar {
+            flex: 0 0 auto;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 8px 12px;
+            background: #0f141b;
+            border-top: 1px solid #263140;
+        }
+        .control-button {
+            background: #233040;
+            color: #eef4fa;
+            border: 1px solid #3c526b;
+            padding: 7px 12px;
+            border-radius: 5px;
+            font-size: 12.5px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+        }
+        .control-button:hover {
+            background: #304358;
+            border-color: #60a5fa;
+        }
+        .control-button.active {
+            background: #1d4ed8;
+            border-color: #93c5fd;
+            color: #ffffff;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+        <div id="info-panel">
+            <div class="hud-title">Choplifter 3D</div>
+            <div class="hud-row">
+                <span class="hud-label">Rescued</span>
+                <span class="hud-value accent-green" id="score">0</span>
+            </div>
+            <div class="hud-row">
+                <span class="hud-label">Onboard</span>
+                <span class="hud-value accent-yellow"><span id="onboard">0</span> / <span id="max-capacity">8</span></span>
+            </div>
+            <div class="hud-row">
+                <span class="hud-label">On Ground</span>
+                <span class="hud-value" id="ground-people">10</span>
+            </div>
+            <div class="hud-row">
+                <span class="hud-label">Altitude</span>
+                <span class="hud-value accent-blue"><span id="altitude">0.0</span> m</span>
+            </div>
+            <div class="hud-status" id="flight-status">Airborne — Find yellow survivors</div>
+        </div>
+        <div id="event-banner" aria-live="polite"></div>
+        <div id="minimap-container">
+            <canvas id="minimapCanvas"></canvas>
+            <div id="minimap-label">Radar</div>
+        </div>
+        <div id="controls-display">
+            Arrows / Numpad 1–9 / W·S·D: Fly | A / Q / PgUp: Ascend | Z / E / PgDn: Descend | T: Wireframe | M: Rescue Mode | R: Reset
+        </div>
+    </div>
+
+    <div id="ui-bottom-bar">
+        <button id="toggle-fill-btn" class="control-button" type="button">Toggle Fill (T): Solid</button>
+        <button id="toggle-rescue-btn" class="control-button" type="button">Mode (M): Base Drop-Off</button>
+        <button id="toggle-wasd-btn" class="control-button" type="button">Controls (C): Classic (A/Z)</button>
+        <button id="reset-btn" class="control-button" type="button">Reset Mission (R)</button>
+    </div>
+
+    <script type="module">
+        import {
+            Choplifter3DGame,
+            WORLD_HALF_SIZE,
+            HELICOPTER_SCALE,
+            GROUND_LEVEL,
+            EFFECTIVE_MIN_ALTITUDE,
+            MAX_ALTITUDE
+        } from './choplifter3d-engine.js';
+
+        // ---------- 3D Math Utilities ----------
+        function sub3(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+        function dot3(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+        function cross3(a, b) {
+            return [
+                a[1] * b[2] - a[2] * b[1],
+                a[2] * b[0] - a[0] * b[2],
+                a[0] * b[1] - a[1] * b[0]
+            ];
+        }
+        function norm3(v) {
+            const len = Math.hypot(v[0], v[1], v[2]) || 1;
+            return [v[0] / len, v[1] / len, v[2] / len];
+        }
+
+        const LIGHT_DIR = norm3([15, 25, 20]);
+        const NEAR_PLANE = 0.6;
+        const FOV_RAD = (64 * Math.PI) / 180;
+
+        // ---------- Camera & Projection ----------
+        function buildCameraBasis(cam) {
+            const eye = [cam.x, cam.y, cam.z];
+            const target = [cam.lookAtX, cam.lookAtY, cam.lookAtZ];
+            const forward = norm3(sub3(target, eye));
+            const right = norm3(cross3(forward, [0, 1, 0]));
+            const up = cross3(right, forward);
+            return { eye, forward, right, up };
+        }
+
+        function worldToCam(p, basis) {
+            const dx = p[0] - basis.eye[0];
+            const dy = p[1] - basis.eye[1];
+            const dz = p[2] - basis.eye[2];
+            return [
+                dx * basis.right[0] + dy * basis.right[1] + dz * basis.right[2],
+                dx * basis.up[0] + dy * basis.up[1] + dz * basis.up[2],
+                dx * basis.forward[0] + dy * basis.forward[1] + dz * basis.forward[2]
+            ];
+        }
+
+        function projectCamPoint(cp, halfW, halfH, focal) {
+            const invZ = focal / cp[2];
+            return [halfW + cp[0] * invZ, halfH - cp[1] * invZ, cp[2]];
+        }
+
+        // Sutherland-Hodgman clip against z >= NEAR_PLANE in camera space
+        function clipPolygonNear(camVerts) {
+            const out = [];
+            const n = camVerts.length;
+            for (let i = 0; i < n; i++) {
+                const a = camVerts[i];
+                const b = camVerts[(i + 1) % n];
+                const aIn = a[2] >= NEAR_PLANE;
+                const bIn = b[2] >= NEAR_PLANE;
+                if (aIn) out.push(a);
+                if (aIn !== bIn) {
+                    const t = (NEAR_PLANE - a[2]) / (b[2] - a[2]);
+                    out.push([
+                        a[0] + (b[0] - a[0]) * t,
+                        a[1] + (b[1] - a[1]) * t,
+                        NEAR_PLANE
+                    ]);
+                }
+            }
+            return out;
+        }
+
+        function clipSegmentNear(a, b) {
+            const aIn = a[2] >= NEAR_PLANE;
+            const bIn = b[2] >= NEAR_PLANE;
+            if (!aIn && !bIn) return null;
+            if (aIn && bIn) return [a, b];
+            const t = (NEAR_PLANE - a[2]) / (b[2] - a[2]);
+            const mid = [
+                a[0] + (b[0] - a[0]) * t,
+                a[1] + (b[1] - a[1]) * t,
+                NEAR_PLANE
+            ];
+            return aIn ? [a, mid] : [mid, b];
+        }
+
+        // ---------- Shading & Color Helpers ----------
+        function shadeRgb(rgb, intensity, alpha = 1) {
+            const r = Math.min(255, Math.max(0, Math.round(rgb[0] * intensity)));
+            const g = Math.min(255, Math.max(0, Math.round(rgb[1] * intensity)));
+            const b = Math.min(255, Math.max(0, Math.round(rgb[2] * intensity)));
+            return alpha < 1 ? `rgba(${r},${g},${b},${alpha})` : `rgb(${r},${g},${b})`;
+        }
+
+        function wireRgb(rgb, boost = 1.35) {
+            const r = Math.min(255, Math.max(70, Math.round(rgb[0] * boost + 35)));
+            const g = Math.min(255, Math.max(70, Math.round(rgb[1] * boost + 35)));
+            const b = Math.min(255, Math.max(70, Math.round(rgb[2] * boost + 35)));
+            return `rgb(${r},${g},${b})`;
+        }
+
+        // ---------- Solid 3D Mesh Primitive Builders ----------
+        function makeTransform(tx, ty, tz, yaw = 0, pitch = 0, roll = 0, scale = 1) {
+            const cy = Math.cos(yaw), sy = Math.sin(yaw);
+            const cp = Math.cos(pitch), sp = Math.sin(pitch);
+            const cr = Math.cos(roll), sr = Math.sin(roll);
+            return function xform(lx, ly, lz) {
+                // Local scale
+                let x = lx * scale;
+                let y = ly * scale;
+                let z = lz * scale;
+                // Local roll (around Z)
+                if (roll !== 0) {
+                    const rx = x * cr - y * sr;
+                    const ry = x * sr + y * cr;
+                    x = rx; y = ry;
+                }
+                // Local pitch (around X: positive tilts +Z nose slightly down)
+                if (pitch !== 0) {
+                    const py = y * cp - z * sp;
+                    const pz = y * sp + z * cp;
+                    y = py; z = pz;
+                }
+                // World yaw (around Y: +Z rotates toward +X by sin(yaw))
+                const wx = x * cy + z * sy;
+                const wz = -x * sy + z * cy;
+                return [wx + tx, y + ty, wz + tz];
+            };
+        }
+
+        function pushFace(list, verts, baseColor, centerRef, options = {}) {
+            let v = verts;
+            const e1 = sub3(v[1], v[0]);
+            const e2 = sub3(v[2], v[0]);
+            let normal = cross3(e1, e2);
+
+            // Enforce outward normal relative to shape center for closed solids
+            if (centerRef && !options.doubleSided) {
+                let cx = 0, cy = 0, cz = 0;
+                for (let i = 0; i < v.length; i++) {
+                    cx += v[i][0]; cy += v[i][1]; cz += v[i][2];
+                }
+                cx /= v.length; cy /= v.length; cz /= v.length;
+                const toFace = [cx - centerRef[0], cy - centerRef[1], cz - centerRef[2]];
+                if (dot3(normal, toFace) < 0) {
+                    v = v.slice().reverse();
+                    normal = [-normal[0], -normal[1], -normal[2]];
+                }
+            }
+
+            list.push({
+                verts: v,
+                normal: norm3(normal),
+                color: baseColor,
+                alpha: options.alpha ?? 1,
+                doubleSided: Boolean(options.doubleSided),
+                depthBias: options.depthBias ?? 0,
+                wireColor: options.wireColor || null
+            });
+        }
+
+        function addBox(list, xform, cx, cy, cz, sx, sy, sz, color, options = {}) {
+            const hx = sx / 2, hy = sy / 2, hz = sz / 2;
+            const p = [
+                xform(cx - hx, cy - hy, cz - hz), // 0
+                xform(cx + hx, cy - hy, cz - hz), // 1
+                xform(cx + hx, cy + hy, cz - hz), // 2
+                xform(cx - hx, cy + hy, cz - hz), // 3
+                xform(cx - hx, cy - hy, cz + hz), // 4
+                xform(cx + hx, cy - hy, cz + hz), // 5
+                xform(cx + hx, cy + hy, cz + hz), // 6
+                xform(cx - hx, cy + hy, cz + hz)  // 7
+            ];
+            const center = xform(cx, cy, cz);
+            const quads = [
+                [p[4], p[5], p[6], p[7]], // +Z front
+                [p[1], p[0], p[3], p[2]], // -Z back
+                [p[5], p[1], p[2], p[6]], // +X right
+                [p[0], p[4], p[7], p[3]], // -X left
+                [p[7], p[6], p[2], p[3]], // +Y top
+                [p[0], p[1], p[5], p[4]]  // -Y bottom
+            ];
+            for (const q of quads) pushFace(list, q, color, center, options);
+        }
+
+        /**
+         * Builds a tapered 3D frustum along local Z (e.g., helicopter tail boom or nose canopy).
+         */
+        function addTaperedZPrism(list, xform, z0, y0, hx0, hy0, z1, y1, hx1, hy1, color, options = {}) {
+            const a = [
+                xform(-hx0, y0 - hy0, z0),
+                xform(hx0, y0 - hy0, z0),
+                xform(hx0, y0 + hy0, z0),
+                xform(-hx0, y0 + hy0, z0)
+            ];
+            const b = [
+                xform(-hx1, y1 - hy1, z1),
+                xform(hx1, y1 - hy1, z1),
+                xform(hx1, y1 + hy1, z1),
+                xform(-hx1, y1 + hy1, z1)
+            ];
+            const center = xform(0, (y0 + y1) / 2, (z0 + z1) / 2);
+            // 4 side walls
+            for (let i = 0; i < 4; i++) {
+                const j = (i + 1) % 4;
+                pushFace(list, [a[i], a[j], b[j], b[i]], color, center, options);
+            }
+            // End caps
+            pushFace(list, [a[0], a[3], a[2], a[1]], color, center, options);
+            pushFace(list, [b[0], b[1], b[2], b[3]], color, center, options);
+        }
+
+        /**
+         * Builds a 3D tapered strut connecting two local 3D endpoints.
+         */
+        function addStrut(list, xform, p0, p1, halfThick, color, options = {}) {
+            const dx = p1[0] - p0[0];
+            const dy = p1[1] - p0[1];
+            const dz = p1[2] - p0[2];
+            const dir = norm3([dx, dy, dz]);
+            const ref = Math.abs(dir[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+            const u = norm3(cross3(dir, ref));
+            const v = norm3(cross3(dir, u));
+            const ring = (pt) => [
+                xform(pt[0] + (u[0] + v[0]) * halfThick, pt[1] + (u[1] + v[1]) * halfThick, pt[2] + (u[2] + v[2]) * halfThick),
+                xform(pt[0] + (-u[0] + v[0]) * halfThick, pt[1] + (-u[1] + v[1]) * halfThick, pt[2] + (-u[2] + v[2]) * halfThick),
+                xform(pt[0] + (-u[0] - v[0]) * halfThick, pt[1] + (-u[1] - v[1]) * halfThick, pt[2] + (-u[2] - v[2]) * halfThick),
+                xform(pt[0] + (u[0] - v[0]) * halfThick, pt[1] + (u[1] - v[1]) * halfThick, pt[2] + (u[2] - v[2]) * halfThick)
+            ];
+            const r0 = ring(p0);
+            const r1 = ring(p1);
+            const center = xform((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2);
+            for (let i = 0; i < 4; i++) {
+                const j = (i + 1) % 4;
+                pushFace(list, [r0[i], r0[j], r1[j], r1[i]], color, center, options);
+            }
+        }
+
+        /**
+         * Builds a vertical tapered cylinder or cone (for trees & people).
+         */
+        function addVerticalFrustum(list, wx, wyBase, wz, rBottom, rTop, height, sides, color, options = {}) {
+            const center = [wx, wyBase + height * 0.5, wz];
+            const bot = [];
+            const top = [];
+            for (let i = 0; i < sides; i++) {
+                const ang = (i / sides) * Math.PI * 2;
+                const ca = Math.cos(ang), sa = Math.sin(ang);
+                bot.push([wx + ca * rBottom, wyBase, wz + sa * rBottom]);
+                if (rTop > 0.001) {
+                    top.push([wx + ca * rTop, wyBase + height, wz + sa * rTop]);
+                }
+            }
+            const apex = [wx, wyBase + height, wz];
+            for (let i = 0; i < sides; i++) {
+                const j = (i + 1) % sides;
+                if (rTop <= 0.001) {
+                    pushFace(list, [bot[i], bot[j], apex], color, center, options);
+                } else {
+                    pushFace(list, [bot[i], bot[j], top[j], top[i]], color, center, options);
+                }
+            }
+            if (rTop > 0.001 && !options.noTopCap) {
+                pushFace(list, top.slice().reverse(), color, center, options);
+            }
+        }
+
+        // ---------- Scene Assembly ----------
+        function appendHelicopterFaces(list, h) {
+            const xform = makeTransform(h.x, h.y, h.z, h.yaw, h.pitch, h.roll, HELICOPTER_SCALE);
+
+            const redBody = [168, 34, 34];
+            const darkRed = [122, 22, 22];
+            const trimGrey = [156, 168, 182];
+            const skidGrey = [142, 152, 164];
+            const cockpitBlue = [132, 174, 206];
+            const rotorDark = [46, 52, 60];
+            const rotorTip = [235, 198, 52];
+
+            // 1. Connected Landing Skids (bottom at y = -0.75 -> flush with ground at EFFECTIVE_MIN_ALTITUDE)
+            for (const side of [-1, 1]) {
+                const sx = side * 0.78;
+                // Main horizontal skid runner
+                addBox(list, xform, sx, -0.69, 0.15, 0.12, 0.12, 3.35, skidGrey);
+                // Upturned front skid tip
+                addStrut(list, xform, [sx, -0.69, 1.80], [sx, -0.44, 2.32], 0.06, skidGrey);
+                // Front & rear angled support struts connecting skid solidly to lower fuselage
+                addStrut(list, xform, [sx, -0.66, 0.98], [side * 0.56, -0.24, 0.86], 0.065, trimGrey);
+                addStrut(list, xform, [sx, -0.66, -0.92], [side * 0.56, -0.24, -0.80], 0.065, trimGrey);
+            }
+            // Crossbar connecting left and right skid assemblies under the belly
+            addStrut(list, xform, [-0.66, -0.44, 0.92], [0.66, -0.44, 0.92], 0.05, trimGrey);
+            addStrut(list, xform, [-0.66, -0.44, -0.86], [0.66, -0.44, -0.86], 0.05, trimGrey);
+
+            // 2. Main Fuselage Cabin + Upper Engine Cowling
+            addBox(list, xform, 0, 0.22, -0.1, 1.56, 1.02, 3.25, redBody);
+            addBox(list, xform, 0, 0.84, -0.25, 1.04, 0.34, 2.15, darkRed);
+            // Metallic grey side stripe accents
+            addBox(list, xform, 0, 0.10, -0.05, 1.62, 0.18, 2.65, trimGrey);
+
+            // 3. Tapered Cockpit Nose Canopy (+Z front)
+            addTaperedZPrism(
+                list, xform,
+                1.50, 0.28, 0.72, 0.44, // joins fuselage front
+                2.82, 0.05, 0.44, 0.23, // sleek tapered nose
+                cockpitBlue,
+                { alpha: 0.86, wireColor: 'rgb(155, 220, 255)' }
+            );
+            // Red nose chin beneath cockpit
+            addTaperedZPrism(
+                list, xform,
+                1.50, -0.16, 0.70, 0.14,
+                2.74, -0.14, 0.40, 0.10,
+                darkRed
+            );
+
+            // 4. Properly Tapered Tail Boom (thick at fuselage -> thin at tail!)
+            addTaperedZPrism(
+                list, xform,
+                -1.62, 0.28, 0.42, 0.36, // thick root joined into rear fuselage
+                -4.65, 0.36, 0.12, 0.11, // thin tapered tail tip
+                redBody
+            );
+            // Horizontal stabilizer winglets along tail boom
+            addBox(list, xform, 0, 0.34, -3.55, 1.50, 0.08, 0.46, trimGrey);
+            // Swept vertical tail fin at rear of boom
+            addTaperedZPrism(
+                list, xform,
+                -4.10, 0.68, 0.09, 0.42,
+                -4.78, 0.86, 0.06, 0.56,
+                darkRed
+            );
+
+            // 5. Overhead Main Rotor (mast + hub + spinning cross blades)
+            addBox(list, xform, 0, 1.12, -0.15, 0.18, 0.34, 0.18, trimGrey);
+            addBox(list, xform, 0, 1.30, -0.15, 0.34, 0.12, 0.34, rotorDark);
+
+            const mCos = Math.cos(h.mainRotorAngle);
+            const mSin = Math.sin(h.mainRotorAngle);
+            const bladeHalfLen = 2.85;
+            const bladeHalfW = 0.14;
+            const bladeY = 1.34;
+            const hubZ = -0.15;
+
+            for (let b = 0; b < 2; b++) {
+                const ang = h.mainRotorAngle + (b * Math.PI) / 2;
+                const ca = Math.cos(ang), sa = Math.sin(ang);
+                const px = -sa * bladeHalfW, pz = ca * bladeHalfW;
+                const lx = ca * bladeHalfLen, lz = sa * bladeHalfLen;
+                const quad = [
+                    xform(-lx - px, bladeY, hubZ - lz - pz),
+                    xform(lx - px, bladeY, hubZ + lz - pz),
+                    xform(lx + px, bladeY, hubZ + lz + pz),
+                    xform(-lx + px, bladeY, hubZ - lz + pz)
+                ];
+                pushFace(list, quad, rotorDark, null, {
+                    doubleSided: true,
+                    depthBias: -0.35,
+                    wireColor: 'rgb(200, 214, 230)'
+                });
+                // Yellow safety tips on both ends of each blade
+                for (const sign of [-1, 1]) {
+                    const t0 = 0.84 * sign;
+                    const t1 = 1.0 * sign;
+                    const tipQuad = [
+                        xform(lx * t0 - px, bladeY + 0.01, hubZ + lz * t0 - pz),
+                        xform(lx * t1 - px, bladeY + 0.01, hubZ + lz * t1 - pz),
+                        xform(lx * t1 + px, bladeY + 0.01, hubZ + lz * t1 + pz),
+                        xform(lx * t0 + px, bladeY + 0.01, hubZ + lz * t0 + pz)
+                    ];
+                    pushFace(list, tipQuad, rotorTip, null, {
+                        doubleSided: true,
+                        depthBias: -0.38
+                    });
+                }
+            }
+            // Prevent unused warning on mCos/mSin (used below for rotor disc shimmer)
+            void mCos; void mSin;
+
+            // 6. Spinning Tail Rotor (mounted on right side of tail fin, spins in local YZ plane)
+            const trX = 0.18;
+            const trY = 0.72;
+            const trZ = -4.55;
+            const trLen = 0.62;
+            const trW = 0.075;
+            for (let b = 0; b < 2; b++) {
+                const ang = h.tailRotorAngle + (b * Math.PI) / 2;
+                const ca = Math.cos(ang), sa = Math.sin(ang);
+                const dy = ca * trLen, dz = sa * trLen;
+                const py = -sa * trW, pz = ca * trW;
+                const quad = [
+                    xform(trX, trY - dy - py, trZ - dz - pz),
+                    xform(trX, trY + dy - py, trZ + dz - pz),
+                    xform(trX, trY + dy + py, trZ + dz + pz),
+                    xform(trX, trY - dy + py, trZ - dz + pz)
+                ];
+                pushFace(list, quad, rotorDark, null, {
+                    doubleSided: true,
+                    wireColor: 'rgb(220, 230, 240)'
+                });
+            }
+        }
+
+        function appendTreeFaces(list, tree) {
+            const trunkColor = [110, 74, 42];
+            const foliageColor = [36, 145, 48];
+            addVerticalFrustum(
+                list, tree.x, GROUND_LEVEL, tree.z,
+                tree.trunkRadius, tree.trunkRadius * 0.7, tree.trunkHeight, 6,
+                trunkColor, { noTopCap: true }
+            );
+            addVerticalFrustum(
+                list, tree.x, GROUND_LEVEL + tree.trunkHeight * 0.82, tree.z,
+                tree.foliageRadius, 0, tree.foliageHeight, 7,
+                foliageColor
+            );
+        }
+
+        function appendPersonFaces(list, person, tick) {
+            const yellowBody = person.isRunning ? [255, 245, 65] : [245, 224, 36];
+            const headColor = [255, 238, 95];
+            const baseY = person.y - 0.32; // feet on ground + bob
+            // Body cylinder
+            addVerticalFrustum(list, person.x, baseY, person.z, 0.16, 0.13, 0.66, 5, yellowBody);
+            // Head cube/prism
+            const hx = makeTransform(person.x, baseY + 0.80, person.z, person.facingYaw, 0, 0, 1);
+            addBox(list, hx, 0, 0, 0, 0.30, 0.30, 0.30, headColor);
+
+            // Waving arms when running toward the helicopter
+            if (person.isRunning) {
+                const wave = Math.sin(tick * 0.45 + person.uid) * 0.25;
+                addStrut(list, hx, [-0.18, -0.22, 0], [-0.42, 0.08 + wave, 0.1], 0.05, yellowBody);
+                addStrut(list, hx, [0.18, -0.22, 0], [0.42, 0.08 - wave, 0.1], 0.05, yellowBody);
+            }
+        }
+
+        // ---------- Ground, Grid, Helipad & Shadow Rendering ----------
+        function drawGroundPolygon(ctx, vertsWorld, basis, halfW, halfH, focal, fillStyle, strokeStyle, lineWidth = 1) {
+            const camVerts = vertsWorld.map(v => worldToCam(v, basis));
+            const clipped = clipPolygonNear(camVerts);
+            if (clipped.length < 3) return;
+            ctx.beginPath();
+            for (let i = 0; i < clipped.length; i++) {
+                const [sx, sy] = projectCamPoint(clipped[i], halfW, halfH, focal);
+                if (i === 0) ctx.moveTo(sx, sy);
+                else ctx.lineTo(sx, sy);
+            }
+            ctx.closePath();
+            if (fillStyle) {
+                ctx.fillStyle = fillStyle;
+                ctx.fill();
+            }
+            if (strokeStyle) {
+                ctx.strokeStyle = strokeStyle;
+                ctx.lineWidth = lineWidth;
+                ctx.stroke();
+            }
+        }
+
+        function drawWorldSegment(ctx, p0, p1, basis, halfW, halfH, focal) {
+            const c0 = worldToCam(p0, basis);
+            const c1 = worldToCam(p1, basis);
+            const seg = clipSegmentNear(c0, c1);
+            if (!seg) return;
+            const [x0, y0] = projectCamPoint(seg[0], halfW, halfH, focal);
+            const [x1, y1] = projectCamPoint(seg[1], halfW, halfH, focal);
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x1, y1);
+        }
+
+        function makeGroundCircle(cx, cz, radius, segments, y = 0.02, rxScale = 1, rzScale = 1) {
+            const pts = [];
+            for (let i = 0; i < segments; i++) {
+                const a = (i / segments) * Math.PI * 2;
+                pts.push([cx + Math.cos(a) * radius * rxScale, y, cz + Math.sin(a) * radius * rzScale]);
+            }
+            return pts;
+        }
+
+        function renderScene(ctx, width, height, game) {
+            const halfW = width / 2;
+            const halfH = height / 2;
+            const focal = halfH / Math.tan(FOV_RAD / 2);
+            const basis = buildCameraBasis(game.camera);
+            const isWire = game.wireframe;
+
+            // 1. Sky Background
+            if (isWire) {
+                ctx.fillStyle = '#0c1522';
+                ctx.fillRect(0, 0, width, height);
+            } else {
+                const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+                skyGrad.addColorStop(0, '#365678');
+                skyGrad.addColorStop(0.55, '#4c7094');
+                skyGrad.addColorStop(1, '#283828');
+                ctx.fillStyle = skyGrad;
+                ctx.fillRect(0, 0, width, height);
+            }
+
+            // 2. Ground Plane (200 x 200)
+            const S = WORLD_HALF_SIZE;
+            const groundQuad = [
+                [-S, GROUND_LEVEL, -S],
+                [S, GROUND_LEVEL, -S],
+                [S, GROUND_LEVEL, S],
+                [-S, GROUND_LEVEL, S]
+            ];
+            drawGroundPolygon(
+                ctx, groundQuad, basis, halfW, halfH, focal,
+                isWire ? 'rgba(18, 32, 26, 0.45)' : '#283828',
+                isWire ? 'rgba(90, 170, 120, 0.5)' : '#3d5440',
+                1.2
+            );
+
+            // 3. Ground Grid (40 divisions across 200 units = 5-unit spacing, matching cl3d.htm)
+            ctx.beginPath();
+            const step = 5;
+            for (let v = -S; v <= S; v += step) {
+                drawWorldSegment(ctx, [v, 0.01, -S], [v, 0.01, S], basis, halfW, halfH, focal);
+                drawWorldSegment(ctx, [-S, 0.01, v], [S, 0.01, v], basis, halfW, halfH, focal);
+            }
+            ctx.strokeStyle = isWire ? 'rgba(80, 165, 130, 0.32)' : 'rgba(140, 168, 145, 0.28)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            // Center cross axes highlight
+            ctx.beginPath();
+            drawWorldSegment(ctx, [0, 0.015, -S], [0, 0.015, S], basis, halfW, halfH, focal);
+            drawWorldSegment(ctx, [-S, 0.015, 0], [S, 0.015, 0], basis, halfW, halfH, focal);
+            ctx.strokeStyle = isWire ? 'rgba(120, 210, 255, 0.4)' : 'rgba(185, 200, 185, 0.4)';
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+
+            // 4. Blue Glowing Home Helipad at (0, 0)
+            const pad = game.helipad;
+            const pulse = 0.5 + 0.5 * Math.sin(game.tick * 0.09);
+            const dropBoost = game.padPulseTimer > 0 ? 1 : 0;
+            const outerGlowAlpha = 0.22 + pulse * 0.18 + dropBoost * 0.25;
+            const ringColor = dropBoost ? '#7ef9ff' : '#38bdf8';
+
+            // Outer ambient glow halo
+            drawGroundPolygon(
+                ctx,
+                makeGroundCircle(pad.x, pad.z, pad.radius + 1.4, 24, 0.02),
+                basis, halfW, halfH, focal,
+                `rgba(56, 189, 248, ${outerGlowAlpha.toFixed(2)})`,
+                null
+            );
+            // Main octagonal pad surface
+            drawGroundPolygon(
+                ctx,
+                makeGroundCircle(pad.x, pad.z, pad.radius, 8, 0.03),
+                basis, halfW, halfH, focal,
+                isWire ? 'rgba(18, 52, 92, 0.35)' : '#1c2b3c',
+                ringColor,
+                2.5
+            );
+            // Inner glowing circle ring
+            drawGroundPolygon(
+                ctx,
+                makeGroundCircle(pad.x, pad.z, pad.radius * 0.72, 20, 0.04),
+                basis, halfW, halfH, focal,
+                null,
+                `rgba(125, 211, 252, ${(0.65 + pulse * 0.35).toFixed(2)})`,
+                2.0
+            );
+            // Bold "H" helipad marking
+            const hFill = dropBoost ? '#ffffff' : '#bae6fd';
+            const hBars = [
+                [[-2.2, 0.05, -2.5], [-1.3, 0.05, -2.5], [-1.3, 0.05, 2.5], [-2.2, 0.05, 2.5]],
+                [[1.3, 0.05, -2.5], [2.2, 0.05, -2.5], [2.2, 0.05, 2.5], [1.3, 0.05, 2.5]],
+                [[-1.3, 0.05, -0.45], [1.3, 0.05, -0.45], [1.3, 0.05, 0.45], [-1.3, 0.05, 0.45]]
+            ];
+            for (const bar of hBars) {
+                drawGroundPolygon(
+                    ctx, bar, basis, halfW, halfH, focal,
+                    isWire ? null : hFill,
+                    hFill,
+                    1.5
+                );
+            }
+
+            // 5. Soft Dark Ground Shadows (directly beneath trees, people, and helicopter)
+            // Tree shadows
+            for (const tree of game.trees) {
+                const distCam = Math.hypot(tree.x - game.camera.x, tree.z - game.camera.z);
+                if (distCam > 140) continue;
+                const shadowPoly = makeGroundCircle(
+                    tree.x + 0.35, tree.z + 0.35,
+                    tree.foliageRadius * 1.05, 10, 0.04
+                );
+                drawGroundPolygon(
+                    ctx, shadowPoly, basis, halfW, halfH, focal,
+                    isWire ? 'rgba(0, 0, 0, 0.22)' : 'rgba(6, 12, 8, 0.36)',
+                    null
+                );
+            }
+            // People shadows + running beacon rings
+            for (const person of game.people) {
+                const pShadow = makeGroundCircle(person.x + 0.08, person.z + 0.08, 0.36, 8, 0.045);
+                drawGroundPolygon(
+                    ctx, pShadow, basis, halfW, halfH, focal,
+                    'rgba(5, 8, 5, 0.42)', null
+                );
+                if (person.isRunning) {
+                    const ringR = 0.55 + 0.18 * Math.sin(game.tick * 0.25 + person.uid);
+                    drawGroundPolygon(
+                        ctx,
+                        makeGroundCircle(person.x, person.z, ringR, 12, 0.05),
+                        basis, halfW, halfH, focal,
+                        null,
+                        'rgba(253, 224, 71, 0.7)',
+                        1.4
+                    );
+                }
+            }
+            // Helicopter ground shadow directly beneath chopper (scales & softens with altitude)
+            const h = game.helicopter;
+            const agl = game.getAltitudeAGL();
+            const altRatio = Math.min(1, agl / MAX_ALTITUDE);
+            const shadowAlpha = (isWire ? 0.28 : 0.46) * (1 - altRatio * 0.48);
+            const shadowScale = 1 + altRatio * 0.35;
+            const cy = Math.cos(h.yaw), sy = Math.sin(h.yaw);
+            const heliShadowLocal = [
+                [0, 2.3], [0.95, 1.3], [0.95, -1.2], [0.35, -3.2],
+                [-0.35, -3.2], [-0.95, -1.2], [-0.95, 1.3]
+            ];
+            const heliShadowWorld = heliShadowLocal.map(([lx, lz]) => {
+                const sx = lx * HELICOPTER_SCALE * shadowScale;
+                const sz = lz * HELICOPTER_SCALE * shadowScale;
+                return [
+                    h.x + sx * cy + sz * sy,
+                    0.055,
+                    h.z - sx * sy + sz * cy
+                ];
+            });
+            // Soft outer rotor shadow disc
+            drawGroundPolygon(
+                ctx,
+                makeGroundCircle(h.x, h.z, 2.1 * shadowScale, 16, 0.05),
+                basis, halfW, halfH, focal,
+                `rgba(4, 8, 10, ${(shadowAlpha * 0.42).toFixed(2)})`,
+                null
+            );
+            // Core fuselage shadow directly below helicopter
+            drawGroundPolygon(
+                ctx, heliShadowWorld, basis, halfW, halfH, focal,
+                `rgba(4, 8, 10, ${shadowAlpha.toFixed(2)})`,
+                isWire ? 'rgba(255, 120, 120, 0.35)' : null,
+                1
+            );
+
+            // 6. Build 3D Face List (Trees, People, Helicopter) & Painter's Sort
+            const faces = [];
+
+            // Helipad 4 corner beacon posts
+            const cornerOffset = pad.radius * 0.76;
+            const beaconCol = dropBoost ? [125, 249, 255] : [56, 189, 248];
+            for (const [bx, bz] of [
+                [-cornerOffset, -cornerOffset],
+                [cornerOffset, -cornerOffset],
+                [cornerOffset, cornerOffset],
+                [-cornerOffset, cornerOffset]
+            ]) {
+                addVerticalFrustum(faces, pad.x + bx, 0, pad.z + bz, 0.22, 0.16, 0.75, 4, beaconCol);
+            }
+
+            // Trees within frustum distance
+            for (const tree of game.trees) {
+                const dx = tree.x - game.camera.x;
+                const dz = tree.z - game.camera.z;
+                if (dx * dx + dz * dz > 165 * 165) continue;
+                appendTreeFaces(faces, tree);
+            }
+
+            // Ground people
+            for (const person of game.people) {
+                appendPersonFaces(faces, person, game.tick);
+            }
+
+            // Player helicopter
+            appendHelicopterFaces(faces, h);
+
+            // Project & cull faces
+            const renderQueue = [];
+            for (let i = 0; i < faces.length; i++) {
+                const f = faces[i];
+                // Backface culling in solid mode for closed primitives
+                if (!isWire && !f.doubleSided) {
+                    const toEye = sub3(basis.eye, f.verts[0]);
+                    if (dot3(f.normal, toEye) <= 0) continue;
+                }
+
+                const camVerts = f.verts.map(v => worldToCam(v, basis));
+                const clipped = clipPolygonNear(camVerts);
+                if (clipped.length < 3) continue;
+
+                let avgZ = 0;
+                const screenVerts = new Array(clipped.length);
+                for (let j = 0; j < clipped.length; j++) {
+                    const proj = projectCamPoint(clipped[j], halfW, halfH, focal);
+                    screenVerts[j] = proj;
+                    avgZ += proj[2];
+                }
+                avgZ = avgZ / clipped.length + f.depthBias;
+
+                // Lambert + ambient shading
+                const ndotl = f.doubleSided
+                    ? Math.abs(dot3(f.normal, LIGHT_DIR))
+                    : Math.max(0, dot3(f.normal, LIGHT_DIR));
+                const intensity = 0.44 + 0.56 * ndotl;
+
+                renderQueue.push({
+                    screenVerts,
+                    depth: avgZ,
+                    fill: isWire
+                        ? `rgba(${f.color[0]},${f.color[1]},${f.color[2]},0.10)`
+                        : shadeRgb(f.color, intensity, f.alpha),
+                    stroke: isWire
+                        ? (f.wireColor || wireRgb(f.color))
+                        : shadeRgb(f.color, intensity * 0.72, Math.min(1, f.alpha)),
+                    lineWidth: isWire ? 1.15 : 0.65
+                });
+            }
+
+            // Painter's algorithm: farthest first
+            renderQueue.sort((a, b) => b.depth - a.depth);
+
+            ctx.lineJoin = 'round';
+            for (let i = 0; i < renderQueue.length; i++) {
+                const item = renderQueue[i];
+                const pts = item.screenVerts;
+                ctx.beginPath();
+                ctx.moveTo(pts[0][0], pts[0][1]);
+                for (let j = 1; j < pts.length; j++) {
+                    ctx.lineTo(pts[j][0], pts[j][1]);
+                }
+                ctx.closePath();
+                ctx.fillStyle = item.fill;
+                ctx.fill();
+                ctx.strokeStyle = item.stroke;
+                ctx.lineWidth = item.lineWidth;
+                ctx.stroke();
+            }
+        }
+
+        // ---------- Radar Minimap Renderer ----------
+        const MINIMAP_SIZE = 156;
+        const MINIMAP_WORLD_SIZE = 110;
+        const MINIMAP_SCALE = MINIMAP_SIZE / MINIMAP_WORLD_SIZE;
+
+        function drawMinimap(mctx, game) {
+            const half = MINIMAP_SIZE / 2;
+            const h = game.helicopter;
+
+            mctx.clearRect(0, 0, MINIMAP_SIZE, MINIMAP_SIZE);
+            mctx.fillStyle = 'rgba(6, 14, 22, 0.85)';
+            mctx.fillRect(0, 0, MINIMAP_SIZE, MINIMAP_SIZE);
+
+            // Radar rings & crosshair
+            mctx.strokeStyle = 'rgba(90, 150, 195, 0.22)';
+            mctx.lineWidth = 1;
+            mctx.beginPath();
+            mctx.arc(half, half, half * 0.45, 0, Math.PI * 2);
+            mctx.arc(half, half, half * 0.88, 0, Math.PI * 2);
+            mctx.moveTo(half, 0); mctx.lineTo(half, MINIMAP_SIZE);
+            mctx.moveTo(0, half); mctx.lineTo(MINIMAP_SIZE, half);
+            mctx.stroke();
+
+            // Trees (green dots)
+            mctx.fillStyle = '#2ea043';
+            for (const tree of game.trees) {
+                const dx = tree.x - h.x;
+                const dz = tree.z - h.z;
+                if (Math.abs(dx) < MINIMAP_WORLD_SIZE / 2 && Math.abs(dz) < MINIMAP_WORLD_SIZE / 2) {
+                    const mx = half + dx * MINIMAP_SCALE;
+                    const my = half + dz * MINIMAP_SCALE;
+                    mctx.beginPath();
+                    mctx.arc(mx, my, 2.2, 0, Math.PI * 2);
+                    mctx.fill();
+                }
+            }
+
+            // Home Helipad (blue beacon; clamped to radar edge if out of range!)
+            const padDx = game.helipad.x - h.x;
+            const padDz = game.helipad.z - h.z;
+            const padMapX = half + padDx * MINIMAP_SCALE;
+            const padMapY = half + padDz * MINIMAP_SCALE;
+            const margin = 9;
+            const padInBounds =
+                padMapX >= margin && padMapX <= MINIMAP_SIZE - margin &&
+                padMapY >= margin && padMapY <= MINIMAP_SIZE - margin;
+
+            if (padInBounds) {
+                const padR = Math.max(5, game.helipad.radius * MINIMAP_SCALE);
+                mctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+                mctx.strokeStyle = '#38bdf8';
+                mctx.lineWidth = 1.6;
+                mctx.beginPath();
+                mctx.arc(padMapX, padMapY, padR, 0, Math.PI * 2);
+                mctx.fill();
+                mctx.stroke();
+
+                mctx.fillStyle = '#e0f2fe';
+                mctx.font = 'bold 9px system-ui, sans-serif';
+                mctx.textAlign = 'center';
+                mctx.textBaseline = 'middle';
+                mctx.fillText('H', padMapX, padMapY + 0.5);
+            } else {
+                // Edge indicator pointing back toward Home Helipad
+                const ang = Math.atan2(padDz, padDx);
+                const edgeR = half - 10;
+                const ex = half + Math.cos(ang) * edgeR;
+                const ey = half + Math.sin(ang) * edgeR;
+                mctx.save();
+                mctx.translate(ex, ey);
+                mctx.rotate(ang);
+                mctx.fillStyle = '#38bdf8';
+                mctx.beginPath();
+                mctx.moveTo(6, 0);
+                mctx.lineTo(-4, -4);
+                mctx.lineTo(-4, 4);
+                mctx.closePath();
+                mctx.fill();
+                mctx.restore();
+            }
+
+            // Ground people (yellow dots)
+            for (const person of game.people) {
+                const dx = person.x - h.x;
+                const dz = person.z - h.z;
+                if (Math.abs(dx) < MINIMAP_WORLD_SIZE / 2 && Math.abs(dz) < MINIMAP_WORLD_SIZE / 2) {
+                    const mx = half + dx * MINIMAP_SCALE;
+                    const my = half + dz * MINIMAP_SCALE;
+                    mctx.fillStyle = person.isRunning ? '#ffffff' : '#fde047';
+                    mctx.fillRect(mx - 2, my - 2, 4, 4);
+                }
+            }
+
+            // Player Helicopter chevron at center pointing in true heading (sin(yaw), cos(yaw))
+            mctx.save();
+            mctx.translate(half, half);
+            mctx.rotate(-h.yaw);
+            mctx.fillStyle = '#ef4444';
+            mctx.strokeStyle = '#fecaca';
+            mctx.lineWidth = 1;
+            mctx.beginPath();
+            mctx.moveTo(0, 7);    // nose along +Z (down when yaw=0)
+            mctx.lineTo(4.5, -5);
+            mctx.lineTo(0, -2.5);
+            mctx.lineTo(-4.5, -5);
+            mctx.closePath();
+            mctx.fill();
+            mctx.stroke();
+            mctx.restore();
+        }
+
+        // ---------- Bootstrap & UI Wiring ----------
+        const game = new Choplifter3DGame({ seed: 1337 });
+        const keysPressed = {};
+
+        const gameCanvas = document.getElementById('gameCanvas');
+        const ctx = gameCanvas.getContext('2d');
+        const minimapCanvas = document.getElementById('minimapCanvas');
+        const minimapCtx = minimapCanvas.getContext('2d');
+        minimapCanvas.width = MINIMAP_SIZE;
+        minimapCanvas.height = MINIMAP_SIZE;
+
+        const scoreEl = document.getElementById('score');
+        const onboardEl = document.getElementById('onboard');
+        const maxCapEl = document.getElementById('max-capacity');
+        const groundPeopleEl = document.getElementById('ground-people');
+        const altitudeEl = document.getElementById('altitude');
+        const flightStatusEl = document.getElementById('flight-status');
+        const eventBannerEl = document.getElementById('event-banner');
+        const controlsDisplayEl = document.getElementById('controls-display');
+
+        const toggleFillBtn = document.getElementById('toggle-fill-btn');
+        const toggleRescueBtn = document.getElementById('toggle-rescue-btn');
+        const toggleWasdBtn = document.getElementById('toggle-wasd-btn');
+        const resetBtn = document.getElementById('reset-btn');
+
+        let canvasWidth = 800;
+        let canvasHeight = 600;
+
+        function resizeCanvas() {
+            const container = document.getElementById('game-container');
+            const rect = container.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvasWidth = Math.max(320, Math.floor(rect.width));
+            canvasHeight = Math.max(240, Math.floor(rect.height));
+            gameCanvas.width = Math.floor(canvasWidth * dpr);
+            gameCanvas.height = Math.floor(canvasHeight * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        function syncButtons() {
+            toggleFillBtn.textContent = `Toggle Fill (T): ${game.wireframe ? 'Wireframe' : 'Solid'}`;
+            toggleFillBtn.classList.toggle('active', game.wireframe);
+
+            toggleRescueBtn.textContent = `Mode (M): ${game.instantRescue ? 'Instant Rescue' : 'Base Drop-Off'}`;
+            toggleRescueBtn.classList.toggle('active', game.instantRescue);
+
+            toggleWasdBtn.textContent = `Controls (C): ${game.wasdMode ? 'WASD (Q/E)' : 'Classic (A/Z)'}`;
+            toggleWasdBtn.classList.toggle('active', game.wasdMode);
+
+            controlsDisplayEl.textContent = game.wasdMode
+                ? 'WASD / Arrows / Numpad 1–9: Fly | Q / PgUp: Ascend | E / Z / PgDn: Descend | T: Wireframe | M: Mode | R: Reset'
+                : 'Arrows / Numpad 1–9 / W·S·D: Fly | A / Q / PgUp: Ascend | Z / E / PgDn: Descend | T: Wireframe | M: Mode | R: Reset';
+        }
+
+        function syncHud() {
+            scoreEl.textContent = String(game.rescued);
+            onboardEl.textContent = String(game.onboard);
+            maxCapEl.textContent = String(game.maxCapacity);
+            groundPeopleEl.textContent = String(game.people.length);
+            altitudeEl.textContent = game.getAltitudeAGL().toFixed(1);
+
+            if (game.helicopter.isLanded && game.helicopter.isOnHelipad) {
+                flightStatusEl.textContent = 'Landed on Home Helipad — Press A/Q to take off';
+            } else if (game.helicopter.isLanded) {
+                flightStatusEl.textContent = game.onboard >= game.maxCapacity && !game.instantRescue
+                    ? 'Cabin FULL — Return to blue Home Helipad!'
+                    : 'Landed — Nearby survivors are running aboard';
+            } else if (!game.instantRescue && game.onboard > 0) {
+                flightStatusEl.textContent = `Carrying ${game.onboard}/${game.maxCapacity} — Land on blue H pad to bank`;
+            } else {
+                flightStatusEl.textContent = 'Airborne — Descend near yellow survivors to land';
+            }
+
+            if (game.lastEvent) {
+                eventBannerEl.textContent = game.lastEvent;
+                eventBannerEl.classList.add('visible');
+            } else {
+                eventBannerEl.classList.remove('visible');
+            }
+        }
+
+        const PREVENT_DEFAULT_KEYS = new Set([
+            'arrowup', 'arrowdown', 'arrowleft', 'arrowright',
+            ' ', 'space', 'spacebar', 'pageup', 'pagedown'
+        ]);
+
+        function onKeyDown(event) {
+            const keyLower = (event.key || '').toLowerCase();
+            const codeLower = (event.code || '').toLowerCase();
+            if (PREVENT_DEFAULT_KEYS.has(keyLower) || PREVENT_DEFAULT_KEYS.has(codeLower)) {
+                event.preventDefault();
+            }
+
+            keysPressed[keyLower] = true;
+            keysPressed[codeLower] = true;
+
+            if (!event.repeat) {
+                if (keyLower === 't' || codeLower === 'keyt') {
+                    game.toggleWireframe();
+                    syncButtons();
+                } else if (keyLower === 'm' || codeLower === 'keym') {
+                    game.toggleInstantRescue();
+                    syncButtons();
+                } else if (keyLower === 'c' || codeLower === 'keyc') {
+                    game.toggleWasdMode();
+                    syncButtons();
+                } else if (keyLower === 'r' || codeLower === 'keyr') {
+                    game.reset();
+                    syncButtons();
+                }
+            }
+        }
+
+        function onKeyUp(event) {
+            const keyLower = (event.key || '').toLowerCase();
+            const codeLower = (event.code || '').toLowerCase();
+            keysPressed[keyLower] = false;
+            keysPressed[codeLower] = false;
+        }
+
+        function clearKeys() {
+            for (const k of Object.keys(keysPressed)) keysPressed[k] = false;
+        }
+
+        document.addEventListener('keydown', onKeyDown, { passive: false });
+        document.addEventListener('keyup', onKeyUp);
+        window.addEventListener('blur', clearKeys);
+        window.addEventListener('resize', resizeCanvas);
+
+        toggleFillBtn.addEventListener('click', () => {
+            game.toggleWireframe();
+            syncButtons();
+            toggleFillBtn.blur();
+        });
+        toggleRescueBtn.addEventListener('click', () => {
+            game.toggleInstantRescue();
+            syncButtons();
+            toggleRescueBtn.blur();
+        });
+        toggleWasdBtn.addEventListener('click', () => {
+            game.toggleWasdMode();
+            syncButtons();
+            toggleWasdBtn.blur();
+        });
+        resetBtn.addEventListener('click', () => {
+            game.reset();
+            syncButtons();
+            resetBtn.blur();
+        });
+
+        // Expose instance for automated testing & inspection
+        window.__choplifter3DGame = game;
+        window.__choplifter3DKeys = keysPressed;
+
+        resizeCanvas();
+        syncButtons();
+        syncHud();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            game.step(keysPressed);
+            renderScene(ctx, canvasWidth, canvasHeight, game);
+            drawMinimap(minimapCtx, game);
+            syncHud();
+        }
+        animate();
+    </script>
+</body>
+</html>

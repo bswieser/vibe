@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Apache Modeler &amp; SVG Film-Strip Studio</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #090b0f;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            color: #e5e7eb;
+        }
+        #app-container {
+            display: flex;
+            flex: 1;
+            min-height: 0;
+            width: 100%;
+        }
+        #main-content-area {
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+            min-width: 0;
+        }
+        #top-view-container {
+            display: flex;
+            flex: 1;
+            min-height: 0;
+        }
+        .view-panel {
+            flex: 1;
+            position: relative;
+            border: 1px solid #262b36;
+            overflow: hidden;
+            background: #101010;
+        }
+        .view-panel h3 {
+            position: absolute;
+            top: 8px;
+            left: 50%;
+            transform: translateX(-50%);
+            margin: 0;
+            padding: 4px 10px;
+            background: rgba(0, 0, 0, 0.72);
+            border: 1px solid #333;
+            border-radius: 5px;
+            font-size: 12px;
+            z-index: 5;
+            white-space: nowrap;
+        }
+        .view-panel canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        #panel-3d canvas { cursor: grab; }
+        #panel-3d canvas:active { cursor: grabbing; }
+
+        #controls-sidebar {
+            width: 280px;
+            padding: 10px;
+            background: #131720;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            overflow-y: auto;
+            border-left: 2px solid #2a3140;
+        }
+        .button-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            padding: 8px;
+            border: 1px solid #262e3e;
+            border-radius: 6px;
+            background: #1a202c;
+        }
+        .button-group > span {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #93c5fd;
+            text-align: center;
+        }
+        .row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            justify-content: center;
+        }
+        .control-button, .file-label {
+            background: #2b3446;
+            color: #f3f4f6;
+            border: 1px solid #475569;
+            padding: 7px 8px;
+            border-radius: 5px;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+            text-align: center;
+            flex: 1 1 calc(50% - 4px);
+            text-decoration: none;
+        }
+        .control-button.full-width { flex-basis: 100%; }
+        .control-button:hover, .file-label:hover { background: #3b475f; }
+        .control-button.accent { background: #c2410c; border-color: #ea580c; }
+        .control-button.accent:hover { background: #ea580c; }
+        input[type="number"] {
+            width: 78px;
+            padding: 4px;
+            background: #0f172a;
+            color: #fff;
+            border: 1px solid #475569;
+            border-radius: 4px;
+            text-align: center;
+            font-size: 12px;
+        }
+        #svg-text-output-panel {
+            height: 92px;
+            padding: 6px;
+            background: #0b0d12;
+            border-top: 1px solid #262b36;
+        }
+        #svg-output {
+            width: 100%;
+            height: 100%;
+            background: #11151d;
+            color: #cbd5e1;
+            border: 1px solid #334155;
+            border-radius: 4px;
+            font-family: Consolas, monospace;
+            font-size: 10px;
+            padding: 5px;
+            resize: none;
+        }
+        #film-strip-panel {
+            height: 130px;
+            background: #10131a;
+            border-top: 2px solid #2a3140;
+            display: flex;
+            align-items: center;
+            padding: 6px;
+            overflow-x: auto;
+            gap: 8px;
+        }
+        #film-strip-playback-container {
+            min-width: 112px;
+            height: 112px;
+            border: 1px dashed #64748b;
+            background: #181818;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        #film-strip-frames-container {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+        }
+        .film-strip-frame {
+            width: 104px;
+            height: 104px;
+            border: 1px solid #475569;
+            background: #181818;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            flex-shrink: 0;
+        }
+        .film-strip-frame.selected { border: 2px solid #38bdf8; }
+        .film-strip-frame span {
+            position: absolute;
+            top: 2px;
+            left: 4px;
+            font-size: 10px;
+            color: #94a3b8;
+        }
+        #status-msg {
+            font-size: 11px;
+            color: #34d399;
+            text-align: center;
+            min-height: 14px;
+        }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+    <div id="app-container">
+        <div id="main-content-area">
+            <div id="top-view-container">
+                <div id="panel-3d" class="view-panel">
+                    <h3>3D Wireframe Apache (Drag to Orbit)</h3>
+                    <canvas id="view3dCanvas"></canvas>
+                </div>
+                <div id="panel-2d-svg-render" class="view-panel">
+                    <h3>2D SVG Export Preview</h3>
+                    <canvas id="currentSvgRenderCanvas"></canvas>
+                </div>
+            </div>
+            <div id="svg-text-output-panel">
+                <textarea id="svg-output" readonly placeholder="Generated SVG markup appears here..."></textarea>
+            </div>
+        </div>
+
+        <div id="controls-sidebar">
+            <div class="button-group">
+                <span>View Presets (Choplifter)</span>
+                <div class="row">
+                    <button class="control-button" data-preset="right">Right</button>
+                    <button class="control-button" data-preset="front-right">3/4 Right</button>
+                    <button class="control-button" data-preset="front">Front</button>
+                    <button class="control-button" data-preset="front-left">3/4 Left</button>
+                    <button class="control-button" data-preset="left">Left</button>
+                    <button class="control-button" data-preset="reset">Reset</button>
+                </div>
+            </div>
+
+            <div class="button-group">
+                <span>Helicopter Controls</span>
+                <div class="row">
+                    <button id="yaw-left" class="control-button">Yaw Left</button>
+                    <button id="yaw-right" class="control-button">Yaw Right</button>
+                </div>
+                <div class="row">
+                    <button id="pitch-up" class="control-button">Pitch Up</button>
+                    <button id="pitch-down" class="control-button">Pitch Down</button>
+                </div>
+                <div class="row">
+                    <button id="roll-left" class="control-button">Roll Left</button>
+                    <button id="roll-right" class="control-button">Roll Right</button>
+                </div>
+                <div class="row">
+                    <button id="zoom-in" class="control-button">Zoom In</button>
+                    <button id="zoom-out" class="control-button">Zoom Out</button>
+                </div>
+            </div>
+
+            <div class="button-group">
+                <span>Rotor Animation</span>
+                <div class="row">
+                    <button id="toggle-animation" class="control-button">Pause Rotors</button>
+                    <button id="step-animation" class="control-button hidden">Step Rotors</button>
+                </div>
+            </div>
+
+            <div class="button-group">
+                <span>SVG Generation</span>
+                <div class="row">
+                    <button id="svg-full" class="control-button accent">SVG (Full)</button>
+                    <button id="svg-depth" class="control-button">SVG (Depth)</button>
+                </div>
+                <div class="row">
+                    <button id="svg-simplified" class="control-button">SVG (Simplified)</button>
+                    <button id="export-svg-text" class="control-button">Download SVG</button>
+                </div>
+            </div>
+
+            <div class="button-group">
+                <span>2D Animation Film Strip</span>
+                <div class="row">
+                    <button id="add-animation-frame" class="control-button full-width">Add Current SVG Frame</button>
+                </div>
+                <div class="row">
+                    <input type="file" id="import-anim" accept=".json" class="hidden">
+                    <label for="import-anim" class="file-label">Load JSON</label>
+                    <button id="export-anim" class="control-button">Save JSON</button>
+                </div>
+                <div class="row" style="align-items:center;">
+                    <label for="animation-delay" style="font-size:11px;">Delay (ms):</label>
+                    <input type="number" id="animation-delay" value="250" min="50" step="50">
+                </div>
+                <div class="row">
+                    <button id="toggle-main-2d-animation" class="control-button full-width">Play Strip in 2D View</button>
+                </div>
+            </div>
+
+            <div id="status-msg"></div>
+            <a href="index.html" class="control-button full-width" style="background:#065f46;border-color:#10b981;">← Back to Choplifter Game</a>
+        </div>
+    </div>
+
+    <div id="film-strip-panel">
+        <div id="film-strip-playback-container">
+            <canvas id="filmStripPlaybackCanvas" width="106" height="106"></canvas>
+        </div>
+        <div id="film-strip-frames-container"></div>
+    </div>
+
+    <script type="module">
+        import {
+            projectApacheWireframe,
+            generateApacheSVG,
+            getTargetYawForOrientation
+        } from './apache-model.js';
+
+        const view3dCanvas = document.getElementById('view3dCanvas');
+        const ctx3d = view3dCanvas.getContext('2d');
+        const svgCanvas = document.getElementById('currentSvgRenderCanvas');
+        const ctxSvg = svgCanvas.getContext('2d');
+        const playbackCanvas = document.getElementById('filmStripPlaybackCanvas');
+        const ctxPlayback = playbackCanvas.getContext('2d');
+        const svgOutput = document.getElementById('svg-output');
+        const statusMsg = document.getElementById('status-msg');
+
+        const state = {
+            yaw: -0.35,
+            pitch: 0.0,
+            roll: 0.0,
+            scale: 22,
+            mainRotorAngle: 0,
+            tailRotorAngle: 0,
+            playingRotors: true,
+            frames: [],
+            playbackIdx: 0,
+            playingMain2D: false,
+            main2DIdx: 0,
+            lastPlaybackTick: 0,
+            lastMain2DTick: 0
+        };
+        window.__apacheModeler = state;
+
+        function showStatus(msg) {
+            statusMsg.textContent = msg;
+        }
+
+        function resizeCanvases() {
+            const p3 = document.getElementById('panel-3d');
+            const p2 = document.getElementById('panel-2d-svg-render');
+            view3dCanvas.width = Math.max(240, p3.clientWidth);
+            view3dCanvas.height = Math.max(200, p3.clientHeight);
+            svgCanvas.width = Math.max(240, p2.clientWidth);
+            svgCanvas.height = Math.max(200, p2.clientHeight);
+            if (svgOutput.value) renderSvgToCanvas(svgOutput.value, ctxSvg, svgCanvas.width, svgCanvas.height);
+        }
+
+        function parseSvgLines(svgString) {
+            const lines = [];
+            const re = /<line\s+x1="([^"]+)"\s+y1="([^"]+)"\s+x2="([^"]+)"\s+y2="([^"]+)"\s+stroke="([^"]+)"\s+stroke-opacity="([^"]+)"/g;
+            let m;
+            while ((m = re.exec(svgString)) !== null) {
+                lines.push({
+                    x1: parseFloat(m[1]), y1: parseFloat(m[2]),
+                    x2: parseFloat(m[3]), y2: parseFloat(m[4]),
+                    color: m[5], opacity: parseFloat(m[6])
+                });
+            }
+            const wm = /width="([^"]+)"/.exec(svgString);
+            const hm = /height="([^"]+)"/.exec(svgString);
+            return {
+                lines,
+                w: wm ? parseFloat(wm[1]) : 500,
+                h: hm ? parseFloat(hm[1]) : 320
+            };
+        }
+
+        function renderSvgToCanvas(svgString, ctx, w, h) {
+            ctx.fillStyle = '#101010';
+            ctx.fillRect(0, 0, w, h);
+            const parsed = parseSvgLines(svgString);
+            const ratio = Math.min(w / parsed.w, h / parsed.h);
+            const ox = (w - parsed.w * ratio) * 0.5;
+            const oy = (h - parsed.h * ratio) * 0.5;
+            ctx.lineWidth = Math.max(1, ratio * 1.1);
+            for (const l of parsed.lines) {
+                ctx.strokeStyle = l.color;
+                ctx.globalAlpha = l.opacity;
+                ctx.beginPath();
+                ctx.moveTo(ox + l.x1 * ratio, oy + l.y1 * ratio);
+                ctx.lineTo(ox + l.x2 * ratio, oy + l.y2 * ratio);
+                ctx.stroke();
+            }
+            ctx.globalAlpha = 1;
+        }
+
+        function draw3DView() {
+            const w = view3dCanvas.width;
+            const h = view3dCanvas.height;
+            ctx3d.fillStyle = '#101010';
+            ctx3d.fillRect(0, 0, w, h);
+
+            // Subtle reference crosshair
+            ctx3d.strokeStyle = '#1f2937';
+            ctx3d.lineWidth = 1;
+            ctx3d.beginPath();
+            ctx3d.moveTo(0, h / 2); ctx3d.lineTo(w, h / 2);
+            ctx3d.moveTo(w / 2, 0); ctx3d.lineTo(w / 2, h);
+            ctx3d.stroke();
+
+            const segs = projectApacheWireframe({
+                yaw: state.yaw,
+                pitch: state.pitch,
+                roll: state.roll,
+                mainRotorAngle: state.mainRotorAngle,
+                tailRotorAngle: state.tailRotorAngle,
+                centerX: w / 2,
+                centerY: h / 2,
+                scale: state.scale,
+                cameraDistance: 24,
+                cameraElevation: 0.24
+            });
+
+            for (const seg of segs) {
+                ctx3d.strokeStyle = seg.detail ? '#ff6347' : '#ff4500';
+                ctx3d.lineWidth = seg.part === 'mainRotor' ? 1.5 : 1.2;
+                ctx3d.beginPath();
+                ctx3d.moveTo(seg.x1, seg.y1);
+                ctx3d.lineTo(seg.x2, seg.y2);
+                ctx3d.stroke();
+            }
+        }
+
+        function captureCurrentSVG(opts = {}) {
+            const svg = generateApacheSVG({
+                width: Math.max(300, svgCanvas.width),
+                height: Math.max(220, svgCanvas.height),
+                yaw: state.yaw,
+                pitch: state.pitch,
+                roll: state.roll,
+                mainRotorAngle: state.mainRotorAngle,
+                tailRotorAngle: state.tailRotorAngle,
+                scale: state.scale,
+                applyDepthEffect: Boolean(opts.applyDepthEffect),
+                applyHeuristics: Boolean(opts.applyHeuristics)
+            });
+            svgOutput.value = svg;
+            renderSvgToCanvas(svg, ctxSvg, svgCanvas.width, svgCanvas.height);
+            return svg;
+        }
+
+        function renderFilmStrip() {
+            const container = document.getElementById('film-strip-frames-container');
+            container.innerHTML = '';
+            state.frames.forEach((f, idx) => {
+                const div = document.createElement('div');
+                div.className = 'film-strip-frame';
+                div.innerHTML = `<span>#${idx + 1}</span>`;
+                const c = document.createElement('canvas');
+                c.width = 96;
+                c.height = 96;
+                div.appendChild(c);
+                renderSvgToCanvas(f.svgString, c.getContext('2d'), 96, 96);
+                div.addEventListener('click', () => {
+                    svgOutput.value = f.svgString;
+                    renderSvgToCanvas(f.svgString, ctxSvg, svgCanvas.width, svgCanvas.height);
+                    document.querySelectorAll('.film-strip-frame.selected').forEach(el => el.classList.remove('selected'));
+                    div.classList.add('selected');
+                });
+                container.appendChild(div);
+            });
+        }
+
+        function getDelayMs() {
+            const v = parseInt(document.getElementById('animation-delay').value, 10);
+            return Number.isFinite(v) && v >= 50 ? v : 250;
+        }
+
+        // Orbit drag on 3D view
+        let dragging = false, lastX = 0, lastY = 0;
+        view3dCanvas.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
+        window.addEventListener('pointerup', () => { dragging = false; });
+        window.addEventListener('pointermove', (e) => {
+            if (!dragging) return;
+            state.yaw += (e.clientX - lastX) * 0.012;
+            state.pitch = Math.max(-1.2, Math.min(1.2, state.pitch + (e.clientY - lastY) * 0.01));
+            lastX = e.clientX;
+            lastY = e.clientY;
+        });
+
+        // Presets & Controls
+        document.querySelectorAll('[data-preset]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const p = btn.dataset.preset;
+                if (p === 'right') { state.yaw = getTargetYawForOrientation(0); state.pitch = 0; state.roll = 0; }
+                else if (p === 'front-right') { state.yaw = getTargetYawForOrientation(10); state.pitch = 0; state.roll = 0; }
+                else if (p === 'front') { state.yaw = getTargetYawForOrientation(2); state.pitch = 0; state.roll = 0; }
+                else if (p === 'front-left') { state.yaw = getTargetYawForOrientation(11); state.pitch = 0; state.roll = 0; }
+                else if (p === 'left') { state.yaw = getTargetYawForOrientation(1); state.pitch = 0; state.roll = 0; }
+                else { state.yaw = -0.35; state.pitch = 0; state.roll = 0; state.scale = 22; }
+                captureCurrentSVG();
+            });
+        });
+
+        const STEP = 0.15;
+        document.getElementById('yaw-left').addEventListener('click', () => { state.yaw -= STEP; });
+        document.getElementById('yaw-right').addEventListener('click', () => { state.yaw += STEP; });
+        document.getElementById('pitch-up').addEventListener('click', () => { state.pitch += STEP; });
+        document.getElementById('pitch-down').addEventListener('click', () => { state.pitch -= STEP; });
+        document.getElementById('roll-left').addEventListener('click', () => { state.roll -= STEP; });
+        document.getElementById('roll-right').addEventListener('click', () => { state.roll += STEP; });
+        document.getElementById('zoom-in').addEventListener('click', () => { state.scale = Math.min(48, state.scale + 3); });
+        document.getElementById('zoom-out').addEventListener('click', () => { state.scale = Math.max(8, state.scale - 3); });
+
+        document.getElementById('toggle-animation').addEventListener('click', (e) => {
+            state.playingRotors = !state.playingRotors;
+            e.target.textContent = state.playingRotors ? 'Pause Rotors' : 'Play Rotors';
+            document.getElementById('step-animation').classList.toggle('hidden', state.playingRotors);
+        });
+        document.getElementById('step-animation').addEventListener('click', () => {
+            state.mainRotorAngle += 0.28;
+            state.tailRotorAngle += 0.45;
+        });
+
+        document.getElementById('svg-full').addEventListener('click', () => { captureCurrentSVG(); showStatus('Generated Full SVG'); });
+        document.getElementById('svg-depth').addEventListener('click', () => { captureCurrentSVG({ applyDepthEffect: true }); showStatus('Generated Depth SVG'); });
+        document.getElementById('svg-simplified').addEventListener('click', () => { captureCurrentSVG({ applyHeuristics: true }); showStatus('Generated Simplified SVG'); });
+
+        document.getElementById('export-svg-text').addEventListener('click', () => {
+            const svg = svgOutput.value || captureCurrentSVG();
+            const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = 'apache_wireframe.svg'; a.click();
+            URL.revokeObjectURL(url);
+            showStatus('Downloaded apache_wireframe.svg');
+        });
+
+        document.getElementById('add-animation-frame').addEventListener('click', () => {
+            const svgString = svgOutput.value || captureCurrentSVG();
+            state.frames.push({ id: `frame-${Date.now()}-${state.frames.length}`, svgString });
+            renderFilmStrip();
+            showStatus(`Added frame #${state.frames.length}`);
+        });
+
+        document.getElementById('toggle-main-2d-animation').addEventListener('click', (e) => {
+            if (state.frames.length === 0) { showStatus('Add at least 1 frame first.'); return; }
+            state.playingMain2D = !state.playingMain2D;
+            e.target.textContent = state.playingMain2D ? 'Pause 2D Playback' : 'Play Strip in 2D View';
+        });
+
+        document.getElementById('export-anim').addEventListener('click', () => {
+            if (state.frames.length === 0) { showStatus('No frames to export.'); return; }
+            const blob = new Blob([JSON.stringify(state.frames, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = 'apache_animation.json'; a.click();
+            URL.revokeObjectURL(url);
+            showStatus(`Exported ${state.frames.length} frames`);
+        });
+
+        document.getElementById('import-anim').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                try {
+                    const parsed = JSON.parse(ev.target.result);
+                    if (Array.isArray(parsed) && parsed.every(f => typeof f.svgString === 'string')) {
+                        state.frames = parsed;
+                        state.playbackIdx = 0;
+                        renderFilmStrip();
+                        showStatus(`Loaded ${parsed.length} frames`);
+                    } else {
+                        showStatus('Invalid animation JSON');
+                    }
+                } catch {
+                    showStatus('Failed to parse JSON');
+                }
+            };
+            reader.readAsText(file);
+            e.target.value = '';
+        });
+
+        window.addEventListener('resize', resizeCanvases);
+        window.addEventListener('keydown', (e) => {
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) e.preventDefault();
+            if (e.key === 'ArrowLeft') state.yaw -= STEP;
+            else if (e.key === 'ArrowRight') state.yaw += STEP;
+            else if (e.key === 'ArrowUp') state.pitch += STEP;
+            else if (e.key === 'ArrowDown') state.pitch -= STEP;
+        });
+
+        function loop(now) {
+            if (state.playingRotors) {
+                state.mainRotorAngle += 0.14;
+                state.tailRotorAngle += 0.28;
+            }
+            draw3DView();
+
+            const delay = getDelayMs();
+            if (state.frames.length > 0 && now - state.lastPlaybackTick >= delay) {
+                state.lastPlaybackTick = now;
+                const f = state.frames[state.playbackIdx % state.frames.length];
+                renderSvgToCanvas(f.svgString, ctxPlayback, playbackCanvas.width, playbackCanvas.height);
+                state.playbackIdx = (state.playbackIdx + 1) % state.frames.length;
+            } else if (state.frames.length === 0) {
+                ctxPlayback.fillStyle = '#181818';
+                ctxPlayback.fillRect(0, 0, playbackCanvas.width, playbackCanvas.height);
+                ctxPlayback.fillStyle = '#64748b';
+                ctxPlayback.font = '11px sans-serif';
+                ctxPlayback.textAlign = 'center';
+                ctxPlayback.fillText('No Frames', playbackCanvas.width / 2, playbackCanvas.height / 2);
+            }
+
+            if (state.playingMain2D && state.frames.length > 0 && now - state.lastMain2DTick >= delay) {
+                state.lastMain2DTick = now;
+                const f = state.frames[state.main2DIdx % state.frames.length];
+                renderSvgToCanvas(f.svgString, ctxSvg, svgCanvas.width, svgCanvas.height);
+                svgOutput.value = f.svgString;
+                state.main2DIdx = (state.main2DIdx + 1) % state.frames.length;
+            }
+
+            requestAnimationFrame(loop);
+        }
+
+        resizeCanvases();
+        captureCurrentSVG();
+        requestAnimationFrame(loop);
+    </script>
+</body>
+</html>

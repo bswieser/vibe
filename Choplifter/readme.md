@@ -5,7 +5,11 @@ Run the root development server from the repository root:
 ```bash
 python server.py
 ```
-Open **http://127.0.0.1:8080/Choplifter/** (or select **Choplifter** from `vibe.htm`).
+Open **http://127.0.0.1:8080/Choplifter/** (or select **Wireframe Choplifter** from `vibe.htm`).
+
+To open the companion **3D Apache Modeler & SVG Animation Studio**, visit **http://127.0.0.1:8080/Choplifter/modeler.html**, click the **3D Apache Modeler ↗** button in the game HUD, or select **3D Apache Modeler** from `vibe.htm`.
+
+For the separate 3D chase-camera helicopter game, see **Choplifter 3D** (`../Choplifter3D/`).
 
 ## Controls
 - **Arrow Keys** (or on-screen **Up / Down / Left / Right** buttons): Fly with realistic helicopter thrust and momentum.
