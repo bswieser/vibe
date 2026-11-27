@@ -58,7 +58,7 @@ Comprehensive code-level done-ness inspection across all **35 active games and t
 | **Choplifter** | Game + Tool | No | 60Hz-locked RAF (2×+ speed on 120/144Hz), no Pause/Start/High Score/SFX, unshown `tanksDestroyed`/KIA, touch button events | [Choplifter/todo.md](Choplifter/todo.md) |
 | **CoptsnRobbers** | Game + Tool | No | Magnet pulls items into walls, no canvas Win/Loss/Next Level overlay, Level 3 unused Stars, Level 2/3 minimap coords | [CoptsnRobbers/todo.md](CoptsnRobbers/todo.md) |
 | **Bernio** | Tool | No | Dragging resized group resets scale matrix, grouped children detach from lines, curved `<path>` breaks on drag/JSON, no Clear UI | [Bernio/todo.md](Bernio/todo.md) |
-| **Sabotage** | Game | No | **Landed paratroopers unshootable** (turret `y=555` clamped `[-π, 0]` vs troopers `y=575`), wave bonus off-by-one, dev UI exposed | [Sabotage/todo.md](Sabotage/todo.md) |
+| **Sabotage** | Game | No | Wave bonus off-by-one, dead landed-trooper decrement branch (landed troopers intentionally unshootable), dev UI exposed, silent | [Sabotage/todo.md](Sabotage/todo.md) |
 | **trumpman** | Game | No | **Level 3 seals 2 Cops in walled boxes** (no `JAIL_DOOR`), only 3/4 Cops spawn, Level 2 jail wall gap, `spec.md` Tax Collector mismatch | [trumpman/todo.md](trumpman/todo.md) |
 | **CityChase** | Game | No | Mutual-deadlock soft-lock when all remaining neutral cities are walled off, silent `aiTrapped`, no Pause/Retry/High Score/SFX | [CityChase/todo.md](CityChase/todo.md) |
 | **DART** | Game | No | 60Hz-locked RAF (2×+ speed on 120/144Hz), viewport-only orbital capture check, silent, no Pause/Start/High Score | [DART/todo.md](DART/todo.md) |
@@ -85,7 +85,7 @@ Comprehensive code-level done-ness inspection across all **35 active games and t
 1. **60Hz-Locked `requestAnimationFrame` Loops (runs 2×–2.4× too fast on 120Hz/144Hz monitors)**
    - Affected: `Choplifter`, `Choplifter3D`, `DART`, `Gorgon`, `SpaceEggs` (plus `BilesToad` stuck at 10 Hz `setInterval`).
 2. **High-Severity Functional Bugs Ready for Immediate Fixes (No Spec Needed)**
-   - `Sabotage`: Landed paratroopers mathematically unshootable; wave bonus off-by-one.
+   - `Sabotage`: Wave bonus off-by-one (note: landed paratroopers being unshootable is intentional classic *Sabotage* design).
    - `trumpman`: Level 3 traps 2 Cops inside sealed walls; Level 2 missing jail wall; 4th Cop missing.
    - `Firebug`: `"Play Again?"` button doesn't restart the game.
    - `Trebuchet`: `autoScaleParams()` starts arm 9+ ft underground; infinite RAF loop on failed release.

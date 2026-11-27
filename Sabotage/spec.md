@@ -20,7 +20,7 @@
   - Dropped by helicopters (`Wave 1`: 3 helicopters; `Wave N`: `2 + floor(N * 1.2)`).
   - Shooting the canopy switches state to `falling_no_parachute` (`4×` vertical speed) resulting in a fatal ground splat.
   - Landing on the turret platform squashes the paratrooper harmlessly.
-  - Landing to the left or right increments `landedCounts.left` / `landedCounts.right`; troopers run toward the turret base and punch/kick it. Shooting a landed trooper decrements that side's count.
+  - Landing to the left or right increments `landedCounts.left` / `landedCounts.right`; troopers run toward the turret base and punch/kick it. By design (faithful to classic *Sabotage*), once a paratrooper lands safely on the ground below the turret's firing arc (`[-π, 0]`), they cannot be shot.
 - **Jet Planes & Bombs**:
   - Introduced automatically at `Wave 5+` (`1 + floor((wave - 4) / 2)` planes per wave) or spawned on demand with `J`.
   - Drop bombs (`4` px/frame) toward the ground.
