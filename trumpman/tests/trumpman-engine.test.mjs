@@ -9,7 +9,8 @@ import {
     TILE,
     TILE_SIZE,
     GAME_STATE,
-    MAZE_LEVELS
+    MAZE_LEVELS,
+    sweptCirclesOverlap
 } from '../trumpman-engine.js';
 
 let passed = 0;
@@ -121,6 +122,79 @@ test('Double collision in same frame only deducts 1 life (bug fix)', () => {
     eng.checkCollisions();
     assert.equal(eng.lives, 2, 'Should lose exactly 1 life even if 2 cops overlap on same tick');
     assert.equal(eng.gameState, GAME_STATE.LIFE_LOST_ANIM);
+});
+
+test('High-speed head-on pass-through is caught by continuous swept-circle collision', () => {
+    // Two entities rushing head-on that jump completely past each other in one lag frame
+    assert.equal(
+        sweptCirclesOverlap(0, 14, 42, 14, TILE_SIZE * 0.7, 42, 14, 0, 14, TILE_SIZE * 0.75),
+        true,
+        'Swept circles crossing head-on must collide'
+    );
+
+    const eng = new TrumpmanEngine({ seed: 23 });
+    eng.startNewGame({ skipCountdown: true });
+    eng.setSpeedMultiplier(3.0);
+
+    // Place Trumpman at (3,3) moving right and a Cop at (4,3) moving left toward each other
+    const pTm = eng.getCenteredPixelCoords(3, 3);
+    const pCop = eng.getCenteredPixelCoords(4, 3);
+    eng.trumpman.x = 3; eng.trumpman.y = 3;
+    eng.trumpman.pixelX = pTm.pixelX; eng.trumpman.pixelY = pTm.pixelY;
+    eng.trumpman.targetGridX = 4; eng.trumpman.targetGridY = 3;
+    eng.trumpman.isMovingBetweenTiles = true;
+
+    const cop = eng.cops[0];
+    cop.state = 'NORMAL';
+    cop.speed = 2.5;
+    cop.x = 4; cop.y = 3;
+    cop.pixelX = pCop.pixelX; cop.pixelY = pCop.pixelY;
+    cop.targetGridX = 3; cop.targetGridY = 3;
+    cop.isMovingBetweenTiles = true;
+
+    // Single 100ms lag frame at 3x speed (21px each = 42px closing, would tunnel with discrete check)
+    eng.step(100);
+    assert.equal(eng.gameState, GAME_STATE.LIFE_LOST_ANIM, 'Head-on crossing at 3x speed must trigger collision');
+    assert.equal(eng.lives, 2);
+});
+
+test('Exiting-jail cop/Tax Collector collides immediately upon entering playable corridor', () => {
+    const eng = new TrumpmanEngine({ seed: 24 });
+    eng.startNewGame({ skipCountdown: true });
+
+    // Corridor tile (9,3) directly outside jail door (9,4) on Level 1
+    const corridor = eng.getCenteredPixelCoords(9, 3);
+    eng.trumpman.x = 9; eng.trumpman.y = 3;
+    eng.trumpman.pixelX = corridor.pixelX; eng.trumpman.pixelY = corridor.pixelY;
+
+    const cop = eng.cops[0];
+    cop.state = 'EXITING_JAIL';
+    cop.x = 9; cop.y = 4;
+    cop.targetGridX = 9; cop.targetGridY = 3;
+    cop.isMovingBetweenTiles = true;
+    // Pixel position has stepped into corridor tile (9,3) before reaching its center
+    cop.pixelX = corridor.pixelX;
+    cop.pixelY = 3 * TILE_SIZE + TILE_SIZE - 2;
+
+    eng.checkCollisions();
+    assert.equal(eng.gameState, GAME_STATE.LIFE_LOST_ANIM, 'Exiting cop in corridor must collide with Trumpman');
+});
+
+test('Tax Collector catches Trumpman even while Burger Power-Up is active (no ghost pass-through)', () => {
+    const eng = new TrumpmanEngine({ seed: 25 });
+    eng.startNewGame({ skipCountdown: true });
+    eng.activatePowerUp();
+    assert.equal(eng.trumpman.isPoweredUp, true);
+
+    eng.spawnTaxCollector();
+    eng.taxCollector.isActive = true;
+    eng.taxCollector.state = 'ACTIVE_RANDOM';
+    eng.taxCollector.pixelX = eng.trumpman.pixelX;
+    eng.taxCollector.pixelY = eng.trumpman.pixelY;
+
+    eng.checkCollisions();
+    assert.equal(eng.gameState, GAME_STATE.LIFE_LOST_ANIM);
+    assert.equal(eng.message.text, 'TAXED!');
 });
 
 test('Supreme Court Intervention eliminates active Tax Collector (+500) and Cops (+100) then adjourns', () => {

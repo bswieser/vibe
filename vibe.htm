@@ -295,6 +295,12 @@
         gameFrame.onload = function() {
             spinner.style.display = 'none';
             gameFrame.style.visibility = 'visible';
+            if (currentGamePath) {
+                try {
+                    gameFrame.contentWindow.focus();
+                } catch (_) {}
+                gameFrameContainer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
         };
 
         // Event listener for the "Open in New Tab" button

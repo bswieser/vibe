@@ -163,6 +163,28 @@ export function circlesOverlap(x1, y1, s1, x2, y2, s2, scale = K_COLLISION_SCALE
     return (dx * dx + dy * dy) <= (r * r);
 }
 
+/**
+ * Continuous swept-circle collision test over t in [0, 1] for two linearly moving entities.
+ * Prevents high-speed or lag-frame head-on tunneling.
+ */
+export function sweptCirclesOverlap(ax0, ay0, ax1, ay1, sA, bx0, by0, bx1, by1, sB, scale = K_COLLISION_SCALE) {
+    const dx0 = ax0 - bx0;
+    const dy0 = ay0 - by0;
+    const dvx = (ax1 - ax0) - (bx1 - bx0);
+    const dvy = (ay1 - ay0) - (by1 - by0);
+    const r = ((sA / 2) + (sB / 2)) * scale;
+    const rSq = r * r;
+
+    const a = dvx * dvx + dvy * dvy;
+    let t = 0;
+    if (a > 1e-9) {
+        t = Math.max(0, Math.min(1, -(dx0 * dvx + dy0 * dvy) / a));
+    }
+    const cx = dx0 + dvx * t;
+    const cy = dy0 + dvy * t;
+    return (cx * cx + cy * cy) <= rSq;
+}
+
 export class TrumpmanEngine {
     constructor({ seed = null, highScore = 0 } = {}) {
         this.seed = seed;
@@ -631,7 +653,20 @@ export class TrumpmanEngine {
         }
     }
 
+    snapshotMotionOrigin(entity) {
+        if (!entity) return;
+        entity._prevPixelX = entity.pixelX;
+        entity._prevPixelY = entity.pixelY;
+        entity._prevTileX = entity.x;
+        entity._prevTileY = entity.y;
+        entity._wrappedThisTick = false;
+    }
+
     updateGameplay(effectiveDt) {
+        this.snapshotMotionOrigin(this.trumpman);
+        for (const cop of this.cops) this.snapshotMotionOrigin(cop);
+        this.snapshotMotionOrigin(this.taxCollector);
+
         if (!this.trumpman.isMovingBetweenTiles) {
             this.decideNextGridMoveTrumpman();
         }
@@ -863,6 +898,7 @@ export class TrumpmanEngine {
             entity.pixelY = c.pixelY;
             entity.targetGridX = entity.x;
             entity.targetGridY = entity.y;
+            entity._wrappedThisTick = true;
         }
 
         entity.isMovingBetweenTiles = false;
@@ -1257,30 +1293,75 @@ export class TrumpmanEngine {
         }
     }
 
+    isEntityOutsideJail(entity) {
+        const gx = Math.floor(entity.pixelX / TILE_SIZE);
+        const gy = Math.floor(entity.pixelY / TILE_SIZE);
+        return !this.isJailTile(gx, gy);
+    }
+
+    entitiesCollide(a, b) {
+        // Endpoint overlap check (handles direct placement in tests and normal ticks)
+        if (circlesOverlap(a.pixelX, a.pixelY, a.size, b.pixelX, b.pixelY, b.size)) {
+            return true;
+        }
+
+        const ax0 = a._prevPixelX ?? a.pixelX;
+        const ay0 = a._prevPixelY ?? a.pixelY;
+        const bx0 = b._prevPixelX ?? b.pixelX;
+        const by0 = b._prevPixelY ?? b.pixelY;
+
+        // Continuous swept-circle collision prevents head-on tunneling at high speeds or lag frames
+        if (!a._wrappedThisTick && !b._wrappedThisTick) {
+            const aJump = Math.hypot(a.pixelX - ax0, a.pixelY - ay0);
+            const bJump = Math.hypot(b.pixelX - bx0, b.pixelY - by0);
+            if (aJump <= TILE_SIZE * 2 && bJump <= TILE_SIZE * 2) {
+                if (sweptCirclesOverlap(ax0, ay0, a.pixelX, a.pixelY, a.size, bx0, by0, b.pixelX, b.pixelY, b.size)) {
+                    return true;
+                }
+            }
+        } else if (a._wrappedThisTick && b._wrappedThisTick && (a._prevTileY === b._prevTileY || a._prevTileX === b._prevTileX)) {
+            // Both entities crossed the same warp edge in opposite directions
+            if (a._prevTileX === b.x && a._prevTileY === b.y && b._prevTileX === a.x && b._prevTileY === a.y) {
+                return true;
+            }
+        }
+
+        // Grid tile-swap fallback (prevents swapping adjacent tiles in one step)
+        if (a._prevTileX !== undefined && b._prevTileX !== undefined) {
+            if (a._prevTileX === b.x && a._prevTileY === b.y && b._prevTileX === a.x && b._prevTileY === a.y) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     checkCollisions() {
         const courtProtected = this.gameState === GAME_STATE.SUPREME_COURT;
         // 1. Trumpman vs Cops
         for (const cop of this.cops) {
             if (cop.state === 'EATEN' || cop.state === 'IN_JAIL' || cop.state === 'BEING_JUDGED') continue;
-            if (circlesOverlap(this.trumpman.pixelX, this.trumpman.pixelY, this.trumpman.size, cop.pixelX, cop.pixelY, cop.size)) {
+            if (cop.state === 'EXITING_JAIL' && !this.isEntityOutsideJail(cop)) continue;
+
+            if (this.entitiesCollide(this.trumpman, cop)) {
                 if (this.trumpman.isPoweredUp && cop.state === 'FRIGHTENED') {
                     this.addScore(200);
                     cop.state = 'EATEN';
                     cop.isEaten = true;
                     cop.pheromoneTrail = [];
-                } else if (!courtProtected && !this.trumpman.isInvulnerable && cop.state !== 'FRIGHTENED' && cop.state !== 'EXITING_JAIL') {
+                } else if (!courtProtected && !this.trumpman.isInvulnerable && cop.state !== 'FRIGHTENED') {
                     this.handleLifeLost();
                     return; // Prevent double life loss in the same tick
                 }
             }
         }
 
-        // 2. Trumpman vs Tax Collector
-        if (this.taxCollector && this.taxCollector.isActive && this.taxCollector.state !== 'BEING_JUDGED') {
-            if (!courtProtected && !this.trumpman.isInvulnerable && !this.trumpman.isPoweredUp &&
-                circlesOverlap(this.trumpman.pixelX, this.trumpman.pixelY, this.trumpman.size, this.taxCollector.pixelX, this.taxCollector.pixelY, this.taxCollector.size)) {
+        // 2. Trumpman vs Tax Collector (immune to Burger power-up; only Supreme Court or respawn invulnerability protects)
+        if (this.taxCollector && this.taxCollector.state !== 'IN_JAIL' && this.taxCollector.state !== 'BEING_JUDGED') {
+            const tcOutsideJail = this.taxCollector.isActive || this.isEntityOutsideJail(this.taxCollector);
+            if (tcOutsideJail && !courtProtected && !this.trumpman.isInvulnerable &&
+                this.entitiesCollide(this.trumpman, this.taxCollector)) {
                 this.taxCollector.pauseTimer = TAX_COLLECTOR_PAUSE_DURATION;
-                this.handleLifeLost();
+                this.handleLifeLost('TAXED!');
                 return;
             }
         }
@@ -1342,7 +1423,7 @@ export class TrumpmanEngine {
         }
     }
 
-    handleLifeLost() {
+    handleLifeLost(reasonLabel = 'CAUGHT!') {
         this.lives--;
         this.gameState = GAME_STATE.LIFE_LOST_ANIM;
         this.caughtAnimationTimer = CAUGHT_ANIMATION_DURATION;
@@ -1350,7 +1431,7 @@ export class TrumpmanEngine {
         this.trumpman.dx = 0;
         this.trumpman.dy = 0;
         this.trumpman.isMovingBetweenTiles = false;
-        this.setMessage(this.lives <= 0 ? 'GAME OVER!' : 'CAUGHT!', 0);
+        this.setMessage(this.lives <= 0 ? 'GAME OVER!' : reasonLabel, 0);
     }
 
     handleLifeLostEnd() {
