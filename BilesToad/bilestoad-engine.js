@@ -24,6 +24,48 @@ export const PLAYER_START_RADIUS = 200;
 export const AI_MIN_SEPARATION_DISTANCE = 70;
 export const AI_AVOIDANCE_COOLDOWN_FRAMES = 15;
 export const AI_FLEE_HP_THRESHOLD = 0.50;
+export const FIGHTER_BODY_RADIUS_FACTOR = 0.45;
+
+export const AI_DIFFICULTY_PROFILES = Object.freeze({
+    easy: Object.freeze({
+        facingTolerance: 20,
+        attackCycleFrames: 48,
+        windupFrames: 12,
+        strikeFrames: 22,
+        fleeHpThreshold: 0.55,
+        shieldEngageDist: 145,
+        shieldDeadzone: 16,
+        moveWhileSwinging: false,
+        retargetChance: 0.03
+    }),
+    normal: Object.freeze({
+        facingTolerance: 14,
+        attackCycleFrames: 36,
+        windupFrames: 9,
+        strikeFrames: 18,
+        fleeHpThreshold: 0.45,
+        shieldEngageDist: 200,
+        shieldDeadzone: 10,
+        moveWhileSwinging: false,
+        retargetChance: 0.05
+    }),
+    hard: Object.freeze({
+        facingTolerance: 8,
+        attackCycleFrames: 24,
+        windupFrames: 6,
+        strikeFrames: 14,
+        fleeHpThreshold: 0.30,
+        shieldEngageDist: 250,
+        shieldDeadzone: 5,
+        moveWhileSwinging: true,
+        retargetChance: 0.08
+    })
+});
+
+export function getAiDifficultyProfile(difficulty = 'normal') {
+    const key = typeof difficulty === 'string' ? difficulty.toLowerCase() : 'normal';
+    return AI_DIFFICULTY_PROFILES[key] || AI_DIFFICULTY_PROFILES.normal;
+}
 
 export const MAP_CONFIG = Object.freeze({
     x: 475,
@@ -290,7 +332,7 @@ export class Player {
         this.walkFrame = 0;
 
         this.isAi = isAi;
-        this.aiDifficulty = difficulty;
+        this._difficulty = difficulty || 'normal';
         this.aiMode = 'idle';
         this.aiTarget = null;
         this.aiAttackFrame = 0;
@@ -309,6 +351,22 @@ export class Player {
         this.beamOutStartTime = 0;
 
         this.calculatePosition();
+    }
+
+    get difficulty() {
+        return this._difficulty;
+    }
+
+    set difficulty(value) {
+        this._difficulty = value || 'normal';
+    }
+
+    get aiDifficulty() {
+        return this._difficulty;
+    }
+
+    set aiDifficulty(value) {
+        this._difficulty = value || 'normal';
     }
 
     getPartData(partName) {
@@ -1020,8 +1078,10 @@ export function computeAIButtons(aiPlayer, allPlayers, {
         return aiButtons;
     }
 
+    const profile = getAiDifficultyProfile(aiPlayer.difficulty || aiPlayer.aiDifficulty);
+
     // Target Acquisition
-    if (!aiPlayer.aiTarget || !aiPlayer.aiTarget.isAlive || rng() < 0.05) {
+    if (!aiPlayer.aiTarget || !aiPlayer.aiTarget.isAlive || rng() < profile.retargetChance) {
         const potentialTargets = allPlayers.filter(p => p !== aiPlayer && p.isAlive);
         if (isAiAntagonistic) {
             if (potentialTargets.length > 0) {
@@ -1073,12 +1133,55 @@ export function computeAIButtons(aiPlayer, allPlayers, {
 
     const hpPercent = aiPlayer.getTotalHpPercent() / 100;
     const hasAxe = aiPlayer.rightHandData.attached;
+    const hasShield = aiPlayer.leftHandData.attached && aiPlayer.shieldData.hp > 0;
 
-    if (hpPercent > AI_FLEE_HP_THRESHOLD && hasAxe) {
+    // Active Shield Defense: raise and angle the left shield arm toward nearby incoming opponents
+    if (hasShield && distToTarget < profile.shieldEngageDist) {
+        const threatX = (currentTarget.rightHandData.attached && currentTarget.axeHead && currentTarget.axeHead.x !== undefined)
+            ? currentTarget.axeHead.x
+            : currentTarget.bodyData.x;
+        const threatY = (currentTarget.rightHandData.attached && currentTarget.axeHead && currentTarget.axeHead.y !== undefined)
+            ? currentTarget.axeHead.y
+            : currentTarget.bodyData.y;
+        const threatAngleAbsDeg = rtod(Math.atan2(threatY - aiPlayer.bodyData.y, threatX - aiPlayer.bodyData.x));
+        const forwardAbsDeg = aiPlayer.bodyData.angle - 90;
+        const relThreat = normalizeAngle(threatAngleAbsDeg - forwardAbsDeg);
+
+        // Aim upper arm forward-left, forearm across torso, and shield face directly toward threat
+        const desiredLua = clampAngleToLimits(
+            -110 + Math.max(-30, Math.min(20, relThreat * 0.5)),
+            aiPlayer.extents.leftUpperArm.limitA,
+            aiPlayer.extents.leftUpperArm.limitB
+        );
+        const desiredLla = clampAngleToLimits(
+            62 + Math.max(-30, Math.min(26, relThreat * 0.4)),
+            aiPlayer.extents.leftLowerArm.limitA,
+            aiPlayer.extents.leftLowerArm.limitB
+        );
+        const currentLlaAbs = aiPlayer.bodyData.angle + aiPlayer.leftUpperArmData.angle + aiPlayer.leftLowerArmData.angle;
+        const desiredLh = clampAngleToLimits(
+            normalizeAngle(threatAngleAbsDeg - currentLlaAbs),
+            aiPlayer.extents.leftHand.limitA,
+            aiPlayer.extents.leftHand.limitB
+        );
+
+        const dLua = normalizeAngle(desiredLua - aiPlayer.leftUpperArmData.angle);
+        const dLla = normalizeAngle(desiredLla - aiPlayer.leftLowerArmData.angle);
+        const dLh = normalizeAngle(desiredLh - aiPlayer.leftHandData.angle);
+
+        if (Math.abs(dLua) > profile.shieldDeadzone) aiButtons.leftUpperArm = Math.sign(dLua);
+        if (Math.abs(dLla) > profile.shieldDeadzone) aiButtons.leftLowerArm = Math.sign(dLla);
+        if (Math.abs(dLh) > profile.shieldDeadzone) aiButtons.leftHand = Math.sign(dLh);
+    }
+
+    if (hpPercent > profile.fleeHpThreshold && hasAxe) {
         aiPlayer.aiMode = 'attacking';
         const angleDiff = normalizeAngle(targetBodyAngleDeg - aiPlayer.bodyData.angle);
-        if (Math.abs(angleDiff) > 15) {
+        if (Math.abs(angleDiff) > profile.facingTolerance) {
             aiButtons.body = Math.sign(angleDiff);
+            if (profile.moveWhileSwinging && distToTarget > 125) {
+                aiButtons.move = 1;
+            }
         } else {
             aiButtons.body = 0;
             if (distToTarget > 120) {
@@ -1087,11 +1190,15 @@ export function computeAIButtons(aiPlayer, allPlayers, {
                 aiButtons.move = -1;
             } else {
                 aiButtons.move = 0;
-                aiPlayer.aiAttackFrame = (aiPlayer.aiAttackFrame + 1) % 40;
-                if (aiPlayer.aiAttackFrame < 10) {
+            }
+
+            if (distToTarget <= (profile.moveWhileSwinging ? 140 : 120) && distToTarget >= 70) {
+                aiPlayer.aiAttackFrame = (aiPlayer.aiAttackFrame + 1) % profile.attackCycleFrames;
+                if (aiPlayer.aiAttackFrame < profile.windupFrames) {
                     aiButtons.rightUpperArm = 1;
                     aiButtons.rightLowerArm = 1;
-                } else if (aiPlayer.aiAttackFrame < 20) {
+                    if (profile.moveWhileSwinging) aiButtons.rightHand = 1;
+                } else if (aiPlayer.aiAttackFrame < profile.strikeFrames) {
                     aiButtons.rightUpperArm = -1;
                     aiButtons.rightLowerArm = -1;
                     aiButtons.rightHand = -1;
@@ -1102,11 +1209,81 @@ export function computeAIButtons(aiPlayer, allPlayers, {
         aiPlayer.aiMode = 'fleeing';
         const fleeAngleDeg = normalizeAngle(targetBodyAngleDeg + 180);
         const angleDiff = normalizeAngle(fleeAngleDeg - aiPlayer.bodyData.angle);
-        if (Math.abs(angleDiff) > 15) aiButtons.body = Math.sign(angleDiff);
+        if (Math.abs(angleDiff) > profile.facingTolerance) aiButtons.body = Math.sign(angleDiff);
         aiButtons.move = 1;
     }
 
     return aiButtons;
+}
+
+// --- Fighter Body-to-Body Separation ---
+export function resolveFighterBodyCollisions(players, {
+    gameState = 'PLAYING',
+    exitDoor = null,
+    iterations = 2
+} = {}) {
+    let separatedCount = 0;
+    if (!players || players.length < 2) return separatedCount;
+
+    for (let iter = 0; iter < iterations; iter++) {
+        for (let i = 0; i < players.length; i++) {
+            const p1 = players[i];
+            if (!p1 || !p1.isAlive || !p1.bodyData.attached || p1.isBeamingIn || p1.isBeamingOut) continue;
+            const r1 = (p1.extents?.body?.width || 54) * FIGHTER_BODY_RADIUS_FACTOR;
+
+            for (let j = i + 1; j < players.length; j++) {
+                const p2 = players[j];
+                if (!p2 || !p2.isAlive || !p2.bodyData.attached || p2.isBeamingIn || p2.isBeamingOut) continue;
+                const r2 = (p2.extents?.body?.width || 54) * FIGHTER_BODY_RADIUS_FACTOR;
+
+                const minDist = r1 + r2;
+                const dx = p2.bodyData.x - p1.bodyData.x;
+                const dy = p2.bodyData.y - p1.bodyData.y;
+                const dist = Math.hypot(dx, dy);
+
+                if (dist < minDist) {
+                    const overlap = minDist - dist;
+                    let nx, ny;
+                    if (dist > 0.001) {
+                        nx = dx / dist;
+                        ny = dy / dist;
+                    } else {
+                        const fallbackAngle = ((i * 7 + j * 13) % 8) * (Math.PI / 4);
+                        nx = Math.cos(fallbackAngle);
+                        ny = Math.sin(fallbackAngle);
+                    }
+
+                    const push = overlap * 0.5;
+                    p1.bodyData.x -= nx * push;
+                    p1.bodyData.y -= ny * push;
+                    p2.bodyData.x += nx * push;
+                    p2.bodyData.y += ny * push;
+
+                    for (const p of [p1, p2]) {
+                        const halfW = p.extents.body.width / 2;
+                        const halfH = p.extents.body.height / 2;
+                        const allowEscape = gameState === 'ESCAPE_PHASE' && exitDoor;
+                        if (!allowEscape || exitDoor.wall !== 'left') {
+                            if (p.bodyData.x - halfW < WORLD_MIN_X) p.bodyData.x = WORLD_MIN_X + halfW;
+                        }
+                        if (!allowEscape || exitDoor.wall !== 'right') {
+                            if (p.bodyData.x + halfW > WORLD_MAX_X) p.bodyData.x = WORLD_MAX_X - halfW;
+                        }
+                        if (!allowEscape || exitDoor.wall !== 'top') {
+                            if (p.bodyData.y - halfH < WORLD_MIN_Y) p.bodyData.y = WORLD_MIN_Y + halfH;
+                        }
+                        if (!allowEscape || exitDoor.wall !== 'bottom') {
+                            if (p.bodyData.y + halfH > WORLD_MAX_Y) p.bodyData.y = WORLD_MAX_Y - halfH;
+                        }
+                        p.calculatePosition();
+                    }
+                    separatedCount++;
+                }
+            }
+        }
+    }
+
+    return separatedCount;
 }
 
 // --- Combat Resolution & Win Condition ---
@@ -1217,7 +1394,8 @@ export function checkWinCondition(players, gameState) {
 export function createMatchPlayers(numAiOpponents = 1, extents = createDefaultExtents(), {
     now = 0,
     rng = Math.random,
-    skipBeamIn = false
+    skipBeamIn = false,
+    aiDifficulty = 'normal'
 } = {}) {
     const players = [];
     const totalPlayers = 1 + Math.max(0, Math.min(7, numAiOpponents));
@@ -1233,7 +1411,7 @@ export function createMatchPlayers(numAiOpponents = 1, extents = createDefaultEx
         const bodyAngle = rtod(currentAngle + Math.PI / 2) - 90;
         const isAi = i > 0;
         const id = isAi ? `aiPlayer${i - 1}` : 'player0_human';
-        players.push(new Player(startX, startY, bodyAngle, id, extents, { isAi, difficulty: 'easy', now, skipBeamIn }));
+        players.push(new Player(startX, startY, bodyAngle, id, extents, { isAi, difficulty: aiDifficulty, now, skipBeamIn }));
     }
     return players;
 }
@@ -1243,13 +1421,14 @@ export function createSimulationState({
     isAiAntagonistic = false,
     allAiEnabled = true,
     constraintsEnabled = true,
+    aiDifficulty = 'normal',
     now = 0,
     rng = Math.random,
     skipBeamIn = false
 } = {}) {
     const extents = createDefaultExtents();
     const presets = DEFAULT_PRESETS.map(p => [...p]);
-    const players = createMatchPlayers(numAiOpponents, extents, { now, rng, skipBeamIn });
+    const players = createMatchPlayers(numAiOpponents, extents, { now, rng, skipBeamIn, aiDifficulty });
     return {
         extents,
         presets,
@@ -1263,7 +1442,8 @@ export function createSimulationState({
         numAiOpponents,
         allAiEnabled,
         isAiAntagonistic,
-        constraintsEnabled
+        constraintsEnabled,
+        aiDifficulty
     };
 }
 
@@ -1328,6 +1508,12 @@ export function stepSimulation(sim, humanButtons, now, rng = Math.random) {
             frameEvents.bloodPools.push(...moveOut.bloodPools);
         }
     }
+
+    // Fighter-to-fighter torso collision separation
+    resolveFighterBodyCollisions(sim.players, {
+        gameState: sim.gameState,
+        exitDoor: sim.exitDoor
+    });
 
     // Combat collision resolution
     const combatEvents = resolveCombatFrame(sim.players, { gameState: sim.gameState, rng });

@@ -17,6 +17,7 @@ export const DEFAULT_CONFIG = Object.freeze({
     aiSpeedPerLevel: 0.1,
     initialCities: 12,
     citiesPerLevelAddition: 2,
+    maxCities: 48,
     lineWidth: 3,
     countdownSeconds: 5,
     gaPopulationSize: 80,
@@ -390,6 +391,7 @@ export class CityChaseEngine {
 
         this.level = 1;
         this.phase = 'countdown'; // 'countdown' | 'playing' | 'ended'
+        this.paused = false;
         this.outcome = null; // 'win' | 'loss' | 'draw' | null
         this.endReason = '';
         this.message = '';
@@ -401,6 +403,7 @@ export class CityChaseEngine {
         this.aiPlannedPath = [];
         this.aiPathIndex = 0;
         this.aiTrapped = false;
+        this.playerTrapped = false;
 
         this.playerLines = [];
         this.aiLines = [];
@@ -424,6 +427,23 @@ export class CityChaseEngine {
         this._setupLevel(options);
     }
 
+    retryLevel(options = {}) {
+        this._setupLevel(options);
+    }
+
+    setPaused(paused) {
+        if (this.phase === 'ended') {
+            this.paused = false;
+            return this.paused;
+        }
+        this.paused = Boolean(paused);
+        return this.paused;
+    }
+
+    togglePause() {
+        return this.setPaused(!this.paused);
+    }
+
     _setupLevel(options = {}) {
         this.cities = [];
         this.playerLines = [];
@@ -432,12 +452,15 @@ export class CityChaseEngine {
         this.aiPlannedPath = [];
         this.aiPathIndex = 0;
         this.aiTrapped = false;
+        this.playerTrapped = false;
+        this.paused = false;
         this.outcome = null;
         this.endReason = '';
 
-        const numCities =
-            options.numCities ??
+        const rawNumCities =
             this.config.initialCities + this.config.citiesPerLevelAddition * (this.level - 1);
+        const numCities =
+            options.numCities ?? Math.min(rawNumCities, this.config.maxCities ?? 48);
 
         if (options.customCities) {
             this.cities = options.customCities.map((c, idx) => new City(c.id ?? `c${idx}`, c.x, c.y, this.config.neutralColor));
@@ -462,28 +485,41 @@ export class CityChaseEngine {
     _generateCities(numCities) {
         const { width, height, cityRadius, minCityDistanceMultiplier } = this.config;
         const margin = cityRadius * 2.5;
-        const minDist = cityRadius * minCityDistanceMultiplier;
-        const maxAttempts = 1000;
+        const floorMultiplier = 2.3;
+        let currentMultiplier = minCityDistanceMultiplier;
+        const maxAttemptsPerScale = 400;
 
         for (let i = 0; i < numCities; i++) {
             let placed = false;
-            for (let attempt = 0; attempt < maxAttempts; attempt++) {
-                const x = this.rng() * (width - margin * 2) + margin;
-                const y = this.rng() * (height - margin * 2) + margin;
+            let multiplier = currentMultiplier;
 
-                let ok = true;
-                for (let j = 0; j < this.cities.length; j++) {
-                    if (Math.hypot(this.cities[j].x - x, this.cities[j].y - y) < minDist) {
-                        ok = false;
+            while (!placed) {
+                const minDist = cityRadius * Math.max(floorMultiplier, multiplier);
+                for (let attempt = 0; attempt < maxAttemptsPerScale; attempt++) {
+                    const x = this.rng() * (width - margin * 2) + margin;
+                    const y = this.rng() * (height - margin * 2) + margin;
+
+                    let ok = true;
+                    for (let j = 0; j < this.cities.length; j++) {
+                        if (Math.hypot(this.cities[j].x - x, this.cities[j].y - y) < minDist) {
+                            ok = false;
+                            break;
+                        }
+                    }
+                    if (ok) {
+                        this.cities.push(new City(`city-${i + 1}`, x, y, this.config.neutralColor));
+                        placed = true;
+                        currentMultiplier = multiplier;
                         break;
                     }
                 }
-                if (ok) {
-                    this.cities.push(new City(`city-${i + 1}`, x, y, this.config.neutralColor));
-                    placed = true;
-                    break;
+
+                if (!placed) {
+                    if (multiplier <= floorMultiplier + 1e-6) break;
+                    multiplier = Math.max(floorMultiplier, multiplier - 0.4);
                 }
             }
+
             if (!placed) break;
         }
     }
@@ -553,11 +589,27 @@ export class CityChaseEngine {
             return fallback;
         }
 
+        const wasTrapped = this.aiTrapped;
         this.aiPlannedPath = [];
         this.aiPathIndex = 0;
         this.ai.targetCity = null;
         this.aiTrapped = true;
+        if (!wasTrapped && this.phase === 'playing') {
+            this.message = 'AI Trapped! Capture the remaining cities!';
+        }
         return null;
+    }
+
+    _hasAnyReachableNeutral(runner) {
+        if (!runner) return false;
+        for (let i = 0; i < this.cities.length; i++) {
+            const city = this.cities[i];
+            if (city.owner !== null) continue;
+            if (this.planner.isDirectPathClear(runner, city, this.allLines)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     findCityAt(x, y) {
@@ -574,6 +626,7 @@ export class CityChaseEngine {
     }
 
     selectCityAt(x, y) {
+        if (this.paused) return { accepted: false, reason: 'paused' };
         if (this.phase !== 'playing' || !this.player || this.player.targetCity) {
             return { accepted: false, reason: 'busy' };
         }
@@ -583,6 +636,7 @@ export class CityChaseEngine {
     }
 
     selectCity(city) {
+        if (this.paused) return { accepted: false, reason: 'paused' };
         if (this.phase !== 'playing' || !this.player || this.player.targetCity) {
             return { accepted: false, reason: 'busy' };
         }
@@ -747,15 +801,36 @@ export class CityChaseEngine {
             } else {
                 this._endGame('draw', `All cities captured! Draw at ${this.player.ownedCities}–${this.ai.ownedCities}.`);
             }
-        } else if (this.player.ownedCities === 0 && this.ai.ownedCities > 0) {
-            this._endGame('loss', 'You lost all your cities!');
-        } else if (this.ai.ownedCities === 0 && this.player.ownedCities > 0) {
-            this._endGame('win', 'AI lost all its cities!');
+            return;
+        }
+
+        const playerIdle = !this.player.targetCity;
+        const aiIdle = !this.ai.targetCity;
+        const playerCanReach = this._hasAnyReachableNeutral(this.player);
+        const aiCanReach = this._hasAnyReachableNeutral(this.ai);
+
+        if (aiIdle && !aiCanReach && !this.aiTrapped) {
+            this.aiTrapped = true;
+            this.message = 'AI Trapped! Capture the remaining cities!';
+        }
+        if (playerIdle) {
+            this.playerTrapped = !playerCanReach;
+        }
+
+        if (playerIdle && aiIdle && !playerCanReach && !aiCanReach) {
+            if (this.player.ownedCities > this.ai.ownedCities) {
+                this._endGame('win', `All remaining cities blocked! Player wins ${this.player.ownedCities}–${this.ai.ownedCities}.`);
+            } else if (this.ai.ownedCities > this.player.ownedCities) {
+                this._endGame('loss', `All remaining cities blocked! AI wins ${this.ai.ownedCities}–${this.player.ownedCities}.`);
+            } else {
+                this._endGame('draw', `All remaining cities blocked! Draw at ${this.player.ownedCities}–${this.ai.ownedCities}.`);
+            }
         }
     }
 
     _endGame(outcome, reason) {
         this.phase = 'ended';
+        this.paused = false;
         this.outcome = outcome;
         this.endReason = reason;
         if (outcome === 'win') {
@@ -774,7 +849,7 @@ export class CityChaseEngine {
      */
     step(dtMs, options = {}) {
         const clampedDt = options.clamp === false ? Math.max(0, dtMs) : Math.max(0, Math.min(250, dtMs));
-        if (clampedDt === 0 || this.phase === 'ended') return;
+        if (this.paused || clampedDt === 0 || this.phase === 'ended') return;
 
         if (this.phase === 'countdown') {
             this.countdownRemainingMs = Math.max(0, this.countdownRemainingMs - clampedDt);
@@ -822,6 +897,7 @@ export class CityChaseEngine {
         return {
             level: this.level,
             phase: this.phase,
+            paused: this.paused,
             outcome: this.outcome,
             endReason: this.endReason,
             message: this.message,
@@ -832,6 +908,7 @@ export class CityChaseEngine {
             totalCities: this.cities.length,
             aiSpeed: this.ai ? this.ai.speed : 0,
             aiTrapped: this.aiTrapped,
+            playerTrapped: this.playerTrapped,
             playerMoving: Boolean(this.player?.targetCity),
             aiMoving: Boolean(this.ai?.targetCity),
             permanentLineCount: this.allLines.length

@@ -8,9 +8,11 @@
 export class AIController {
     /**
      * @param {() => number} [rng=Math.random]
+     * @param {{ fairFog?: boolean }} [options]
      */
-    constructor(rng = Math.random) {
+    constructor(rng = Math.random, options = {}) {
         this.rng = rng;
+        this.fairFog = options.fairFog ?? true;
     }
 
     /**
@@ -23,6 +25,8 @@ export class AIController {
         const enemyId = ownerId === 'ai' ? 'player' : 'ai';
         const exploredKey = ownerId === 'player' ? 'exploredByPlayer' : 'exploredByAI';
         const { cities, units, gameMap, difficulty, TERRAIN_TYPES, UNIT_TYPES_CONFIG } = engine;
+        const useFairFog = this.fairFog && engine.fairFog !== false;
+        const isTileExplored = (x, y) => !useFairFog || Boolean(gameMap[y]?.[x]?.[exploredKey]);
 
         const productionCommands = [];
         const loadCommands = [];
@@ -31,9 +35,15 @@ export class AIController {
 
         const myCities = Object.values(cities).filter(c => c.owner === ownerId);
         const myUnits = Object.values(units).filter(u => u.owner === ownerId);
-        const neutralCities = Object.values(cities).filter(c => c.owner === 'neutral');
-        const enemyCities = Object.values(cities).filter(c => c.owner === enemyId);
-        const enemyUnits = Object.values(units).filter(u => u.owner === enemyId && u.status !== 'transported');
+        const neutralCities = Object.values(cities).filter(
+            c => c.owner === 'neutral' && isTileExplored(c.x, c.y)
+        );
+        const enemyCities = Object.values(cities).filter(
+            c => c.owner === enemyId && isTileExplored(c.x, c.y)
+        );
+        const enemyUnits = Object.values(units).filter(
+            u => u.owner === enemyId && u.status !== 'transported' && isTileExplored(u.x, u.y)
+        );
         const nonMyCities = [...neutralCities, ...enemyCities];
 
         // Connected land components (8-way) + per-component unexplored land tiles
@@ -126,6 +136,17 @@ export class AIController {
                 const target = this._findClosest(unit, reachableTargets.length > 0 ? reachableTargets : airTargets);
                 if (target) {
                     moveCommands.push({ unitId: unit.id, destination: { x: target.x, y: target.y } });
+                } else if (unit.type === 'FIGHTER') {
+                    // Scout unexplored fog within safe fuel range so AI discovers hidden cities & fleets
+                    const scoutTile = this._findClosestUnexploredTile(unit, gameMap, exploredKey, null, (tx, ty) => {
+                        if (!nearestBase) return true;
+                        const dOut = engine.getDistance(unit.x, unit.y, tx, ty);
+                        const dHome = engine.getDistance(tx, ty, nearestBase.x, nearestBase.y);
+                        return dOut + dHome + 3 <= unit.fuelRemaining;
+                    });
+                    if (scoutTile) {
+                        moveCommands.push({ unitId: unit.id, destination: scoutTile });
+                    }
                 }
                 continue;
             }
@@ -193,7 +214,89 @@ export class AIController {
                 continue;
             }
 
-            // --- OTHER SEA UNITS (Destroyer, Submarine, Battleship, Carrier) ---
+            // --- CARRIER (mobile airbase: standoff range, carry/refuel/launch Fighters, retreat if damaged) ---
+            if (unit.type === 'CARRIER') {
+                const friendlyPorts = myCities.filter(c => c.isPort);
+
+                // 1. Retreat to nearest friendly port if damaged/crippled
+                if (unit.crippled || unit.currentStrength < unit.strength) {
+                    const nearestPort = this._findClosest(unit, friendlyPorts);
+                    if (nearestPort && (nearestPort.x !== unit.x || nearestPort.y !== unit.y)) {
+                        moveCommands.push({ unitId: unit.id, destination: { x: nearestPort.x, y: nearestPort.y } });
+                    }
+                    continue;
+                }
+
+                // 2. Detect close enemy threats (surface warships, spotted subs, or coastal threats)
+                const nearbyThreats = enemyUnits.filter(e => {
+                    if (e.type === 'SUBMARINE' && !engine.isFriendlyDestroyerAdjacent(e.x, e.y, ownerId)) return false;
+                    return engine.getDistance(unit.x, unit.y, e.x, e.y) <= 3;
+                });
+
+                // 3. Check for nearby friendly airborne fighters low on fuel that need carrier recovery
+                const nearbyLowFuelFighters = myUnits.filter(f =>
+                    f.type === 'FIGHTER' &&
+                    f.status !== 'transported' &&
+                    engine.getDistance(unit.x, unit.y, f.x, f.y) <= 4 &&
+                    f.fuelRemaining <= Math.floor(f.maxFuel * 0.5)
+                );
+
+                // 4. Identify explored enemy/front targets within Fighter sortie radius
+                const airFrontTargets = [...enemyCities, ...enemyUnits];
+                const nearestFront = this._findClosest(unit, airFrontTargets) ||
+                    this._findClosestUnexploredLand(unit, unexploredByComp);
+                const distToFront = nearestFront
+                    ? engine.getDistance(unit.x, unit.y, nearestFront.x, nearestFront.y)
+                    : Infinity;
+                const fighterSortieRange = Math.floor(UNIT_TYPES_CONFIG.FIGHTER.fuel / 2) - 2; // 8 tiles
+
+                // 5. Launch carried Fighters when within sortie range; otherwise load nearby/low-fuel Fighters
+                const hasReadyFighters = unit.cargo.some(cid => units[cid]?.movesRemaining > 0);
+                if (unit.cargo.length > 0 && hasReadyFighters && distToFront <= fighterSortieRange) {
+                    unloadCommands.push({ transportId: unit.id });
+                } else if (unit.cargo.length < config.cargoCapacity) {
+                    const loadableFighter = this._findAdjacentCarrierFighter(
+                        unit, units, gameMap, engine, ownerId, distToFront > fighterSortieRange
+                    );
+                    if (loadableFighter) {
+                        loadCommands.push({ transportId: unit.id });
+                    }
+                }
+
+                // 6. Evade close threats rather than charging into naval/coastal combat
+                if (nearbyThreats.length > 0) {
+                    const primaryThreat = this._findClosest(unit, nearbyThreats);
+                    const safeTile = this._findCarrierStandoffTile(
+                        unit, primaryThreat, gameMap, TERRAIN_TYPES.WATER, exploredKey, enemyUnits, 4, 7, engine
+                    ) || this._findClosest(unit, friendlyPorts);
+                    if (safeTile && (safeTile.x !== unit.x || safeTile.y !== unit.y)) {
+                        moveCommands.push({ unitId: unit.id, destination: { x: safeTile.x, y: safeTile.y } });
+                    }
+                    continue;
+                }
+
+                // 7. Hold station if low-fuel friendly fighters are inbound to land & refuel
+                if (nearbyLowFuelFighters.length > 0) {
+                    continue;
+                }
+
+                // 8. Maintain safe naval standoff range (4-7 tiles) near explored ocean fronts
+                if (nearestFront) {
+                    const alreadyAtStandoff = distToFront >= 4 && distToFront <= 7 &&
+                        gameMap[unit.y]?.[unit.x]?.terrain === TERRAIN_TYPES.WATER;
+                    if (!alreadyAtStandoff) {
+                        const standoffTile = this._findCarrierStandoffTile(
+                            unit, nearestFront, gameMap, TERRAIN_TYPES.WATER, exploredKey, enemyUnits, 4, 7, engine
+                        );
+                        if (standoffTile && (standoffTile.x !== unit.x || standoffTile.y !== unit.y)) {
+                            moveCommands.push({ unitId: unit.id, destination: standoffTile });
+                        }
+                    }
+                }
+                continue;
+            }
+
+            // --- OTHER SEA UNITS (Destroyer, Submarine, Battleship) ---
             if (config.isSea) {
                 const seaTargets = enemyUnits.filter(u => {
                     const uCfg = UNIT_TYPES_CONFIG[u.type];
@@ -209,13 +312,18 @@ export class AIController {
                     // to the adjacent water tile and executeMove initiates coastal naval combat!
                     moveCommands.push({ unitId: unit.id, destination: { x: targetUnit.x, y: targetUnit.y } });
                 } else {
-                    // No visible enemy targets: blockade/patrol near enemy port cities
+                    // No visible enemy targets: blockade/patrol near explored enemy port cities, or scout unexplored water
                     const fallbackPorts = enemyCities.filter(c => c.isPort);
                     const port = this._findClosest(unit, fallbackPorts);
                     if (port) {
                         const coastalWater = this._findNearestWaterTileNear(port.x, port.y, gameMap, TERRAIN_TYPES.WATER);
                         if (coastalWater) {
                             moveCommands.push({ unitId: unit.id, destination: coastalWater });
+                        }
+                    } else {
+                        const scoutWater = this._findClosestUnexploredTile(unit, gameMap, exploredKey, TERRAIN_TYPES.WATER);
+                        if (scoutWater) {
+                            moveCommands.push({ unitId: unit.id, destination: scoutWater });
                         }
                     }
                 }
@@ -296,6 +404,89 @@ export class AIController {
             if (army) return army;
         }
         return null;
+    }
+
+    _findAdjacentCarrierFighter(carrier, units, gameMap, engine, ownerId, allowStagingLoad) {
+        const tilesToCheck = [{ x: carrier.x, y: carrier.y }, ...engine.getAdjacentTiles(carrier.x, carrier.y)];
+        for (const pos of tilesToCheck) {
+            const tile = gameMap[pos.y]?.[pos.x];
+            if (!tile) continue;
+            const fighter = tile.units
+                .map(id => units[id])
+                .find(u =>
+                    u &&
+                    u.owner === ownerId &&
+                    u.type === 'FIGHTER' &&
+                    u.status !== 'transported' &&
+                    u.movesRemaining > 0 &&
+                    (allowStagingLoad || u.fuelRemaining <= Math.floor(u.maxFuel * 0.6))
+                );
+            if (fighter) return fighter;
+        }
+        return null;
+    }
+
+    _findCarrierStandoffTile(carrier, anchor, gameMap, WATER, exploredKey, enemyUnits, minRange, maxRange, engine) {
+        const height = gameMap.length;
+        const width = gameMap[0]?.length || 0;
+        let bestExplored = null;
+        let bestExploredScore = Infinity;
+        let bestAny = null;
+        let bestAnyScore = Infinity;
+
+        for (let radius = minRange; radius <= maxRange; radius++) {
+            for (let dy = -radius; dy <= radius; dy++) {
+                for (let dx = -radius; dx <= radius; dx++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
+                    const nx = anchor.x + dx;
+                    const ny = anchor.y + dy;
+                    if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
+                    const tile = gameMap[ny][nx];
+                    if (tile.terrain !== WATER) continue;
+
+                    // Keep safe standoff distance (>= minRange) from all visible enemy units
+                    const tooCloseToEnemy = enemyUnits.some(
+                        e => engine.getDistance(nx, ny, e.x, e.y) < minRange
+                    );
+                    if (tooCloseToEnemy) continue;
+
+                    const score = Math.hypot(nx - carrier.x, ny - carrier.y) + Math.abs(radius - 5) * 0.5;
+                    if (tile[exploredKey]) {
+                        if (score < bestExploredScore) {
+                            bestExploredScore = score;
+                            bestExplored = { x: nx, y: ny };
+                        }
+                    } else if (score < bestAnyScore) {
+                        bestAnyScore = score;
+                        bestAny = { x: nx, y: ny };
+                    }
+                }
+            }
+        }
+        return bestExplored || bestAny;
+    }
+
+    _findClosestUnexploredTile(origin, gameMap, exploredKey, terrainFilter = null, predicate = null) {
+        const h = gameMap.length;
+        const w = gameMap[0]?.length || 0;
+        const step = Math.max(1, Math.floor(Math.max(w, h) / 30));
+        let best = null;
+        let bestDist = Infinity;
+
+        for (let y = 0; y < h; y += step) {
+            for (let x = 0; x < w; x += step) {
+                const tile = gameMap[y][x];
+                if (tile[exploredKey]) continue;
+                if (terrainFilter !== null && tile.terrain !== terrainFilter) continue;
+                if (predicate && !predicate(x, y)) continue;
+                const d = Math.hypot(x - origin.x, y - origin.y);
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = { x, y };
+                }
+            }
+        }
+        return best;
     }
 
     _findClosestUnexploredLand(origin, unexploredByComp) {

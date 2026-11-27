@@ -4,119 +4,787 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Badminton Match Scheduler</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
-    <script src="https://unpkg.com/@phosphor-icons/web"></script>
     <style>
-        body { font-family: 'Inter', sans-serif; }
-        .glass-panel {
-            background: rgba(255, 255, 255, 0.95);
-            backdrop-filter: blur(10px);
-            border: 1px solid rgba(255,255,255,0.2);
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        :root {
+            --bg: #f8fafc;
+            --surface: rgba(255, 255, 255, 0.94);
+            --surface-solid: #ffffff;
+            --border: #e2e8f0;
+            --border-soft: #f1f5f9;
+            --text: #0f172a;
+            --text-secondary: #475569;
+            --text-muted: #64748b;
+            --emerald-50: #ecfdf5;
+            --emerald-100: #d1fae5;
+            --emerald-200: #a7f3d0;
+            --emerald-500: #10b981;
+            --emerald-600: #059669;
+            --emerald-700: #047857;
+            --teal-500: #14b8a6;
+            --amber-50: #fffbeb;
+            --amber-100: #fef3c7;
+            --amber-200: #fde68a;
+            --amber-700: #b45309;
+            --red-50: #fef2f2;
+            --red-100: #fee2e2;
+            --red-200: #fecaca;
+            --red-600: #dc2626;
+            --red-700: #b91c1c;
+            --red-800: #991b1b;
+            --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
+            --shadow-lg: 0 12px 30px rgba(15, 23, 42, 0.08);
+            --shadow-xl: 0 18px 42px rgba(15, 23, 42, 0.12);
         }
-        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
-        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 10px; }
+
+        body {
+            font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            position: relative;
+            line-height: 1.5;
+        }
+        .hidden { display: none !important; }
+
+        /* Ambient background blobs */
+        .ambient-bg {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            overflow: hidden;
+            background:
+                radial-gradient(circle at 12% 10%, rgba(110, 231, 183, 0.28), transparent 42%),
+                radial-gradient(circle at 88% 25%, rgba(94, 234, 212, 0.26), transparent 42%),
+                radial-gradient(circle at 35% 95%, rgba(187, 247, 208, 0.3), transparent 45%);
+        }
+
+        .container {
+            position: relative;
+            z-index: 10;
+            max-width: 1080px;
+            margin: 0 auto;
+            padding: 32px 16px 48px;
+        }
+
+        .page-header {
+            text-align: center;
+            margin-bottom: 32px;
+        }
+        .brand-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background: var(--emerald-100);
+            color: var(--emerald-600);
+            margin-bottom: 14px;
+            box-shadow: 0 4px 14px rgba(16, 185, 129, 0.18);
+        }
+        .brand-badge svg { width: 32px; height: 32px; }
+        .page-header h1 {
+            font-size: 2.25rem;
+            font-weight: 800;
+            letter-spacing: -0.025em;
+            color: var(--text);
+        }
+        .page-header p {
+            color: var(--text-muted);
+            margin: 8px auto 0;
+            max-width: 560px;
+            font-size: 0.96rem;
+        }
+
+        .glass-panel {
+            background: var(--surface);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(226, 232, 240, 0.9);
+            border-radius: 18px;
+            box-shadow: var(--shadow-lg);
+        }
+
+        .icon { width: 20px; height: 20px; flex-shrink: 0; }
+        .icon-sm { width: 16px; height: 16px; flex-shrink: 0; }
+
+        /* Setup Section */
+        .setup-card {
+            max-width: 680px;
+            margin: 0 auto;
+            padding: 28px;
+            box-shadow: var(--shadow-xl);
+        }
+        .card-header {
+            margin-bottom: 20px;
+            padding-bottom: 14px;
+            border-bottom: 1px solid var(--border-soft);
+        }
+        .card-title {
+            font-size: 1.35rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: var(--text);
+        }
+        .card-title svg { color: var(--emerald-500); }
+        .card-sub {
+            font-size: 0.86rem;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+
+        .add-form {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .text-input {
+            flex: 1;
+            min-width: 0;
+            padding: 12px 16px;
+            border-radius: 12px;
+            border: 1px solid #cbd5e1;
+            font-size: 0.95rem;
+            color: var(--text);
+            background: #ffffff;
+            outline: none;
+            transition: border-color 0.15s, box-shadow 0.15s;
+        }
+        .text-input:focus {
+            border-color: var(--emerald-500);
+            box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+        }
+        .text-input:disabled {
+            background: #f1f5f9;
+            color: #94a3b8;
+            cursor: not-allowed;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            border: 1px solid transparent;
+            border-radius: 12px;
+            font-weight: 600;
+            font-size: 0.92rem;
+            cursor: pointer;
+            transition: background-color 0.15s, border-color 0.15s, color 0.15s, transform 0.1s, opacity 0.15s;
+        }
+        .btn:active:not(:disabled) { transform: translateY(1px); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-emerald {
+            background: var(--emerald-600);
+            color: #ffffff;
+            padding: 12px 22px;
+        }
+        .btn-emerald:hover:not(:disabled) { background: var(--emerald-700); }
+        .btn-dark {
+            background: #0f172a;
+            color: #ffffff;
+            padding: 14px 30px;
+            font-size: 1rem;
+            box-shadow: 0 8px 20px rgba(15, 23, 42, 0.18);
+        }
+        .btn-dark:hover:not(:disabled) { background: #1e293b; }
+        .btn-outline {
+            background: #ffffff;
+            color: #334155;
+            border-color: #cbd5e1;
+            padding: 8px 14px;
+            font-size: 0.82rem;
+            border-radius: 9px;
+        }
+        .btn-outline:hover { background: #f1f5f9; border-color: #94a3b8; color: #0f172a; }
+        .btn-danger {
+            width: 100%;
+            background: var(--red-100);
+            color: var(--red-700);
+            border-color: var(--red-200);
+            padding: 10px 16px;
+            font-size: 0.88rem;
+            border-radius: 10px;
+        }
+        .btn-danger:hover { background: var(--red-200); }
+
+        .teams-box {
+            background: #f8fafc;
+            border-radius: 14px;
+            padding: 16px;
+            min-height: 200px;
+            border: 1px solid var(--border);
+        }
+        .teams-box-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            padding: 0 4px;
+        }
+        .teams-box-label { font-size: 0.85rem; font-weight: 600; color: var(--text-muted); }
+        .count-pill {
+            font-size: 0.75rem;
+            font-weight: 700;
+            background: #e2e8f0;
+            color: #475569;
+            padding: 3px 10px;
+            border-radius: 999px;
+        }
+        .team-list {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .team-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: #ffffff;
+            padding: 10px 14px;
+            border-radius: 10px;
+            border: 1px solid #e2e8f0;
+            box-shadow: var(--shadow-sm);
+            transition: border-color 0.15s;
+        }
+        .team-item:hover { border-color: var(--emerald-200); }
+        .team-row-inner {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            width: 100%;
+            min-width: 0;
+        }
+        .team-num {
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            background: var(--emerald-100);
+            color: var(--emerald-700);
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.75rem;
+            font-weight: 700;
+        }
+        .team-display-view {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .team-name-text {
+            font-weight: 600;
+            color: #1e293b;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .team-actions {
+            display: flex;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+        .icon-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 36px;
+            min-height: 36px;
+            padding: 6px;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+            background: #f8fafc;
+            color: #475569;
+            cursor: pointer;
+            transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+        }
+        .icon-btn.edit-team-btn:hover { background: var(--emerald-50); color: var(--emerald-600); border-color: var(--emerald-200); }
+        .icon-btn.del-team-btn:hover { background: var(--red-50); color: var(--red-600); border-color: var(--red-200); }
+
+        .team-edit-view {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            width: 100%;
+        }
+        .edit-input {
+            flex: 1;
+            min-width: 0;
+            padding: 7px 10px;
+            border-radius: 8px;
+            border: 1px solid var(--emerald-500);
+            font-size: 0.88rem;
+            outline: none;
+        }
+        .btn-mini {
+            padding: 7px 12px;
+            border-radius: 8px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            border: none;
+            cursor: pointer;
+        }
+        .btn-mini-save { background: var(--emerald-600); color: #ffffff; }
+        .btn-mini-save:hover { background: var(--emerald-700); }
+        .btn-mini-cancel { background: #e2e8f0; color: #334155; }
+        .btn-mini-cancel:hover { background: #cbd5e1; }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px 12px;
+            color: #94a3b8;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+        }
+        .empty-state svg { width: 42px; height: 42px; opacity: 0.6; }
+
+        .setup-footer {
+            margin-top: 26px;
+            padding-top: 20px;
+            border-top: 1px solid var(--border-soft);
+            text-align: center;
+        }
+
+        /* Active Phase */
+        .winner-banner {
+            margin-bottom: 26px;
+            background: linear-gradient(135deg, #10b981, #0d9488);
+            border-radius: 18px;
+            padding: 28px 24px;
+            text-align: center;
+            box-shadow: var(--shadow-xl);
+            color: #ffffff;
+            transition: opacity 0.25s, transform 0.25s;
+        }
+        .winner-banner.is-tie {
+            background: linear-gradient(135deg, #d97706, #ea580c);
+        }
+        .winner-banner.banner-enter { opacity: 0; transform: scale(0.96); }
+        .winner-banner svg { width: 52px; height: 52px; color: #fde047; margin-bottom: 10px; }
+        .winner-banner h2 { font-size: 1.85rem; font-weight: 800; margin-bottom: 6px; }
+        .winner-banner p { font-size: 1.05rem; opacity: 0.96; }
+        .winner-highlight {
+            font-size: 1.2rem;
+            text-decoration: underline;
+            text-decoration-color: #fde047;
+            text-decoration-thickness: 2px;
+            text-underline-offset: 4px;
+        }
+
+        .toolbar-row {
+            display: flex;
+            justify-content: flex-end;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 18px;
+        }
+
+        .active-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+            gap: 24px;
+            align-items: start;
+        }
+        .schedule-panel {
+            padding: 22px;
+            display: flex;
+            flex-direction: column;
+            max-height: 760px;
+        }
+        .panel-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding-bottom: 14px;
+            margin-bottom: 12px;
+            border-bottom: 1px solid var(--border-soft);
+        }
+        .panel-title {
+            font-size: 1.2rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--text);
+        }
+        .panel-title svg { color: var(--emerald-500); }
+        .hint-text { font-size: 0.78rem; color: var(--text-muted); margin-bottom: 14px; }
+
+        .matches-scroll {
+            flex: 1;
+            overflow-y: auto;
+            padding-right: 6px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .matches-scroll::-webkit-scrollbar { width: 6px; }
+        .matches-scroll::-webkit-scrollbar-track { background: transparent; }
+        .matches-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+
+        .match-card {
+            padding: 16px;
+            border-radius: 14px;
+            border: 1px solid var(--emerald-100);
+            background: #ffffff;
+            box-shadow: var(--shadow-sm);
+            transition: border-color 0.15s, background-color 0.15s;
+        }
+        .match-card:hover { border-color: var(--emerald-200); }
+        .match-card.completed {
+            background: #f8fafc;
+            border-color: var(--border);
+        }
+        .match-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+        .match-meta-left {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .round-tag {
+            font-size: 0.74rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--emerald-600);
+        }
+        .match-card.completed .round-tag { color: #64748b; }
+
+        .bye-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            background: #eef2ff;
+            color: #4338ca;
+            border: 1px solid #c7d2fe;
+            padding: 2px 9px;
+            border-radius: 999px;
+        }
+        .status-pill {
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 2px 10px;
+            border-radius: 999px;
+        }
+        .status-played { background: #e2e8f0; color: #475569; }
+        .status-pending { background: var(--amber-100); color: var(--amber-700); }
+
+        .match-vs-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+        }
+        .match-btn {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 11px 14px;
+            border-radius: 10px;
+            border: 1px solid #e2e8f0;
+            background: #f8fafc;
+            color: #334155;
+            font-size: 0.92rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s;
+        }
+        .match-btn:hover { background: #f1f5f9; border-color: #cbd5e1; }
+        .match-btn.is-winner {
+            background: var(--emerald-500);
+            border-color: var(--emerald-600);
+            color: #ffffff;
+            font-weight: 700;
+            box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);
+        }
+        .match-btn.is-winner:hover { background: var(--emerald-600); }
+        .match-team-label {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .select-hint { font-size: 0.75rem; opacity: 0.6; white-space: nowrap; font-weight: 500; }
+        .vs-sep { text-align: center; font-size: 0.7rem; font-weight: 800; color: #cbd5e1; letter-spacing: 0.08em; }
+
+        /* Right Column: Standings & Danger Zone */
+        .side-col {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        .standings-panel { padding: 22px; }
+        .table-wrap { overflow-x: auto; }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.88rem;
+        }
+        th {
+            text-align: left;
+            padding: 10px 6px;
+            font-size: 0.76rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #64748b;
+            border-bottom: 1px solid var(--border);
+        }
+        th.num, td.num { text-align: center; }
+        td {
+            padding: 11px 6px;
+            border-bottom: 1px solid var(--border-soft);
+        }
+        tr.row-leader { background: var(--emerald-50); }
+        tr.row-tied-leader { background: var(--amber-50); }
+        .rank-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 26px;
+            height: 26px;
+            padding: 0 5px;
+            border-radius: 6px;
+            font-weight: 700;
+            font-size: 0.76rem;
+            color: #64748b;
+            background: #f1f5f9;
+        }
+        .rank-1 { background: #fef08a; color: #854d0e; }
+        .rank-2 { background: #e2e8f0; color: #475569; }
+        .rank-3 { background: #ffedd5; color: #9a3412; }
+        .tie-pill {
+            display: inline-block;
+            margin-left: 6px;
+            padding: 1px 6px;
+            border-radius: 999px;
+            font-size: 0.68rem;
+            font-weight: 700;
+            background: var(--amber-100);
+            color: var(--amber-700);
+            vertical-align: middle;
+        }
+        .col-wins { color: var(--emerald-600); font-weight: 700; }
+        .col-losses { color: var(--red-600); font-weight: 600; }
+        .tie-note {
+            margin-top: 12px;
+            font-size: 0.76rem;
+            color: var(--text-muted);
+        }
+
+        .danger-panel {
+            padding: 20px 22px;
+            border-color: var(--red-200);
+            background: rgba(254, 242, 242, 0.75);
+        }
+        .danger-panel h3 { font-size: 0.9rem; font-weight: 700; color: var(--red-800); margin-bottom: 6px; }
+        .danger-panel p { font-size: 0.78rem; color: #b91c1c; opacity: 0.85; margin-bottom: 14px; }
+
+        /* Modal */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 50;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            background: rgba(15, 23, 42, 0.45);
+            backdrop-filter: blur(4px);
+            opacity: 1;
+            transition: opacity 0.18s;
+        }
+        .modal-backdrop.modal-closed { opacity: 0; }
+        .modal-card {
+            background: #ffffff;
+            border-radius: 16px;
+            box-shadow: 0 24px 50px rgba(15, 23, 42, 0.25);
+            padding: 24px;
+            width: 100%;
+            max-width: 390px;
+            transform: scale(1);
+            transition: transform 0.18s;
+        }
+        .modal-backdrop.modal-closed .modal-card { transform: scale(0.95); }
+        .modal-card h3 { font-size: 1.12rem; font-weight: 700; color: var(--text); margin-bottom: 8px; }
+        .modal-card p { font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 20px; }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
+        .modal-btn {
+            padding: 9px 16px;
+            border-radius: 9px;
+            font-size: 0.88rem;
+            font-weight: 600;
+            border: none;
+            cursor: pointer;
+        }
+        .modal-btn-cancel { background: #f1f5f9; color: #475569; }
+        .modal-btn-cancel:hover { background: #e2e8f0; }
+        .modal-btn-confirm { background: var(--emerald-600); color: #ffffff; }
+        .modal-btn-confirm:hover { background: var(--emerald-700); }
+
+        @media (max-width: 900px) {
+            .active-grid { grid-template-columns: 1fr; }
+            .schedule-panel { max-height: none; }
+        }
+        @media (max-width: 540px) {
+            .setup-card { padding: 20px 16px; }
+            .add-form { flex-direction: column; }
+            .page-header h1 { font-size: 1.85rem; }
+        }
+
+        @media print {
+            .ambient-bg, .toolbar-row, .danger-panel, .hint-text, #custom-modal { display: none !important; }
+            body { background: #ffffff; }
+            .container { padding: 0; max-width: none; }
+            .glass-panel { box-shadow: none; border: 1px solid #cbd5e1; break-inside: avoid; }
+            .schedule-panel { max-height: none; overflow: visible; }
+            .matches-scroll { overflow: visible; }
+            .active-grid { grid-template-columns: 1fr 1fr; gap: 16px; }
+            .match-card { break-inside: avoid; }
+        }
     </style>
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen relative">
-    <div class="fixed inset-0 z-0 pointer-events-none overflow-hidden">
-        <div class="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-emerald-300 rounded-full mix-blend-multiply filter blur-3xl opacity-30"></div>
-        <div class="absolute top-[20%] right-[-10%] w-[40%] h-[40%] bg-teal-300 rounded-full mix-blend-multiply filter blur-3xl opacity-30"></div>
-        <div class="absolute bottom-[-20%] left-[20%] w-[40%] h-[40%] bg-green-200 rounded-full mix-blend-multiply filter blur-3xl opacity-30"></div>
-    </div>
+<body>
+    <div class="ambient-bg" aria-hidden="true"></div>
 
-    <div class="relative z-10 max-w-5xl mx-auto px-4 py-8">
-        <header class="text-center mb-8">
-            <div class="inline-flex items-center justify-center p-3 bg-emerald-100 text-emerald-600 rounded-full mb-4">
-                <i class="ph ph-tennis-ball text-4xl"></i>
+    <div class="container">
+        <header class="page-header">
+            <div class="brand-badge" aria-hidden="true">
+                <svg fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 21a4 4 0 004-4H8a4 4 0 004 4z"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 17L5 5l4 3 3-5 3 5 4-3-3 12"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M7.2 13h9.6"/>
+                </svg>
             </div>
-            <h1 class="text-4xl font-bold text-slate-900 tracking-tight">Badminton Scheduler</h1>
-            <p class="text-slate-500 mt-2 max-w-xl mx-auto">Organize a round-robin tournament. Every team plays each other exactly once. Record wins to crown the ultimate champion.</p>
+            <h1>Badminton Scheduler</h1>
+            <p>Organize a round-robin tournament. Every team plays each other once, with head-to-head tiebreaking and clear BYE tracking.</p>
         </header>
 
-        <main id="app-content" class="transition-opacity duration-500">
+        <main id="app-content">
             <!-- Phase 1: Setup Tournament -->
-            <section id="setup-phase" class="glass-panel rounded-2xl shadow-xl p-6 md:p-8 max-w-2xl mx-auto hidden">
-                <div class="mb-6 border-b border-slate-100 pb-4">
-                    <h2 class="text-2xl font-semibold flex items-center gap-2">
-                        <i class="ph ph-users text-emerald-500"></i> Setup Teams
+            <section id="setup-phase" class="glass-panel setup-card hidden">
+                <div class="card-header">
+                    <h2 class="card-title">
+                        <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                        Setup Teams
                     </h2>
-                    <p class="text-sm text-slate-500 mt-1">Add up to 10 participating teams. Minimum 2 teams required to generate a schedule.</p>
+                    <p class="card-sub">Add up to 10 participating teams. Minimum 2 teams required to generate a schedule.</p>
                 </div>
 
-                <form id="add-team-form" class="flex gap-2 mb-6">
-                    <input type="text" id="team-input" placeholder="Enter team name..." class="flex-1 px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all shadow-sm" required maxlength="30">
-                    <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-3 rounded-xl font-medium transition-colors shadow-sm flex items-center gap-2">
-                        <i class="ph ph-plus-circle text-xl"></i> Add
+                <form id="add-team-form" class="add-form">
+                    <input type="text" id="team-input" class="text-input" placeholder="Enter team name..." required maxlength="30">
+                    <button type="submit" class="btn btn-emerald">
+                        <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 8v8m-4-4h8"/></svg>
+                        Add
                     </button>
                 </form>
 
-                <div class="bg-slate-50 rounded-xl p-4 min-h-[200px] border border-slate-100">
-                    <div class="flex justify-between items-center mb-2 px-2">
-                        <span class="text-sm font-medium text-slate-500">Teams List</span>
-                        <span id="team-count" class="text-xs bg-slate-200 text-slate-600 px-2 py-1 rounded-full">0 / 10</span>
+                <div class="teams-box">
+                    <div class="teams-box-head">
+                        <span class="teams-box-label">Teams List</span>
+                        <span id="team-count" class="count-pill">0 / 10</span>
                     </div>
-                    <ul id="team-list" class="space-y-2"></ul>
-                    <div id="empty-teams-msg" class="text-center py-12 text-slate-400 flex flex-col items-center">
-                        <i class="ph ph-ghost text-4xl mb-2 opacity-50"></i>
+                    <ul id="team-list" class="team-list"></ul>
+                    <div id="empty-teams-msg" class="empty-state">
+                        <svg fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197"/></svg>
                         <p>No teams added yet.</p>
                     </div>
                 </div>
 
-                <div class="mt-8 pt-6 border-t border-slate-100 text-center">
-                    <button id="generate-schedule-btn" class="w-full md:w-auto bg-slate-900 hover:bg-slate-800 text-white px-8 py-4 rounded-xl font-semibold text-lg transition-all shadow-lg flex items-center justify-center gap-2 mx-auto disabled:opacity-50 disabled:cursor-not-allowed">
-                        <i class="ph ph-calendar-check text-xl"></i> Generate Match Schedule
+                <div class="setup-footer">
+                    <button id="generate-schedule-btn" class="btn btn-dark">
+                        <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path stroke-linecap="round" d="M16 2v4M8 2v4M3 10h18m-10 4l2 2 4-4"/></svg>
+                        Generate Match Schedule
                     </button>
                 </div>
             </section>
 
             <!-- Phase 2: Active Tournament -->
             <section id="active-phase" class="hidden">
-                <div id="winner-banner" class="hidden mb-8 bg-gradient-to-r from-emerald-500 to-teal-500 rounded-2xl p-8 text-center shadow-xl text-white transform transition-all scale-95 opacity-0">
-                    <i class="ph-fill ph-trophy text-6xl mb-4 text-yellow-300 drop-shadow-md"></i>
-                    <h2 class="text-3xl font-bold mb-2">Tournament Complete!</h2>
-                    <p class="text-emerald-50 text-lg">The Champion is <strong id="winner-name" class="text-xl underline decoration-2 decoration-yellow-300"></strong> 🏸</p>
+                <div id="winner-banner" class="winner-banner banner-enter hidden">
+                    <svg fill="currentColor" viewBox="0 0 24 24"><path d="M18 4h2a1 1 0 011 1v2a5 5 0 01-4 4.9V13a5 5 0 01-4 4.9V20h3a1 1 0 110 2H8a1 1 0 110-2h3v-2.1A5 5 0 017 13v-1.1A5 5 0 013 7V5a1 1 0 011-1h2V3a1 1 0 011-1h10a1 1 0 011 1v1zM5 6v1a3 3 0 002 2.83V6H5zm14 0h-2v3.83A3 3 0 0019 7V6z"/></svg>
+                    <h2 id="winner-heading">Tournament Complete!</h2>
+                    <p id="winner-detail">The Champion is <strong id="winner-name" class="winner-highlight"></strong> 🏸</p>
                 </div>
 
-                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
-                    <div class="lg:col-span-7 flex flex-col h-[700px]">
-                        <div class="glass-panel rounded-2xl shadow-lg p-6 flex flex-col h-full border border-slate-200/60">
-                            <h2 class="text-xl font-semibold mb-4 flex items-center gap-2 text-slate-800 pb-4 border-b border-slate-100">
-                                <i class="ph ph-swords text-emerald-500"></i> Match Schedule
+                <div class="toolbar-row">
+                    <button id="export-json-btn" class="btn btn-outline">
+                        <svg class="icon-sm" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
+                        Export JSON
+                    </button>
+                    <button id="export-csv-btn" class="btn btn-outline">
+                        <svg class="icon-sm" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-6m3 6v-4m3 4v-2M5 21h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+                        Export CSV
+                    </button>
+                    <button id="print-schedule-btn" class="btn btn-outline">
+                        <svg class="icon-sm" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z"/></svg>
+                        Print Schedule
+                    </button>
+                </div>
+
+                <div class="active-grid">
+                    <div class="glass-panel schedule-panel">
+                        <div class="panel-head">
+                            <h2 class="panel-title">
+                                <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M9.5 17.5L21 6V3h-3L6.5 14.5M11 19l-6-6M8 16l-4 4M5 21l-2-2"/></svg>
+                                Match Schedule
                             </h2>
-                            <p class="text-xs text-slate-500 mb-4">Click a team to mark them as the winner of the match.</p>
-                            <div id="matches-list" class="flex-1 overflow-y-auto custom-scrollbar pr-2 space-y-4"></div>
                         </div>
+                        <p class="hint-text">Click a team to mark them as the winner of the match. Click again to undo.</p>
+                        <div id="matches-list" class="matches-scroll"></div>
                     </div>
 
-                    <div class="lg:col-span-5 flex flex-col gap-6">
-                        <div class="glass-panel rounded-2xl shadow-lg p-6 border border-slate-200/60">
-                            <h2 class="text-xl font-semibold mb-4 flex items-center gap-2 text-slate-800 pb-4 border-b border-slate-100">
-                                <i class="ph ph-list-numbers text-emerald-500"></i> Live Standings
-                            </h2>
-                            <div class="overflow-x-auto">
-                                <table class="w-full text-left text-sm">
+                    <div class="side-col">
+                        <div class="glass-panel standings-panel">
+                            <div class="panel-head">
+                                <h2 class="panel-title">
+                                    <svg class="icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/></svg>
+                                    Live Standings
+                                </h2>
+                            </div>
+                            <div class="table-wrap">
+                                <table>
                                     <thead>
-                                        <tr class="text-slate-400 border-b border-slate-100">
-                                            <th class="py-3 font-medium">Rank</th>
-                                            <th class="py-3 font-medium">Team</th>
-                                            <th class="py-3 font-medium text-center">P</th>
-                                            <th class="py-3 font-medium text-center">W</th>
-                                            <th class="py-3 font-medium text-center">L</th>
+                                        <tr>
+                                            <th>Rank</th>
+                                            <th>Team</th>
+                                            <th class="num">P</th>
+                                            <th class="num">W</th>
+                                            <th class="num">L</th>
                                         </tr>
                                     </thead>
-                                    <tbody id="standings-body" class="divide-y divide-slate-50"></tbody>
+                                    <tbody id="standings-body"></tbody>
                                 </table>
                             </div>
+                            <p class="tie-note">Tiebreaker: Wins &rarr; Fewer Losses &rarr; Head-to-Head among tied teams. Unbroken ties share rank.</p>
                         </div>
 
-                        <div class="glass-panel rounded-2xl shadow-sm p-6 border border-red-100 bg-red-50/50">
-                            <h3 class="text-sm font-semibold text-red-800 mb-2">Danger Zone</h3>
-                            <p class="text-xs text-red-600/80 mb-4">Resetting will erase all current match progress and return you to the setup phase.</p>
-                            <button id="reset-btn" class="w-full bg-red-100 hover:bg-red-200 text-red-700 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors border border-red-200">
-                                Reset Tournament
-                            </button>
+                        <div class="glass-panel danger-panel">
+                            <h3>Danger Zone</h3>
+                            <p>Resetting will erase all current match progress and return you to the setup phase (teams are preserved).</p>
+                            <button id="reset-btn" class="btn btn-danger">Reset Tournament</button>
                         </div>
                     </div>
                 </div>
@@ -124,22 +792,31 @@
         </main>
     </div>
 
-    <div id="custom-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-sm opacity-0 transition-opacity">
-        <div class="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-sm transform scale-95 transition-transform duration-300">
-            <h3 id="modal-title" class="text-lg font-bold text-slate-900 mb-2">Title</h3>
-            <p id="modal-msg" class="text-slate-600 mb-6 text-sm">Message</p>
-            <div class="flex justify-end gap-3" id="modal-actions">
-                <button id="modal-cancel" class="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors hidden">Cancel</button>
-                <button id="modal-confirm" class="px-4 py-2 rounded-lg text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white transition-colors">OK</button>
+    <div id="custom-modal" class="modal-backdrop modal-closed hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <div class="modal-card">
+            <h3 id="modal-title">Title</h3>
+            <p id="modal-msg">Message</p>
+            <div class="modal-actions" id="modal-actions">
+                <button id="modal-cancel" class="modal-btn modal-btn-cancel hidden">Cancel</button>
+                <button id="modal-confirm" class="modal-btn modal-btn-confirm">OK</button>
             </div>
         </div>
     </div>
 
     <script type="module">
-        import { MAX_TEAMS, STORAGE_KEY, TournamentState } from './match-engine.js';
+        import {
+            MAX_TEAMS,
+            STORAGE_KEY,
+            TournamentState,
+            formatTournamentCsv
+        } from './match-engine.js';
 
         const state = new TournamentState();
         window.__tournamentState = state;
+
+        const SVG_PENCIL = '<svg class="icon-sm" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7M18.5 2.5a2.121 2.121 0 113 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>';
+        const SVG_TRASH = '<svg class="icon-sm" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>';
+        const SVG_CHECK = '<svg class="icon-sm" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1010 10A10 10 0 0012 2zm-1.1 14.2L6.7 12l1.4-1.4 2.8 2.8 5.2-5.2 1.4 1.4-6.6 6.6z"/></svg>';
 
         const modal = {
             el: document.getElementById('custom-modal'),
@@ -148,38 +825,61 @@
             cancel: document.getElementById('modal-cancel'),
             confirm: document.getElementById('modal-confirm'),
             resolvePromise: null,
+            hideTimer: null,
+            isOpen: false,
 
             show(title, msg, showCancel = false, confirmText = 'OK') {
+                // Guard against concurrent overwrites: resolve any previous pending promise first
+                if (this.resolvePromise) {
+                    const prevResolve = this.resolvePromise;
+                    this.resolvePromise = null;
+                    prevResolve(false);
+                }
+                if (this.hideTimer) {
+                    clearTimeout(this.hideTimer);
+                    this.hideTimer = null;
+                }
+
                 this.title.textContent = title;
                 this.msg.textContent = msg;
                 this.confirm.textContent = confirmText;
                 this.cancel.classList.toggle('hidden', !showCancel);
                 this.el.classList.remove('hidden');
-                this.el.classList.add('flex');
-                setTimeout(() => {
-                    this.el.classList.remove('opacity-0');
-                    this.el.querySelector('div').classList.remove('scale-95');
-                }, 10);
-                return new Promise(resolve => { this.resolvePromise = resolve; });
+                this.isOpen = true;
+
+                requestAnimationFrame(() => {
+                    this.el.classList.remove('modal-closed');
+                });
+                this.confirm.focus();
+
+                return new Promise(resolve => {
+                    this.resolvePromise = resolve;
+                });
             },
 
-            hide() {
-                this.el.classList.add('opacity-0');
-                this.el.querySelector('div').classList.add('scale-95');
-                setTimeout(() => {
+            close(result) {
+                if (!this.isOpen && !this.resolvePromise) return;
+                this.isOpen = false;
+                this.el.classList.add('modal-closed');
+                const resolve = this.resolvePromise;
+                this.resolvePromise = null;
+                this.hideTimer = setTimeout(() => {
                     this.el.classList.add('hidden');
-                    this.el.classList.remove('flex');
-                }, 200);
+                    this.hideTimer = null;
+                }, 180);
+                if (resolve) resolve(result);
             },
 
             init() {
-                this.cancel.addEventListener('click', () => {
-                    this.hide();
-                    if (this.resolvePromise) this.resolvePromise(false);
+                this.cancel.addEventListener('click', () => this.close(false));
+                this.confirm.addEventListener('click', () => this.close(true));
+                this.el.addEventListener('click', (e) => {
+                    if (e.target === this.el) this.close(false);
                 });
-                this.confirm.addEventListener('click', () => {
-                    this.hide();
-                    if (this.resolvePromise) this.resolvePromise(true);
+                window.addEventListener('keydown', (e) => {
+                    if (e.key === 'Escape' && this.isOpen) {
+                        this.close(false);
+                    }
                 });
             }
         };
@@ -192,6 +892,16 @@
                 .replace(/>/g, '&gt;')
                 .replace(/"/g, '&quot;')
                 .replace(/'/g, '&#039;');
+        }
+
+        function triggerDownload(filename, content, mime) {
+            const blob = new Blob([content], { type: mime });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
         }
 
         function loadState() {
@@ -239,7 +949,6 @@
             teamInput.disabled = atLimit;
             teamInput.placeholder = atLimit ? 'Max teams reached' : 'Enter team name...';
             addBtn.disabled = atLimit;
-            addBtn.classList.toggle('opacity-50', atLimit);
 
             if (state.teams.length === 0) {
                 emptyMsg.classList.remove('hidden');
@@ -252,25 +961,25 @@
 
                 state.teams.forEach((team, index) => {
                     const li = document.createElement('li');
-                    li.className = 'flex items-center justify-between bg-white px-4 py-3 rounded-lg shadow-sm border border-slate-100 group transition-all hover:border-emerald-200';
+                    li.className = 'team-item';
                     li.innerHTML = `
-                        <div class="flex items-center gap-3 w-full">
-                            <div class="w-6 h-6 rounded-full bg-emerald-100 text-emerald-600 flex-shrink-0 flex items-center justify-center text-xs font-bold">${index + 1}</div>
-                            <div class="flex-1 team-display-view flex items-center justify-between">
-                                <span class="font-medium text-slate-700 truncate max-w-[200px] sm:max-w-[300px]">${escapeHtml(team.name)}</span>
-                                <div class="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                    <button class="edit-team-btn p-1.5 text-slate-400 hover:text-emerald-500 rounded bg-slate-50 hover:bg-emerald-50 transition-colors" data-id="${team.id}" title="Edit Name">
-                                        <i class="ph ph-pencil-simple"></i>
+                        <div class="team-row-inner">
+                            <div class="team-num">${index + 1}</div>
+                            <div class="team-display-view">
+                                <span class="team-name-text">${escapeHtml(team.name)}</span>
+                                <div class="team-actions">
+                                    <button type="button" class="icon-btn edit-team-btn" data-id="${team.id}" title="Edit Name" aria-label="Edit ${escapeHtml(team.name)}">
+                                        ${SVG_PENCIL}
                                     </button>
-                                    <button class="del-team-btn p-1.5 text-slate-400 hover:text-red-500 rounded bg-slate-50 hover:bg-red-50 transition-colors" data-id="${team.id}" title="Remove Team">
-                                        <i class="ph ph-trash"></i>
+                                    <button type="button" class="icon-btn del-team-btn" data-id="${team.id}" title="Remove Team" aria-label="Remove ${escapeHtml(team.name)}">
+                                        ${SVG_TRASH}
                                     </button>
                                 </div>
                             </div>
-                            <div class="flex-1 team-edit-view hidden items-center gap-2 w-full">
-                                <input type="text" class="flex-1 px-3 py-1.5 rounded border border-emerald-300 focus:outline-none focus:ring-1 focus:ring-emerald-500 text-sm w-full" value="${escapeHtml(team.name)}" id="edit-input-${team.id}" maxlength="30">
-                                <button class="bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-1.5 rounded text-sm transition-colors save-edit-btn" data-id="${team.id}">Save</button>
-                                <button class="bg-slate-200 hover:bg-slate-300 text-slate-700 px-3 py-1.5 rounded text-sm transition-colors cancel-edit-btn" data-id="${team.id}">Cancel</button>
+                            <div class="team-edit-view hidden">
+                                <input type="text" class="edit-input" value="${escapeHtml(team.name)}" id="edit-input-${team.id}" maxlength="30">
+                                <button type="button" class="btn-mini btn-mini-save save-edit-btn" data-id="${team.id}">Save</button>
+                                <button type="button" class="btn-mini btn-mini-cancel cancel-edit-btn" data-id="${team.id}">Cancel</button>
                             </div>
                         </div>
                     `;
@@ -282,37 +991,70 @@
         function renderActive() {
             const matchesList = document.getElementById('matches-list');
             const standingsBody = document.getElementById('standings-body');
-            const standings = state.getStandings();
-            const isComplete = state.isComplete();
-            const champion = state.getChampion();
+            const result = state.getTournamentResult();
+            const standings = result.standings;
+            const isComplete = result.complete;
 
             const banner = document.getElementById('winner-banner');
-            if (isComplete && champion) {
-                document.getElementById('winner-name').textContent = champion.name;
+            const heading = document.getElementById('winner-heading');
+            const detail = document.getElementById('winner-detail');
+
+            if (isComplete && (result.champion || result.coChampions.length > 1)) {
+                if (result.isTie) {
+                    banner.classList.add('is-tie');
+                    heading.textContent = 'Tiebreaker Needed!';
+                    const names = result.coChampions.map(t => t.name).join(', ');
+                    detail.innerHTML = `Co-Champions tied for 1st: <strong id="winner-name" class="winner-highlight">${escapeHtml(names)}</strong>`;
+                } else {
+                    banner.classList.remove('is-tie');
+                    heading.textContent = 'Tournament Complete!';
+                    detail.innerHTML = `The Champion is <strong id="winner-name" class="winner-highlight">${escapeHtml(result.champion.name)}</strong> 🏸`;
+                }
                 banner.classList.remove('hidden');
-                setTimeout(() => banner.classList.remove('opacity-0', 'scale-95'), 50);
+                requestAnimationFrame(() => banner.classList.remove('banner-enter'));
             } else {
-                banner.classList.add('hidden', 'opacity-0', 'scale-95');
+                banner.classList.add('hidden', 'banner-enter');
+                banner.classList.remove('is-tie');
             }
+
+            // Build per-round BYE map so odd-team rounds display a clean BYE badge
+            const roundByeMap = new Map();
+            for (const r of state.getRounds()) {
+                if (r.byeTeam) roundByeMap.set(r.round, r.byeTeam);
+            }
+            const shownByeRounds = new Set();
 
             matchesList.innerHTML = '';
             state.matches.forEach((match, index) => {
                 const card = document.createElement('div');
-                card.className = `p-4 rounded-xl border transition-all ${match.completed ? 'bg-slate-50 border-slate-200 shadow-inner' : 'bg-white border-emerald-100 shadow-sm hover:border-emerald-300'}`;
+                card.className = `match-card ${match.completed ? 'completed' : ''}`;
+
+                let byeHtml = '';
+                const byeTeam = roundByeMap.get(match.round);
+                if (byeTeam && !shownByeRounds.has(match.round)) {
+                    shownByeRounds.add(match.round);
+                    byeHtml = `<span class="bye-badge" data-bye-round="${match.round}">BYE: ${escapeHtml(byeTeam.name)}</span>`;
+                }
+
                 card.innerHTML = `
-                    <div class="flex justify-between items-center mb-3">
-                        <span class="text-xs font-semibold uppercase tracking-wider ${match.completed ? 'text-slate-400' : 'text-emerald-500'}">Round ${match.round} &bull; Match ${index + 1}</span>
-                        ${match.completed ? `<span class="text-xs bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full font-medium">Played</span>` : `<span class="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full font-medium">Pending</span>`}
+                    <div class="match-meta">
+                        <div class="match-meta-left">
+                            <span class="round-tag">Round ${match.round} &bull; Match ${index + 1}</span>
+                            ${byeHtml}
+                        </div>
+                        ${match.completed
+                            ? '<span class="status-pill status-played">Played</span>'
+                            : '<span class="status-pill status-pending">Pending</span>'}
                     </div>
-                    <div class="flex flex-col gap-2">
-                        <button class="match-btn flex items-center justify-between p-3 rounded-lg border ${match.winnerId === match.team1.id ? 'bg-emerald-500 text-white border-emerald-600 font-bold shadow-md' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'} transition-all" data-match="${match.id}" data-winner="${match.team1.id}">
-                            <span class="truncate pr-2">${escapeHtml(match.team1.name)}</span>
-                            ${match.winnerId === match.team1.id ? '<i class="ph-fill ph-check-circle text-lg flex-shrink-0"></i>' : '<span class="text-xs opacity-50 whitespace-nowrap">Select Winner</span>'}
+                    <div class="match-vs-stack">
+                        <button type="button" class="match-btn ${match.winnerId === match.team1.id ? 'is-winner' : ''}" data-match="${match.id}" data-winner="${match.team1.id}">
+                            <span class="match-team-label">${escapeHtml(match.team1.name)}</span>
+                            ${match.winnerId === match.team1.id ? SVG_CHECK : '<span class="select-hint">Select Winner</span>'}
                         </button>
-                        <div class="text-center text-xs font-bold text-slate-300">VS</div>
-                        <button class="match-btn flex items-center justify-between p-3 rounded-lg border ${match.winnerId === match.team2.id ? 'bg-emerald-500 text-white border-emerald-600 font-bold shadow-md' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'} transition-all" data-match="${match.id}" data-winner="${match.team2.id}">
-                            <span class="truncate pr-2">${escapeHtml(match.team2.name)}</span>
-                            ${match.winnerId === match.team2.id ? '<i class="ph-fill ph-check-circle text-lg flex-shrink-0"></i>' : '<span class="text-xs opacity-50 whitespace-nowrap">Select Winner</span>'}
+                        <div class="vs-sep">VS</div>
+                        <button type="button" class="match-btn ${match.winnerId === match.team2.id ? 'is-winner' : ''}" data-match="${match.id}" data-winner="${match.team2.id}">
+                            <span class="match-team-label">${escapeHtml(match.team2.name)}</span>
+                            ${match.winnerId === match.team2.id ? SVG_CHECK : '<span class="select-hint">Select Winner</span>'}
                         </button>
                     </div>
                 `;
@@ -320,17 +1062,23 @@
             });
 
             standingsBody.innerHTML = '';
-            standings.forEach((row, index) => {
+            standings.forEach((row) => {
                 const tr = document.createElement('tr');
-                tr.className = `border-b border-slate-50 hover:bg-slate-50 transition-colors ${index === 0 && isComplete ? 'bg-emerald-50' : ''}`;
+                if (isComplete && row.rank === 1) {
+                    tr.className = result.isTie ? 'row-tied-leader' : 'row-leader';
+                }
+                const rankClass = row.rank === 1 ? 'rank-1' : row.rank === 2 ? 'rank-2' : row.rank === 3 ? 'rank-3' : '';
+                const rankText = row.isTied ? `T${row.rank}` : `${row.rank}`;
+                const leaderBadge = (isComplete && row.rank === 1)
+                    ? (result.isTie ? '<span class="tie-pill">TIED</span>' : ' 👑')
+                    : (row.isTied ? '<span class="tie-pill">TIE</span>' : '');
+
                 tr.innerHTML = `
-                    <td class="py-3 px-2">
-                        <div class="w-6 h-6 rounded flex items-center justify-center font-bold text-xs ${index === 0 ? 'bg-yellow-100 text-yellow-700' : index === 1 ? 'bg-slate-200 text-slate-600' : index === 2 ? 'bg-orange-100 text-orange-700' : 'text-slate-400'}">${index + 1}</div>
-                    </td>
-                    <td class="py-3 font-semibold text-slate-800 break-words max-w-[120px] sm:max-w-none">${escapeHtml(row.team.name)} ${index === 0 && isComplete ? '👑' : ''}</td>
-                    <td class="py-3 text-center text-slate-600">${row.played}</td>
-                    <td class="py-3 text-center font-semibold text-emerald-600">${row.wins}</td>
-                    <td class="py-3 text-center text-red-500">${row.losses}</td>
+                    <td><span class="rank-badge ${rankClass}">${rankText}</span></td>
+                    <td><strong>${escapeHtml(row.team.name)}</strong>${leaderBadge}</td>
+                    <td class="num">${row.played}</td>
+                    <td class="num col-wins">${row.wins}</td>
+                    <td class="num col-losses">${row.losses}</td>
                 `;
                 standingsBody.appendChild(tr);
             });
@@ -366,9 +1114,7 @@
                 if (editBtn) {
                     const li = editBtn.closest('li');
                     li.querySelector('.team-display-view').classList.add('hidden');
-                    li.querySelector('.team-display-view').classList.remove('flex');
                     li.querySelector('.team-edit-view').classList.remove('hidden');
-                    li.querySelector('.team-edit-view').classList.add('flex');
                     li.querySelector('input').focus();
                     return;
                 }
@@ -400,6 +1146,10 @@
                         const saveBtn = document.querySelector(`.save-edit-btn[data-id="${id}"]`);
                         if (saveBtn) saveBtn.click();
                     }
+                } else if (e.key === 'Escape') {
+                    if (e.target.closest('input[id^="edit-input-"]')) {
+                        render();
+                    }
                 }
             });
 
@@ -419,6 +1169,26 @@
                     saveState();
                     renderActive();
                 }
+            });
+
+            document.getElementById('export-json-btn').addEventListener('click', () => {
+                const payload = {
+                    exportedAt: new Date().toISOString(),
+                    teams: state.teams,
+                    rounds: state.getRounds(),
+                    matches: state.matches,
+                    result: state.getTournamentResult()
+                };
+                triggerDownload('badminton-tournament.json', JSON.stringify(payload, null, 2), 'application/json');
+            });
+
+            document.getElementById('export-csv-btn').addEventListener('click', () => {
+                const csv = formatTournamentCsv(state.teams, state.matches);
+                triggerDownload('badminton-schedule.csv', csv, 'text/csv;charset=utf-8');
+            });
+
+            document.getElementById('print-schedule-btn').addEventListener('click', () => {
+                window.print();
             });
 
             document.getElementById('reset-btn').addEventListener('click', async () => {

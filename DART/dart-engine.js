@@ -14,6 +14,7 @@ export const CHARGE_RATE = 2;
 
 export const ORBIT_RING_START_FRAMES = 300;
 export const ORBIT_CAPTURE_FRAMES = 600;
+export const ORBIT_CAPTURE_MIN_SWEEP = 2.2;
 export const LEVEL_TRANSITION_FRAMES = 180;
 export const TRAJECTORY_STEPS = 300;
 export const SPAWN_SIM_TRIALS = 20;
@@ -55,6 +56,8 @@ export class Asteroid {
         this.health = this.maxHealth;
         this.color = '#ffaa00';
         this.timeInOrbit = 0;
+        this.orbitSweep = 0;
+        this.lastOrbitAngle = null;
 
         this.vertices = [];
         const numPoints = Math.floor(rng() * 5) + 7;
@@ -82,9 +85,28 @@ export class Asteroid {
         this.pos = this.pos.add(this.vel);
         this.rotation += this.rotSpeed;
 
-        if (this.pos.x > 0 && this.pos.x < width && this.pos.y > 0 && this.pos.y < height) {
+        const inViewport = this.pos.x > 0 && this.pos.x < width && this.pos.y > 0 && this.pos.y < height;
+        const dx = this.pos.x - earth.pos.x;
+        const dy = this.pos.y - earth.pos.y;
+        const dist = Math.hypot(dx, dy);
+        const captureRange = Math.max(width, height) * 0.48;
+        const angle = Math.atan2(dy, dx);
+
+        if (inViewport && dist > earth.radius + this.radius && dist <= captureRange) {
+            if (this.lastOrbitAngle !== null) {
+                let delta = angle - this.lastOrbitAngle;
+                while (delta > Math.PI) delta -= Math.PI * 2;
+                while (delta < -Math.PI) delta += Math.PI * 2;
+                this.orbitSweep += Math.abs(delta);
+            }
             this.timeInOrbit += 1;
+        } else {
+            this.timeInOrbit = Math.max(0, this.timeInOrbit - 2);
+            if (dist > Math.max(width, height) * 0.6) {
+                this.orbitSweep = 0;
+            }
         }
+        this.lastOrbitAngle = angle;
     }
 }
 
@@ -432,8 +454,8 @@ export class DartEngine {
             const a = this.asteroids[i];
             a.update(this.earth, this.width, this.height);
 
-            // Orbital capture mechanic (600 frames = 10 seconds in viewport)
-            if (a.timeInOrbit > ORBIT_CAPTURE_FRAMES) {
+            // Orbital capture mechanic (600 frames + genuine angular sweep around Earth)
+            if (a.timeInOrbit > ORBIT_CAPTURE_FRAMES && a.orbitSweep >= ORBIT_CAPTURE_MIN_SWEEP) {
                 this.score += 1000;
                 this.miningLasers.push({ target: a.pos.copy(), life: 30, maxLife: 30 });
                 this.createExplosion(a.pos.x, a.pos.y, '#00ffcc', 60, 6);
@@ -471,6 +493,8 @@ export class DartEngine {
 
                     a.vel = a.vel.add(deltaV.mult(2.5));
                     a.timeInOrbit = 0;
+                    a.orbitSweep = 0;
+                    a.lastOrbitAngle = null;
 
                     this.createExplosion(
                         m.pos.x,
@@ -517,6 +541,7 @@ export class DartEngine {
                         a.radius = a.originalRadius * (0.7 + 0.3 * healthPercent);
                         a.mass = a.radius * a.radius;
                         this.score += 10;
+                        events.push({ type: 'asteroid_hit', points: 10, charge: m.charge });
                     }
                 }
             }

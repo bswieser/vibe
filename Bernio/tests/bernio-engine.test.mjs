@@ -22,6 +22,9 @@ import {
     computeAlignmentDeltas,
     computeDistributionDeltas,
     parsePathPoints,
+    parseTransformMatrix,
+    formatTransformWithTranslation,
+    updateTransformTranslation,
     formatSVGMarkup,
     normalizeImportedJSON,
     HistoryManager,
@@ -295,4 +298,45 @@ test('diagramExamplesData exports all 6 expected examples with valid SVG element
         assert.ok(diagramExamplesData[key].length > 200, `Example ${key} unexpectedly short`);
         assert.ok(diagramExamplesData[key].includes('class='), `Example ${key} missing editor classes`);
     }
+});
+
+test('affine transform helpers preserve matrix scale/rotation during drag translation', () => {
+    const parsed = parseTransformMatrix('matrix(1.75 0 0 1.25 120 80)');
+    assert.deepEqual(parsed, { a: 1.75, b: 0, c: 0, d: 1.25, e: 120, f: 80 });
+
+    const updated = updateTransformTranslation('matrix(1.75 0 0 1.25 120 80)', 260, 195);
+    assert.equal(updated, 'matrix(1.75 0 0 1.25 260 195)');
+
+    const pureTranslate = formatTransformWithTranslation({ a: 1, b: 0, c: 0, d: 1, e: 10, f: 20 }, 50, 75);
+    assert.equal(pureTranslate, 'translate(50,75)');
+
+    const parsedTranslate = parseTransformMatrix('translate(42, -18)');
+    assert.deepEqual(parsedTranslate, { a: 1, b: 0, c: 0, d: 1, e: 42, f: -18 });
+});
+
+test('normalizeImportedJSON and DiagramModel preserve curved <path> connectors on JSON round-trip', () => {
+    const dStr = 'M 500 255 Q 550 160 375 160';
+    const norm = normalizeImportedJSON({
+        shapes: [],
+        lines: [
+            {
+                id: 'path_curve_1',
+                lineAttributes: { d: dStr, stroke: '#6b7280', fill: 'none', transform: 'translate(15,25)' }
+            }
+        ]
+    });
+    assert.equal(norm.lines[0].tagName, 'path');
+    assert.equal(norm.lines[0].lineAttributes.d, dStr);
+    assert.equal(norm.lines[0].lineAttributes.transform, 'translate(15,25)');
+
+    const model = new DiagramModel();
+    model.addLine({ id: 'curve1', d: dStr, text: 'loop' });
+    const exported = model.toJSON();
+    assert.equal(exported.lines[0].tagName, 'path');
+    assert.equal(exported.lines[0].lineAttributes.d, dStr);
+
+    const model2 = new DiagramModel();
+    model2.loadJSON(exported);
+    assert.equal(model2.getLine('curve1').tagName, 'path');
+    assert.equal(model2.getLine('curve1').d, dStr);
 });

@@ -37,6 +37,8 @@
         <select id="arrowStyle">
             <option value="none">None</option>
             <option value="end">End</option>
+            <option value="start">Start</option>
+            <option value="both">Both</option>
         </select>
     </div>
 
@@ -71,6 +73,10 @@
             <hr>
             <button id="undoAction" title="Undo (Ctrl+Z)">Undo</button>
             <button id="redoAction" title="Redo (Ctrl+Y)">Redo</button>
+            <hr>
+            <button id="duplicateSelected" title="Duplicate Selected (Ctrl+D)">Duplicate</button>
+            <button id="copySelected" title="Copy Selected (Ctrl+C)">Copy</button>
+            <button id="pasteClipboard" title="Paste (Ctrl+V)">Paste</button>
         </div>
     </div>
 
@@ -83,6 +89,7 @@
         <input type="range" id="zoomSlider" min="0.2" max="3" step="0.1" value="1">
         <span id="zoomValue" class="zoom-label">100%</span>
     </div>
+    <button id="clearCanvas" title="Clear Canvas" class="btn btn-gray">Clear</button>
     <button id="deleteSelected" title="Delete (Del)" class="btn btn-red">Delete</button>
 </div>
 
@@ -110,6 +117,14 @@
                         orient="auto-start-reverse">
                     <path d="M 0 0 L 10 5 L 0 10 z" fill="context-stroke"/>
                 </marker>
+                <marker id="arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6"
+                        orient="auto">
+                    <path d="M 0 0 L 10 5 L 0 10 z" fill="context-stroke"/>
+                </marker>
+                <marker id="arrowhead-start" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="6" markerHeight="6"
+                        orient="auto">
+                    <path d="M 10 0 L 0 5 L 10 10 z" fill="context-stroke"/>
+                </marker>
             </defs>
         </svg>
         <div id="selectionRect"></div>
@@ -132,6 +147,7 @@
 
 <div id="footerBar" class="toolbar-bar footer-bar">
     <button id="exportSVG" class="btn btn-blue">Export SVG</button>
+    <button id="exportPNG" class="btn btn-indigo">Export PNG</button>
     <button id="exportJSON" class="btn btn-green">Export JSON</button>
     <label class="btn btn-purple file-btn">
         Import SVG <input type="file" id="importSVGFile" accept=".svg" class="hidden">
@@ -139,6 +155,7 @@
     <label class="btn btn-yellow file-btn">
         Import JSON <input type="file" id="importJSONFile" accept=".json" class="hidden">
     </label>
+    <span id="autosaveStatus" class="autosave-status" aria-live="polite"></span>
     <div class="ctrl-group push-right">
         <label for="diagramExamples">Load Example:</label>
         <select id="diagramExamples">

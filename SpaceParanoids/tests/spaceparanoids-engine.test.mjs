@@ -5,10 +5,13 @@ import {
     MAZE_LAYOUT,
     createInitialState,
     resetGame,
+    startGame,
+    togglePause,
     stepGame,
     firePlayerProjectile,
     hasLineOfSight,
     rayIntersectsAabb,
+    aabbIntersectsAabb,
     makeAabb,
     getCameraPosition
 } from '../spaceparanoids-engine.js';
@@ -151,5 +154,111 @@ describe('SpaceParanoids Engine', () => {
         assert.equal(state.phase, 'playing');
         assert.equal(state.player.health, CONFIG.PLAYER_MAX_HEALTH);
         assert.equal(state.enemiesLeft, 6);
+    });
+
+    it('patrols Recognizers cleanly along open corridors without clipping walls', () => {
+        const state = createInitialState(MAZE_LAYOUT);
+        const startPositions = state.enemies.map((e) => ({ id: e.id, x: e.x, z: e.z }));
+
+        let seed = 12345;
+        const seededRng = () => {
+            seed = (1664525 * seed + 1013904223) >>> 0;
+            return seed / 4294967296;
+        };
+
+        // Simulate 12 seconds of patrol at 20Hz
+        let t = 1000;
+        for (let i = 0; i < 240; i++) {
+            t += 50;
+            stepGame(state, {}, 0.05, t, seededRng);
+            for (const enemy of state.enemies) {
+                if (!enemy.isAlive) continue;
+                for (const wall of state.wallBoxes) {
+                    assert.equal(
+                        aabbIntersectsAabb(enemy.box, wall),
+                        false,
+                        `Enemy ${enemy.id} clipped wall at (${enemy.x.toFixed(2)}, ${enemy.z.toFixed(2)})`
+                    );
+                }
+            }
+        }
+
+        // Every Recognizer should have traveled meaningfully along open corridors
+        let movedCount = 0;
+        for (const sp of startPositions) {
+            const e = state.enemies.find((en) => en.id === sp.id);
+            const distMoved = Math.hypot(e.x - sp.x, e.z - sp.z);
+            if (distMoved > 2.0) movedCount++;
+        }
+        assert.equal(movedCount, startPositions.length, `Expected all 6 Recognizers to patrol (>2u), only ${movedCount} moved`);
+    });
+
+    it('turns Recognizers toward player in LOS, maintains combat distance, and tracks hit flash & score', () => {
+        const state = createInitialState(MAZE_LAYOUT);
+        const enemy = state.enemies[0];
+        // Place enemy in direct corridor south of player, too close (< ENEMY_PREFERRED_MIN_DIST)
+        enemy.x = state.player.x;
+        enemy.z = state.player.z + 5.0;
+        enemy.yaw = Math.PI; // Facing away initially
+        enemy.box = makeAabb(enemy.x, 1.75, enemy.z, CONFIG.ENEMY_HALF_W, CONFIG.ENEMY_HALF_H, CONFIG.ENEMY_HALF_D);
+        state.enemies = [enemy];
+        state.enemiesLeft = 1;
+
+        const startDist = Math.hypot(enemy.x - state.player.x, enemy.z - state.player.z);
+        let t = 1000;
+        for (let i = 0; i < 30; i++) {
+            t += 50;
+            stepGame(state, {}, 0.05, t, fixedRng());
+        }
+        const newDist = Math.hypot(enemy.x - state.player.x, enemy.z - state.player.z);
+        assert.ok(newDist > startDist + 0.5, `Expected close enemy in LOS to retreat (${newDist} > ${startDist})`);
+
+        // Enemy should turn to face player (toward -Z => yaw ≈ ±PI? Wait: atan2(dx=0, dz<0) = Math.PI)
+        const expectedYaw = Math.atan2(state.player.x - enemy.x, state.player.z - enemy.z);
+        let yawErr = Math.abs(enemy.yaw - expectedYaw);
+        if (yawErr > Math.PI) yawErr = Math.PI * 2 - yawErr;
+        assert.ok(yawErr < 0.2, `Expected enemy to turn toward player in LOS, yaw error=${yawErr}`);
+
+        // Firing and hitting enemy should update lastHitTime and score
+        const fireRes = firePlayerProjectile(state, t, fixedRng());
+        assert.equal(fireRes.fired, true);
+        for (let i = 0; i < 15 && state.projectiles.length > 0; i++) {
+            t += 50;
+            stepGame(state, {}, 0.05, t, fixedRng());
+        }
+        assert.equal(enemy.health, CONFIG.ENEMY_HEALTH_POINTS - 1);
+        assert.ok(enemy.lastHitTime > 1000, 'Expected enemy.lastHitTime to record hit flash timestamp');
+        assert.ok(state.score >= CONFIG.SCORE_ENEMY_HIT, 'Expected score to increase on enemy hit');
+    });
+
+    it('supports ready start phase and pause toggling cleanly', () => {
+        const state = createInitialState(MAZE_LAYOUT, { initialPhase: 'ready' });
+        assert.equal(state.phase, 'ready');
+        const initialEnemyPos = state.enemies.map((e) => ({ x: e.x, z: e.z }));
+
+        // Simulation stays frozen while ready
+        stepGame(state, { forward: true, fire: true }, 0.1, 1000, fixedRng());
+        assert.equal(state.elapsedSec, 0);
+        assert.equal(state.projectiles.length, 0);
+        assert.deepEqual(state.enemies.map((e) => ({ x: e.x, z: e.z })), initialEnemyPos);
+
+        // Start game
+        assert.equal(startGame(state), true);
+        assert.equal(state.phase, 'playing');
+        stepGame(state, { forward: true }, 0.1, 1100, fixedRng());
+        assert.ok(state.elapsedSec > 0);
+
+        // Pause freezes elapsed time and movement
+        assert.equal(togglePause(state), true);
+        assert.equal(state.phase, 'paused');
+        const pausedTime = state.elapsedSec;
+        const pausedZ = state.player.z;
+        stepGame(state, { forward: true }, 0.1, 1200, fixedRng());
+        assert.equal(state.elapsedSec, pausedTime);
+        assert.equal(state.player.z, pausedZ);
+
+        // Unpause resumes
+        assert.equal(togglePause(state), false);
+        assert.equal(state.phase, 'playing');
     });
 });

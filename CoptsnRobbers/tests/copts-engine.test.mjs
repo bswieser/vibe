@@ -286,6 +286,93 @@ describe('copts-engine: Mummy, Ring, Stone, Magnet, Ghost & Minimap', () => {
         const pt = mm.project(34, 70, 48);
         assert.ok(pt.x >= 0 && pt.x <= 360 && pt.y >= 0 && pt.y <= 240);
     });
+
+    it('stepMagnet never pulls items into WALL, closed GATE_CLOSED, or Vault barrier tiles', () => {
+        const state = createGameState(1, makeSeededRng(21));
+        const roomId = state.currentRoomId;
+        const grid = state.maze[roomId];
+
+        // Construct a clean horizontal corridor separated by a vertical WALL at x = 60
+        for (let y = 40; y <= 56; y++) {
+            for (let x = 50; x <= 70; x++) {
+                grid[y][x] = EMPTY;
+            }
+            grid[y][60] = WALL;
+        }
+
+        state.player.x = 55;
+        state.player.y = 48;
+        state.player.inventory = MAGNET;
+
+        const keyItem = { roomId, x: 62, y: 48, type: KEY };
+        state.items = [keyItem];
+
+        // Repeated magnet ticks should pull key up to x=61 (adjacent to wall at x=60) and stop — NEVER enter x=60
+        for (let i = 0; i < 10; i++) {
+            stepMagnet(state);
+            assert.notEqual(grid[keyItem.y][keyItem.x], WALL, `Item entered WALL at (${keyItem.x},${keyItem.y})`);
+        }
+        assert.equal(keyItem.x, 61);
+
+        // Also test closed Castle portcullis (GATE_CLOSED) blocks magnet pull
+        grid[48][60] = GATE_CLOSED;
+        const vaseItem = { roomId, x: 61, y: 48, type: VASE };
+        state.items = [vaseItem];
+        assert.equal(stepMagnet(state), false);
+        assert.equal(vaseItem.x, 61);
+
+        // Also test Vault BARRIER_1 blocks magnet pull
+        grid[48][60] = BARRIER_1;
+        assert.equal(stepMagnet(state), false);
+        assert.equal(vaseItem.x, 61);
+    });
+
+    it('Level 3 spawns 0 useless Stars, handles empty coffins, and Levels 2 & 3 have aligned edX,edY minimap coords', () => {
+        const lvl3 = createGameState(3, makeSeededRng(99));
+        assert.equal(lvl3.coffins.length, 12);
+        const starCoffins = lvl3.coffins.filter(c => c.content === STAR);
+        assert.equal(starCoffins.length, 0, 'Level 3 must spawn 0 useless Stars');
+        assert.equal(lvl3.coffins.filter(c => c.content === VASE).length, 1);
+
+        // Opening an empty coffin works cleanly
+        const emptyCoffin = lvl3.coffins.find(c => c.content === null);
+        assert.ok(emptyCoffin, 'Level 3 should include empty coffins');
+        lvl3.currentRoomId = emptyCoffin.roomId;
+        lvl3.player.roomId = emptyCoffin.roomId;
+        lvl3.player.x = emptyCoffin.x + 2;
+        lvl3.player.y = emptyCoffin.y;
+        lvl3.player.inventory = KEY;
+        const emptyRes = performAction(lvl3);
+        assert.equal(emptyRes.action, 'open_empty');
+        assert.equal(emptyCoffin.isOpen, true);
+
+        // Verify all rooms in Level 1, 2, and 3 have non-null unique (edX, edY) minimap coordinates
+        for (const lvlId of [1, 2, 3]) {
+            const st = createGameState(lvlId, makeSeededRng(lvlId));
+            const seen = new Set();
+            for (const rm of st.mapState) {
+                assert.equal(typeof rm.edX, 'number', `Level ${lvlId} room ${rm.id} missing edX`);
+                assert.equal(typeof rm.edY, 'number', `Level ${lvlId} room ${rm.id} missing edY`);
+                const key = `${rm.edX},${rm.edY}`;
+                assert.equal(seen.has(key), false, `Duplicate minimap coord ${key} in Level ${lvlId}`);
+                seen.add(key);
+            }
+        }
+    });
+
+    it('stepMummies early-exits once state.isGameOver becomes true', () => {
+        const state = createGameState(1, makeSeededRng(5));
+        state.player.mTouch = true;
+        state.player.mTouchAt = 0;
+        const m1 = { roomId: state.currentRoomId, x: state.player.x + 1, y: state.player.y };
+        const m2 = { roomId: state.currentRoomId, x: state.player.x + 20, y: state.player.y };
+        state.mummies = [m1, m2];
+
+        const res = stepMummies(state, MUMMY_TOUCH_GRACE_MS + 500, makeSeededRng(1));
+        assert.equal(state.isGameOver, true);
+        assert.equal(res.sounds.length, 1);
+        assert.equal(m2.x, state.player.x + 20, 'Second mummy should not move after first mummy kills player');
+    });
 });
 
 describe('editor-engine: extraction, templates, topology, A* routing & export', () => {
@@ -334,6 +421,10 @@ describe('editor-engine: extraction, templates, topology, A* routing & export', 
         const fused = fuseTemplates([t1, t2], 'OR', 'Fused_1');
         assert.deepEqual(fused.data[0], [1, 0, 1]);
         assert.equal(fused.colors.length, 2);
+
+        const t3 = { id: 'C', metadata: { cols: 3, rows: 3 }, colors: ['#31b52d'], data: [[1, 1, 0], [0, 0, 0], [0, 0, 0]] };
+        const fusedAnd = fuseTemplates([t1, t3], 'AND', 'Fused_AND');
+        assert.deepEqual(fusedAnd.data[0], [1, 0, 0]);
 
         // Nudge right by 1, down by 1
         assert.equal(nudgeTemplateGrid(t1, 1, 1), true);
@@ -398,17 +489,30 @@ describe('editor-engine: extraction, templates, topology, A* routing & export', 
         assert.equal(parsed.templates.length, 1);
         assert.equal(parsed.stateGraph.length, 2);
 
-        // Export JS round-trip directly into copts-engine.js!
+        // Export JS round-trip directly into copts-engine.js (including castle flag & custom playtest state)
+        openTmpl.castle = true;
+        openTmpl.metadata.castle = true;
         const { configStr, exportTemplates, exportState } = exportGameConfigJs([openTmpl], graph);
         assert.ok(configStr.includes('const LEVEL_TEMPLATES ='));
         assert.ok(configStr.includes('const MAP_STATE ='));
         assert.equal(exportTemplates[0].metadata.vault, true);
+        assert.equal(exportTemplates[0].metadata.castle, true);
 
         const decodedTmpls = decodeTemplates(exportTemplates);
         const decodedMap = decodeMapState(exportState);
         const { maze, vaultRoomId } = buildMaze(decodedMap, decodedTmpls, 1);
         assert.equal(vaultRoomId, 0);
         assert.ok(maze[0] && maze[1]);
+
+        const customState = createGameState({
+            name: 'Playtest Map',
+            spawnRoom: 0,
+            templates: exportTemplates,
+            mapState: exportState
+        }, makeSeededRng(7));
+        assert.equal(customState.isCustom, true);
+        assert.equal(customState.currentRoomId, 0);
+        assert.equal(customState.mapState.length, 2);
 
         // Sever & delete node cleanup
         severLink(graph, 0, 's');

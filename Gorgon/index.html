@@ -16,7 +16,8 @@
             min-height: 100vh;
             padding: 16px;
             box-sizing: border-box;
-            font-family: 'Courier New', Courier, monospace;
+            font-family: 'Courier New', Consolas, monospace;
+            user-select: none;
         }
         #uiContainer {
             width: 800px;
@@ -24,35 +25,56 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding: 10px 14px;
+            flex-wrap: wrap;
+            gap: 8px;
+            padding: 8px 12px;
             box-sizing: border-box;
-            background-color: #1a1a1a;
+            background-color: #161622;
             border: 1px solid #333;
             border-bottom: none;
         }
         .hud-stats {
             display: flex;
-            gap: 24px;
-            font-size: 18px;
+            flex-wrap: wrap;
+            gap: 14px;
+            font-size: 14px;
+            letter-spacing: 0.3px;
         }
         .hud-stats span {
             color: #00ffff;
             font-weight: bold;
         }
-        #restartBtn {
-            font-family: 'Courier New', Courier, monospace;
-            font-size: 14px;
+        .hud-stats .high-val {
+            color: #ffd700;
+        }
+        .hud-stats .kills-val {
+            color: #ff55ff;
+        }
+        .hud-stats .lives-val {
+            color: #00ff66;
+        }
+        .hud-actions {
+            display: flex;
+            gap: 6px;
+        }
+        .hud-btn {
+            font-family: 'Courier New', Consolas, monospace;
+            font-size: 12px;
             font-weight: bold;
-            background-color: #2b2b3d;
+            background-color: #252538;
             color: #fff;
-            border: 1px solid #666;
-            padding: 6px 14px;
+            border: 1px solid #555;
+            padding: 5px 10px;
             cursor: pointer;
             border-radius: 4px;
         }
-        #restartBtn:hover {
-            background-color: #3e3e58;
-            border-color: #00ff00;
+        .hud-btn:hover {
+            background-color: #383856;
+            border-color: #00ff66;
+        }
+        .hud-btn.muted {
+            color: #ff7777;
+            border-color: #994444;
         }
         #radarCanvas {
             display: block;
@@ -63,10 +85,11 @@
         }
         #gameContainer {
             position: relative;
+            width: 800px;
+            max-width: 100%;
             border: 1px solid #333;
             border-top: none;
             overflow: hidden;
-            max-width: 100%;
         }
         #gameCanvas {
             display: block;
@@ -74,12 +97,75 @@
             max-width: 100%;
             height: auto;
         }
-        .controls-info {
-            margin-top: 14px;
-            font-size: 13px;
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(4, 6, 16, 0.84);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
             text-align: center;
-            color: #ccc;
+            padding: 20px;
+            box-sizing: border-box;
+            z-index: 10;
+        }
+        .overlay.visible {
+            display: flex;
+        }
+        .overlay h1, .overlay h2 {
+            margin: 0 0 10px 0;
+            letter-spacing: 3px;
+        }
+        .overlay h1 {
+            font-size: 36px;
+            color: #00ff66;
+            text-shadow: 0 0 12px rgba(0, 255, 102, 0.5);
+        }
+        .overlay h2 {
+            font-size: 30px;
+            color: #ff4444;
+        }
+        .overlay.pause-overlay h2 {
+            color: #00ffff;
+        }
+        .overlay p {
+            margin: 5px 0;
+            font-size: 14px;
+            color: #d8d8e8;
+        }
+        .overlay .highlight {
+            color: #ffd700;
+            font-weight: bold;
+        }
+        .overlay .sub {
+            font-size: 12px;
+            color: #99aabb;
+            margin-top: 8px;
+        }
+        .overlay-btn {
+            margin-top: 16px;
+            font-family: 'Courier New', Consolas, monospace;
+            font-size: 15px;
+            font-weight: bold;
+            background-color: #00cc55;
+            color: #000;
+            border: 2px solid #00ff66;
+            padding: 9px 22px;
+            cursor: pointer;
+            border-radius: 4px;
+            letter-spacing: 1px;
+        }
+        .overlay-btn:hover {
+            background-color: #55ff99;
+        }
+        .controls-info {
+            margin-top: 12px;
+            font-size: 12px;
+            text-align: center;
+            color: #bbb;
             line-height: 1.5;
+            max-width: 800px;
         }
     </style>
 </head>
@@ -87,17 +173,47 @@
     <div id="uiContainer">
         <div class="hud-stats">
             <div>Score: <span id="score">00000</span></div>
-            <div>Lives: <span id="lives">3</span></div>
+            <div>High: <span id="highScore" class="high-val">00000</span></div>
+            <div>Wave: <span id="wave">1</span></div>
+            <div>Kills: <span id="kills" class="kills-val">0</span></div>
             <div>Saved: <span id="saved">0</span></div>
+            <div>Lives: <span id="lives" class="lives-val">3</span></div>
         </div>
-        <button id="restartBtn" type="button">Restart</button>
+        <div class="hud-actions">
+            <button id="pauseBtn" class="hud-btn" type="button">Pause (P)</button>
+            <button id="muteBtn" class="hud-btn" type="button">SFX: ON (M)</button>
+            <button id="restartBtn" class="hud-btn" type="button">Restart</button>
+        </div>
     </div>
     <canvas id="radarCanvas" width="800" height="50"></canvas>
     <div id="gameContainer">
         <canvas id="gameCanvas" width="800" height="400"></canvas>
+
+        <div id="startOverlay" class="overlay visible">
+            <h1>GORGON DEFENDER</h1>
+            <p>Protect the surface colony across a 2800px wrapping world.</p>
+            <p>Destroy Gorgons (<span class="highlight">+100</span>) &bull; Catch Falling Humans (<span class="highlight">+250</span>) &bull; Avoid Friendly Fire (<span style="color:#ff5555;font-weight:bold;">-500</span>)</p>
+            <p class="sub">High Score: <span id="startHighScore" class="highlight">00000</span></p>
+            <button id="startBtn" class="overlay-btn" type="button">LAUNCH MISSION</button>
+            <p class="sub">Press SPACE, ENTER or Click Launch</p>
+        </div>
+
+        <div id="pauseOverlay" class="overlay pause-overlay">
+            <h2>PAUSED</h2>
+            <p>Press <strong>P</strong> or Click Resume to continue</p>
+            <button id="resumeBtn" class="overlay-btn" type="button">RESUME</button>
+        </div>
+
+        <div id="gameOverOverlay" class="overlay">
+            <h2>GAME OVER</h2>
+            <p id="finalStats">Score: 0 | Gorgons Destroyed: 0 | Humans Saved: 0</p>
+            <p id="finalHighScore" class="highlight">High Score: 00000</p>
+            <button id="playAgainBtn" class="overlay-btn" type="button">PLAY AGAIN</button>
+            <p class="sub">Press R, ENTER or Click Restart</p>
+        </div>
     </div>
     <div class="controls-info">
-        Controls: Left/Right Arrows (Thrust) | A / Up Arrow (Up) | Z / Down Arrow (Down) | Space (Fire) | X (Flip Direction) | R (Restart)
+        Controls: Left/Right Arrows (Thrust) | A / Up Arrow (Up) | Z / Down Arrow (Down) | Space (Fire) | X (Flip) | P (Pause) | M (Mute) | R (Restart)
     </div>
 
     <script type="module">
@@ -121,21 +237,281 @@
             GorgonGame
         } from './gorgon-engine.js';
 
+        const FIXED_DT_MS = 1000 / 60;
+        const MAX_FRAME_DT_MS = 100;
+        const HIGH_SCORE_KEY = 'gorgon_high_score';
+
         const gameCanvas = document.getElementById('gameCanvas');
         const gameCtx = gameCanvas.getContext('2d');
         const radarCanvas = document.getElementById('radarCanvas');
         const radarCtx = radarCanvas.getContext('2d');
 
         const scoreDisplay = document.getElementById('score');
+        const highScoreDisplay = document.getElementById('highScore');
+        const waveDisplay = document.getElementById('wave');
+        const killsDisplay = document.getElementById('kills');
         const livesDisplay = document.getElementById('lives');
         const savedDisplay = document.getElementById('saved');
+        const pauseBtn = document.getElementById('pauseBtn');
+        const muteBtn = document.getElementById('muteBtn');
         const restartBtn = document.getElementById('restartBtn');
 
+        const startOverlay = document.getElementById('startOverlay');
+        const startHighScore = document.getElementById('startHighScore');
+        const startBtn = document.getElementById('startBtn');
+        const pauseOverlay = document.getElementById('pauseOverlay');
+        const resumeBtn = document.getElementById('resumeBtn');
+        const gameOverOverlay = document.getElementById('gameOverOverlay');
+        const finalStats = document.getElementById('finalStats');
+        const finalHighScore = document.getElementById('finalHighScore');
+        const playAgainBtn = document.getElementById('playAgainBtn');
+
+        // --- Self-Contained Web Audio Retro SFX Synth ---
+        class GorgonAudio {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+            unlock() {
+                if (this.muted) return;
+                try {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioCtx) return;
+                    if (!this.ctx) this.ctx = new AudioCtx();
+                    if (this.ctx.state === 'suspended') {
+                        this.ctx.resume().catch(() => {});
+                    }
+                } catch {
+                    // Audio unavailable in headless/restricted environments
+                }
+            }
+            toggleMute() {
+                this.muted = !this.muted;
+                if (!this.muted) this.unlock();
+                return this.muted;
+            }
+            tone(type, startFreq, endFreq, duration, gainVal, delay = 0) {
+                if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+                try {
+                    const t0 = this.ctx.currentTime + delay;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(Math.max(20, startFreq), t0);
+                    if (endFreq !== startFreq) {
+                        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t0 + duration);
+                    }
+                    gain.gain.setValueAtTime(gainVal, t0);
+                    gain.gain.exponentialRampToValueAtTime(0.0008, t0 + duration);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(t0);
+                    osc.stop(t0 + duration + 0.01);
+                } catch {
+                    // Ignore audio scheduling errors
+                }
+            }
+            noise(duration, gainVal, filterFreq = 900, delay = 0) {
+                if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+                try {
+                    const sampleRate = this.ctx.sampleRate;
+                    const length = Math.max(1, Math.floor(sampleRate * duration));
+                    const buffer = this.ctx.createBuffer(1, length, sampleRate);
+                    const data = buffer.getChannelData(0);
+                    for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+                    const src = this.ctx.createBufferSource();
+                    src.buffer = buffer;
+                    const filter = this.ctx.createBiquadFilter();
+                    filter.type = 'lowpass';
+                    filter.frequency.value = filterFreq;
+                    const gain = this.ctx.createGain();
+                    const t0 = this.ctx.currentTime + delay;
+                    gain.gain.setValueAtTime(gainVal, t0);
+                    gain.gain.exponentialRampToValueAtTime(0.0008, t0 + duration);
+                    src.connect(filter);
+                    filter.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    src.start(t0);
+                    src.stop(t0 + duration + 0.01);
+                } catch {
+                    // Ignore audio noise errors
+                }
+            }
+            playEvent(type) {
+                if (this.muted) return;
+                try {
+                    switch (type) {
+                        case 'laser_fired':
+                            this.tone('sawtooth', 920, 240, 0.075, 0.07);
+                            break;
+                        case 'gorgon_destroyed':
+                            this.noise(0.18, 0.16, 1100);
+                            this.tone('square', 210, 52, 0.16, 0.1);
+                            break;
+                        case 'human_captured':
+                            this.tone('square', 660, 880, 0.09, 0.08, 0.0);
+                            this.tone('square', 880, 660, 0.09, 0.08, 0.1);
+                            this.tone('square', 660, 940, 0.1, 0.08, 0.2);
+                            break;
+                        case 'human_saved':
+                            this.tone('triangle', 523.25, 523.25, 0.09, 0.11, 0.0);
+                            this.tone('triangle', 659.25, 659.25, 0.09, 0.11, 0.08);
+                            this.tone('triangle', 783.99, 783.99, 0.1, 0.11, 0.16);
+                            this.tone('triangle', 1046.5, 1046.5, 0.18, 0.12, 0.25);
+                            break;
+                        case 'friendly_fire':
+                            this.tone('sawtooth', 145, 75, 0.28, 0.14);
+                            this.tone('square', 110, 65, 0.28, 0.09, 0.04);
+                            break;
+                        case 'human_lost':
+                        case 'human_impact':
+                            this.tone('sawtooth', 340, 110, 0.25, 0.11);
+                            break;
+                        case 'life_lost':
+                            this.noise(0.42, 0.22, 620);
+                            this.tone('sawtooth', 220, 42, 0.4, 0.14);
+                            break;
+                        case 'game_over':
+                            this.tone('sawtooth', 330, 293, 0.16, 0.11, 0.05);
+                            this.tone('sawtooth', 277, 220, 0.18, 0.11, 0.24);
+                            this.tone('sawtooth', 200, 95, 0.42, 0.13, 0.45);
+                            break;
+                    }
+                } catch {
+                    // Fail safely if audio API rejects
+                }
+            }
+        }
+
+        function loadHighScore() {
+            try {
+                const raw = localStorage.getItem(HIGH_SCORE_KEY);
+                const parsed = Number.parseInt(raw || '0', 10);
+                return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+            } catch {
+                return 0;
+            }
+        }
+
+        function saveHighScore(val) {
+            try {
+                localStorage.setItem(HIGH_SCORE_KEY, String(val));
+            } catch {
+                // Storage unavailable
+            }
+        }
+
+        const audio = new GorgonAudio();
         const game = new GorgonGame({
             viewportWidth: gameCanvas.width,
             viewportHeight: gameCanvas.height
         });
         window.__GORGON_GAME__ = game;
+
+        let highScore = loadHighScore();
+        let newHighAchieved = false;
+        let hasStarted = false;
+        let isPaused = false;
+
+        // Visual FX pools in world coordinates (wrap seamlessly with the 2800px world)
+        const particles = [];
+        const popups = [];
+
+        function spawnExplosion(worldX, worldY, colors, count = 16, speedScale = 1) {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = (0.9 + Math.random() * 2.8) * speedScale;
+                const maxLife = 20 + Math.floor(Math.random() * 24);
+                particles.push({
+                    x: wrapValue(worldX, LEVEL_WIDTH),
+                    y: worldY,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    size: 2 + Math.random() * 2.5,
+                    color: colors[i % colors.length],
+                    life: maxLife,
+                    maxLife
+                });
+            }
+        }
+
+        function spawnPopup(worldX, worldY, text, color = '#ffffff') {
+            popups.push({
+                x: wrapValue(worldX, LEVEL_WIDTH),
+                y: worldY,
+                text,
+                color,
+                life: 52,
+                maxLife: 52
+            });
+        }
+
+        function updateVisualEffects() {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x = wrapValue(p.x + p.vx, LEVEL_WIDTH);
+                p.y += p.vy;
+                p.vx *= 0.96;
+                p.vy *= 0.96;
+                p.life--;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+            for (let i = popups.length - 1; i >= 0; i--) {
+                const pop = popups[i];
+                pop.y -= 0.7;
+                pop.life--;
+                if (pop.life <= 0) popups.splice(i, 1);
+            }
+        }
+
+        function handleStepEvents(events, eventDetails) {
+            const details = eventDetails && eventDetails.length > 0
+                ? eventDetails
+                : events.map((type) => ({ type }));
+
+            for (const ev of details) {
+                audio.playEvent(ev.type);
+
+                const px = ev.x ?? (game.player.x + game.player.width / 2);
+                const py = ev.y ?? (game.player.y + game.player.height / 2);
+
+                switch (ev.type) {
+                    case 'gorgon_destroyed':
+                        spawnExplosion(px, py, ['#FF00FF', '#FFFF00', '#FF66CC', '#FFFFFF'], 18, 1.0);
+                        if ((ev.points ?? 100) > 0) {
+                            spawnPopup(px, py - 8, `+${ev.points ?? 100}`, '#ffff66');
+                        }
+                        break;
+                    case 'human_saved':
+                        spawnExplosion(px, py, ['#00FFFF', '#00FF66', '#FFFFFF'], 14, 0.85);
+                        spawnPopup(px, py - 10, '+250 RESCUE!', '#00ffff');
+                        break;
+                    case 'friendly_fire':
+                        spawnExplosion(px, py, ['#FF3333', '#FF8800', '#FFFFFF'], 16, 0.9);
+                        spawnPopup(px, py - 12, '-500 FRIENDLY FIRE!', '#ff4444');
+                        break;
+                    case 'human_captured':
+                        spawnPopup(px, py - 14, 'ABDUCTED!', '#ff66ff');
+                        break;
+                    case 'human_lost':
+                        spawnExplosion(px, 14, ['#FF4444', '#00FFFF'], 14, 0.9);
+                        spawnPopup(px, 28, 'HUMAN LOST!', '#ff5555');
+                        break;
+                    case 'human_impact':
+                        spawnExplosion(px, py, ['#FF6600', '#FF3333', '#00FFFF'], 16, 1.0);
+                        spawnPopup(px, py - 12, 'HUMAN IMPACT!', '#ff7744');
+                        break;
+                    case 'life_lost':
+                        if (ev.cause !== 'human') {
+                            spawnExplosion(px, py, ['#00FF66', '#FFFF00', '#FF6600', '#FFFFFF'], 26, 1.3);
+                        }
+                        break;
+                    case 'game_over':
+                        spawnExplosion(px, py, ['#FF3333', '#FFAA00', '#FFFF00', '#FFFFFF'], 36, 1.5);
+                        break;
+                }
+            }
+        }
 
         const heldKeys = {
             ArrowLeft: false,
@@ -148,7 +524,59 @@
         let fireQueued = false;
         let flipQueued = false;
 
+        function clearHeldKeys() {
+            heldKeys.ArrowLeft = false;
+            heldKeys.ArrowRight = false;
+            heldKeys.ArrowUp = false;
+            heldKeys.ArrowDown = false;
+            heldKeys.a = false;
+            heldKeys.z = false;
+            fireQueued = false;
+            flipQueued = false;
+        }
+
+        function startGame(fireImmediately = false) {
+            audio.unlock();
+            if (!hasStarted) {
+                hasStarted = true;
+                isPaused = false;
+                if (fireImmediately) fireQueued = true;
+                updateUI();
+            }
+        }
+
+        function togglePause() {
+            if (!hasStarted || game.gameOver) return;
+            isPaused = !isPaused;
+            if (isPaused) {
+                fireQueued = false;
+                flipQueued = false;
+            }
+            updateUI();
+        }
+
+        function toggleMute() {
+            audio.toggleMute();
+            updateUI();
+        }
+
+        function restartGame() {
+            audio.unlock();
+            clearHeldKeys();
+            particles.length = 0;
+            popups.length = 0;
+            newHighAchieved = false;
+            hasStarted = true;
+            isPaused = false;
+            game.reset();
+            updateUI();
+        }
+
+        window.addEventListener('blur', clearHeldKeys);
+
         window.addEventListener('keydown', (e) => {
+            audio.unlock();
+
             if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
                 heldKeys[e.key] = true;
                 e.preventDefault();
@@ -157,11 +585,27 @@
             } else if (e.key === 'z' || e.key === 'Z') {
                 heldKeys.z = true;
             } else if (e.key === ' ' || e.key === 'Spacebar') {
-                fireQueued = true;
                 e.preventDefault();
+                if (!hasStarted) {
+                    startGame(true);
+                } else if (!isPaused && !game.gameOver) {
+                    fireQueued = true;
+                }
+            } else if (e.key === 'Enter') {
+                if (!hasStarted) {
+                    startGame(false);
+                } else if (game.gameOver) {
+                    restartGame();
+                }
             } else if (e.key === 'x' || e.key === 'X') {
-                flipQueued = true;
-            } else if ((e.key === 'r' || e.key === 'R') || (game.gameOver && e.key === 'Enter')) {
+                if (hasStarted && !isPaused && !game.gameOver) {
+                    flipQueued = true;
+                }
+            } else if ((e.key === 'p' || e.key === 'P') && !e.repeat) {
+                togglePause();
+            } else if ((e.key === 'm' || e.key === 'M') && !e.repeat) {
+                toggleMute();
+            } else if ((e.key === 'r' || e.key === 'R') && !e.repeat) {
                 restartGame();
             }
         });
@@ -176,19 +620,42 @@
             }
         });
 
-        function restartGame() {
-            fireQueued = false;
-            flipQueued = false;
-            game.reset();
-            updateUI();
-        }
-
+        startBtn.addEventListener('click', () => startGame(false));
+        resumeBtn.addEventListener('click', togglePause);
+        pauseBtn.addEventListener('click', togglePause);
+        muteBtn.addEventListener('click', toggleMute);
         restartBtn.addEventListener('click', restartGame);
+        playAgainBtn.addEventListener('click', restartGame);
 
         function updateUI() {
+            if (game.score > highScore) {
+                highScore = game.score;
+                newHighAchieved = true;
+                saveHighScore(highScore);
+            }
+
             scoreDisplay.textContent = game.score.toString().padStart(5, '0');
+            highScoreDisplay.textContent = highScore.toString().padStart(5, '0');
+            startHighScore.textContent = highScore.toString().padStart(5, '0');
+            waveDisplay.textContent = String(game.wave);
+            killsDisplay.textContent = String(game.gorgonsDestroyed);
             livesDisplay.textContent = String(game.lives);
             savedDisplay.textContent = String(game.humansSaved);
+
+            pauseBtn.textContent = isPaused ? 'Resume (P)' : 'Pause (P)';
+            muteBtn.textContent = audio.muted ? 'SFX: OFF (M)' : 'SFX: ON (M)';
+            muteBtn.classList.toggle('muted', audio.muted);
+
+            startOverlay.classList.toggle('visible', !hasStarted);
+            pauseOverlay.classList.toggle('visible', hasStarted && isPaused && !game.gameOver);
+            gameOverOverlay.classList.toggle('visible', hasStarted && game.gameOver);
+
+            if (game.gameOver) {
+                finalStats.textContent = `Final Score: ${game.score} | Gorgons Destroyed: ${game.gorgonsDestroyed} | Saved: ${game.humansSaved} | Wave: ${game.wave}`;
+                finalHighScore.textContent = newHighAchieved
+                    ? `NEW HIGH SCORE: ${highScore.toString().padStart(5, '0')}!`
+                    : `High Score: ${highScore.toString().padStart(5, '0')}`;
+            }
         }
 
         function getWrappedScreenPositions(worldX) {
@@ -198,6 +665,7 @@
 
         function drawPlayer() {
             const player = game.player;
+            if (game.gameOver) return;
             // Blink during brief post-respawn invulnerability
             if (game.invulnerableFrames > 0 && Math.floor(game.invulnerableFrames / 5) % 2 === 0) {
                 return;
@@ -217,7 +685,6 @@
                 }
 
                 gameCtx.save();
-                // Align polygon center with the logical bounding box center
                 gameCtx.translate(currentScreenX + player.width / 2, player.y + player.height / 2);
                 if (player.direction === -1) {
                     gameCtx.scale(-1, 1);
@@ -332,6 +799,34 @@
             gameCtx.fill();
         }
 
+        function drawParticlesAndPopups() {
+            for (const p of particles) {
+                const alpha = Math.max(0, p.life / p.maxLife);
+                gameCtx.globalAlpha = alpha;
+                gameCtx.fillStyle = p.color;
+                for (const screenX of getWrappedScreenPositions(p.x)) {
+                    if (screenX >= -10 && screenX <= gameCanvas.width + 10) {
+                        gameCtx.fillRect(screenX - p.size / 2, p.y - p.size / 2, p.size, p.size);
+                    }
+                }
+            }
+            gameCtx.globalAlpha = 1;
+
+            gameCtx.font = "bold 13px 'Courier New', monospace";
+            gameCtx.textAlign = 'center';
+            for (const pop of popups) {
+                const alpha = Math.max(0, pop.life / pop.maxLife);
+                gameCtx.globalAlpha = alpha;
+                gameCtx.fillStyle = pop.color;
+                for (const screenX of getWrappedScreenPositions(pop.x)) {
+                    if (screenX >= -120 && screenX <= gameCanvas.width + 120) {
+                        gameCtx.fillText(pop.text, screenX, pop.y);
+                    }
+                }
+            }
+            gameCtx.globalAlpha = 1;
+        }
+
         function drawStars() {
             for (const star of game.stars) {
                 const parallaxFactor = 0.1 + (star.size / 2) * 0.2;
@@ -350,7 +845,6 @@
             for (let i = MOUNTAIN_LAYERS - 1; i >= 0; i--) {
                 const layer = game.mountains[i];
                 const parallaxFactor = 0.2 + i * 0.25;
-                // Wrap effective camera offset so terrain stays continuous across infinite laps
                 const layerEffectiveCamX = wrapValue(game.cameraX * parallaxFactor, LEVEL_WIDTH);
 
                 const baseGrey = 30 + i * 25;
@@ -412,42 +906,7 @@
             }
         }
 
-        function drawGameOverOverlay() {
-            gameCtx.fillStyle = 'rgba(0, 0, 0, 0.78)';
-            gameCtx.fillRect(gameCanvas.width / 4, gameCanvas.height / 2 - 52, gameCanvas.width / 2, 108);
-            gameCtx.strokeStyle = '#ff4444';
-            gameCtx.lineWidth = 2;
-            gameCtx.strokeRect(gameCanvas.width / 4, gameCanvas.height / 2 - 52, gameCanvas.width / 2, 108);
-
-            gameCtx.textAlign = 'center';
-            gameCtx.font = "bold 28px 'Courier New', monospace";
-            gameCtx.fillStyle = '#ff4444';
-            gameCtx.fillText('GAME OVER', gameCanvas.width / 2, gameCanvas.height / 2 - 14);
-
-            gameCtx.font = "bold 18px 'Courier New', monospace";
-            gameCtx.fillStyle = '#ffffff';
-            gameCtx.fillText(`Final Score: ${game.score}`, gameCanvas.width / 2, gameCanvas.height / 2 + 16);
-
-            gameCtx.font = "13px 'Courier New', monospace";
-            gameCtx.fillStyle = '#00ffff';
-            gameCtx.fillText('Press R or Click Restart', gameCanvas.width / 2, gameCanvas.height / 2 + 42);
-        }
-
-        function gameLoop(timestamp) {
-            const input = {
-                left: heldKeys.ArrowLeft,
-                right: heldKeys.ArrowRight,
-                up: heldKeys.a || heldKeys.ArrowUp,
-                down: heldKeys.z || heldKeys.ArrowDown,
-                fire: fireQueued,
-                flip: flipQueued
-            };
-            fireQueued = false;
-            flipQueued = false;
-
-            game.step(input, timestamp || performance.now());
-            updateUI();
-
+        function renderScene() {
             gameCtx.clearRect(0, 0, gameCanvas.width, gameCanvas.height);
             drawStars();
             drawTerrain();
@@ -457,14 +916,77 @@
             drawEntities(game.pellets, drawSinglePellet, PELLET_SIZE);
             drawEntities(game.lasers, drawSingleLaser, LASER_WIDTH);
             drawPlayer();
+            drawParticlesAndPopups();
             drawRadar();
+        }
 
-            if (game.gameOver) {
-                drawGameOverOverlay();
+        // 60Hz fixed-timestep accumulator so simulation speed is identical on 60/120/144Hz monitors
+        let lastTimestamp = null;
+        let accumulator = 0;
+        let simTimeMs = 0;
+
+        function gameLoop(timestamp) {
+            const now = typeof timestamp === 'number' ? timestamp : performance.now();
+            if (lastTimestamp === null) {
+                lastTimestamp = now;
+            }
+            const rawDt = Math.max(0, now - lastTimestamp);
+            lastTimestamp = now;
+
+            if (hasStarted && !isPaused) {
+                accumulator += Math.min(rawDt, MAX_FRAME_DT_MS);
+                let stepped = false;
+
+                while (accumulator >= FIXED_DT_MS) {
+                    simTimeMs += FIXED_DT_MS;
+                    if (!game.gameOver) {
+                        const input = {
+                            left: heldKeys.ArrowLeft,
+                            right: heldKeys.ArrowRight,
+                            up: heldKeys.a || heldKeys.ArrowUp,
+                            down: heldKeys.z || heldKeys.ArrowDown,
+                            fire: fireQueued,
+                            flip: flipQueued
+                        };
+                        fireQueued = false;
+                        flipQueued = false;
+
+                        const result = game.step(input, simTimeMs);
+                        if (result.events.length > 0) {
+                            handleStepEvents(result.events, result.eventDetails);
+                        }
+                    }
+                    updateVisualEffects();
+                    accumulator -= FIXED_DT_MS;
+                    stepped = true;
+                }
+
+                if (stepped) {
+                    updateUI();
+                }
+            } else {
+                accumulator = 0;
             }
 
+            renderScene();
             requestAnimationFrame(gameLoop);
         }
+
+        window.__GORGON_UI__ = {
+            getState: () => ({
+                hasStarted,
+                isPaused,
+                muted: audio.muted,
+                highScore,
+                particles: particles.length,
+                popups: popups.length,
+                heldKeys: { ...heldKeys }
+            }),
+            start: () => startGame(false),
+            togglePause,
+            toggleMute,
+            restart: restartGame
+        };
 
         updateUI();
         requestAnimationFrame(gameLoop);

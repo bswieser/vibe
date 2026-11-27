@@ -53,7 +53,17 @@ export const CONFIG = Object.freeze({
     ENEMY_EYE_HEIGHT: 2.0,
     ENEMY_HALF_W: 1.5,
     ENEMY_HALF_H: 1.75,
-    ENEMY_HALF_D: 1.25
+    ENEMY_HALF_D: 1.25,
+    ENEMY_MOVE_SPEED: 2.0,
+    ENEMY_TURN_SPEED: Math.PI * 1.6,
+    ENEMY_COLLISION_HALF: 1.55,
+    ENEMY_PREFERRED_MIN_DIST: 8.5,
+    ENEMY_PREFERRED_MAX_DIST: 16.5,
+    ENEMY_HIT_FLASH_MS: 160,
+
+    SCORE_ENEMY_HIT: 50,
+    SCORE_ENEMY_DESTROYED: 250,
+    SCORE_WIN_BONUS: 500
 });
 
 let nextId = 1;
@@ -68,6 +78,43 @@ export function gridToWorld(row, col, layout = MAZE_LAYOUT) {
         x: (col - numCols / 2 + 0.5) * CONFIG.CELL_SIZE,
         z: (row - numRows / 2 + 0.5) * CONFIG.CELL_SIZE
     };
+}
+
+/**
+ * Converts 3D world XZ coordinates to the nearest 2D maze grid cell (row, col).
+ */
+export function worldToGrid(x, z, layout = MAZE_LAYOUT) {
+    const numRows = layout.length;
+    const numCols = layout[0].length;
+    return {
+        r: Math.round(z / CONFIG.CELL_SIZE + numRows / 2 - 0.5),
+        c: Math.round(x / CONFIG.CELL_SIZE + numCols / 2 - 0.5)
+    };
+}
+
+function isWalkableCell(r, c, layout) {
+    return (
+        r >= 0 &&
+        r < layout.length &&
+        c >= 0 &&
+        c < layout[0].length &&
+        layout[r][c] !== 1
+    );
+}
+
+function wrapAngle(rad) {
+    let a = rad;
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+}
+
+function makeEnemyMoveBox(x, y, z) {
+    return makeAabb(x, 1.75, z, CONFIG.ENEMY_COLLISION_HALF, CONFIG.ENEMY_HALF_H, CONFIG.ENEMY_COLLISION_HALF);
+}
+
+function makeEnemyHitBox(x, z) {
+    return makeAabb(x, 1.75, z, CONFIG.ENEMY_HALF_W, CONFIG.ENEMY_HALF_H, CONFIG.ENEMY_HALF_D);
 }
 
 /**
@@ -267,8 +314,11 @@ function spawnExplosionEffect(state, pos, now, rng, numParticles = 24, color = '
 
 /**
  * Builds initial Space Paranoids game state from a maze layout.
+ * @param {number[][]} [layout=MAZE_LAYOUT]
+ * @param {{ initialPhase?: 'ready' | 'playing' }} [options]
  */
-export function createInitialState(layout = MAZE_LAYOUT) {
+export function createInitialState(layout = MAZE_LAYOUT, options = {}) {
+    const initialPhase = options.initialPhase || 'playing';
     const wallBoxes = [];
     const wallCells = [];
     const enemies = [];
@@ -296,9 +346,14 @@ export function createInitialState(layout = MAZE_LAYOUT) {
                     z,
                     yaw: 0,
                     health: CONFIG.ENEMY_HEALTH_POINTS,
+                    maxHealth: CONFIG.ENEMY_HEALTH_POINTS,
                     isAlive: true,
                     lastShotTime: -Infinity,
-                    box: makeAabb(x, 1.75, z, CONFIG.ENEMY_HALF_W, CONFIG.ENEMY_HALF_H, CONFIG.ENEMY_HALF_D)
+                    lastHitTime: -Infinity,
+                    targetCell: null,
+                    prevCell: null,
+                    moveState: 'patrol',
+                    box: makeEnemyHitBox(x, z)
                 });
             }
         }
@@ -322,7 +377,9 @@ export function createInitialState(layout = MAZE_LAYOUT) {
         projectiles: [],
         enemyProjectiles: [],
         effects: [],
-        phase: 'playing', // 'playing' | 'won' | 'game_over'
+        score: 0,
+        elapsedSec: 0,
+        phase: initialPhase, // 'ready' | 'playing' | 'paused' | 'won' | 'game_over'
         lastHitFlashAt: -Infinity
     };
 }
@@ -330,10 +387,42 @@ export function createInitialState(layout = MAZE_LAYOUT) {
 /**
  * Resets an existing state object in-place.
  */
-export function resetGame(state, layout = MAZE_LAYOUT) {
-    const fresh = createInitialState(layout);
+export function resetGame(state, layout = MAZE_LAYOUT, options = {}) {
+    const fresh = createInitialState(layout, options);
     Object.assign(state, fresh);
     return state;
+}
+
+/**
+ * Transitions from 'ready' to 'playing'.
+ */
+export function startGame(state) {
+    if (state.phase === 'ready') {
+        state.phase = 'playing';
+        return true;
+    }
+    return false;
+}
+
+/**
+ * Sets or toggles pause when currently playing or paused.
+ */
+export function setPaused(state, paused) {
+    if (state.phase !== 'playing' && state.phase !== 'paused') return false;
+    state.phase = paused ? 'paused' : 'playing';
+    return state.phase === 'paused';
+}
+
+export function togglePause(state) {
+    if (state.phase === 'playing') {
+        state.phase = 'paused';
+        return true;
+    }
+    if (state.phase === 'paused') {
+        state.phase = 'playing';
+        return false;
+    }
+    return false;
 }
 
 /**
@@ -416,6 +505,182 @@ function fireEnemyProjectile(state, enemy, eyePos, camPos, now, rng) {
     enemy.lastShotTime = now;
 }
 
+const CARDINAL_DIRS = [
+    [-1, 0],
+    [1, 0],
+    [0, -1],
+    [0, 1]
+];
+
+function enemyBlockedByActor(state, self, candX, candZ) {
+    const pDist = Math.hypot(candX - state.player.x, candZ - state.player.z);
+    if (pDist < 2.15) return true;
+    for (const other of state.enemies) {
+        if (!other.isAlive || other.id === self.id) continue;
+        if (Math.hypot(candX - other.x, candZ - other.z) < 2.8) return true;
+    }
+    return false;
+}
+
+function chooseNextEnemyCell(state, enemy, camPos, inLOS, distToPlayer, rng) {
+    const cur = worldToGrid(enemy.x, enemy.z, state.layout);
+    const candidates = [];
+
+    for (const [dr, dc] of CARDINAL_DIRS) {
+        const nr = cur.r + dr;
+        const nc = cur.c + dc;
+        if (!isWalkableCell(nr, nc, state.layout)) continue;
+        const pos = gridToWorld(nr, nc, state.layout);
+        if (collidesAnyWall(makeEnemyMoveBox(pos.x, enemy.y, pos.z), state.wallBoxes)) continue;
+        const distP = Math.hypot(pos.x - camPos.x, pos.z - camPos.z);
+        candidates.push({ r: nr, c: nc, x: pos.x, z: pos.z, distP });
+    }
+
+    if (candidates.length === 0) return null;
+
+    // Prefer cells not crowded by another alive enemy or right on top of the player
+    const uncrowded = candidates.filter((cand) => {
+        if (cand.distP < 2.2) return false;
+        for (const other of state.enemies) {
+            if (!other.isAlive || other.id === enemy.id) continue;
+            const dNow = Math.hypot(cand.x - other.x, cand.z - other.z);
+            const dTgt = other.targetCell
+                ? Math.hypot(cand.x - other.targetCell.x, cand.z - other.targetCell.z)
+                : Infinity;
+            if (dNow < 3.0 || dTgt < 1.5) return false;
+        }
+        return true;
+    });
+    const pool = uncrowded.length > 0 ? uncrowded : candidates;
+
+    const nonBacktrack = enemy.prevCell
+        ? pool.filter((c) => !(c.r === enemy.prevCell.r && c.c === enemy.prevCell.c))
+        : pool;
+    const forwardPool = nonBacktrack.length > 0 ? nonBacktrack : pool;
+
+    let chosen;
+    if (inLOS) {
+        if (distToPlayer < CONFIG.ENEMY_PREFERRED_MIN_DIST) {
+            enemy.moveState = 'retreat';
+            pool.sort((a, b) => b.distP - a.distP);
+            chosen = pool[0];
+        } else if (distToPlayer > CONFIG.ENEMY_PREFERRED_MAX_DIST) {
+            enemy.moveState = 'engage';
+            pool.sort((a, b) => a.distP - b.distP);
+            chosen = pool[0];
+        } else {
+            enemy.moveState = 'engage';
+            const band = forwardPool.filter(
+                (c) => c.distP >= CONFIG.ENEMY_PREFERRED_MIN_DIST - 2.5 && c.distP <= CONFIG.ENEMY_PREFERRED_MAX_DIST + 2.5
+            );
+            const flankPool = band.length > 0 ? band : forwardPool;
+            chosen = flankPool[Math.floor(rng() * flankPool.length) % flankPool.length];
+        }
+    } else {
+        enemy.moveState = 'patrol';
+        if (rng() < 0.35) {
+            const sorted = [...forwardPool].sort((a, b) => a.distP - b.distP);
+            chosen = sorted[0];
+        } else {
+            chosen = forwardPool[Math.floor(rng() * forwardPool.length) % forwardPool.length];
+        }
+    }
+
+    enemy.prevCell = { r: cur.r, c: cur.c };
+    return { r: chosen.r, c: chosen.c, x: chosen.x, z: chosen.z };
+}
+
+function updateEnemyAI(state, enemy, camPos, dt, now, rng, events) {
+    const eyePos = { x: enemy.x, y: enemy.y + 1.0, z: enemy.z };
+    const distToPlayer = Math.hypot(camPos.x - enemy.x, camPos.z - enemy.z);
+    const inLOS = hasLineOfSight(eyePos, camPos, state.wallBoxes);
+
+    // Pick or refresh corridor waypoint
+    let needTarget = !enemy.targetCell;
+    if (enemy.targetCell) {
+        const dTgt = Math.hypot(enemy.targetCell.x - enemy.x, enemy.targetCell.z - enemy.z);
+        if (dTgt < 0.18) {
+            enemy.x = enemy.targetCell.x;
+            enemy.z = enemy.targetCell.z;
+            needTarget = true;
+        } else if (inLOS && distToPlayer < CONFIG.ENEMY_PREFERRED_MIN_DIST && enemy.moveState !== 'retreat') {
+            needTarget = true;
+        }
+    }
+
+    if (needTarget) {
+        enemy.targetCell = chooseNextEnemyCell(state, enemy, camPos, inLOS, distToPlayer, rng);
+    }
+
+    // Move smoothly along corridor with strict wall & actor collision checks
+    let moved = false;
+    let moveDx = 0;
+    let moveDz = 0;
+    if (enemy.targetCell) {
+        const dx = enemy.targetCell.x - enemy.x;
+        const dz = enemy.targetCell.z - enemy.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 1e-4) {
+            const step = Math.min(dist, CONFIG.ENEMY_MOVE_SPEED * dt);
+            const vx = (dx / dist) * step;
+            const vz = (dz / dist) * step;
+
+            if (Math.abs(vx) > 1e-6) {
+                const candX = enemy.x + vx;
+                if (
+                    !collidesAnyWall(makeEnemyMoveBox(candX, enemy.y, enemy.z), state.wallBoxes) &&
+                    !enemyBlockedByActor(state, enemy, candX, enemy.z)
+                ) {
+                    enemy.x = candX;
+                    moveDx = vx;
+                    moved = true;
+                }
+            }
+            if (Math.abs(vz) > 1e-6) {
+                const candZ = enemy.z + vz;
+                if (
+                    !collidesAnyWall(makeEnemyMoveBox(enemy.x, enemy.y, candZ), state.wallBoxes) &&
+                    !enemyBlockedByActor(state, enemy, enemy.x, candZ)
+                ) {
+                    enemy.z = candZ;
+                    moveDz = vz;
+                    moved = true;
+                }
+            }
+
+            if (!moved) {
+                enemy.targetCell = null;
+                enemy.prevCell = null;
+            }
+        }
+    }
+
+    // Keep hitbox synchronized with Recognizer position
+    enemy.box = makeEnemyHitBox(enemy.x, enemy.z);
+
+    // Turn smoothly toward player when in LOS, else along patrol direction
+    let desiredYaw = enemy.yaw;
+    if (inLOS) {
+        desiredYaw = Math.atan2(camPos.x - enemy.x, camPos.z - enemy.z);
+    } else if (moved) {
+        desiredYaw = Math.atan2(moveDx, moveDz);
+    }
+    const diff = wrapAngle(desiredYaw - enemy.yaw);
+    const maxTurn = CONFIG.ENEMY_TURN_SPEED * (inLOS ? 1.5 : 1.0) * dt;
+    if (Math.abs(diff) <= maxTurn) {
+        enemy.yaw = desiredYaw;
+    } else {
+        enemy.yaw = wrapAngle(enemy.yaw + Math.sign(diff) * maxTurn);
+    }
+
+    // Fire expanding plasma ring when in LOS
+    const updatedEye = { x: enemy.x, y: enemy.y + 1.0, z: enemy.z };
+    if (inLOS && now - enemy.lastShotTime > CONFIG.ENEMY_FIRE_RATE_MS && hasLineOfSight(updatedEye, camPos, state.wallBoxes)) {
+        fireEnemyProjectile(state, enemy, updatedEye, camPos, now, rng);
+        events.push('enemy_fire');
+    }
+}
+
 /**
  * Advances the Space Paranoids simulation by deltaTime seconds.
  * @param {object} state
@@ -426,11 +691,16 @@ function fireEnemyProjectile(state, enemy, eyePos, camPos, now, rng) {
  * @returns {string[]} Events emitted during this step
  */
 export function stepGame(state, input = {}, deltaTime = 1 / 60, now = 0, rng = Math.random) {
+    if (state.phase === 'ready' || state.phase === 'paused') {
+        return [];
+    }
+
     const dt = Math.max(0, Math.min(0.1, deltaTime));
     const events = [];
 
     // 1. Player controls & wall-sliding movement
     if (state.phase === 'playing') {
+        state.elapsedSec += dt;
         const p = state.player;
         if (input.turnLeft) p.yaw += CONFIG.PLAYER_TURN_SPEED * dt;
         if (input.turnRight) p.yaw -= CONFIG.PLAYER_TURN_SPEED * dt;
@@ -467,17 +737,11 @@ export function stepGame(state, input = {}, deltaTime = 1 / 60, now = 0, rng = M
             }
         }
 
-        // 2. Enemy AI (face player, exact solid-wall LOS, fire plasma ring)
+        // 2. Enemy AI (corridor patrol/flanking, smooth turn, exact solid-wall LOS, fire plasma ring)
         const camPos = getCameraPosition(p);
         for (const enemy of state.enemies) {
             if (!enemy.isAlive) continue;
-            enemy.yaw = Math.atan2(camPos.x - enemy.x, camPos.z - enemy.z);
-
-            const eyePos = { x: enemy.x, y: enemy.y + 1.0, z: enemy.z };
-            if (now - enemy.lastShotTime > CONFIG.ENEMY_FIRE_RATE_MS && hasLineOfSight(eyePos, camPos, state.wallBoxes)) {
-                fireEnemyProjectile(state, enemy, eyePos, camPos, now, rng);
-                events.push('enemy_fire');
-            }
+            updateEnemyAI(state, enemy, camPos, dt, now, rng, events);
         }
     }
 
@@ -532,15 +796,19 @@ export function stepGame(state, input = {}, deltaTime = 1 / 60, now = 0, rng = M
             if (enemy.isAlive && aabbIntersectsAabb(pBox, enemy.box)) {
                 spawnHitEffect(state, { x: proj.x, y: proj.y, z: proj.z }, '#ffff00', 8, 0.5, 300, now, rng);
                 enemy.health -= 1;
+                enemy.lastHitTime = now;
+                state.score += CONFIG.SCORE_ENEMY_HIT;
                 events.push('enemy_hit');
                 if (enemy.health <= 0) {
                     enemy.isAlive = false;
                     spawnExplosionEffect(state, { x: enemy.x, y: enemy.y + 1.0, z: enemy.z }, now, rng);
                     state.enemies.splice(j, 1);
                     state.enemiesLeft = state.enemies.length;
+                    state.score += CONFIG.SCORE_ENEMY_DESTROYED;
                     events.push('enemy_destroyed');
                     if (state.enemiesLeft === 0 && state.phase === 'playing') {
                         state.phase = 'won';
+                        state.score += CONFIG.SCORE_WIN_BONUS + Math.round(state.player.health * 5);
                         events.push('win');
                     }
                 }

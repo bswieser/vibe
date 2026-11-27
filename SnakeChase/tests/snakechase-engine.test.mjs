@@ -233,3 +233,58 @@ test('seeded simulation runs deterministically over many ticks without throwing'
     assert.equal(e1.snakes.length, e2.snakes.length);
     assert.deepEqual(e1.humanSnake.segments, e2.humanSnake.segments);
 });
+
+test('AI uses flood-fill lookahead to avoid a dead-end pocket even when bait fruit is inside', () => {
+    const engine = new SnakeChaseEngine({ seed: 99, numAiSnakes: 0, autoInit: false });
+    // Build a long barrier snake forming a closed U-shaped dead-end pocket to the right of (10,10):
+    // Pocket interior cells: (11,10) and (12,10), walled on top (y=9), bottom (y=11), and right (x=13)
+    const wallSegments = [
+        { x: 10, y: 9 }, { x: 11, y: 9 }, { x: 12, y: 9 }, { x: 13, y: 9 },
+        { x: 13, y: 10 },
+        { x: 13, y: 11 }, { x: 12, y: 11 }, { x: 11, y: 11 }, { x: 10, y: 11 },
+        { x: 9, y: 11 }, { x: 8, y: 11 }, { x: 7, y: 11 }
+    ];
+    engine.humanSnake = new Snake('human', COLORS.HUMAN_SNAKE, true, wallSegments, 'left');
+
+    // AI at (10,10) facing right; going right enters 2-cell dead end, going up? (10,9) is wall, wait:
+    // Leave (10,8) open? Let's place AI at (9,10) facing right, with (9,9) open above and pocket at x=10..12
+    engine.humanSnake = new Snake('human', COLORS.HUMAN_SNAKE, true, [
+        { x: 10, y: 9 }, { x: 11, y: 9 }, { x: 12, y: 9 }, { x: 13, y: 9 },
+        { x: 13, y: 10 },
+        { x: 13, y: 11 }, { x: 12, y: 11 }, { x: 11, y: 11 }, { x: 10, y: 11 },
+        { x: 9, y: 11 }, { x: 8, y: 11 }
+    ], 'up');
+    const ai = new Snake('ai-1', COLORS.AI_SNAKE_1, false, [
+        { x: 9, y: 10 }, { x: 8, y: 10 }, { x: 7, y: 10 }, { x: 6, y: 10 }, { x: 5, y: 10 }
+    ], 'right');
+    engine.snakes = [engine.humanSnake, ai];
+    // Place tempting bait fruit inside the 3-cell dead-end pocket!
+    engine.fruits = [{ x: 11, y: 10, color: COLORS.FRUIT }];
+
+    // Going right into (10,10) only has 3 reachable cells: (10,10), (11,10), (12,10).
+    // Going up into (9,9) opens into the entire arena (>= 30 cells).
+    assert.equal(engine.countReachableCells({ x: 10, y: 10 }, ai, 30), 3);
+    assert.equal(engine.countReachableCells({ x: 9, y: 9 }, ai, 30), 30);
+
+    const chosen = engine.decideAiDirection(ai);
+    assert.equal(chosen, 'up', 'AI must avoid the 3-cell dead-end pocket even with bait fruit inside');
+});
+
+test('AI avoids stepping into another snake immediate next-head cell to prevent head-on collision', () => {
+    const engine = new SnakeChaseEngine({ seed: 100, numAiSnakes: 0, autoInit: false });
+    // Human at (12,10) facing left -> next head is (11,10)
+    engine.humanSnake = new Snake('human', COLORS.HUMAN_SNAKE, true, [
+        { x: 12, y: 10 }, { x: 13, y: 10 }, { x: 14, y: 10 }
+    ], 'left');
+    // AI at (10,10) facing right -> going right to (11,10) would collide head-on!
+    const ai = new Snake('ai-1', COLORS.AI_SNAKE_1, false, [
+        { x: 10, y: 10 }, { x: 9, y: 10 }, { x: 8, y: 10 }
+    ], 'right');
+    engine.snakes = [engine.humanSnake, ai];
+    // Put fruit right on the contested cell (11,10)
+    engine.fruits = [{ x: 11, y: 10, color: COLORS.FRUIT }];
+
+    const chosen = engine.decideAiDirection(ai);
+    assert.notEqual(chosen, 'right', 'AI must dodge head-on collision cell (11,10)');
+    assert.ok(chosen === 'up' || chosen === 'down');
+});

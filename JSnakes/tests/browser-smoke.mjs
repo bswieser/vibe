@@ -39,14 +39,35 @@ await runBrowserSmoke('/JSnakes/index.html', async ({ cdp }) => {
         theme: window.__jsnakesEngine.theme,
         aiCount: window.__jsnakesEngine.aiSnakes.length,
         hasFood: window.__jsnakesEngine.currentFood !== null && window.__jsnakesEngine.currentFood.x >= 0,
-        hasHappy: window.__jsnakesEngine.happyEnemy !== null && window.__jsnakesEngine.happyEnemy.isActive
+        hasHappy: window.__jsnakesEngine.happyEnemy !== null && window.__jsnakesEngine.happyEnemy.isActive,
+        themeDisabled: document.getElementById('gameTheme').disabled,
+        aiDisabled: document.getElementById('aiOpponents').disabled,
+        speedDisabled: document.getElementById('gameSpeed').disabled
     })`);
     assert.equal(runningState.theme, 'snakes');
     assert.equal(runningState.aiCount, 3);
     assert.equal(runningState.hasFood, true);
     assert.equal(runningState.hasHappy, true);
+    assert.equal(runningState.themeDisabled, true, '#gameTheme must be disabled during active play');
+    assert.equal(runningState.aiDisabled, true, '#aiOpponents must be disabled during active play');
+    assert.equal(runningState.speedDisabled, true, '#gameSpeed must be disabled during active play');
 
-    // 3. Trigger Snakes Game Over and verify modal preserves finalScore span cleanly
+    // Test Pause / Resume (P) and Mute (M)
+    const pauseCheck = await cdp.eval(`(() => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }));
+        const pausedDisplay = getComputedStyle(document.getElementById('pauseOverlay')).display;
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }));
+        const resumedDisplay = getComputedStyle(document.getElementById('pauseOverlay')).display;
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'm' }));
+        const mutedLabel = document.getElementById('muteButton').textContent;
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'm' }));
+        return { pausedDisplay, resumedDisplay, mutedLabel };
+    })()`);
+    assert.equal(pauseCheck.pausedDisplay, 'flex');
+    assert.equal(pauseCheck.resumedDisplay, 'none');
+    assert.ok(pauseCheck.mutedLabel.includes('OFF'));
+
+    // 3. Trigger Snakes Game Over and verify modal preserves finalScore span, re-enables controls, and persists best score
     await cdp.eval(`(() => {
         const e = window.__jsnakesEngine;
         e.score = 12;
@@ -57,20 +78,34 @@ await runBrowserSmoke('/JSnakes/index.html', async ({ cdp }) => {
     await cdp.waitForCondition(`getComputedStyle(document.getElementById('gameOverModal')).display === 'flex'`, 3000);
     const snakesModal = await cdp.eval(`({
         scoreText: document.getElementById('finalScore')?.textContent,
-        scoreRowVisible: getComputedStyle(document.getElementById('finalScoreRow')).display !== 'none'
+        scoreRowVisible: getComputedStyle(document.getElementById('finalScoreRow')).display !== 'none',
+        themeDisabled: document.getElementById('gameTheme').disabled,
+        savedBest: JSON.parse(localStorage.getItem('jsnakes_best_v1') || '{}').snakes
     })`);
     assert.equal(snakesModal.scoreText, '12');
     assert.equal(snakesModal.scoreRowVisible, true);
+    assert.equal(snakesModal.themeDisabled, false, '#gameTheme must re-enable after game over');
+    assert.ok(snakesModal.savedBest >= 12, 'Best score should persist in jsnakes_best_v1');
 
-    // 4. Switch to Cycles mode, click Play Again, trigger Cycles Game Over (verifies former DOM crash is fixed)
+    // 4. Switch to Cycles mode with 0 AI, verify survival HUD metric (not N/A), then trigger Game Over
     await cdp.eval(`(() => {
+        const aiSel = document.getElementById('aiOpponents');
+        aiSel.value = '0';
+        aiSel.dispatchEvent(new Event('change'));
         const sel = document.getElementById('gameTheme');
         sel.value = 'cycles';
         sel.dispatchEvent(new Event('change'));
         document.getElementById('restartButton').click();
     })()`);
 
-    await cdp.waitForCondition(`window.__jsnakesEngine.gameRunning && window.__jsnakesEngine.theme === 'cycles' && window.__jsnakesEngine.tickCount >= 2`, 4000);
+    await cdp.waitForCondition(`window.__jsnakesEngine.gameRunning && window.__jsnakesEngine.theme === 'cycles' && window.__jsnakesEngine.survivalTicks >= 2`, 4000);
+
+    const cyclesHud = await cdp.eval(`({
+        label: document.getElementById('scoreLabel').textContent,
+        text: document.getElementById('scoreDisplay').textContent
+    })`);
+    assert.ok(!cyclesHud.text.includes('N/A'), `Expected survival metric instead of N/A, got "${cyclesHud.text}"`);
+    assert.ok(cyclesHud.text.includes('ticks'), `Expected ticks in 0-AI Cycles HUD, got "${cyclesHud.text}"`);
 
     await cdp.eval(`(() => {
         const e = window.__jsnakesEngine;

@@ -75,7 +75,7 @@ export const JUDGE_ATTACK_DURATION = 450;
 export const JUDGE_ATTACK_RADIUS = TILE_SIZE * 0.75;
 
 export const MAZE_LEVELS = Object.freeze([
-    // Level 1 (with left-right warp tunnel on row 4)
+    // Level 1 (with left-right warp tunnel on row 4; 4 cop spawns)
     [
         [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
         [1,3,0,0,0,0,2,0,0,0,1,0,0,0,0,2,0,0,0,0,1],
@@ -83,44 +83,44 @@ export const MAZE_LEVELS = Object.freeze([
         [1,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,1],
         [0,0,1,0,1,1,0,1,1,6,6,6,1,1,0,1,1,0,1,0,0],
         [1,0,0,0,0,1,0,1,4,5,5,5,4,1,0,1,0,0,0,0,1],
-        [1,0,1,0,1,1,0,1,4,4,4,4,4,1,0,1,1,0,1,0,1],
+        [1,0,1,0,1,1,0,1,4,4,5,4,4,1,0,1,1,0,1,0,1],
         [1,0,1,0,1,1,0,1,1,1,1,1,1,1,0,1,1,0,1,0,1],
         [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
         [1,0,1,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,1,0,1],
         [1,2,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,2,1],
         [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
     ],
-    // Level 2
+    // Level 2 (fixed right jail wall at col 13 rows 5-6; 4 cop spawns)
     [
         [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
         [1,3,0,0,2,0,0,0,1,0,0,0,1,0,0,0,2,0,0,0,1],
         [1,0,1,1,0,1,1,0,1,0,1,0,1,0,1,1,0,1,1,0,1],
         [1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1],
         [1,0,1,1,0,1,0,1,1,6,6,6,1,0,1,0,1,1,0,1,1],
-        [1,2,0,0,0,1,0,1,4,5,5,5,4,0,1,0,0,0,0,2,1],
-        [1,0,1,1,0,1,0,1,4,4,4,4,4,0,1,0,1,1,0,1,1],
+        [1,2,0,0,0,1,0,1,4,5,5,5,4,1,1,0,0,0,0,2,1],
+        [1,0,1,1,0,1,0,1,4,4,5,4,4,1,1,0,1,1,0,1,1],
         [1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1],
         [1,0,1,1,0,1,1,0,1,0,1,0,1,0,1,1,0,1,1,0,1],
         [1,0,0,0,2,0,0,0,1,0,0,0,1,0,0,0,2,0,0,0,1],
         [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
         [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
     ],
-    // Level 3
+    // Level 3 (all 3 jail pockets equipped with JAIL_DOOR exits; 4 cop spawns)
     [
         [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
         [1,3,0,1,0,0,0,0,0,0,6,0,0,0,0,0,0,1,0,0,1],
         [1,0,0,1,0,1,1,1,1,1,6,1,1,1,1,1,0,1,0,0,1],
         [1,0,1,1,0,0,0,2,0,0,6,0,0,2,0,0,0,1,1,0,1],
-        [1,0,1,4,4,4,1,0,1,1,4,1,1,0,1,4,4,4,1,0,1],
+        [1,0,1,4,6,6,1,0,1,1,5,1,1,0,1,6,6,4,1,0,1],
         [1,0,1,4,5,4,1,0,0,0,5,0,0,0,1,4,5,4,1,0,1],
-        [1,0,1,4,4,4,1,0,1,1,4,1,1,0,1,4,4,4,1,0,1],
+        [1,0,1,4,6,6,1,0,1,1,6,1,1,0,1,6,6,4,1,0,1],
         [1,0,1,1,0,0,0,2,0,0,0,0,0,2,0,0,0,1,1,0,1],
         [1,0,0,1,0,1,1,1,1,1,0,1,1,1,1,1,0,1,0,0,1],
         [1,2,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,2,1],
         [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
         [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
     ],
-    // Level 4
+    // Level 4 (4 cop spawns)
     [
         [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
         [1,3,0,0,0,1,2,1,0,0,0,0,0,1,2,1,0,0,0,0,1],
@@ -128,7 +128,7 @@ export const MAZE_LEVELS = Object.freeze([
         [1,0,0,0,0,0,0,0,0,1,6,1,0,0,0,0,0,0,0,0,1],
         [1,1,1,0,1,1,0,1,1,1,6,1,1,1,0,1,1,0,1,1,1],
         [1,0,0,0,0,0,0,1,4,5,5,5,4,1,0,0,0,0,0,0,1],
-        [1,2,1,1,1,1,0,1,4,4,4,4,4,1,0,1,1,1,1,2,1],
+        [1,2,1,1,1,1,0,1,4,4,5,4,4,1,0,1,1,1,1,2,1],
         [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
         [1,0,1,1,0,1,0,1,1,1,0,1,1,1,0,1,0,1,1,0,1],
         [1,0,0,0,0,1,2,1,0,0,0,0,0,1,2,1,0,0,0,0,1],
@@ -186,12 +186,24 @@ export function sweptCirclesOverlap(ax0, ay0, ax1, ay1, sA, bx0, by0, bx1, by1, 
 }
 
 export class TrumpmanEngine {
-    constructor({ seed = null, highScore = 0 } = {}) {
+    constructor({ seed = null, highScore = 0, onEvent = null } = {}) {
         this.seed = seed;
         this.rng = seed !== null ? createRng(seed) : Math.random;
         this.highScore = highScore;
+        this.onEvent = typeof onEvent === 'function' ? onEvent : null;
         this.gameSpeedMultiplier = 2.0;
+        this._editorWarnedExit = false;
         this.resetAllState();
+    }
+
+    _emit(type, detail = {}) {
+        if (this.onEvent) {
+            try {
+                this.onEvent(type, detail);
+            } catch {
+                // Keep engine pure/deterministic even if listener throws
+            }
+        }
     }
 
     resetAllState() {
@@ -478,11 +490,41 @@ export class TrumpmanEngine {
             targetPixelY: this.getCanvasHeight() / 2
         };
         this.setMessage('⚖️ Supreme Court Intervention!', 2500);
+        this._emit('supreme_court_gavel', { phase: 'start' });
         return true;
     }
 
-    toggleEditor() {
+    validateMap(map = this.gameMap) {
+        let hasPlayerSpawn = false;
+        let hasJailDoor = false;
+        if (Array.isArray(map)) {
+            for (let r = 0; r < map.length; r++) {
+                for (let c = 0; c < (map[r]?.length || 0); c++) {
+                    if (map[r][c] === TILE.TRUMPMAN_START) hasPlayerSpawn = true;
+                    if (map[r][c] === TILE.JAIL_DOOR) hasJailDoor = true;
+                }
+            }
+        }
+        const warnings = [];
+        if (!hasPlayerSpawn) warnings.push('Missing PLAYER_SPAWN (3)');
+        if (!hasJailDoor) warnings.push('Missing JAIL_DOOR (6)');
+        return {
+            valid: warnings.length === 0,
+            hasPlayerSpawn,
+            hasJailDoor,
+            warnings
+        };
+    }
+
+    toggleEditor({ force = false } = {}) {
         if (this.gameState === GAME_STATE.EDITOR) {
+            const check = this.validateMap();
+            if (!check.valid && !force && !this._editorWarnedExit) {
+                this._editorWarnedExit = true;
+                this.setMessage(`Warning: ${check.warnings.join(', ')} — Fix or press \` again to play anyway`, 4500);
+                return GAME_STATE.EDITOR;
+            }
+            this._editorWarnedExit = false;
             this.loadLevel(this.currentLevel - 1, true);
             this.startCountdown('Exiting Editor...');
             return GAME_STATE.COUNTDOWN;
@@ -490,11 +532,12 @@ export class TrumpmanEngine {
         if ([GAME_STATE.PLAYING, GAME_STATE.COUNTDOWN, GAME_STATE.PAUSED, GAME_STATE.INIT, GAME_STATE.GAME_OVER, GAME_STATE.SUPREME_COURT].includes(this.gameState)) {
             this.judgeEntity = null;
             this.gameState = GAME_STATE.EDITOR;
+            this._editorWarnedExit = false;
             this.editorCursor.x = Math.max(0, Math.min(this.gameMap[0].length - 1, Math.floor(this.trumpman.x)));
             this.editorCursor.y = Math.max(0, Math.min(this.gameMap.length - 1, Math.floor(this.trumpman.y)));
             this.editorCursor.visible = true;
             this.editorCursor.blinkTimer = 0;
-            this.setMessage('EDITOR MODE — Keys: 0–7, Space, E (Export), Ctrl+Arrows (Resize), ` (Play)', 0);
+            this.setMessage('EDITOR MODE — Click/Drag or Keys 0–7, Space, E (Export), Ctrl+Arrows (Resize), ` (Play)', 0);
             return GAME_STATE.EDITOR;
         }
         return this.gameState;
@@ -512,9 +555,18 @@ export class TrumpmanEngine {
             this.editorCursor.blinkTimer = 0;
             return { cursor: { ...this.editorCursor } };
         }
-        if (action.type === 'paint') {
+        if (action.type === 'paint' || action.type === 'paintAt') {
             const tileType = action.tile;
-            if (tileType < 0 || tileType > 7) return null;
+            if (!Number.isInteger(tileType) || tileType < 0 || tileType > 7) return null;
+            const targetX = action.type === 'paintAt' ? action.x : this.editorCursor.x;
+            const targetY = action.type === 'paintAt' ? action.y : this.editorCursor.y;
+            if (!Number.isInteger(targetX) || !Number.isInteger(targetY) || targetX < 0 || targetX >= cols || targetY < 0 || targetY >= rows) {
+                return null;
+            }
+            this.editorCursor.x = targetX;
+            this.editorCursor.y = targetY;
+            this.editorCursor.visible = true;
+            this.editorCursor.blinkTimer = 0;
             if (tileType === TILE.TRUMPMAN_START) {
                 for (let r = 0; r < rows; r++) {
                     for (let c = 0; c < cols; c++) {
@@ -522,9 +574,10 @@ export class TrumpmanEngine {
                     }
                 }
             }
-            this.gameMap[this.editorCursor.y][this.editorCursor.x] = tileType;
+            this.gameMap[targetY][targetX] = tileType;
+            this._editorWarnedExit = false;
             this.recountCashBags();
-            return { tile: tileType };
+            return { tile: tileType, x: targetX, y: targetY };
         }
         if (action.type === 'resize') {
             const newRows = Math.max(MIN_MAP_HEIGHT, Math.min(50, rows + (action.dRows || 0)));
@@ -539,6 +592,7 @@ export class TrumpmanEngine {
                 }
                 this.editorCursor.x = Math.min(this.editorCursor.x, newCols - 1);
                 this.editorCursor.y = Math.min(this.editorCursor.y, newRows - 1);
+                this._editorWarnedExit = false;
                 this.initializePheromoneMaps();
                 this.recountCashBags();
             }
@@ -547,6 +601,52 @@ export class TrumpmanEngine {
         if (action.type === 'export') {
             this.setMessage('Map exported to JSON box!', 2500);
             return { json: JSON.stringify(this.gameMap, null, 2) };
+        }
+        if (action.type === 'import') {
+            let parsed = action.map;
+            if (parsed === undefined) {
+                try {
+                    parsed = JSON.parse(action.json);
+                } catch (err) {
+                    const msg = `Invalid JSON: ${err.message}`;
+                    this.setMessage(msg, 3000);
+                    return { ok: false, error: msg };
+                }
+            }
+            if (!Array.isArray(parsed) || parsed.length < MIN_MAP_HEIGHT || parsed.length > 50) {
+                const msg = `Invalid map: expected ${MIN_MAP_HEIGHT}–50 rows`;
+                this.setMessage(msg, 3000);
+                return { ok: false, error: msg };
+            }
+            const firstLen = Array.isArray(parsed[0]) ? parsed[0].length : 0;
+            if (firstLen < MIN_MAP_WIDTH || firstLen > 50) {
+                const msg = `Invalid map: expected ${MIN_MAP_WIDTH}–50 columns`;
+                this.setMessage(msg, 3000);
+                return { ok: false, error: msg };
+            }
+            for (let r = 0; r < parsed.length; r++) {
+                if (!Array.isArray(parsed[r]) || parsed[r].length !== firstLen) {
+                    const msg = 'Invalid map: all rows must have equal length';
+                    this.setMessage(msg, 3000);
+                    return { ok: false, error: msg };
+                }
+                for (let c = 0; c < firstLen; c++) {
+                    const cell = parsed[r][c];
+                    if (!Number.isInteger(cell) || cell < 0 || cell > 7) {
+                        const msg = `Invalid tile value at (${c},${r}): must be integer 0–7`;
+                        this.setMessage(msg, 3000);
+                        return { ok: false, error: msg };
+                    }
+                }
+            }
+            this.gameMap = cloneGrid(parsed);
+            this.editorCursor.x = Math.min(this.editorCursor.x, firstLen - 1);
+            this.editorCursor.y = Math.min(this.editorCursor.y, parsed.length - 1);
+            this._editorWarnedExit = false;
+            this.initializePheromoneMaps();
+            this.recountCashBags();
+            this.setMessage(`Imported ${firstLen}×${parsed.length} map!`, 2500);
+            return { ok: true, rows: parsed.length, cols: firstLen };
         }
         return null;
     }
@@ -787,6 +887,7 @@ export class TrumpmanEngine {
         };
         this.findJailExitPath(this.taxCollector);
         this.setMessage('Tax Collector has spawned!', TC_SPAWN_MESSAGE_DURATION);
+        this._emit('tax_collector_spawn');
     }
 
     findJailExitPath(entity) {
@@ -932,10 +1033,12 @@ export class TrumpmanEngine {
                 this.gameMap[entity.y][entity.x] = TILE.EMPTY_PATH;
                 this.addScore(10);
                 this.totalCashBags--;
+                this._emit('cash_pickup');
             } else if (tileType === TILE.POWER_UP) {
                 this.gameMap[entity.y][entity.x] = TILE.EMPTY_PATH;
                 this.addScore(50);
                 this.activatePowerUp();
+                this._emit('burger_powerup');
             }
         } else if (entity.id === 'TC' && entity.isActive && tileType === TILE.CASH_BAG) {
             this.gameMap[entity.y][entity.x] = TILE.EMPTY_PATH;
@@ -1002,32 +1105,42 @@ export class TrumpmanEngine {
     chooseJailExitMove(entity) {
         entity.persistentDx = 0;
         entity.persistentDy = 0;
-        if (this.gameMap[entity.y][entity.x] === TILE.JAIL_DOOR) {
-            const dirs = [{ dx: 0, dy: -1 }, { dx: 0, dy: 1 }, { dx: -1, dy: 0 }, { dx: 1, dy: 0 }];
-            for (const m of dirs) {
-                const { x: cx, y: cy } = this.wrapCoords(entity.x + m.dx, entity.y + m.dy);
-                const tt = this.gameMap[cy][cx];
-                if (tt !== TILE.WALL && !isJailTileValue(tt)) {
-                    return m;
+        const dirs = [
+            { dx: 0, dy: -1 },
+            { dx: 0, dy: 1 },
+            { dx: -1, dy: 0 },
+            { dx: 1, dy: 0 }
+        ];
+
+        // BFS through jail tiles to find shortest path exiting via a JAIL_DOOR into an open corridor.
+        // Fallback: shortest path to any non-wall, non-jail tile (for custom maps without doors).
+        const runBfs = (requireDoor) => {
+            const visited = new Set([`${entity.x},${entity.y}`]);
+            const queue = [{ x: entity.x, y: entity.y, firstMove: null }];
+            while (queue.length > 0) {
+                const cur = queue.shift();
+                const curTile = this.gameMap[cur.y][cur.x];
+                for (const d of dirs) {
+                    const { x: nx, y: ny } = this.wrapCoords(cur.x + d.dx, cur.y + d.dy);
+                    const key = `${nx},${ny}`;
+                    if (visited.has(key)) continue;
+                    const nt = this.gameMap[ny][nx];
+                    if (nt === TILE.WALL) continue;
+                    const firstMove = cur.firstMove || d;
+                    if (!isJailTileValue(nt)) {
+                        if (!requireDoor || curTile === TILE.JAIL_DOOR) {
+                            return firstMove;
+                        }
+                        continue;
+                    }
+                    visited.add(key);
+                    queue.push({ x: nx, y: ny, firstMove });
                 }
             }
-            return { dx: 0, dy: 0 };
-        }
-        if (!entity.targetTile) this.findJailExitPath(entity);
-        if (entity.targetTile) {
-            const dirX = Math.sign(entity.targetTile.x - entity.x);
-            const dirY = Math.sign(entity.targetTile.y - entity.y);
-            if (dirX !== 0 && this.canMoveToGrid(entity.x + dirX, entity.y, entity)) return { dx: dirX, dy: 0 };
-            if (dirY !== 0 && this.canMoveToGrid(entity.x, entity.y + dirY, entity)) return { dx: 0, dy: dirY };
-            const jailMoves = this.getValidMoves(entity.x, entity.y, entity).filter(m => {
-                const { x: cx, y: cy } = this.wrapCoords(entity.x + m.dx, entity.y + m.dy);
-                return isJailTileValue(this.gameMap[cy][cx]);
-            });
-            if (jailMoves.length > 0) {
-                return jailMoves[Math.floor(this.rng() * jailMoves.length)];
-            }
-        }
-        return { dx: 0, dy: 0 };
+            return null;
+        };
+
+        return runBfs(true) || runBfs(false) || { dx: 0, dy: 0 };
     }
 
     decideNextGridMoveCop(cop) {
@@ -1348,6 +1461,7 @@ export class TrumpmanEngine {
                     cop.state = 'EATEN';
                     cop.isEaten = true;
                     cop.pheromoneTrail = [];
+                    this._emit('cop_eaten');
                 } else if (!courtProtected && !this.trumpman.isInvulnerable && cop.state !== 'FRIGHTENED') {
                     this.handleLifeLost();
                     return; // Prevent double life loss in the same tick
@@ -1432,6 +1546,7 @@ export class TrumpmanEngine {
         this.trumpman.dy = 0;
         this.trumpman.isMovingBetweenTiles = false;
         this.setMessage(this.lives <= 0 ? 'GAME OVER!' : reasonLabel, 0);
+        this._emit('death', { reason: reasonLabel, livesLeft: this.lives });
     }
 
     handleLifeLostEnd() {
@@ -1516,6 +1631,7 @@ export class TrumpmanEngine {
         this.trumpman.isMovingBetweenTiles = false;
         this.currentLevel++;
         this.setMessage('LEVEL CLEARED!', 0);
+        this._emit('level_clear', { nextLevel: this.currentLevel });
     }
 
     updateJudge(effectiveDt) {
@@ -1570,6 +1686,7 @@ export class TrumpmanEngine {
                 if (dist <= JUDGE_ATTACK_RADIUS) {
                     j.state = 'ATTACKING';
                     j.attackTimer = JUDGE_ATTACK_DURATION;
+                    this._emit('supreme_court_gavel', { phase: 'strike' });
                 } else {
                     j.pixelX += (dx / dist) * moveAmount;
                     j.pixelY += (dy / dist) * moveAmount;

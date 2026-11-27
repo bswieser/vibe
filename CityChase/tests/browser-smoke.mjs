@@ -80,6 +80,21 @@ await runBrowserSmoke('/CityChase/index.html', async ({ cdp }) => {
     assert.equal(level2.aiSpeed, 1.6, 'Expected AI speed 1.6 on Level 2');
     assert.equal(level2.hudLevel, '2', 'Expected HUD level to display 2');
 
+    // 4b. Verify Pause (P) toggles pause cleanly and Retry Level appears on loss
+    await cdp.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', bubbles: true }))`);
+    const paused = await cdp.eval(`window.__cityChaseEngine.paused`);
+    assert.equal(paused, true, 'Pressing P should pause CityChase');
+    await cdp.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', bubbles: true }))`);
+    const unpaused = await cdp.eval(`window.__cityChaseEngine.paused`);
+    assert.equal(unpaused, false, 'Pressing P again should resume CityChase');
+
+    await cdp.eval(`window.__cityChaseEngine._endGame('loss', 'Smoke test loss')`);
+    await cdp.waitForCondition(`getComputedStyle(document.getElementById('retryLevelButton')).display !== 'none'`, 3000);
+    await cdp.eval(`document.getElementById('retryLevelButton').click()`);
+    const retried = await cdp.eval(`window.__cityChaseEngine.getSnapshot()`);
+    assert.equal(retried.level, 2, 'Retry Level should keep Level 2');
+    assert.equal(retried.phase, 'countdown', 'Retry Level should restart countdown');
+
     // 5. Click Restart Game and verify reset back to Level 1
     await cdp.eval(`document.getElementById('restartButton').click()`);
     const restarted = await cdp.eval(`window.__cityChaseEngine.getSnapshot()`);

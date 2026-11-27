@@ -71,6 +71,48 @@ async function testGamePage() {
         assert.equal(lvl3.vaultVisible, 'none');
         assert.equal(lvl3.advVisible, 'block');
 
+        // Verify Victory overlay + Next Level -> button on Level 1 win
+        const lvl1WinOverlay = await cdp.eval(`(() => {
+            window.__coptsGame.setLevel(1);
+            const s = window.__coptsGame.getState();
+            s.hasWon = true;
+            s.message = 'YOU ESCAPED!';
+            window.__coptsGame.syncUI();
+            const overlayDisplay = getComputedStyle(document.getElementById('canvasOverlay')).display;
+            const nextBtnDisplay = getComputedStyle(document.getElementById('nextLevelBtn')).display;
+            document.getElementById('nextLevelBtn').click();
+            return {
+                overlayDisplay,
+                nextBtnDisplay,
+                afterClickLevel: window.__coptsGame.getState().levelId
+            };
+        })()`);
+        assert.equal(lvl1WinOverlay.overlayDisplay, 'flex');
+        assert.notEqual(lvl1WinOverlay.nextBtnDisplay, 'none');
+        assert.equal(lvl1WinOverlay.afterClickLevel, 2, 'Next Level button should advance Level 1 -> Level 2');
+
+        // Verify Game Over overlay + Play Again button
+        const gameOverOverlay = await cdp.eval(`(() => {
+            const s = window.__coptsGame.getState();
+            s.isGameOver = true;
+            s.message = 'A Mummy killed you!';
+            window.__coptsGame.syncUI();
+            const overlayDisplay = getComputedStyle(document.getElementById('canvasOverlay')).display;
+            const nextBtnDisplay = getComputedStyle(document.getElementById('nextLevelBtn')).display;
+            const restartText = document.getElementById('overlayRestartBtn').textContent;
+            document.getElementById('overlayRestartBtn').click();
+            return {
+                overlayDisplay,
+                nextBtnDisplay,
+                restartText,
+                restartedGameOver: window.__coptsGame.getState().isGameOver
+            };
+        })()`);
+        assert.equal(gameOverOverlay.overlayDisplay, 'flex');
+        assert.equal(gameOverOverlay.nextBtnDisplay, 'none');
+        assert.equal(gameOverOverlay.restartText, 'Play Again');
+        assert.equal(gameOverOverlay.restartedGameOver, false);
+
         // Click Pause & Restart buttons
         await cdp.eval(`(() => {
             document.getElementById('pauseBtn').click();
@@ -85,7 +127,11 @@ async function testEditorPage() {
     await runBrowserSmoke('/CoptsnRobbers/editor.html', async ({ cdp }) => {
         await cdp.waitForCondition('Boolean(window.__mapEditor && window.__mapEditor.getState().templates.length > 0)');
 
-        // Switch to Templates tab and test Nudge buttons (restored from mapomatic11) + Vault toggle + resize
+        // Verify Fuse (AND) button exists in Extractor tab
+        const hasFuseAnd = await cdp.eval(`Boolean(document.getElementById('fuseAndBtn'))`);
+        assert.equal(hasFuseAnd, true, 'Fuse (AND) button should exist');
+
+        // Switch to Templates tab and test Nudge buttons + Vault & Castle toggles + resize
         const tmplCheck = await cdp.eval(`(() => {
             window.__mapEditor.switchTab('tab-templates');
             document.getElementById('nudgeUpBtn').click();
@@ -95,16 +141,21 @@ async function testEditorPage() {
             const vaultCb = document.getElementById('editTmplVault');
             vaultCb.checked = true;
             vaultCb.dispatchEvent(new Event('change'));
+            const castleCb = document.getElementById('editTmplCastle');
+            castleCb.checked = true;
+            castleCb.dispatchEvent(new Event('change'));
             const cells = document.querySelectorAll('#visualGrid .grid-cell').length;
             const st = window.__mapEditor.getState();
             return {
                 cells,
                 vaultFlag: st.templates[0].metadata.vault,
+                castleFlag: st.templates[0].metadata.castle,
                 hasZeroBorder: st.templates[0].data[0][0] === 0 || st.templates[0].data[0][15] === 0
             };
         })()`);
         assert.equal(tmplCheck.cells, 160);
         assert.equal(tmplCheck.vaultFlag, true);
+        assert.equal(tmplCheck.castleFlag, true);
         assert.equal(tmplCheck.hasZeroBorder, true);
 
         // Switch to Topology tab, add a room, toggle table/canvas, zoom
@@ -129,20 +180,49 @@ async function testEditorPage() {
         })()`);
         assert.ok(previewCheck.w > 0 && previewCheck.h > 0, 'Preview canvas should have positive dimensions');
 
-        // Open Dump JS modal and verify valid exported config
+        // Open Dump JS modal and verify valid exported config with vault & castle metadata
         const exportCheck = await cdp.eval(`(() => {
             document.getElementById('dumpJsBtn').click();
             const txt = document.getElementById('exportText').value;
             const visible = getComputedStyle(document.getElementById('exportOverlay')).display;
             document.getElementById('closeExportBtn').click();
-            return { visible, hasTemplates: txt.includes('const LEVEL_TEMPLATES'), hasState: txt.includes('const MAP_STATE'), hasVault: txt.includes('"vault": true') };
+            return {
+                visible,
+                hasTemplates: txt.includes('const LEVEL_TEMPLATES'),
+                hasState: txt.includes('const MAP_STATE'),
+                hasVault: txt.includes('"vault": true'),
+                hasCastle: txt.includes('"castle": true')
+            };
         })()`);
         assert.equal(exportCheck.visible, 'flex');
         assert.equal(exportCheck.hasTemplates, true);
         assert.equal(exportCheck.hasState, true);
         assert.equal(exportCheck.hasVault, true);
+        assert.equal(exportCheck.hasCastle, true);
+
+        // Verify Playtest Map saves valid map payload to localStorage['copts_playtest_map']
+        // and navigate in-place to index.html?playtest=1 to verify round-trip playtest loading!
+        const playtestPayload = await cdp.eval(`(() => {
+            window.__mapEditor.playtestMap(false);
+            return JSON.parse(localStorage.getItem('copts_playtest_map') || 'null');
+        })()`);
+        assert.ok(playtestPayload && playtestPayload.templates.length > 0 && playtestPayload.mapState.length === 2);
+
+        await cdp.eval(`window.location.href = 'index.html?playtest=1'`);
+        await cdp.waitForCondition('Boolean(window.__coptsGame && window.__coptsGame.getState() && window.__coptsGame.getState().isCustom)', 5000);
+        const playtestLoaded = await cdp.eval(`(() => {
+            const s = window.__coptsGame.getState();
+            return {
+                isCustom: s.isCustom,
+                rooms: s.mapState.length,
+                selectVal: document.getElementById('levelSelect').value
+            };
+        })()`);
+        assert.equal(playtestLoaded.isCustom, true);
+        assert.equal(playtestLoaded.rooms, 2);
+        assert.equal(playtestLoaded.selectVal, 'playtest');
     });
-    console.log('PASS: /CoptsnRobbers/editor.html browser smoke test');
+    console.log('PASS: /CoptsnRobbers/editor.html + Playtest bridge browser smoke test');
 }
 
 await testGamePage();

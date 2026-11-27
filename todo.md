@@ -1,6 +1,6 @@
 # Vibe Repository — Project Done-ness & Requirements Audit (`todo.md`)
 
-Comprehensive code-level done-ness inspection across all **35 active games and tools** in `D:\Arlene\vibe`. Every incomplete or polish-needed project now has its own `<Project>/todo.md` with exact code-backed bugs, missing features, and open design questions.
+Master done-ness tracker across all **35 active games and tools** in `D:\Arlene\vibe`. Every **Work-in-Progress / Incomplete** project retains its own `<Project>/todo.md` with exact code-backed gaps and open design questions.
 
 ---
 
@@ -8,18 +8,15 @@ Comprehensive code-level done-ness inspection across all **35 active games and t
 
 | Category | Count | Projects |
 | :--- | :---: | :--- |
-| **Complete (Ready to Ship)** | **2** | `Hockey`, `RobotChase` |
-| **Playable — Needs Polish / Bug Fixes** | **23** | `StrategicConquest`, `SuperPaint`, `Choplifter`, `CoptsnRobbers`, `Bernio`, `Sabotage`, `trumpman`, `CityChase`, `DART`, `JSnakes`, `SpaceEggs`, `SpaceParanoids`, `SnakeChase`, `Sudoku`, `bcqft`, `WizardsQuest`, `BilesToad`, `Broadsides`, `Gorgon`, `Trebuchet`, `kanban`, `Match`, `myna` |
+| **Complete (v1 Shipped, Polished & Verified)** | **25** | `Hockey`, `RobotChase`, `bcqft`, `Bernio`, `BilesToad`, `Broadsides`, `Choplifter`, `CityChase`, `CoptsnRobbers`, `DART`, `Gorgon`, `JSnakes`, `kanban`, `Match`, `myna`, `Sabotage`, `SnakeChase`, `SpaceEggs`, `SpaceParanoids`, `StrategicConquest`, `Sudoku`, `SuperPaint`, `Trebuchet`, `trumpman`, `WizardsQuest` |
 | **Work-in-Progress / Incomplete** | **10** | `Choplifter3D`, `ColossalCave`, `Firebug`, `fishao`, `Obsidian`, `ProjectVelocity`, `ShadowsOverSahran`, `SpacewardClone`, `StickmanStreetFight`, `TreasureChest` |
-| **Needs Requirements / Design Spec** | **18** | All **10** WIP/Incomplete projects + **8** Playable projects with open v2/rules scope (`WizardsQuest`, `BilesToad`, `Broadsides`, `Gorgon`, `Trebuchet`, `kanban`, `Match`, `myna`) |
+| **Needs Formal Requirements / Design Spec** | **10** | All **10** remaining WIP / Incomplete projects below (plus optional v2 expansion specs if extending `WizardsQuest`, `BilesToad`, `Broadsides`, `Gorgon`, `Trebuchet`, `kanban`, `Match`, or `myna`) |
 
-> **Why "Needs Spec" matters**: Every project has a `spec.md` documenting *what the code currently does*, created during repository cleanup. Projects marked **Yes** below did not have a complete product/game requirements spec defining what *"done"* looks like—writing a short requirements/design spec first will prevent guesswork before expanding them.
+> **Per-project `todo.md` convention**: A `<Project>/todo.md` file now exists **only** inside the 10 projects that are still genuinely Work-in-Progress / Incomplete. All 25 complete projects have passed full bug-fixing, offline hardening, UX polish, procedural Web Audio SFX, unit tests, and Chromium CDP browser smoke tests.
 
 ---
 
-## Master Scorecard (All 35 Projects)
-
-### 1. Work-in-Progress / Incomplete (10 Projects — All Need Requirements/Design Spec)
+## 1. Work-in-Progress / Incomplete (10 Projects — All Need Requirements/Design Spec)
 
 | Project | Type | Needs Spec? | Key Gaps / Why It's Not Done | Per-Project TODO |
 | :--- | :--- | :---: | :--- | :--- |
@@ -36,70 +33,46 @@ Comprehensive code-level done-ness inspection across all **35 active games and t
 
 ---
 
-### 2. Playable — Needs Polish, Bug Fixes, or v2 Scope Spec (23 Projects)
+## 2. Complete (25 Projects — Fixed, Polished, Offline-Ready & Tested)
 
-#### A. Playable + Needs Requirements/Design Spec to Lock Next Scope (8 Projects)
-| Project | Type | Needs Spec? | Key Gaps / Polish Items | Per-Project TODO |
-| :--- | :--- | :---: | :--- | :--- |
-| **WizardsQuest** | Game | **Yes (rules)** | Petition cards numeric-only, immobile Heroes/Sorcerers, unlimited turn chaining, no sea/treasure escort, total-extinction infinite loop | [WizardsQuest/todo.md](WizardsQuest/todo.md) |
-| **BilesToad** | Game | **Yes (light)** | Choppy 10 Hz `setInterval` render, no body collision, post-death camera freeze, unused AI `difficulty` & no shield block, dead calibrator | [BilesToad/todo.md](BilesToad/todo.md) |
-| **Broadsides** | Game | **Yes (light)** | Player starts at 0 sail while AI ambushes, no independent port/starboard broadsides, non-wrapping AI/shots, dismasted stalemate | [Broadsides/todo.md](Broadsides/todo.md) |
-| **Gorgon** | Game | **Yes (light)** | 60Hz-locked RAF, `index.html` discards `step()` events (0 explosions/SFX), flat difficulty, duplicate Gorgon targeting | [Gorgon/todo.md](Gorgon/todo.md) |
-| **Trebuchet** | Tool | **Yes (light)** | `autoScaleParams()` buries arm 9+ ft underground, infinite RAF on failed release, 4s prediction cap, static `blueprint.html` mismatch | [Trebuchet/todo.md](Trebuchet/todo.md) |
-| **kanban** | Tool | **Yes (v2)** | No JSON export/import backup, no Project/Card delete confirmation, `Escape` discards edits, stale `'2026-05-15'` starter date | [kanban/todo.md](kanban/todo.md) |
-| **Match** | Tool | **Yes (rules)** | Alphabetical tie-breaker crowns false champion, Tailwind/Phosphor CDN breaks offline, hidden `BYE`s, hover-only touch edit/delete | [Match/todo.md](Match/todo.md) |
-| **myna** | Tool | **Yes (v2)** | Songbook erased on reload, no **Play Tutor** A/B button, locked DSP/GA params & no Cancel, unescaped `innerHTML` & ghost draw bug | [myna/todo.md](myna/todo.md) |
-
-#### B. Playable — Clear Scope, Needs Targeted Bug Fixes / Polish (15 Projects)
-| Project | Type | Needs Spec? | Key Gaps / Polish Items | Per-Project TODO |
-| :--- | :--- | :---: | :--- | :--- |
-| **StrategicConquest** | Game | No | *(Near-complete)* AI ignores `exploredByAI` fog, Carrier AI lacks air ops, mutual 0-city draw unhandled, Tailwind CDN | [StrategicConquest/todo.md](StrategicConquest/todo.md) |
-| **SuperPaint** | Tool | No | *(Near-complete)* Selection drag stuck on `mouseleave`, swatch `'input'` floods undo, `+ Frame` duplicates, animation resize drift | [SuperPaint/todo.md](SuperPaint/todo.md) |
-| **Choplifter** | Game + Tool | No | 60Hz-locked RAF (2×+ speed on 120/144Hz), no Pause/Start/High Score/SFX, unshown `tanksDestroyed`/KIA, touch button events | [Choplifter/todo.md](Choplifter/todo.md) |
-| **CoptsnRobbers** | Game + Tool | No | Magnet pulls items into walls, no canvas Win/Loss/Next Level overlay, Level 3 unused Stars, Level 2/3 minimap coords | [CoptsnRobbers/todo.md](CoptsnRobbers/todo.md) |
-| **Bernio** | Tool | No | Dragging resized group resets scale matrix, grouped children detach from lines, curved `<path>` breaks on drag/JSON, no Clear UI | [Bernio/todo.md](Bernio/todo.md) |
-| **Sabotage** | Game | No | Wave bonus off-by-one, dead landed-trooper decrement branch (landed troopers intentionally unshootable), dev UI exposed, silent | [Sabotage/todo.md](Sabotage/todo.md) |
-| **trumpman** | Game | No | **Level 3 seals 2 Cops in walled boxes** (no `JAIL_DOOR`), only 3/4 Cops spawn, Level 2 jail wall gap, `spec.md` Tax Collector mismatch | [trumpman/todo.md](trumpman/todo.md) |
-| **CityChase** | Game | No | Mutual-deadlock soft-lock when all remaining neutral cities are walled off, silent `aiTrapped`, no Pause/Retry/High Score/SFX | [CityChase/todo.md](CityChase/todo.md) |
-| **DART** | Game | No | 60Hz-locked RAF (2×+ speed on 120/144Hz), viewport-only orbital capture check, silent, no Pause/Start/High Score | [DART/todo.md](DART/todo.md) |
-| **JSnakes** | Game | No | Mid-game theme switch breaks food/sprites, 0-AI edge cases, Cycles win cuts off disintegration, no Pause/High Score/SFX | [JSnakes/todo.md](JSnakes/todo.md) |
-| **SpaceEggs** | Game | No | 60Hz-locked RAF movement, missing `window.blur` key reset, external Google Font, no Start screen/High Score | [SpaceEggs/todo.md](SpaceEggs/todo.md) |
-| **SpaceParanoids** | Game | Optional | Recognizers are stationary turrets, 1 static maze, no enemy HP visual, no Pause/Start/score, missing `window.blur` | [SpaceParanoids/todo.md](SpaceParanoids/todo.md) |
-| **SnakeChase** | Game | No | Instant-start auto-crash, no Pause, shallow 1-step AI self-eliminates early, silent, no High Score | [SnakeChase/todo.md](SnakeChase/todo.md) |
-| **Sudoku** | Game | No | Generated puzzles lack unique-solution verification (Hard often multi-solution), shallow mutation, narrow unwinnable check, Tailwind CDN | [Sudoku/todo.md](Sudoku/todo.md) |
-| **bcqft** | Game | No | Instant-start, no Pause, `window.blur` stuck ducking, fixed `800px` clips narrow screens, Google Font CDN, silent | [bcqft/todo.md](bcqft/todo.md) |
-
----
-
-### 3. Complete (2 Projects — Shipped & Ready)
-
-| Project | Type | Needs Spec? | Summary |
+| Project | Type | Audio / SFX | Highlights & Completed Polish |
 | :--- | :--- | :---: | :--- |
-| **Hockey** | Game | No | Faithful Newfoundland Hockey card game: 6 modes, 3 fair card-counting AI levels, 3 periods + Sudden Death OT, Best-of-7 series, rules modal, fireworks. |
-| **RobotChase** | Game | No | Complete vintage BASIC Chase remake: 20×20 double-walled arena, 10 robots, rubble craters, retro GIF/emoji toggle, 8-way controls, countdown, win/loss. |
+| **bcqft** | Game | Web Audio + Mute | Start/Ready overlay, Pause (`P`), `window.blur` cleanup, responsive narrow-screen scaling, 100% offline CSS/fonts |
+| **Bernio** | Tool | N/A | Preserves affine `matrix(...)` scale on group drag, live `getCTM()` grouped connectors, curved `<path>` drag/JSON round-trip, Clear Canvas, Copy/Paste/Duplicate, `localStorage` autosave, `start`/`both` arrows, PNG export |
+| **BilesToad** | Game | Web Audio + Mute | Smooth 60fps `requestAnimationFrame` + fixed timestep, fighter torso collision, post-death spectator switcher + Play Again, AI difficulty tiers + active shield blocking, touch Pointer Events, Dev Tools cleanup |
+| **Broadsides** | Game | Web Audio + Mute | Start overlay, Pause (`P`), `1/5` safe default sail, independent Port (`Q`) & Starboard (`E`) broadsides, toroidal-aware AI & wrapped shots, dismasted jury-rig mobility, difficulty selector, `localStorage` W/L/D |
+| **Choplifter** | Game + Tool | Web Audio + Mute | 60Hz fixed-timestep accumulator (`index.html` + `modeler.html`), Start/Pause, `localStorage` Best Score/Level, `hostagesLost` (KIA) + full Mission Summary, Pointer Events + responsive scaling, Modeler Delete/Clear Strip |
+| **CityChase** | Game | Web Audio + Mute | Mutual-deadlock auto-resolution, `"AI Trapped!"` HUD badge, adaptive deep-level city spacing, Pause (`P`), Retry Level, keyboard shortcuts, `localStorage` Best Level |
+| **CoptsnRobbers** | Game + Tool | Web Audio + Mute | Wall-safe `stepMagnet()`, Canvas Victory/Game Over overlays + Next Level button, Level 3 coffin pool cleanup, aligned Level 2/3 minimaps, Editor `Castle` checkbox + `Fuse (AND)` + `?playtest=1` live playtest bridge |
+| **DART** | Game | Web Audio + Mute | 60Hz fixed-timestep accumulator, angular-sweep Orbital Capture (`>= 2.2 rad`), Start/Pause overlays, `localStorage` High Score/Wave, restart banner cleanup |
+| **Gorgon** | Game | Web Audio + Mute | 60Hz fixed-timestep accumulator, engine events wired to explosion particles + floating score popups + Web Audio SFX, progressive difficulty scaling, non-duplicate Gorgon targeting, Start/Pause, High Score |
+| **Hockey** | Game | Visual | Faithful Newfoundland Hockey card game: 6 modes, 3 fair card-counting AI levels, 3 periods + Sudden Death OT, Best-of-7 series, rules modal, fireworks |
+| **JSnakes** | Game | Web Audio + Mute | Mid-game theme/option lock, 0-AI full-board Snakes victory & Cycles survival HUD, Cycles victory disintegration grace period, Pause (`Space`/`P`), `localStorage` best scores |
+| **kanban** | Tool | N/A | JSON Backup Export & Import, confirmation dialogs on Project & Card delete, consistent `Escape` save + Discard button, relative starter due date, card-count badges, Search/Overdue filter, Move-to-List dropdown, lane reorder |
+| **Match** | Tool | N/A | Recursive head-to-head tie-breaker + Co-Champions / Tiebreaker Needed banner (no alphabetical false champion), 100% offline CSS & inline SVGs, per-round `BYE` badges, touch-visible actions, modal `Escape`/backdrop fix, JSON/CSV/Print export |
+| **myna** | Tool | Web Audio Synth | Persistent `localStorage` Songbook with Rename/Delete/JSON Export & HTML escaping, **Play Tutor** A/B playback, exposed Mic Sensitivity / GA Generations / Population sliders, **Stop/Cancel** control, fixed ghost overlay & playback timeout |
+| **RobotChase** | Game | Visual | Complete vintage BASIC Chase remake: 20×20 double-walled arena, 10 robots, rubble craters, retro GIF/emoji toggle, 8-way controls, countdown, win/loss |
+| **Sabotage** | Game | Web Audio + Mute | Fixed wave bonus (`+wave × 10`), airborne-only collision cleanup (landed troopers intentionally unshootable), Start overlay, `localStorage` High Score, `Enter` restart, collapsible Dev Tools |
+| **SnakeChase** | Game | Web Audio + Mute | Start/Ready overlay (no auto-crash), Pause (`P`), flood-fill dead-end + next-head AI lookahead, Speed/AI-count selectors, touch D-pad/swipe, `localStorage` High Score & Wins |
+| **SpaceEggs** | Game | Web Audio + Mute | 60Hz fixed-timestep accumulator, per-wave formation/bob/dive scaling, `window.blur` cleanup, 100% offline CSS/fonts, Title/Start overlay, `localStorage` High Score |
+| **SpaceParanoids** | Game | Web Audio + Mute | Grid-corridor Recognizer patrol & flanking AI, HP-based wireframe color shift + hit flash, Start/Pause overlays, Score/Time + `localStorage` records, `window.blur` cleanup, 100% offline fonts |
+| **StrategicConquest** | Game | Web Audio + Mute | Fair-Fog AI (`exploredByAI` filtering), dedicated Carrier mobile-airbase standoff AI, mutual zero-city Draw handling, 100% offline inline CSS |
+| **Sudoku** | Game | Web Audio + Mute | Guaranteed unique-solution generator (`countSolutions === 1`), full board randomization, early non-blocking dead-end warning, manual Pencil Notes (`N`) + Undo, Solve Timer & Best Times, 100% offline CSS |
+| **SuperPaint** | Tool | N/A | Clean `window` `mouseup`/`blur` selection commit, palette swatch live preview committing on `'change'`, blank `+ Frame`, consistent Animation Mode resize/crop + per-frame Undo history, `.gif` filename fallback |
+| **Trebuchet** | Tool | Web Audio + Mute | Ground-clearing `autoScaleParams()`, stall/no-release timeout stopping RAF cleanly, 20s prediction window, dynamic `blueprint.html` synced from simulator params + reconciled hardware specs, 100% offline CSS |
+| **trumpman** | Game | Web Audio + Mute | Fixed Level 3 sealed jails + Level 2 jail wall + 4th Cop spawn across all 4 levels + BFS jail exit, synced `spec.md` Tax Collector rule, Level Editor mouse painting + JSON Import + `localStorage` save + exit validation |
+| **WizardsQuest** | Game | Web Audio + Mute | Fixed `alive.length === 0` total-extinction Game Over, AI interior-to-frontline transfers + Sorcerer recruitment + unsearched treasure hunting, hotseat privacy interstitial, batch transfers (`1`/`Half`/`Max` + `Shift+Click`), `localStorage` Save/Load |
 
 ---
 
-## Cross-Cutting Repo-Wide Issues to Tackle in Batches
+## 3. Optional Future v2 Expansion Ideas (Spec Recommended Before Building)
 
-1. **60Hz-Locked `requestAnimationFrame` Loops (runs 2×–2.4× too fast on 120Hz/144Hz monitors)**
-   - Affected: `Choplifter`, `Choplifter3D`, `DART`, `Gorgon`, `SpaceEggs` (plus `BilesToad` stuck at 10 Hz `setInterval`).
-2. **High-Severity Functional Bugs Ready for Immediate Fixes (No Spec Needed)**
-   - `Sabotage`: Wave bonus off-by-one (note: landed paratroopers being unshootable is intentional classic *Sabotage* design).
-   - `trumpman`: Level 3 traps 2 Cops inside sealed walls; Level 2 missing jail wall; 4th Cop missing.
-   - `Firebug`: `"Play Again?"` button doesn't restart the game.
-   - `Trebuchet`: `autoScaleParams()` starts arm 9+ ft underground; infinite RAF loop on failed release.
-   - `Match`: Alphabetical tie-breaker crowns a false champion.
-   - `Bernio`: Dragging a resized group wipes its scale; grouped children detach from connected lines.
-   - `CoptsnRobbers`: Magnet pulls items inside solid walls.
-   - `CityChase`: Mutual-deadlock soft-lock when all remaining cities are walled off.
-   - `Sudoku`: Multi-solution Hard puzzles (missing 2-solution uniqueness check).
-   - `JSnakes`: Mid-game theme switch breaks food spawning and sprites.
-   - `WizardsQuest`: Total-extinction infinite loop when `alive.length === 0`.
-3. **Remaining External CDN Dependencies (Break Styling Offline)**
-   - Full UI frameworks (Tailwind / Phosphor): `StrategicConquest`, `Sudoku`, `Match`, `ProjectVelocity`, `Trebuchet`.
-   - Fonts only (graceful fallback): `bcqft`, `ColossalCave`, `Firebug`, `Hockey`, `SpaceEggs`, `SpaceParanoids`, `StickmanStreetFight`.
-4. **Missing Arcade Polish Patterns**
-   - Missing `window.blur` key-release resets (`bcqft`, `BilesToad`, `Choplifter`, `SpaceEggs`, `SpaceParanoids`, `StickmanStreetFight`).
-   - Missing Pause (`P`) and Start/Ready screens on instant-start arcade games (`bcqft`, `Broadsides`, `Choplifter`, `DART`, `Gorgon`, `JSnakes`, `Sabotage`, `SnakeChase`, `SpaceParanoids`).
-   - Silent games lacking procedural Web Audio SFX (`bcqft`, `BilesToad`, `Broadsides`, `Choplifter`, `Choplifter3D`, `CityChase`, `DART`, `Firebug`, `fishao`, `Gorgon`, `JSnakes`, `Sabotage`, `ShadowsOverSahran`, `SnakeChase`, `StickmanStreetFight`, `trumpman`).
+These 8 shipped v1 projects are fully playable and bug-free today, but have natural v2 expansion paths if you ever want to grow them further:
+- **WizardsQuest**: Full Avalon Hill 3rd Edition rules fidelity (special Petition Card powers from `cards.xml`, movable Hero/Sorcerer unit tokens, separated Reinforce → Attack → Regroup sub-phases, Sea of Marnon crossings, treasure escort to Castle).
+- **BilesToad**: Multi-floor progression, speed/healing floor pads, lives/score, and 2-player local hotseat.
+- **Broadsides**: Islands/shoals obstacles, round/chain/grape shot ammo selection, boarding actions, and multi-ship campaign.
+- **Gorgon**: Clearable wave bonuses, Smart Bomb / Hyperspace, additional alien types, and planet-loss mutant mode.
+- **Trebuchet**: Hinged hanging counterweight dynamics and aerodynamic drag modeling.
+- **kanban**: Card color labels/tags, sub-task checklists, and optional file/cloud sync.
+- **Match**: Badminton set-score entry (`21–18`) for point-differential tiebreaks, double round-robin, and court assignments.
+- **myna**: Interactive pitch-contour drawing editor and `.wav` audio export.

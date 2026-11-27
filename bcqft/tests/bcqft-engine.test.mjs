@@ -186,4 +186,60 @@ describe('BcqftEngine (Thor\'s Patrol)', () => {
         assert.ok(Math.abs(e60.mountainsX - e120.mountainsX) < 0.01, 'Mountains parallax drifted');
         assert.ok(o60.x < GAME_WIDTH, 'Obstacle should have scrolled left');
     });
+
+    it('supports ready state (autoStart: false), start(), and pause toggling cleanly', () => {
+        const engine = new BcqftEngine({ rng: makeSeededRng(12), autoStart: false });
+        assert.equal(engine.started, false);
+        assert.equal(engine.running, false);
+        assert.equal(engine.paused, false);
+        assert.equal(engine.jump(), false, 'Cannot jump before starting');
+
+        // Stepping while ready must not spawn obstacles or move mountains
+        for (let i = 0; i < 200; i++) engine.step(20);
+        assert.equal(engine.obstacles.length, 0);
+        assert.equal(engine.mountainsX, 0);
+        assert.equal(engine.gameOver, false);
+
+        // Start play
+        assert.equal(engine.start(), true);
+        assert.equal(engine.started, true);
+        assert.equal(engine.running, true);
+        assert.equal(engine.setDucking(true), true);
+
+        // Pause freezes simulation and releases ducking
+        assert.equal(engine.togglePause(), true);
+        assert.equal(engine.paused, true);
+        assert.equal(engine.player.isDucking, false);
+        const obs = engine.spawnObstacle('rock');
+        const obsX = obs.x;
+        engine.step(30);
+        assert.equal(obs.x, obsX, 'Obstacle must not move while paused');
+
+        // Resume advances simulation again
+        assert.equal(engine.togglePause(), false);
+        assert.equal(engine.paused, false);
+        engine.step(30);
+        assert.ok(obs.x < obsX, 'Obstacle should resume scrolling after unpause');
+    });
+
+    it('reports milestoneReached on 7th point and wheelBounced during death animation', () => {
+        const engine = new BcqftEngine({ rng: makeSeededRng(13) });
+        engine.setDucking(true);
+        let sawMilestone = false;
+        for (let i = 0; i < 7; i++) {
+            const b = engine.spawnObstacle('branch');
+            b.x = engine.player.x - b.width + 1;
+            const res = engine.step(16.667);
+            if (res.milestoneReached) sawMilestone = true;
+        }
+        assert.equal(sawMilestone, true, 'Expected milestoneReached on 7th cleared obstacle');
+
+        engine.triggerGameOver('Hit a rock!');
+        let bounces = 0;
+        for (let i = 0; i < 120; i++) {
+            const res = engine.step(16.667);
+            if (res.wheelBounced) bounces++;
+        }
+        assert.ok(bounces >= 1, `Expected wheelBounced SFX triggers during crash, got ${bounces}`);
+    });
 });

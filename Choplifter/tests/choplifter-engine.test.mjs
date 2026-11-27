@@ -283,3 +283,68 @@ test('3D Apache model fixes inverted tail boom taper, connects landing skids to 
     const svg = generateApacheSVG({ applyDepthEffect: true, applyHeuristics: true });
     assert.ok(svg.startsWith('<svg') && svg.includes('<line'));
 });
+
+test('tracks hostagesLost (KIA) when enemies shoot, crush, or bomb hostages and resets on restart', () => {
+    const game = new ChoplifterGame({ rng: createSeededRng(88) });
+    const bldg = game.hostageBuildings[0];
+    game.damageBuilding(bldg, 75);
+    assert.equal(game.score.hostagesLost, 0);
+    assert.equal(game.hostages.length, HOSTAGES_PER_BUILDING);
+
+    // 1. Enemy shell shoots a hostage outside Safe Zone
+    const shotTarget = game.hostages[0];
+    shotTarget.worldX = 620;
+    shotTarget.worldY = game.groundLevel;
+    game.bullets.push({
+        prevWorldX: shotTarget.worldX - 6,
+        prevWorldY: game.groundLevel - 8,
+        worldX: shotTarget.worldX + 2,
+        worldY: game.groundLevel - 8,
+        width: 6,
+        height: 6,
+        speedX: 2,
+        speedY: 0,
+        isPlayerBullet: false,
+        isBomb: false,
+        isShell: true,
+        color: 'orangered',
+        remove: false
+    });
+    game.step({});
+    assert.equal(game.score.hostagesLost, 1, 'Enemy bullet killing hostage must increment hostagesLost');
+
+    // 2. Enemy tank crushes a hostage
+    const crushTarget = game.hostages[0];
+    game.tank.health = 75;
+    game.tank.worldX = 950;
+    crushTarget.worldX = game.tank.worldX;
+    crushTarget.worldY = game.groundLevel;
+    game.step({});
+    assert.equal(game.score.hostagesLost, 2, 'Tank crushing hostage must increment hostagesLost');
+
+    // 3. Enemy bomb splash kills a hostage
+    const bombTarget = game.hostages[0];
+    bombTarget.worldX = 1150;
+    bombTarget.worldY = game.groundLevel;
+    game.bullets.push({
+        prevWorldX: bombTarget.worldX,
+        prevWorldY: game.groundLevel - 10,
+        worldX: bombTarget.worldX,
+        worldY: game.groundLevel - 2,
+        width: 8,
+        height: 8,
+        speedX: 0,
+        speedY: 5,
+        isPlayerBullet: false,
+        isBomb: true,
+        color: 'orangered',
+        remove: false
+    });
+    game.step({});
+    assert.equal(game.score.hostagesLost, 3, 'Enemy bomb splash killing hostage must increment hostagesLost');
+    assert.equal(game.hostagesLost, 3, 'hostagesLost getter must match score.hostagesLost');
+
+    // 4. Restart resets hostagesLost to 0
+    game.restart();
+    assert.equal(game.score.hostagesLost, 0, 'restart() must reset hostagesLost to 0');
+});

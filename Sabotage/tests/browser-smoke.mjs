@@ -2,15 +2,18 @@ import assert from 'node:assert/strict';
 import { runBrowserSmoke } from '../../tests/cdp-harness.mjs';
 
 await runBrowserSmoke('/Sabotage/index.html', async ({ cdp }) => {
-    // 1. Verify canvas dimensions, HUD, and active simulation
+    // 1. Verify Start overlay, canvas dimensions, HUD, and collapsed Dev Tools
     const initial = await cdp.eval(`(() => {
         const canvas = document.getElementById('gameCanvas');
         return {
             width: canvas.width,
             height: canvas.height,
             score: document.getElementById('score').textContent,
+            best: document.getElementById('highScoreDisplay').textContent,
             wave: document.getElementById('waveDisplay').textContent,
             landed: document.getElementById('landedDisplay').textContent,
+            startVisible: getComputedStyle(document.getElementById('startOverlay')).display === 'block',
+            devToolsHidden: getComputedStyle(document.getElementById('devToolsPanel')).display === 'none',
             running: window.__sabotageEngine.gameRunning
         };
     })()`);
@@ -18,9 +21,40 @@ await runBrowserSmoke('/Sabotage/index.html', async ({ cdp }) => {
     assert.equal(initial.width, 800);
     assert.equal(initial.height, 600);
     assert.equal(initial.score, 'Score: 0');
+    assert.ok(initial.best.startsWith('Best:'));
     assert.equal(initial.wave, 'Wave: 1');
     assert.equal(initial.landed, 'Landed (L/R): 0/0');
-    assert.equal(initial.running, true);
+    assert.equal(initial.startVisible, true, 'Start overlay should appear before starting');
+    assert.equal(initial.devToolsHidden, true, 'Dev Tools should be collapsed by default');
+    assert.equal(initial.running, false, 'Engine should wait on Start screen');
+
+    // Start the game via Space key
+    await cdp.eval(`(() => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }));
+        window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' }));
+    })()`);
+    await cdp.waitForCondition(`getComputedStyle(document.getElementById('startOverlay')).display === 'none' && window.__sabotageEngine.gameRunning === true`, 2000);
+
+    // Toggle Mute ('M') and Dev Tools panel
+    const uiCheck = await cdp.eval(`(() => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyM' }));
+        window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyM' }));
+        const mutedAfterM = window.__sabotageSfx.muted === true && document.getElementById('muteButton').textContent.includes('Muted');
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyM' }));
+        window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyM' }));
+        const unmutedAfterM = window.__sabotageSfx.muted === false;
+
+        document.getElementById('devToolsToggle').click();
+        const devOpen = getComputedStyle(document.getElementById('devToolsPanel')).display !== 'none';
+        document.getElementById('devToolsToggle').click();
+        const devClosed = getComputedStyle(document.getElementById('devToolsPanel')).display === 'none';
+
+        return { mutedAfterM, unmutedAfterM, devOpen, devClosed };
+    })()`);
+    assert.equal(uiCheck.mutedAfterM, true, 'M key should mute SFX');
+    assert.equal(uiCheck.unmutedAfterM, true, 'M key again should unmute SFX');
+    assert.equal(uiCheck.devOpen, true, 'Dev Tools toggle should open panel');
+    assert.equal(uiCheck.devClosed, true, 'Dev Tools toggle should close panel');
 
     // 2. Test click-to-aim, Jet spawn ('J'), Pause ('P'), and Asset Debugger ('D')
     await cdp.eval(`(() => {
@@ -57,14 +91,17 @@ await runBrowserSmoke('/Sabotage/index.html', async ({ cdp }) => {
     await cdp.eval(`document.getElementById('exitDebugMode').click()`);
     await cdp.waitForCondition(`getComputedStyle(document.getElementById('debugOverlay')).display === 'none'`, 2000);
 
-    // 3. Trigger Game Over cleanly and verify Restart button resets state
+    // 3. Trigger Game Over cleanly and verify Enter shortcut restarts state
     await cdp.eval(`(() => {
         window.__sabotageEngine.startGameOverAnimation('Bomb Hit The Ground! Base Destroyed!');
         window.__sabotageEngine.endGame();
     })()`);
     await cdp.waitForCondition(`getComputedStyle(document.getElementById('messageOverlay')).display === 'block'`, 2000);
 
-    await cdp.eval(`document.getElementById('restartButton').click()`);
+    await cdp.eval(`(() => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter' }));
+        window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Enter' }));
+    })()`);
     await cdp.waitForCondition(`getComputedStyle(document.getElementById('messageOverlay')).display === 'none'`, 2000);
 
     const afterRestart = await cdp.eval(`({

@@ -45,42 +45,77 @@
             border: 1px solid var(--panel-border);
             border-radius: 8px 8px 0 0;
             padding: 10px 14px;
-            font-size: 0.9rem;
+            font-size: 0.86rem;
         }
 
         .hud-stats {
             display: flex;
-            gap: 16px;
+            align-items: center;
+            gap: 14px;
             flex-wrap: wrap;
         }
 
         .stat-player { color: #60a5fa; font-weight: 700; }
         .stat-ai { color: #f87171; font-weight: 700; }
         .stat-level { color: #fbbf24; font-weight: 700; }
+        .stat-best { color: #34d399; font-weight: 700; }
+
+        .badge-trapped {
+            display: none;
+            align-items: center;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: rgba(245, 158, 11, 0.18);
+            border: 1px solid #f59e0b;
+            color: #fbbf24;
+            font-size: 0.78rem;
+            font-weight: 700;
+            letter-spacing: 0.03em;
+        }
 
         .hud-actions {
             display: flex;
-            gap: 8px;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
         }
 
         button {
             font-family: inherit;
-            font-size: 0.85rem;
+            font-size: 0.8rem;
             font-weight: 700;
             border: none;
             border-radius: 6px;
-            padding: 7px 14px;
+            padding: 6px 11px;
             cursor: pointer;
             transition: filter 0.15s ease, transform 0.1s ease;
         }
 
-        button:hover { filter: brightness(1.1); }
+        button:hover { filter: brightness(1.12); }
         button:active { transform: scale(0.97); }
 
-        #restartButton {
+        #restartButton,
+        #pauseButton,
+        #muteButton {
             background: #334155;
             color: var(--text-main);
             border: 1px solid #475569;
+        }
+
+        #pauseButton.active {
+            background: #0284c7;
+            border-color: #38bdf8;
+        }
+
+        #muteButton.muted {
+            color: var(--text-muted);
+            border-color: #334155;
+        }
+
+        #retryLevelButton {
+            background: var(--accent-amber);
+            color: #1f1300;
+            display: none;
         }
 
         #nextLevelButton {
@@ -112,12 +147,13 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 12px;
+            flex-wrap: wrap;
+            gap: 10px;
             background: var(--panel-bg);
             border: 1px solid var(--panel-border);
             border-radius: 0 0 8px 8px;
             padding: 9px 14px;
-            font-size: 0.88rem;
+            font-size: 0.85rem;
         }
 
         #message {
@@ -126,10 +162,13 @@
             font-weight: 600;
         }
 
+        #message.trapped-alert {
+            color: #fbbf24;
+        }
+
         .hint {
             color: var(--text-muted);
-            font-size: 0.78rem;
-            white-space: nowrap;
+            font-size: 0.75rem;
         }
     </style>
 </head>
@@ -137,12 +176,17 @@
     <div id="game-info" class="hud-bar">
         <div class="hud-stats">
             <span class="stat-level">Level: <span id="level">1</span></span>
-            <span class="stat-player">Player Cities: <span id="playerCities">1</span></span>
-            <span class="stat-ai">AI Cities: <span id="aiCities">1</span></span>
+            <span class="stat-best">Best: <span id="bestLevel">1</span></span>
+            <span class="stat-player">Player: <span id="playerCities">1</span></span>
+            <span class="stat-ai">AI: <span id="aiCities">1</span></span>
             <span>Neutral: <span id="neutralCities">10</span></span>
             <span>AI Speed: <span id="aiSpeed">1.5</span></span>
+            <span id="aiTrappedBadge" class="badge-trapped">AI Trapped!</span>
         </div>
         <div class="hud-actions">
+            <button id="pauseButton" type="button" title="Pause / Resume (P)">Pause</button>
+            <button id="muteButton" type="button" title="Toggle Sound (M)">SFX: On</button>
+            <button id="retryLevelButton" type="button">Retry Level</button>
             <button id="nextLevelButton" type="button">Next Level</button>
             <button id="restartButton" type="button">Restart Game</button>
         </div>
@@ -154,30 +198,235 @@
 
     <div class="status-bar">
         <p id="message">Prepare for Level 1!</p>
-        <span class="hint">Click a gray city to capture &bull; Never cross any line or enter a red city</span>
+        <span class="hint">Click gray city &bull; P Pause &bull; R Restart &bull; M Mute &bull; Enter/Space Next</span>
     </div>
 
     <script type="module">
         import { CityChaseEngine } from './citychase-engine.js';
+
+        const STORAGE_BEST_LEVEL = 'citychase_best_level';
+        const STORAGE_MUTED = 'citychase_muted';
+
+        function readStorage(key, fallback) {
+            try {
+                const val = localStorage.getItem(key);
+                return val !== null ? val : fallback;
+            } catch {
+                return fallback;
+            }
+        }
+
+        function writeStorage(key, value) {
+            try {
+                localStorage.setItem(key, String(value));
+            } catch {
+                // Ignore storage errors in restricted contexts
+            }
+        }
+
+        class CityChaseSfx {
+            constructor() {
+                this.ctx = null;
+                this.muted = readStorage(STORAGE_MUTED, '0') === '1';
+                this.unlocked = false;
+            }
+
+            unlock() {
+                this.unlocked = true;
+                try {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioCtx) return;
+                    if (!this.ctx) {
+                        this.ctx = new AudioCtx();
+                    }
+                    if (this.ctx.state === 'suspended') {
+                        this.ctx.resume().catch(() => {});
+                    }
+                } catch {
+                    // Audio unavailable
+                }
+            }
+
+            setMuted(muted) {
+                this.muted = Boolean(muted);
+                writeStorage(STORAGE_MUTED, this.muted ? '1' : '0');
+                return this.muted;
+            }
+
+            toggleMute() {
+                return this.setMuted(!this.muted);
+            }
+
+            _tone(freqStart, freqEnd, duration, type = 'sine', gainPeak = 0.09, delay = 0) {
+                if (this.muted || !this.unlocked) return;
+                try {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioCtx) return;
+                    if (!this.ctx) {
+                        this.ctx = new AudioCtx();
+                    }
+                    if (this.ctx.state === 'suspended') {
+                        this.ctx.resume().catch(() => {});
+                    }
+                    const now = this.ctx.currentTime + delay;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freqStart, now);
+                    if (freqEnd !== freqStart) {
+                        osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+                    }
+                    gain.gain.setValueAtTime(0.0001, now);
+                    gain.gain.linearRampToValueAtTime(gainPeak, now + 0.01);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + duration + 0.02);
+                } catch {
+                    // Safely ignore Web Audio errors
+                }
+            }
+
+            playCountdownBeep(go = false) {
+                if (go) {
+                    this._tone(660, 880, 0.16, 'triangle', 0.11, 0);
+                } else {
+                    this._tone(480, 480, 0.08, 'sine', 0.07, 0);
+                }
+            }
+
+            playCapture(isPlayer) {
+                if (isPlayer) {
+                    this._tone(523.25, 523.25, 0.08, 'triangle', 0.1, 0);
+                    this._tone(783.99, 783.99, 0.14, 'triangle', 0.11, 0.06);
+                } else {
+                    this._tone(310, 260, 0.09, 'sine', 0.05, 0);
+                }
+            }
+
+            playAiTrapped() {
+                this._tone(660, 660, 0.09, 'square', 0.06, 0);
+                this._tone(880, 880, 0.12, 'square', 0.07, 0.11);
+            }
+
+            playCrash() {
+                this._tone(210, 65, 0.28, 'sawtooth', 0.11, 0);
+            }
+
+            playVictory() {
+                const notes = [523.25, 659.25, 783.99, 1046.5];
+                notes.forEach((n, idx) => {
+                    this._tone(n, n, idx === notes.length - 1 ? 0.26 : 0.11, 'triangle', 0.11, idx * 0.09);
+                });
+            }
+
+            playDraw() {
+                this._tone(440, 440, 0.12, 'triangle', 0.08, 0);
+                this._tone(392, 392, 0.18, 'triangle', 0.08, 0.13);
+            }
+        }
 
         const canvas = document.getElementById('gameCanvas');
         const ctx = canvas.getContext('2d');
 
         const ui = {
             level: document.getElementById('level'),
+            bestLevel: document.getElementById('bestLevel'),
             playerCities: document.getElementById('playerCities'),
             aiCities: document.getElementById('aiCities'),
             neutralCities: document.getElementById('neutralCities'),
             aiSpeed: document.getElementById('aiSpeed'),
+            aiTrappedBadge: document.getElementById('aiTrappedBadge'),
             message: document.getElementById('message'),
+            pauseButton: document.getElementById('pauseButton'),
+            muteButton: document.getElementById('muteButton'),
+            retryLevelButton: document.getElementById('retryLevelButton'),
             restartButton: document.getElementById('restartButton'),
             nextLevelButton: document.getElementById('nextLevelButton')
         };
 
         const engine = new CityChaseEngine();
+        const sfx = new CityChaseSfx();
         window.__cityChaseEngine = engine;
 
+        let bestLevel = Math.max(1, Number.parseInt(readStorage(STORAGE_BEST_LEVEL, '1'), 10) || 1);
         let hoveredCity = null;
+
+        let prevState = {
+            level: engine.level,
+            phase: engine.phase,
+            countdownSec: Math.ceil(engine.countdownRemainingMs / 1000),
+            playerCities: engine.player ? engine.player.ownedCities : 1,
+            aiCities: engine.ai ? engine.ai.ownedCities : 1,
+            aiTrapped: engine.aiTrapped
+        };
+
+        function syncPrevState() {
+            const snap = engine.getSnapshot();
+            prevState = {
+                level: snap.level,
+                phase: snap.phase,
+                countdownSec: Math.ceil(snap.countdownRemainingMs / 1000),
+                playerCities: snap.playerCities,
+                aiCities: snap.aiCities,
+                aiTrapped: snap.aiTrapped
+            };
+        }
+
+        function processAudioTransitions(snap) {
+            if (snap.level !== prevState.level) {
+                syncPrevState();
+                return;
+            }
+
+            if (snap.phase === 'countdown') {
+                const sec = Math.max(1, Math.ceil(snap.countdownRemainingMs / 1000));
+                if (sec !== prevState.countdownSec && sec <= 5) {
+                    sfx.playCountdownBeep(false);
+                }
+                prevState.countdownSec = sec;
+            } else if (prevState.phase === 'countdown' && snap.phase === 'playing') {
+                sfx.playCountdownBeep(true);
+            }
+
+            if (snap.playerCities > prevState.playerCities) {
+                sfx.playCapture(true);
+            }
+            if (snap.aiCities > prevState.aiCities) {
+                sfx.playCapture(false);
+            }
+            if (!prevState.aiTrapped && snap.aiTrapped) {
+                sfx.playAiTrapped();
+            }
+
+            if (prevState.phase !== 'ended' && snap.phase === 'ended') {
+                if (snap.outcome === 'win') {
+                    sfx.playVictory();
+                } else if (snap.outcome === 'loss') {
+                    sfx.playCrash();
+                } else if (snap.outcome === 'draw') {
+                    if (/collision|crossed/i.test(snap.endReason)) {
+                        sfx.playCrash();
+                    } else {
+                        sfx.playDraw();
+                    }
+                }
+            }
+
+            prevState.phase = snap.phase;
+            prevState.playerCities = snap.playerCities;
+            prevState.aiCities = snap.aiCities;
+            prevState.aiTrapped = snap.aiTrapped;
+        }
+
+        function updateBestLevel(level) {
+            if (level > bestLevel) {
+                bestLevel = level;
+                writeStorage(STORAGE_BEST_LEVEL, bestLevel);
+            }
+        }
 
         function getCanvasCoords(event) {
             const rect = canvas.getBoundingClientRect();
@@ -192,9 +441,10 @@
         canvas.addEventListener('mousemove', (event) => {
             const { x, y } = getCanvasCoords(event);
             hoveredCity = engine.findCityAt(x, y);
-            canvas.style.cursor = hoveredCity && engine.phase === 'playing' && !engine.player.targetCity
-                ? 'pointer'
-                : 'crosshair';
+            canvas.style.cursor =
+                hoveredCity && engine.phase === 'playing' && !engine.paused && !engine.player.targetCity
+                    ? 'pointer'
+                    : 'crosshair';
         });
 
         canvas.addEventListener('mouseleave', () => {
@@ -202,36 +452,109 @@
         });
 
         canvas.addEventListener('click', (event) => {
+            sfx.unlock();
             const { x, y } = getCanvasCoords(event);
             engine.selectCityAt(x, y);
             updateUI();
         });
 
-        ui.restartButton.addEventListener('click', () => {
+        function handleRestart() {
+            sfx.unlock();
             engine.resetGame();
+            syncPrevState();
             updateUI();
             draw();
-        });
+        }
 
-        ui.nextLevelButton.addEventListener('click', () => {
-            engine.nextLevel();
+        function handleRetryLevel() {
+            sfx.unlock();
+            engine.retryLevel();
+            syncPrevState();
             updateUI();
             draw();
+        }
+
+        function handleNextLevel() {
+            sfx.unlock();
+            engine.nextLevel();
+            updateBestLevel(engine.level);
+            syncPrevState();
+            updateUI();
+            draw();
+        }
+
+        function handleTogglePause() {
+            sfx.unlock();
+            engine.togglePause();
+            updateUI();
+            draw();
+        }
+
+        function handleToggleMute() {
+            sfx.unlock();
+            sfx.toggleMute();
+            updateUI();
+        }
+
+        ui.restartButton.addEventListener('click', handleRestart);
+        ui.retryLevelButton.addEventListener('click', handleRetryLevel);
+        ui.nextLevelButton.addEventListener('click', handleNextLevel);
+        ui.pauseButton.addEventListener('click', handleTogglePause);
+        ui.muteButton.addEventListener('click', handleToggleMute);
+
+        document.addEventListener('keydown', (event) => {
+            const key = event.key;
+            if (key === 'p' || key === 'P') {
+                event.preventDefault();
+                handleTogglePause();
+            } else if (key === 'r' || key === 'R') {
+                event.preventDefault();
+                handleRestart();
+            } else if (key === 'm' || key === 'M') {
+                event.preventDefault();
+                handleToggleMute();
+            } else if ((key === 'Enter' || key === ' ') && engine.phase === 'ended') {
+                event.preventDefault();
+                if (engine.outcome === 'win') {
+                    handleNextLevel();
+                } else {
+                    handleRetryLevel();
+                }
+            }
         });
 
         function updateUI() {
             const snap = engine.getSnapshot();
+            updateBestLevel(snap.level);
+
             ui.level.textContent = String(snap.level);
+            ui.bestLevel.textContent = String(bestLevel);
             ui.playerCities.textContent = String(snap.playerCities);
             ui.aiCities.textContent = String(snap.aiCities);
             ui.neutralCities.textContent = String(snap.neutralCities);
             ui.aiSpeed.textContent = snap.aiSpeed.toFixed(1);
-            ui.message.textContent = snap.message;
+
+            const showTrapped = snap.aiTrapped && snap.phase === 'playing';
+            ui.aiTrappedBadge.style.display = showTrapped ? 'inline-flex' : 'none';
+            ui.message.textContent = snap.paused ? 'Game Paused — Press P to resume' : snap.message;
+            ui.message.classList.toggle('trapped-alert', showTrapped && !snap.paused);
+
+            ui.pauseButton.textContent = snap.paused ? 'Resume' : 'Pause';
+            ui.pauseButton.classList.toggle('active', snap.paused);
+            ui.pauseButton.disabled = snap.phase === 'ended';
+
+            ui.muteButton.textContent = sfx.muted ? 'SFX: Off' : 'SFX: On';
+            ui.muteButton.classList.toggle('muted', sfx.muted);
 
             if (snap.phase === 'ended' && snap.outcome === 'win') {
                 ui.nextLevelButton.style.display = 'inline-block';
+                ui.retryLevelButton.style.display = 'none';
+            } else if (snap.phase === 'ended' && (snap.outcome === 'loss' || snap.outcome === 'draw')) {
+                ui.nextLevelButton.style.display = 'none';
+                ui.retryLevelButton.style.display = 'inline-block';
             } else {
                 ui.nextLevelButton.style.display = 'none';
+                ui.retryLevelButton.style.display = 'none';
             }
         }
 
@@ -259,6 +582,7 @@
             // Subtle aiming preview when hovering a neutral city while idle
             if (
                 engine.phase === 'playing' &&
+                !engine.paused &&
                 engine.player &&
                 !engine.player.targetCity &&
                 hoveredCity &&
@@ -339,8 +663,10 @@
                 ctx.stroke();
             }
 
-            // Center banner ONLY for countdown or end-of-round (never obscures active play)
-            if (engine.phase === 'countdown') {
+            // Center banner for paused, countdown, or end-of-round (never obscures active play)
+            if (engine.paused) {
+                drawBanner('PAUSED', 'Press P or click Resume to continue', '#38bdf8');
+            } else if (engine.phase === 'countdown') {
                 const secs = Math.max(1, Math.ceil(engine.countdownRemainingMs / 1000));
                 drawBanner(`LEVEL ${engine.level}`, `Starts in ${secs}...`, '#fbbf24');
             } else if (engine.phase === 'ended') {
@@ -364,11 +690,11 @@
             const cx = canvas.width / 2;
             const cy = canvas.height / 2;
             ctx.save();
-            ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
             ctx.strokeStyle = accentColor;
             ctx.lineWidth = 2;
-            const boxW = 460;
-            const boxH = 110;
+            const boxW = 500;
+            const boxH = 114;
             ctx.beginPath();
             ctx.roundRect(cx - boxW / 2, cy - boxH / 2, boxW, boxH, 12);
             ctx.fill();
@@ -381,7 +707,7 @@
             ctx.fillText(title, cx, cy - 16);
 
             ctx.fillStyle = '#e2e8f0';
-            ctx.font = '15px ui-monospace, monospace';
+            ctx.font = '14px ui-monospace, monospace';
             ctx.fillText(subtitle, cx, cy + 24);
             ctx.restore();
         }
@@ -391,6 +717,8 @@
             const dt = now - lastTime;
             lastTime = now;
             engine.step(dt);
+            const snap = engine.getSnapshot();
+            processAudioTransitions(snap);
             updateUI();
             draw();
             requestAnimationFrame(gameLoop);

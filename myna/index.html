@@ -60,24 +60,28 @@
 
         .controls {
             display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 12px;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 10px;
             background: var(--surface);
             padding: 14px;
             border-radius: 12px;
             border: 1px solid var(--border);
         }
 
-        @media (max-width: 680px) {
+        @media (max-width: 820px) {
+            .controls { grid-template-columns: repeat(3, 1fr); }
+        }
+
+        @media (max-width: 520px) {
             .controls { grid-template-columns: repeat(2, 1fr); }
         }
 
         .btn {
             border: none;
             border-radius: 10px;
-            padding: 12px 10px;
+            padding: 11px 8px;
             font-weight: 700;
-            font-size: 0.95rem;
+            font-size: 0.9rem;
             cursor: pointer;
             display: flex;
             flex-direction: column;
@@ -95,7 +99,7 @@
         }
 
         .btn small {
-            font-size: 0.72rem;
+            font-size: 0.7rem;
             font-weight: 500;
             opacity: 0.85;
         }
@@ -103,8 +107,56 @@
         .btn-init { background: var(--indigo); color: #fff; }
         .btn-record { background: var(--red); color: #fff; }
         .btn-record.recording { background: #475569; animation: pulse 1.2s infinite; }
+        .btn-tutor { background: var(--sky); color: #082f49; }
         .btn-train { background: var(--amber); color: #0f172a; }
         .btn-play { background: var(--teal); color: #042f2e; }
+        .btn-stop { background: #dc2626; color: #fff; border: 1px solid #f87171; }
+        .btn-stop:disabled { background: #334155; border-color: #475569; color: #94a3b8; }
+
+        .lab-controls {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            background: var(--surface);
+            padding: 10px 14px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            font-size: 0.8rem;
+        }
+
+        @media (max-width: 680px) {
+            .lab-controls { grid-template-columns: 1fr; }
+        }
+
+        .lab-control {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .lab-control-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: var(--muted);
+            font-weight: 600;
+        }
+
+        .lab-control-val {
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            color: #5eead4;
+        }
+
+        .lab-control input[type="range"] {
+            width: 100%;
+            accent-color: var(--teal);
+            cursor: pointer;
+        }
+
+        .lab-control input[type="range"]:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
 
         @keyframes pulse {
             0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); }
@@ -277,16 +329,65 @@
             background: #0f172a;
             border: 1px solid #334155;
             border-radius: 8px;
-            padding: 8px 10px;
+            padding: 6px 8px;
             color: var(--text);
             display: flex;
             justify-content: space-between;
             align-items: center;
-            cursor: pointer;
+            gap: 6px;
             font-size: 0.82rem;
             text-align: left;
         }
         .song-item:hover { border-color: var(--teal); }
+        .song-play-btn {
+            flex: 1;
+            min-width: 0;
+            background: transparent;
+            border: none;
+            color: inherit;
+            text-align: left;
+            cursor: pointer;
+            padding: 2px 4px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .song-play-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .song-name {
+            font-weight: 700;
+            color: #5eead4;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .song-rename-input {
+            width: 100%;
+            background: #1e293b;
+            color: var(--text);
+            border: 1px solid var(--teal);
+            border-radius: 4px;
+            padding: 3px 6px;
+            font-size: 0.8rem;
+            outline: none;
+        }
+        .song-actions {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            flex-shrink: 0;
+        }
+        .song-action-btn {
+            background: #1e293b;
+            border: 1px solid #334155;
+            color: var(--muted);
+            border-radius: 6px;
+            padding: 3px 6px;
+            font-size: 0.72rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .song-action-btn:hover { color: var(--text); border-color: var(--sky); }
+        .song-action-btn.delete:hover { color: #fca5a5; border-color: var(--red); }
         .song-meta { color: var(--muted); font-size: 0.72rem; font-family: monospace; }
         .empty-note { color: var(--muted); font-size: 0.8rem; font-style: italic; }
     </style>
@@ -307,13 +408,21 @@
                 <span id="recordText">2. Record</span>
                 <small>Whistle a sequence</small>
             </button>
+            <button id="btnPlayTutor" class="btn btn-tutor" type="button" disabled>
+                <span>Play Tutor</span>
+                <small>Hear Target A/B</small>
+            </button>
             <button id="btnTrain" class="btn btn-train" type="button" disabled>
                 <span>3. Babble</span>
                 <small>Auditory Self-Tuning</small>
             </button>
             <button id="btnPlay" class="btn btn-play" type="button" disabled>
                 <span>4. Mimic</span>
-                <small>Play Learned Sequence</small>
+                <small>Play Learned Call</small>
+            </button>
+            <button id="btnStop" class="btn btn-stop" type="button" disabled>
+                <span>Stop / Cancel</span>
+                <small>Abort Active Run</small>
             </button>
         </div>
 
@@ -322,6 +431,30 @@
             <button class="preset-btn" data-preset="catcall" type="button">Cat-Call Whistle</button>
             <button class="preset-btn" data-preset="robin" type="button">Two-Tone Robin</button>
             <button class="preset-btn" data-preset="chirp" type="button">Descending Chirp</button>
+        </div>
+
+        <div class="lab-controls" aria-label="Audio Lab Parameters">
+            <label class="lab-control">
+                <span class="lab-control-header">
+                    <span>Mic Sensitivity (Gate)</span>
+                    <span id="valVolume" class="lab-control-val">0.030</span>
+                </span>
+                <input id="sliderVolume" type="range" min="0.005" max="0.100" step="0.005" value="0.030">
+            </label>
+            <label class="lab-control">
+                <span class="lab-control-header">
+                    <span>GA Generations</span>
+                    <span id="valGenerations" class="lab-control-val">8</span>
+                </span>
+                <input id="sliderGenerations" type="range" min="4" max="16" step="1" value="8">
+            </label>
+            <label class="lab-control">
+                <span class="lab-control-header">
+                    <span>Population Size</span>
+                    <span id="valPopSize" class="lab-control-val">12</span>
+                </span>
+                <input id="sliderPopSize" type="range" min="8" max="20" step="1" value="12">
+            </label>
         </div>
 
         <div class="viz-box">
@@ -365,6 +498,7 @@
 
     <script type="module">
         import {
+            SONGBOOK_STORAGE_KEY,
             DEFAULT_CONFIG,
             PRESET_CALLS,
             autoCorrelate,
@@ -376,7 +510,12 @@
             evolveGeneration,
             createMynaState,
             loadPresetIntoState,
-            saveLearnedSong
+            saveLearnedSong,
+            loadSongbookFromStorage,
+            saveSongbookToStorage,
+            renameSongInState,
+            deleteSongFromState,
+            exportSongToJson
         } from './myna-engine.js';
 
         // --- Live Audio State ---
@@ -389,8 +528,16 @@
         let animationId = null;
         let recorder = null;
         let activePresetLabel = null;
+        let activeCancelToken = null;
+        let renamingSongId = null;
 
+        const labConfig = { ...DEFAULT_CONFIG };
         const state = createMynaState();
+
+        // Hydrate persisted Long-Term Memory songbook from localStorage
+        const persisted = loadSongbookFromStorage(window.localStorage, SONGBOOK_STORAGE_KEY);
+        state.songbook = persisted.songbook;
+        state.nextSongId = persisted.nextSongId;
 
         // --- DOM Refs ---
         const canvas = document.getElementById('visualizer');
@@ -398,8 +545,16 @@
         const btnInit = document.getElementById('btnInit');
         const btnRecord = document.getElementById('btnRecord');
         const recordText = document.getElementById('recordText');
+        const btnPlayTutor = document.getElementById('btnPlayTutor');
         const btnTrain = document.getElementById('btnTrain');
         const btnPlay = document.getElementById('btnPlay');
+        const btnStop = document.getElementById('btnStop');
+        const sliderVolume = document.getElementById('sliderVolume');
+        const sliderGenerations = document.getElementById('sliderGenerations');
+        const sliderPopSize = document.getElementById('sliderPopSize');
+        const valVolume = document.getElementById('valVolume');
+        const valGenerations = document.getElementById('valGenerations');
+        const valPopSize = document.getElementById('valPopSize');
         const statusBadge = document.getElementById('statusBadge');
         const metricBadge = document.getElementById('metricBadge');
         const trainingOverlay = document.getElementById('trainingOverlay');
@@ -410,7 +565,52 @@
         const presetButtons = Array.from(document.querySelectorAll('.preset-btn'));
 
         // Expose testable hooks
-        window.__myna = { state };
+        window.__myna = { state, config: labConfig };
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function createCancelToken() {
+            const token = {
+                cancelled: false,
+                cleanups: new Set(),
+                cancel() {
+                    if (token.cancelled) return;
+                    token.cancelled = true;
+                    for (const fn of token.cleanups) {
+                        try { fn(); } catch { /* ignore */ }
+                    }
+                    token.cleanups.clear();
+                }
+            };
+            return token;
+        }
+
+        function waitCancellable(ms, cancelToken) {
+            if (cancelToken?.cancelled) return Promise.resolve();
+            return new Promise((resolve) => {
+                let done = false;
+                const finish = () => {
+                    if (done) return;
+                    done = true;
+                    clearTimeout(timerId);
+                    cancelToken?.cleanups.delete(finish);
+                    resolve();
+                };
+                const timerId = setTimeout(finish, Math.max(0, ms));
+                cancelToken?.cleanups.add(finish);
+            });
+        }
+
+        function persistSongbook() {
+            saveSongbookToStorage(state, window.localStorage, SONGBOOK_STORAGE_KEY);
+        }
 
         function resizeCanvas() {
             const rect = canvas.getBoundingClientRect();
@@ -433,11 +633,12 @@
 
         // --- Live FM Synthesizer ---
         const FMSynth = {
-            playLive(context, cFreqStart, cFreqEnd, mFreq, mIndex, durationMs) {
-                if (!context) return Promise.resolve();
+            playLive(context, cFreqStart, cFreqEnd, mFreq, mIndex, durationMs, cancelToken = null) {
+                if (!context || cancelToken?.cancelled) return Promise.resolve();
                 return new Promise((resolve) => {
                     const t = context.currentTime;
                     const dur = Math.max(0.05, durationMs / 1000);
+                    const totalMs = Math.round(dur * 1000);
                     const startHz = Math.max(80, Math.min(4000, cFreqStart));
                     const endHz = Math.max(80, Math.min(4000, cFreqEnd));
 
@@ -468,7 +669,25 @@
                     carrier.stop(t + dur);
                     modulator.stop(t + dur);
 
-                    setTimeout(resolve, Math.min(durationMs, 1500));
+                    let finished = false;
+                    const cleanup = (abortAudio = false) => {
+                        if (finished) return;
+                        finished = true;
+                        clearTimeout(timerId);
+                        cancelToken?.cleanups.delete(onCancel);
+                        if (abortAudio) {
+                            try {
+                                mainGain.gain.cancelScheduledValues(context.currentTime);
+                                mainGain.gain.setValueAtTime(0, context.currentTime);
+                                carrier.stop();
+                                modulator.stop();
+                            } catch { /* oscillators may have already stopped */ }
+                        }
+                        resolve();
+                    };
+                    const onCancel = () => cleanup(true);
+                    cancelToken?.cleanups.add(onCancel);
+                    const timerId = setTimeout(() => cleanup(false), totalMs);
                 });
             }
         };
@@ -499,9 +718,13 @@
             return canvas.height - (clamped / 2500) * (canvas.height - 24) - 12;
         }
 
-        function drawSequence(seq, color, highlightIndex = -1) {
+        function drawSequence(seq, color, highlightIndex = -1, ghostSeq = undefined) {
             drawGrid();
             if (!seq || seq.length === 0) return;
+
+            const activeGhost = ghostSeq !== undefined
+                ? ghostSeq
+                : (seq !== state.targetSequence ? state.targetSequence : null);
 
             const padX = 28;
             const usableW = Math.max(40, canvas.width - padX * 2);
@@ -519,14 +742,14 @@
                 currentX += gapW;
 
                 if (i === highlightIndex) {
-                    ctx.fillStyle = 'rgba(20, 184, 166, 0.16)';
+                    ctx.fillStyle = color === '#3b82f6' ? 'rgba(56, 189, 248, 0.18)' : 'rgba(20, 184, 166, 0.16)';
                     ctx.fillRect(currentX - 4, 0, durW + 8, canvas.height);
                 }
 
                 // Draw background target ghost when showing learned mimicry
-                if (state.targetSequence[i] && seq !== state.targetSequence) {
-                    const tyStart = freqToY(state.targetSequence[i].startPitch);
-                    const tyEnd = freqToY(state.targetSequence[i].endPitch);
+                if (activeGhost && activeGhost[i] && seq !== activeGhost) {
+                    const tyStart = freqToY(activeGhost[i].startPitch);
+                    const tyEnd = freqToY(activeGhost[i].endPitch);
                     ctx.beginPath();
                     ctx.moveTo(currentX, tyStart);
                     ctx.lineTo(currentX + durW, tyEnd);
@@ -550,9 +773,9 @@
 
         function redrawCurrentView() {
             if (state.learnedMotorSequence.length > 0) {
-                drawSequence(state.learnedMotorSequence, '#14b8a6');
+                drawSequence(state.learnedMotorSequence, '#14b8a6', -1, state.targetSequence);
             } else if (state.targetSequence.length > 0) {
-                drawSequence(state.targetSequence, '#3b82f6');
+                drawSequence(state.targetSequence, '#3b82f6', -1, null);
             } else {
                 drawGrid();
             }
@@ -560,9 +783,27 @@
 
         function updateButtons() {
             btnRecord.disabled = !micReady || isBusy;
+            btnPlayTutor.disabled = isBusy || isRecording || state.targetSequence.length === 0;
             btnTrain.disabled = isBusy || isRecording || state.targetSequence.length === 0;
             btnPlay.disabled = isBusy || isRecording || state.learnedMotorSequence.length === 0;
+            btnStop.disabled = !isBusy;
+            sliderGenerations.disabled = isBusy;
+            sliderPopSize.disabled = isBusy;
             presetButtons.forEach((b) => { b.disabled = isBusy || isRecording; });
+        }
+
+        function downloadSongJson(song) {
+            const json = exportSongToJson(song);
+            const slug = (song.name || `song-${song.id}`).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `song-${song.id}`;
+            const blob = new Blob([json], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `myna-${slug}.json`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
         }
 
         function renderSongbook() {
@@ -572,18 +813,90 @@
             }
             songbookList.innerHTML = '';
             for (const song of state.songbook) {
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = 'song-item';
-                btn.innerHTML = `
-                    <div>
-                        <div style="font-weight: 700; color: #5eead4;">${song.name}</div>
-                        <div class="song-meta">${song.syllables.length} syl • ${song.avgMatchPct.toFixed(1)}% match</div>
-                    </div>
-                    <span>▶</span>
-                `;
-                btn.addEventListener('click', () => playLearnedSequence(song.syllables, song.target));
-                songbookList.appendChild(btn);
+                const row = document.createElement('div');
+                row.className = 'song-item';
+                row.dataset.songId = String(song.id);
+
+                if (renamingSongId === song.id) {
+                    const input = document.createElement('input');
+                    input.type = 'text';
+                    input.className = 'song-rename-input';
+                    input.value = song.name;
+                    input.maxLength = 120;
+                    const commitRename = () => {
+                        const val = input.value.trim();
+                        renamingSongId = null;
+                        if (val && val !== song.name) {
+                            renameSongInState(state, song.id, val);
+                            persistSongbook();
+                        }
+                        renderSongbook();
+                    };
+                    input.addEventListener('keydown', (e) => {
+                        if (e.key === 'Enter') commitRename();
+                        if (e.key === 'Escape') { renamingSongId = null; renderSongbook(); }
+                    });
+                    input.addEventListener('blur', commitRename);
+                    row.appendChild(input);
+                    queueMicrotask(() => { input.focus(); input.select(); });
+                } else {
+                    const playBtn = document.createElement('button');
+                    playBtn.type = 'button';
+                    playBtn.className = 'song-play-btn';
+                    playBtn.title = `Play ${song.name}`;
+                    playBtn.innerHTML = `
+                        <span aria-hidden="true">▶</span>
+                        <div style="min-width: 0;">
+                            <div class="song-name">${escapeHtml(song.name)}</div>
+                            <div class="song-meta">${song.syllables.length} syl • ${song.avgMatchPct.toFixed(1)}% match</div>
+                        </div>
+                    `;
+                    playBtn.addEventListener('click', () => playLearnedSequence(song.syllables, song.target));
+
+                    const actions = document.createElement('div');
+                    actions.className = 'song-actions';
+
+                    const renameBtn = document.createElement('button');
+                    renameBtn.type = 'button';
+                    renameBtn.className = 'song-action-btn song-rename-btn';
+                    renameBtn.textContent = 'Rename';
+                    renameBtn.title = `Rename ${song.name}`;
+                    renameBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        renamingSongId = song.id;
+                        renderSongbook();
+                    });
+
+                    const exportBtn = document.createElement('button');
+                    exportBtn.type = 'button';
+                    exportBtn.className = 'song-action-btn song-export-btn';
+                    exportBtn.textContent = 'JSON';
+                    exportBtn.title = `Export ${song.name} as JSON`;
+                    exportBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        downloadSongJson(song);
+                        statusBadge.textContent = `Status: Exported "${song.name}" JSON`;
+                    });
+
+                    const delBtn = document.createElement('button');
+                    delBtn.type = 'button';
+                    delBtn.className = 'song-action-btn delete song-delete-btn';
+                    delBtn.textContent = '✕';
+                    delBtn.title = `Delete ${song.name}`;
+                    delBtn.setAttribute('aria-label', `Delete ${song.name}`);
+                    delBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        if (deleteSongFromState(state, song.id)) {
+                            persistSongbook();
+                            renderSongbook();
+                        }
+                    });
+
+                    actions.append(renameBtn, exportBtn, delBtn);
+                    row.append(playBtn, actions);
+                }
+
+                songbookList.appendChild(row);
             }
         }
 
@@ -616,7 +929,7 @@
             if (!micReady || isRecording || isBusy) return;
             const buf = new Float32Array(analyser.fftSize);
             analyser.getFloatTimeDomainData(buf);
-            const pitch = autoCorrelate(buf, audioCtx.sampleRate, DEFAULT_CONFIG);
+            const pitch = autoCorrelate(buf, audioCtx.sampleRate, labConfig);
 
             redrawCurrentView();
             if (pitch > -1) {
@@ -632,6 +945,34 @@
             animationId = requestAnimationFrame(drawIdleLoop);
         }
 
+        // --- Lab Control Sliders ---
+        sliderVolume.addEventListener('input', () => {
+            labConfig.volumeThreshold = parseFloat(sliderVolume.value);
+            valVolume.textContent = labConfig.volumeThreshold.toFixed(3);
+        });
+        sliderGenerations.addEventListener('input', () => {
+            labConfig.generations = parseInt(sliderGenerations.value, 10);
+            valGenerations.textContent = String(labConfig.generations);
+        });
+        sliderPopSize.addEventListener('input', () => {
+            labConfig.populationSize = parseInt(sliderPopSize.value, 10);
+            valPopSize.textContent = String(labConfig.populationSize);
+        });
+
+        // --- Stop / Cancel Button ---
+        btnStop.addEventListener('click', () => {
+            if (!isBusy) return;
+            if (activeCancelToken) {
+                activeCancelToken.cancel();
+            }
+            trainingOverlay.classList.add('hidden');
+            isBusy = false;
+            statusBadge.textContent = 'Status: Cancelled — Idle';
+            redrawCurrentView();
+            updateButtons();
+            if (micReady) drawIdleLoop();
+        });
+
         // --- Tutor Presets (No Mic Required) ---
         presetButtons.forEach((btn) => {
             btn.addEventListener('click', () => {
@@ -643,7 +984,7 @@
                 presetButtons.forEach((b) => b.classList.toggle('active', b === btn));
                 statusBadge.textContent = `Status: Loaded "${activePresetLabel}" (${state.targetSequence.length} syllables)`;
                 metricBadge.textContent = `Target: ${Math.round(state.targetSequence[0].startPitch)}→${Math.round(state.targetSequence[0].endPitch)} Hz`;
-                drawSequence(state.targetSequence, '#3b82f6');
+                drawSequence(state.targetSequence, '#3b82f6', -1, null);
                 updateButtons();
             });
         });
@@ -668,11 +1009,11 @@
                 recordLoop();
             } else {
                 isRecording = false;
-                state.targetSequence = finalizeRecording(recorder, performance.now(), DEFAULT_CONFIG);
+                state.targetSequence = finalizeRecording(recorder, performance.now(), labConfig);
                 recordText.textContent = '2. Record';
                 btnRecord.classList.remove('recording');
                 statusBadge.textContent = `Status: Extracted ${state.targetSequence.length} Syllables`;
-                drawSequence(state.targetSequence, '#3b82f6');
+                drawSequence(state.targetSequence, '#3b82f6', -1, null);
                 updateButtons();
                 drawIdleLoop();
             }
@@ -682,13 +1023,13 @@
             if (!isRecording) return;
             const buf = new Float32Array(analyser.fftSize);
             analyser.getFloatTimeDomainData(buf);
-            const pitch = autoCorrelate(buf, audioCtx.sampleRate, DEFAULT_CONFIG);
+            const pitch = autoCorrelate(buf, audioCtx.sampleRate, labConfig);
             const now = performance.now();
 
-            processPitchSample(recorder, pitch, now, DEFAULT_CONFIG);
+            processPitchSample(recorder, pitch, now, labConfig);
             state.targetSequence = recorder.syllables;
 
-            drawSequence(state.targetSequence, '#3b82f6');
+            drawSequence(state.targetSequence, '#3b82f6', -1, null);
             if (pitch > -1) {
                 metricBadge.textContent = `Pitch: ${Math.round(pitch)} Hz`;
                 ctx.fillStyle = '#ef4444';
@@ -708,28 +1049,36 @@
 
             cancelAnimationFrame(animationId);
             isBusy = true;
-            state.learnedMotorSequence = [];
+            const cancelToken = createCancelToken();
+            activeCancelToken = cancelToken;
+
+            const runConfig = { ...labConfig };
+            const prevLearned = state.learnedMotorSequence;
+            const nextLearned = [];
             trainingOverlay.classList.remove('hidden');
+            trainProgress.style.width = '0%';
             updateButtons();
 
             const liveCtx = ensureAudioContext();
-            const sampleRate = liveCtx?.sampleRate || DEFAULT_CONFIG.sampleRate;
-            const totalSteps = state.targetSequence.length * DEFAULT_CONFIG.generations;
+            const sampleRate = liveCtx?.sampleRate || runConfig.sampleRate;
+            const totalSteps = state.targetSequence.length * runConfig.generations;
 
             for (let i = 0; i < state.targetSequence.length; i++) {
+                if (cancelToken.cancelled) break;
                 const target = state.targetSequence[i];
-                let population = createInitialPopulation(DEFAULT_CONFIG.populationSize, DEFAULT_CONFIG);
-                let plasticity = DEFAULT_CONFIG.initialPlasticity;
+                let population = createInitialPopulation(runConfig.populationSize, runConfig);
+                let plasticity = runConfig.initialPlasticity;
                 let best = null;
 
-                for (let gen = 0; gen < DEFAULT_CONFIG.generations; gen++) {
-                    const stepIndex = i * DEFAULT_CONFIG.generations + gen + 1;
-                    trainLog.textContent = `Syllable ${i + 1}/${state.targetSequence.length} | Gen ${gen + 1}/${DEFAULT_CONFIG.generations}`;
+                for (let gen = 0; gen < runConfig.generations; gen++) {
+                    if (cancelToken.cancelled) break;
+                    const stepIndex = i * runConfig.generations + gen + 1;
+                    trainLog.textContent = `Syllable ${i + 1}/${state.targetSequence.length} | Gen ${gen + 1}/${runConfig.generations}`;
                     plasticityLog.textContent = `Plasticity (η): ${plasticity.toFixed(3)}`;
                     trainProgress.style.width = `${(stepIndex / totalSteps) * 100}%`;
 
-                    const evaluated = population.map((ind) => evaluateCandidate(ind, target, sampleRate, DEFAULT_CONFIG));
-                    const evolved = evolveGeneration(evaluated, plasticity, DEFAULT_CONFIG);
+                    const evaluated = population.map((ind) => evaluateCandidate(ind, target, sampleRate, runConfig));
+                    const evolved = evolveGeneration(evaluated, plasticity, runConfig);
                     best = evolved.best;
 
                     // Draw live tuning comparison
@@ -753,28 +1102,47 @@
                     metricBadge.textContent = `Match: ${best.matchPct.toFixed(1)}%`;
 
                     // Audible babble preview on key generations if AudioContext is running
-                    if (liveCtx && liveCtx.state === 'running' && (gen === 0 || gen === DEFAULT_CONFIG.generations - 1)) {
-                        await FMSynth.playLive(liveCtx, best.carrierStart, best.carrierEnd, best.mod, best.index, 90);
+                    if (liveCtx && liveCtx.state === 'running' && (gen === 0 || gen === runConfig.generations - 1)) {
+                        await FMSynth.playLive(liveCtx, best.carrierStart, best.carrierEnd, best.mod, best.index, 90, cancelToken);
                     } else {
-                        await new Promise((r) => setTimeout(r, 15));
+                        await waitCancellable(15, cancelToken);
                     }
 
                     population = evolved.nextPopulation;
                     plasticity = evolved.nextPlasticity;
                 }
 
-                state.learnedMotorSequence.push({
-                    carrierStart: best.carrierStart,
-                    carrierEnd: best.carrierEnd,
-                    mod: best.mod,
-                    index: best.index,
-                    duration: target.duration,
-                    gapBefore: target.gapBefore ?? 0,
-                    matchPct: best.matchPct
-                });
+                if (!cancelToken.cancelled && best) {
+                    nextLearned.push({
+                        carrierStart: best.carrierStart,
+                        carrierEnd: best.carrierEnd,
+                        mod: best.mod,
+                        index: best.index,
+                        duration: target.duration,
+                        gapBefore: target.gapBefore ?? 0,
+                        matchPct: best.matchPct
+                    });
+                }
             }
 
+            if (activeCancelToken === cancelToken) {
+                activeCancelToken = null;
+            }
+
+            if (cancelToken.cancelled) {
+                state.learnedMotorSequence = prevLearned;
+                trainingOverlay.classList.add('hidden');
+                isBusy = false;
+                statusBadge.textContent = 'Status: Cancelled — Idle';
+                redrawCurrentView();
+                updateButtons();
+                if (micReady) drawIdleLoop();
+                return;
+            }
+
+            state.learnedMotorSequence = nextLearned;
             const saved = saveLearnedSong(state, activePresetLabel || undefined);
+            if (saved) persistSongbook();
             renderSongbook();
 
             trainingOverlay.classList.add('hidden');
@@ -782,47 +1150,105 @@
             statusBadge.textContent = saved
                 ? `Status: Hardened "${saved.name}" (${saved.avgMatchPct.toFixed(1)}% match)`
                 : 'Status: Motor Pathway Hardened';
-            drawSequence(state.learnedMotorSequence, '#14b8a6');
+            drawSequence(state.learnedMotorSequence, '#14b8a6', -1, state.targetSequence);
             updateButtons();
             if (micReady) drawIdleLoop();
         });
 
-        // --- Mimicry Playback (Module B -> C) ---
-        async function playLearnedSequence(sequence, ghostTarget = state.targetSequence) {
-            if (isBusy || !sequence || sequence.length === 0) return;
+        // --- Play Tutor Target Sequence (A/B Reference) ---
+        async function playTutorSequence(sequence) {
+            if (isBusy || isRecording || !sequence || sequence.length === 0) return;
 
             cancelAnimationFrame(animationId);
             isBusy = true;
+            const cancelToken = createCancelToken();
+            activeCancelToken = cancelToken;
             updateButtons();
-            statusBadge.textContent = 'Status: Mimicking (HVC→RA active)';
+            statusBadge.textContent = 'Status: Playing Tutor Target';
 
             const liveCtx = ensureAudioContext();
-            const prevTarget = state.targetSequence;
-            state.targetSequence = ghostTarget;
 
             for (let i = 0; i < sequence.length; i++) {
-                const note = sequence[i];
-                if (note.gapBefore > 0) {
-                    await new Promise((r) => setTimeout(r, Math.min(note.gapBefore, 1000)));
+                if (cancelToken.cancelled) break;
+                const syl = sequence[i];
+                if (syl.gapBefore > 0) {
+                    await waitCancellable(Math.min(syl.gapBefore, 2000), cancelToken);
                 }
-                drawSequence(sequence, '#14b8a6', i);
-                metricBadge.textContent = `Singing: ${Math.round(note.carrierStart)}→${Math.round(note.carrierEnd)} Hz`;
+                if (cancelToken.cancelled) break;
+
+                drawSequence(sequence, '#3b82f6', i, null);
+                metricBadge.textContent = `Tutor: ${Math.round(syl.startPitch)}→${Math.round(syl.endPitch)} Hz`;
                 if (liveCtx && liveCtx.state === 'running') {
-                    await FMSynth.playLive(liveCtx, note.carrierStart, note.carrierEnd, note.mod, note.index, note.duration);
+                    await FMSynth.playLive(liveCtx, syl.startPitch, syl.endPitch, 0, 0, syl.duration, cancelToken);
                 } else {
-                    await new Promise((r) => setTimeout(r, Math.min(note.duration, 300)));
+                    await waitCancellable(Math.min(syl.duration, 300), cancelToken);
                 }
             }
 
-            state.targetSequence = prevTarget;
-            drawSequence(sequence, '#14b8a6');
+            if (activeCancelToken === cancelToken) {
+                activeCancelToken = null;
+            }
             isBusy = false;
-            statusBadge.textContent = 'Status: Idle';
+            if (cancelToken.cancelled) {
+                statusBadge.textContent = 'Status: Cancelled — Idle';
+                redrawCurrentView();
+            } else {
+                drawSequence(sequence, '#3b82f6', -1, null);
+                statusBadge.textContent = 'Status: Idle';
+            }
             updateButtons();
             if (micReady) drawIdleLoop();
         }
 
-        btnPlay.addEventListener('click', () => playLearnedSequence(state.learnedMotorSequence));
+        // --- Mimicry Playback (Module B -> C) ---
+        async function playLearnedSequence(sequence, ghostTarget = state.targetSequence) {
+            if (isBusy || isRecording || !sequence || sequence.length === 0) return;
+
+            cancelAnimationFrame(animationId);
+            isBusy = true;
+            const cancelToken = createCancelToken();
+            activeCancelToken = cancelToken;
+            updateButtons();
+            statusBadge.textContent = 'Status: Mimicking (HVC→RA active)';
+
+            const liveCtx = ensureAudioContext();
+            const safeGhost = Array.isArray(ghostTarget) && ghostTarget.length > 0 ? ghostTarget : null;
+
+            for (let i = 0; i < sequence.length; i++) {
+                if (cancelToken.cancelled) break;
+                const note = sequence[i];
+                if (note.gapBefore > 0) {
+                    await waitCancellable(Math.min(note.gapBefore, 2000), cancelToken);
+                }
+                if (cancelToken.cancelled) break;
+
+                drawSequence(sequence, '#14b8a6', i, safeGhost);
+                metricBadge.textContent = `Singing: ${Math.round(note.carrierStart)}→${Math.round(note.carrierEnd)} Hz`;
+                if (liveCtx && liveCtx.state === 'running') {
+                    await FMSynth.playLive(liveCtx, note.carrierStart, note.carrierEnd, note.mod, note.index, note.duration, cancelToken);
+                } else {
+                    await waitCancellable(Math.min(note.duration, 300), cancelToken);
+                }
+            }
+
+            if (activeCancelToken === cancelToken) {
+                activeCancelToken = null;
+            }
+            isBusy = false;
+            if (cancelToken.cancelled) {
+                statusBadge.textContent = 'Status: Cancelled — Idle';
+                redrawCurrentView();
+            } else {
+                // Draw final frame using the played song's own ghost target (or none), never a stale global target
+                drawSequence(sequence, '#14b8a6', -1, safeGhost);
+                statusBadge.textContent = 'Status: Idle';
+            }
+            updateButtons();
+            if (micReady) drawIdleLoop();
+        }
+
+        btnPlayTutor.addEventListener('click', () => playTutorSequence(state.targetSequence));
+        btnPlay.addEventListener('click', () => playLearnedSequence(state.learnedMotorSequence, state.targetSequence));
 
         // Initial render
         resizeCanvas();

@@ -8,8 +8,9 @@ A fast-paced 4-level Pac-Man-style arcade maze game with pheromone-guided Cops, 
   - **Arrow Keys** or **WASD**: Move Trumpman (includes warp tunnels on Level 1).
   - **`J`** or **`Space`** (or **⚖️ Supreme Court** button): Summon the Supreme Court Judge once per level to banish the Tax Collector (`+500`) and all active Cops (`+100` each).
   - **`P`**: Pause / Resume.
+  - **`M`**: Mute / Unmute procedural Web Audio retro SFX.
   - **`R`**: Restart game.
-  - **`` ` ``**: Toggle built-in **Level Editor** (`0–7` paint tiles, `Space` cash bag, `Ctrl+Arrows` resize map, `E` export JSON, `` ` `` test-play your maze).
+  - **`` ` ``**: Toggle built-in **Level Editor** (click/drag or `0–7` to paint tiles, `Space` cash bag, `Ctrl+Arrows` resize map, `E` export JSON, **Import JSON**, **Save/Load Custom** via `localStorage`, exit validation for Player Spawn & Jail Door, `` ` `` test-play your maze).
 - **Speed Slider**: Adjust gameplay speed smoothly from `0.5x` to `3.0x`.
 - **High Score**: Automatically persisted in `localStorage`.
 

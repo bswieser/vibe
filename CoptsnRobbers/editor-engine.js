@@ -27,9 +27,10 @@ export function createDefaultProject() {
         templates: [
             {
                 id: 'Template_1',
-                metadata: { width: 140, height: 96, cols: 16, rows: 10, vault: false },
+                metadata: { width: 140, height: 96, cols: 16, rows: 10, vault: false, castle: false },
                 colors: ['#31b52d'],
                 vault: false,
+                castle: false,
                 data: Array.from({ length: 10 }, () => Array(16).fill(1))
             }
         ],
@@ -179,6 +180,7 @@ export function fuseTemplates(templateList, mode = 'OR', id = `Fused_${Date.now(
         metadata: { ...base.metadata, accuracy: 'Merged' },
         colors: Array.from(newColors),
         vault: Boolean(base.vault || (base.metadata && base.metadata.vault)),
+        castle: Boolean(base.castle || (base.metadata && base.metadata.castle)),
         data: newGrid
     };
 }
@@ -697,11 +699,19 @@ export function exportGameConfigJs(templates, stateGraph) {
     const exportTemplates = JSON.parse(JSON.stringify(templates));
     exportTemplates.forEach(t => {
         const isVault = Boolean(t.vault || (t.metadata && t.metadata.vault));
+        const isCastle = Boolean(t.castle || (t.metadata && t.metadata.castle));
         delete t.vault;
+        delete t.castle;
+        t.metadata = { ...t.metadata };
         if (isVault) {
-            t.metadata = { ...t.metadata, vault: true };
-        } else if (t.metadata && 'vault' in t.metadata) {
+            t.metadata.vault = true;
+        } else if ('vault' in t.metadata) {
             delete t.metadata.vault;
+        }
+        if (isCastle) {
+            t.metadata.castle = true;
+        } else if ('castle' in t.metadata) {
+            delete t.metadata.castle;
         }
         t.data = encodeTemplateDataToHex(t.data, t.metadata.cols);
     });

@@ -178,8 +178,8 @@ function bindEngineEvents() {
     });
     engine.on('gameOver', ({ winner, message }) => {
         stopAutoPlay();
-        sound.playGameOver(winner === PLAYER_ID);
-        showGameOverModal(message);
+        sound.playGameOver(winner === 'DRAW' ? 'draw' : winner === PLAYER_ID);
+        showGameOverModal(message, winner);
     });
 }
 
@@ -1557,10 +1557,20 @@ function flashTile(x, y, ownerType) {
     }, BATTLE_FLASH_DURATION);
 }
 
-function showGameOverModal(message) {
+function showGameOverModal(message, winner = engine.winner) {
     updateUI();
     requestRedraw();
-    dom.gameOverMessage.textContent = message;
+    const fallback = winner === 'DRAW'
+        ? 'DRAW! Both sides have lost all their cities!'
+        : winner === PLAYER_ID
+            ? 'VICTORY!'
+            : 'DEFEAT!';
+    dom.gameOverMessage.textContent = message || fallback;
+    dom.gameOverMessage.style.color = winner === 'DRAW'
+        ? '#fbbf24'
+        : winner === PLAYER_ID
+            ? '#4ade80'
+            : '#f87171';
     dom.gameOverModal.classList.remove('hidden');
 }
 

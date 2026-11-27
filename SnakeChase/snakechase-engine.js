@@ -26,6 +26,7 @@ export const COLORS = Object.freeze({
     AI_SNAKE_1: '#FF0000',
     AI_SNAKE_2: '#0000FF',
     AI_SNAKE_3: '#FFFF00',
+    AI_SNAKE_4: '#00FFFF',
     FRUIT: '#FF8C00',
     DEAD_FOOD: '#8B4513',
     BACKGROUND: '#000000',
@@ -34,7 +35,7 @@ export const COLORS = Object.freeze({
     GRID_STROKE: '#333333'
 });
 
-const AI_COLORS = [COLORS.AI_SNAKE_1, COLORS.AI_SNAKE_2, COLORS.AI_SNAKE_3];
+const AI_COLORS = [COLORS.AI_SNAKE_1, COLORS.AI_SNAKE_2, COLORS.AI_SNAKE_3, COLORS.AI_SNAKE_4];
 
 /**
  * Deterministic Mulberry32 PRNG when a numeric seed is provided,
@@ -178,6 +179,15 @@ export class SnakeChaseEngine {
         this.message = '';
         this.humanInputBuffer = null;
         this.tickCount = 0;
+        this.lastTickEvents = {
+            humanAteFruit: false,
+            humanAteDeadFood: false,
+            anyAteFood: false,
+            tailBites: 0,
+            humanTailBite: false,
+            aiDiedCount: 0,
+            humanDied: false
+        };
 
         if (options.autoInit !== false) {
             this.reset();
@@ -204,6 +214,15 @@ export class SnakeChaseEngine {
         this.message = '';
         this.humanInputBuffer = null;
         this.tickCount = 0;
+        this.lastTickEvents = {
+            humanAteFruit: false,
+            humanAteDeadFood: false,
+            anyAteFood: false,
+            tailBites: 0,
+            humanTailBite: false,
+            aiDiedCount: 0,
+            humanDied: false
+        };
 
         // Create Human Snake facing right
         const humanStartX = Math.max(this.initialLength, Math.floor(this.gridSize / 4));
@@ -309,6 +328,29 @@ export class SnakeChaseEngine {
         return null;
     }
 
+    _cellKey(x, y) {
+        return y * this.gridSize + x;
+    }
+
+    _getPostMoveTail(snake) {
+        if (snake.segments.length < 2) return null;
+        return snake.growPending > 0
+            ? snake.segments[snake.segments.length - 1]
+            : snake.segments[snake.segments.length - 2];
+    }
+
+    _isTailBiteMove(aiSnake, nextPos) {
+        for (const other of this.snakes) {
+            if (other.id === aiSnake.id || other.isDead) continue;
+            if (aiSnake.segments.length <= other.segments.length) continue;
+            const postTail = this._getPostMoveTail(other);
+            if (postTail && isCollision(nextPos, postTail)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     isDirectionSafeForAi(aiSnake, dir) {
         if (!isValidTurn(aiSnake.direction, dir)) return false;
         const head = aiSnake.getHead();
@@ -316,19 +358,29 @@ export class SnakeChaseEngine {
 
         if (!isInsideGrid(nextPos, this.gridSize)) return false;
 
-        // Self-collision check
-        for (let i = 1; i < aiSnake.segments.length; i++) {
+        // Self-collision check (tail vacates if not growing and length > 2)
+        const selfSolidEnd =
+            aiSnake.growPending > 0 || aiSnake.segments.length <= 2
+                ? aiSnake.segments.length
+                : aiSnake.segments.length - 1;
+        for (let i = 1; i < selfSolidEnd; i++) {
             if (isCollision(nextPos, aiSnake.segments[i])) {
                 return false;
             }
         }
 
-        // Other snakes check
+        // Other snakes check (respecting post-move body & tail-bite rule)
         for (const other of this.snakes) {
             if (other.id === aiSnake.id || other.isDead) continue;
-            for (let i = 0; i < other.segments.length; i++) {
+            const otherSolidEnd =
+                other.growPending > 0 || other.segments.length <= 1
+                    ? other.segments.length
+                    : other.segments.length - 1;
+            const postTailIdx = otherSolidEnd - 1;
+
+            for (let i = 0; i < otherSolidEnd; i++) {
                 if (isCollision(nextPos, other.segments[i])) {
-                    const isOtherTail = other.segments.length >= 2 && i === other.segments.length - 1;
+                    const isOtherTail = other.segments.length >= 2 && i === postTailIdx;
                     if (isOtherTail && aiSnake.segments.length > other.segments.length) {
                         return true;
                     }
@@ -339,67 +391,197 @@ export class SnakeChaseEngine {
         return true;
     }
 
+    /**
+     * Bounded BFS flood-fill counting reachable open cells from startPos (up to maxCells).
+     * Helps AI avoid tight pockets and dead ends.
+     */
+    countReachableCells(startPos, aiSnake, maxCells = 30) {
+        if (!isInsideGrid(startPos, this.gridSize)) return 0;
+
+        const blocked = new Set();
+        const selfSolidEnd =
+            aiSnake.growPending > 0 || aiSnake.segments.length <= 2
+                ? aiSnake.segments.length
+                : aiSnake.segments.length - 1;
+        for (let i = 0; i < selfSolidEnd; i++) {
+            const seg = aiSnake.segments[i];
+            if (isInsideGrid(seg, this.gridSize)) {
+                blocked.add(this._cellKey(seg.x, seg.y));
+            }
+        }
+
+        for (const other of this.snakes) {
+            if (other.id === aiSnake.id || other.isDead) continue;
+            const otherSolidEnd =
+                other.growPending > 0 || other.segments.length <= 1
+                    ? other.segments.length
+                    : other.segments.length - 1;
+            for (let i = 0; i < otherSolidEnd; i++) {
+                const seg = other.segments[i];
+                if (isInsideGrid(seg, this.gridSize)) {
+                    blocked.add(this._cellKey(seg.x, seg.y));
+                }
+            }
+        }
+
+        const startKey = this._cellKey(startPos.x, startPos.y);
+        // Allow starting cell if it was a valid tail-bite cell
+        blocked.delete(startKey);
+
+        const visited = new Set([startKey]);
+        const queue = [startPos];
+        let qIdx = 0;
+
+        while (qIdx < queue.length && visited.size < maxCells) {
+            const cur = queue[qIdx++];
+            for (let d = 0; d < 4; d++) {
+                const next = stepPosition(cur, DIRECTIONS[d]);
+                if (!isInsideGrid(next, this.gridSize)) continue;
+                const key = this._cellKey(next.x, next.y);
+                if (visited.has(key) || blocked.has(key)) continue;
+                visited.add(key);
+                if (visited.size >= maxCells) break;
+                queue.push(next);
+            }
+        }
+
+        return visited.size;
+    }
+
+    _getOtherNextHeadSets(aiSnake) {
+        const projectedHeads = new Set();
+        const possibleHeads = new Set();
+
+        for (const other of this.snakes) {
+            if (other.id === aiSnake.id || other.isDead) continue;
+            const proj = other.getNextHeadPosition(other.direction);
+            if (isInsideGrid(proj, this.gridSize)) {
+                const pKey = this._cellKey(proj.x, proj.y);
+                projectedHeads.add(pKey);
+                possibleHeads.add(pKey);
+            }
+            for (const d of DIRECTIONS) {
+                if (!isValidTurn(other.direction, d)) continue;
+                const cand = stepPosition(other.getHead(), d);
+                if (isInsideGrid(cand, this.gridSize)) {
+                    possibleHeads.add(this._cellKey(cand.x, cand.y));
+                }
+            }
+        }
+        return { projectedHeads, possibleHeads };
+    }
+
     decideAiDirection(aiSnake) {
         if (aiSnake.isDead) return aiSnake.direction;
 
-        const head = aiSnake.getHead();
-        let target = null;
-        let closestDistance = Infinity;
+        const safeDirs = DIRECTIONS.filter(d => this.isDirectionSafeForAi(aiSnake, d));
+        if (safeDirs.length === 0) {
+            return aiSnake.direction;
+        }
 
+        const head = aiSnake.getHead();
+        const { projectedHeads, possibleHeads } = this._getOtherNextHeadSets(aiSnake);
+
+        // Gather attractive targets: fruits, dead-food scraps, and huntable shorter snake tails
+        const targets = [];
         for (const fruit of this.fruits) {
-            const dist = Math.abs(head.x - fruit.x) + Math.abs(head.y - fruit.y);
-            if (dist < closestDistance) {
-                closestDistance = dist;
-                target = fruit;
-            }
+            targets.push({ x: fruit.x, y: fruit.y, weight: 1.0, bonus: 65 });
         }
         for (const food of this.deadFood) {
-            const dist = Math.abs(head.x - food.x) + Math.abs(head.y - food.y);
-            if (dist < closestDistance) {
-                closestDistance = dist;
-                target = food;
+            targets.push({ x: food.x, y: food.y, weight: 1.0, bonus: 60 });
+        }
+        for (const other of this.snakes) {
+            if (other.id === aiSnake.id || other.isDead) continue;
+            if (aiSnake.segments.length > other.segments.length) {
+                const postTail = this._getPostMoveTail(other);
+                if (postTail && isInsideGrid(postTail, this.gridSize)) {
+                    targets.push({ x: postTail.x, y: postTail.y, weight: 0.9, bonus: 180 });
+                }
             }
         }
 
-        const candidateOrder = [];
-        if (target) {
-            const dx = target.x - head.x;
-            const dy = target.y - head.y;
-            const horiz = dx > 0 ? 'right' : (dx < 0 ? 'left' : null);
-            const vert = dy > 0 ? 'down' : (dy < 0 ? 'up' : null);
+        const floodCap = 30;
+        const minSafeSpace = Math.min(floodCap, Math.max(aiSnake.segments.length + 3, 10));
 
-            if (Math.abs(dx) >= Math.abs(dy)) {
-                if (horiz) candidateOrder.push(horiz);
-                if (vert) candidateOrder.push(vert);
-            } else {
-                if (vert) candidateOrder.push(vert);
-                if (horiz) candidateOrder.push(horiz);
+        let bestDir = safeDirs[0];
+        let bestScore = -Infinity;
+
+        for (const dir of safeDirs) {
+            const nextPos = stepPosition(head, dir);
+            const nextKey = this._cellKey(nextPos.x, nextPos.y);
+            const reachable = this.countReachableCells(nextPos, aiSnake, floodCap);
+            const hitsProjected = projectedHeads.has(nextKey);
+            const hitsPossible = possibleHeads.has(nextKey);
+            const tailBite = this._isTailBiteMove(aiSnake, nextPos);
+
+            let score = 0;
+
+            // 1. Strongly avoid stepping into another snake's immediate next-head cell
+            if (hitsProjected) {
+                score -= 10000;
+            } else if (hitsPossible && !tailBite) {
+                score -= 2500;
+            }
+
+            // 2. Bounded flood-fill dead-end avoidance
+            if (reachable < minSafeSpace) {
+                score -= 5000 - reachable * 120;
+            }
+            score += reachable * 5;
+
+            // 3. Opportunistic tail-bite attack when space permits
+            if (tailBite && reachable >= Math.min(10, aiSnake.segments.length)) {
+                score += 200;
+            }
+
+            // 4. Contest closest fruit, dead food, or huntable tail
+            if (targets.length > 0) {
+                let bestDistScore = -Infinity;
+                for (const t of targets) {
+                    const dist = Math.abs(nextPos.x - t.x) + Math.abs(nextPos.y - t.y);
+                    const val = dist === 0 ? t.bonus : -(dist * 8 * t.weight);
+                    if (val > bestDistScore) {
+                        bestDistScore = val;
+                    }
+                }
+                score += bestDistScore;
+            }
+
+            // 5. Mild interior preference on ties + deterministic tie-break
+            if (
+                nextPos.x === 0 ||
+                nextPos.y === 0 ||
+                nextPos.x === this.gridSize - 1 ||
+                nextPos.y === this.gridSize - 1
+            ) {
+                score -= 1.5;
+            }
+            score += this.rng() * 0.25;
+
+            if (score > bestScore) {
+                bestScore = score;
+                bestDir = dir;
             }
         }
 
-        // Remaining valid (non-reverse) directions shuffled (includes continuing straight)
-        const remaining = DIRECTIONS.filter(d =>
-            !candidateOrder.includes(d) && isValidTurn(aiSnake.direction, d)
-        );
-        for (let i = remaining.length - 1; i > 0; i--) {
-            const j = Math.floor(this.rng() * (i + 1));
-            [remaining[i], remaining[j]] = [remaining[j], remaining[i]];
-        }
-        candidateOrder.push(...remaining);
-
-        for (const dir of candidateOrder) {
-            if (this.isDirectionSafeForAi(aiSnake, dir)) {
-                aiSnake.turn(dir);
-                return dir;
-            }
-        }
-        return aiSnake.direction;
+        aiSnake.turn(bestDir);
+        return bestDir;
     }
 
     tick() {
         if (this.gameOver) return this.getState();
 
         this.tickCount++;
+        const events = {
+            humanAteFruit: false,
+            humanAteDeadFood: false,
+            anyAteFood: false,
+            tailBites: 0,
+            humanTailBite: false,
+            aiDiedCount: 0,
+            humanDied: false
+        };
+        this.lastTickEvents = events;
         const hadAiAtTickStart = this.snakes.some(s => !s.isHuman && !s.isDead);
 
         // 1. Apply buffered human input
@@ -484,13 +666,18 @@ export class SnakeChaseEngine {
         for (const snake of aliveBeforeCollisions) {
             if (dyingIds.has(snake.id)) {
                 snake.isDead = true;
+                if (snake.isHuman) events.humanDied = true;
+                else events.aiDiedCount++;
             }
         }
 
         // Apply tail-eating growth for surviving snakes
         for (const snake of aliveBeforeCollisions) {
             if (!snake.isDead && tailEatGrowth.has(snake.id)) {
-                snake.grow(tailEatGrowth.get(snake.id));
+                const count = tailEatGrowth.get(snake.id);
+                snake.grow(count);
+                events.tailBites += count;
+                if (snake.isHuman) events.humanTailBite = true;
             }
         }
 
@@ -503,12 +690,16 @@ export class SnakeChaseEngine {
             if (fruitIdx !== -1) {
                 snake.grow();
                 this.fruits.splice(fruitIdx, 1);
+                events.anyAteFood = true;
+                if (snake.isHuman) events.humanAteFruit = true;
             }
 
             const deadIdx = this.deadFood.findIndex(f => isCollision(head, f));
             if (deadIdx !== -1) {
                 snake.grow();
                 this.deadFood.splice(deadIdx, 1);
+                events.anyAteFood = true;
+                if (snake.isHuman) events.humanAteDeadFood = true;
             }
         }
 
@@ -561,7 +752,8 @@ export class SnakeChaseEngine {
             gameOver: this.gameOver,
             message: this.message,
             tickCount: this.tickCount,
-            aiAliveCount: this.snakes.filter(s => !s.isHuman && !s.isDead).length
+            aiAliveCount: this.snakes.filter(s => !s.isHuman && !s.isDead).length,
+            lastTickEvents: this.lastTickEvents
         };
     }
 }

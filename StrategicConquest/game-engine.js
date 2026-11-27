@@ -188,6 +188,7 @@ export class GameEngine {
         this.selectedUnitId = null;
         this.selectedCityId = null;
         this.gameRunning = false;
+        this.gameOver = false;
         this.godMode = false;
         this.winner = null;
         this.gameOverMessage = null;
@@ -246,6 +247,7 @@ export class GameEngine {
         this.selectedUnitId = null;
         this.selectedCityId = null;
         this.gameRunning = true;
+        this.gameOver = false;
         this.winner = null;
         this.gameOverMessage = null;
         this.aiController = new AIController(this.rng);
@@ -289,6 +291,7 @@ export class GameEngine {
         this.selectedUnitId = null;
         this.selectedCityId = null;
         this.gameRunning = true;
+        this.gameOver = false;
         this.winner = null;
         this.gameOverMessage = null;
         this.aiController = new AIController(this.rng);
@@ -1649,6 +1652,9 @@ export class GameEngine {
         if (this.gameMap[y]?.[x]) {
             this.gameMap[y][x].cityId = id;
             city.isPort = this.checkIsPort(x, y);
+            if (owner === PLAYER_ID || owner === AI_ID) {
+                this.updateFogOfWar(owner, x, y, 3);
+            }
         }
         return city;
     }
@@ -2064,8 +2070,17 @@ export class GameEngine {
         const playerCities = allCities.filter(c => c.owner === PLAYER_ID).length;
         const aiCities = allCities.filter(c => c.owner === AI_ID).length;
 
+        if (playerCities === 0 && aiCities === 0) {
+            this.gameRunning = false;
+            this.gameOver = true;
+            this.winner = 'DRAW';
+            this.gameOverMessage = 'DRAW! Both sides have lost all their cities!';
+            this.emit('gameOver', { winner: this.winner, message: this.gameOverMessage });
+            return this.gameOverMessage;
+        }
         if (playerCities > 0 && aiCities === 0) {
             this.gameRunning = false;
+            this.gameOver = true;
             this.winner = PLAYER_ID;
             this.gameOverMessage = 'VICTORY! You have conquered all AI cities!';
             this.emit('gameOver', { winner: this.winner, message: this.gameOverMessage });
@@ -2073,6 +2088,7 @@ export class GameEngine {
         }
         if (aiCities > 0 && playerCities === 0) {
             this.gameRunning = false;
+            this.gameOver = true;
             this.winner = AI_ID;
             this.gameOverMessage = 'DEFEAT! You have lost all your cities!';
             this.emit('gameOver', { winner: this.winner, message: this.gameOverMessage });
@@ -2142,6 +2158,7 @@ export class GameEngine {
         this.cityCounter = clone.cityCounter || Object.keys(this.cities).length;
         this.difficulty = clone.difficulty || 3;
         this.gameRunning = true;
+        this.gameOver = false;
         this.winner = null;
         this.gameOverMessage = null;
         this.selectedUnitId = null;

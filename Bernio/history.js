@@ -11,7 +11,7 @@ import {
     updateTextControlsForSelected
 } from './main-setup.js';
 
-import { recreateLineHandles, updateAllLineHandles } from './lines.js';
+import { recreateLineHandles, updateAllLineHandles, updateLineConnections } from './lines.js';
 import {
     addConnectionPoints,
     addResizeHandles,
@@ -21,6 +21,11 @@ import {
 } from './shapes.js';
 
 export const historyManager = new HistoryManager(AppState.HISTORY_LIMIT);
+
+let onStateSavedCallback = null;
+export function registerOnSaveCallback(cb) {
+    onStateSavedCallback = typeof cb === 'function' ? cb : null;
+}
 
 function syncAppStateStacks() {
     AppState.historyStack.length = 0;
@@ -74,6 +79,9 @@ export function saveState(actionDescription = 'action') {
     });
     syncAppStateStacks();
     updateUndoRedoButtons();
+    if (onStateSavedCallback) {
+        onStateSavedCallback(actionDescription);
+    }
 }
 
 export function restoreState(stateToRestore) {
@@ -140,6 +148,7 @@ export function restoreState(stateToRestore) {
             });
         } else if (s.type === 'group') {
             updateResizeHandles(s);
+            updateLineConnections(s.id);
         }
     });
 

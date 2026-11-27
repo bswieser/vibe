@@ -15,44 +15,178 @@
             justify-content: center;
             align-items: center;
             min-height: 100vh;
-            background-color: #222;
+            background-color: #181a1f;
             color: #eee;
             font-family: 'Courier New', Courier, monospace;
             margin: 0;
-            padding: 16px;
+            padding: 14px;
+            user-select: none;
         }
 
         h1 {
             color: #4CAF50;
-            margin: 0 0 12px 0;
+            margin: 0 0 10px 0;
+            font-size: 1.5rem;
+            letter-spacing: 0.04em;
+        }
+
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 10px;
+            width: 404px;
+            max-width: 100%;
+        }
+
+        .toolbar label {
+            font-size: 0.8rem;
+            color: #bbb;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .toolbar select {
+            background: #2b2f38;
+            color: #f3f4f6;
+            border: 1px solid #4b5563;
+            border-radius: 4px;
+            padding: 4px 6px;
+            font-family: inherit;
+            font-size: 0.8rem;
+            cursor: pointer;
+        }
+
+        .tool-btn {
+            background-color: #2b2f38;
+            color: #f3f4f6;
+            border: 1px solid #4b5563;
+            padding: 5px 10px;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 0.8rem;
+            font-weight: bold;
+            border-radius: 4px;
+            margin: 0;
+            transition: background-color 0.15s ease;
+        }
+
+        .tool-btn:hover {
+            background-color: #3a404d;
+        }
+
+        .tool-btn.active {
+            background-color: #2563eb;
+            border-color: #60a5fa;
+        }
+
+        .tool-btn.muted {
+            color: #9ca3af;
         }
 
         #game-container {
             border: 2px solid #555;
             background-color: #333;
             position: relative;
+            width: 404px;
+            max-width: 100%;
         }
 
         canvas {
             background-color: #000;
             display: block;
+            width: 100%;
+            height: auto;
+            touch-action: none;
+        }
+
+        #canvasOverlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.78);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 20px;
+            gap: 10px;
+            z-index: 2;
+        }
+
+        #overlayTitle {
+            font-size: 1.55rem;
+            font-weight: bold;
+            color: #4CAF50;
+            letter-spacing: 0.06em;
+        }
+
+        #overlaySubtitle {
+            font-size: 0.88rem;
+            color: #d1d5db;
+            max-width: 300px;
+            line-height: 1.4;
+        }
+
+        #startButton,
+        #restartButton {
+            background-color: #4CAF50;
+            color: white;
+            padding: 9px 20px;
+            border: none;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 1rem;
+            font-weight: bold;
+            border-radius: 5px;
+            transition: background-color 0.2s ease, transform 0.1s ease;
+        }
+
+        #startButton:hover,
+        #restartButton:hover {
+            background-color: #45a049;
+        }
+
+        #startButton:active,
+        #restartButton:active {
+            transform: scale(0.97);
+        }
+
+        #restartButton {
+            margin-top: 10px;
         }
 
         #game-info {
-            margin-top: 12px;
-            font-size: 1.15em;
+            margin-top: 10px;
+            font-size: 0.98rem;
             text-align: center;
+            width: 404px;
+            max-width: 100%;
         }
 
         .stats-row {
             display: flex;
-            gap: 24px;
+            gap: 14px;
             justify-content: center;
             align-items: center;
+            flex-wrap: wrap;
         }
 
         #score {
             color: #FFD700;
+            font-weight: bold;
+        }
+
+        #high-score {
+            color: #38bdf8;
+            font-weight: bold;
+        }
+
+        #wins {
+            color: #4CAF50;
             font-weight: bold;
         }
 
@@ -64,7 +198,7 @@
         #message {
             color: #FF6347;
             font-weight: bold;
-            margin-top: 10px;
+            margin-top: 8px;
             min-height: 1.3em;
         }
 
@@ -72,47 +206,109 @@
             color: #4CAF50;
         }
 
+        .dpad {
+            display: grid;
+            grid-template-columns: repeat(3, 52px);
+            grid-template-rows: repeat(2, 44px);
+            gap: 6px;
+            margin-top: 10px;
+            justify-content: center;
+        }
+
+        .dpad-btn {
+            background: #2b2f38;
+            color: #f3f4f6;
+            border: 1px solid #4b5563;
+            border-radius: 6px;
+            font-family: inherit;
+            font-size: 1.1rem;
+            font-weight: bold;
+            cursor: pointer;
+            touch-action: manipulation;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            margin: 0;
+        }
+
+        .dpad-btn:active {
+            background: #4CAF50;
+            color: #052e16;
+        }
+
+        .dpad-up { grid-column: 2; grid-row: 1; }
+        .dpad-left { grid-column: 1; grid-row: 2; }
+        .dpad-down { grid-column: 2; grid-row: 2; }
+        .dpad-right { grid-column: 3; grid-row: 2; }
+
         .controls-hint {
             margin-top: 10px;
-            font-size: 0.85em;
-            color: #aaa;
+            font-size: 0.78rem;
+            color: #9ca3af;
             text-align: center;
             max-width: 420px;
-        }
-
-        button {
-            background-color: #4CAF50;
-            color: white;
-            padding: 10px 20px;
-            border: none;
-            cursor: pointer;
-            font-family: inherit;
-            font-size: 1.05em;
-            margin-top: 14px;
-            border-radius: 5px;
-            transition: background-color 0.2s ease;
-        }
-
-        button:hover {
-            background-color: #45a049;
+            line-height: 1.4;
         }
     </style>
 </head>
 <body>
     <h1>Multi-Snake Showdown</h1>
+
+    <div class="toolbar">
+        <label>
+            Speed
+            <select id="speedSelect" aria-label="Game Speed">
+                <option value="140">Slow</option>
+                <option value="100" selected>Normal</option>
+                <option value="70">Fast</option>
+                <option value="50">Turbo</option>
+            </select>
+        </label>
+        <label>
+            AI
+            <select id="aiSelect" aria-label="AI Snake Count">
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3" selected>3</option>
+                <option value="4">4</option>
+            </select>
+        </label>
+        <button id="pauseButton" class="tool-btn" type="button" title="Pause / Resume (P)">Pause</button>
+        <button id="muteButton" class="tool-btn" type="button" title="Toggle Sound (M)">SFX: On</button>
+    </div>
+
     <div id="game-container">
         <canvas id="gameCanvas"></canvas>
+        <div id="canvasOverlay">
+            <div id="overlayTitle">READY</div>
+            <div id="overlaySubtitle">Press Any Arrow/WASD Key or Click Start</div>
+            <button id="startButton" type="button">Start Game</button>
+        </div>
     </div>
+
     <div id="game-info">
         <div class="stats-row">
             <span>Score: <span id="score">3</span></span>
+            <span>Best: <span id="high-score">3</span></span>
+            <span>Wins: <span id="wins">0</span></span>
             <span>AI Snakes: <span id="ai-count">3</span></span>
         </div>
         <div id="message"></div>
     </div>
-    <button id="restartButton" style="display: none;">Restart Game</button>
+
+    <button id="restartButton" type="button" style="display: none;">Restart Game</button>
+
+    <div id="dpad" class="dpad" aria-label="Touch directional pad">
+        <button class="dpad-btn dpad-up" type="button" data-dir="up" aria-label="Move Up">&#9650;</button>
+        <button class="dpad-btn dpad-left" type="button" data-dir="left" aria-label="Move Left">&#9664;</button>
+        <button class="dpad-btn dpad-down" type="button" data-dir="down" aria-label="Move Down">&#9660;</button>
+        <button class="dpad-btn dpad-right" type="button" data-dir="right" aria-label="Move Right">&#9654;</button>
+    </div>
+
     <p class="controls-hint">
-        Controls: Arrow Keys or WASD &bull; Eat orange fruit &amp; brown scraps to grow &bull; Bite a smaller snake's tail to eliminate it!
+        Arrow Keys / WASD / D-Pad to steer &bull; P Pause &bull; M Mute<br>
+        Eat orange fruit &amp; brown scraps to grow &bull; Bite a smaller snake's tail to eliminate it!
     </p>
 
     <script type="module">
@@ -121,21 +317,152 @@
             COLORS,
             GAME_SPEED_MS,
             SEGMENT_SIZE,
-            SnakeChaseEngine
+            SnakeChaseEngine,
+            keyToDirection
         } from './snakechase-engine.js';
+
+        const STORAGE_HIGH_SCORE = 'snakechase_high_score';
+        const STORAGE_WINS = 'snakechase_wins';
+        const STORAGE_MUTED = 'snakechase_muted';
+
+        function readStorage(key, fallback) {
+            try {
+                const val = localStorage.getItem(key);
+                return val !== null ? val : fallback;
+            } catch {
+                return fallback;
+            }
+        }
+
+        function writeStorage(key, value) {
+            try {
+                localStorage.setItem(key, String(value));
+            } catch {
+                // Ignore restricted storage errors
+            }
+        }
+
+        class SnakeSfx {
+            constructor() {
+                this.ctx = null;
+                this.muted = readStorage(STORAGE_MUTED, '0') === '1';
+                this.unlocked = false;
+            }
+
+            unlock() {
+                this.unlocked = true;
+                try {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioCtx) return;
+                    if (!this.ctx) {
+                        this.ctx = new AudioCtx();
+                    }
+                    if (this.ctx.state === 'suspended') {
+                        this.ctx.resume().catch(() => {});
+                    }
+                } catch {
+                    // Audio unavailable
+                }
+            }
+
+            setMuted(muted) {
+                this.muted = Boolean(muted);
+                writeStorage(STORAGE_MUTED, this.muted ? '1' : '0');
+                return this.muted;
+            }
+
+            toggleMute() {
+                return this.setMuted(!this.muted);
+            }
+
+            _tone(freqStart, freqEnd, duration, type = 'square', gainPeak = 0.08, delay = 0) {
+                if (this.muted || !this.unlocked) return;
+                try {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioCtx) return;
+                    if (!this.ctx) {
+                        this.ctx = new AudioCtx();
+                    }
+                    if (this.ctx.state === 'suspended') {
+                        this.ctx.resume().catch(() => {});
+                    }
+                    const now = this.ctx.currentTime + delay;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freqStart, now);
+                    if (freqEnd !== freqStart) {
+                        osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+                    }
+                    gain.gain.setValueAtTime(0.0001, now);
+                    gain.gain.linearRampToValueAtTime(gainPeak, now + 0.008);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + duration + 0.02);
+                } catch {
+                    // Ignore audio errors
+                }
+            }
+
+            playFruitCrunch() {
+                this._tone(420, 680, 0.06, 'square', 0.07, 0);
+                this._tone(680, 920, 0.07, 'triangle', 0.08, 0.045);
+            }
+
+            playTailBite() {
+                this._tone(280, 760, 0.09, 'square', 0.09, 0);
+                this._tone(880, 1240, 0.11, 'square', 0.09, 0.07);
+            }
+
+            playAiPop() {
+                this._tone(300, 140, 0.1, 'triangle', 0.05, 0);
+            }
+
+            playCrash() {
+                this._tone(190, 52, 0.28, 'sawtooth', 0.11, 0);
+                this._tone(120, 40, 0.22, 'square', 0.07, 0.06);
+            }
+
+            playVictory() {
+                const notes = [523.25, 659.25, 783.99, 1046.5];
+                notes.forEach((n, idx) => {
+                    this._tone(n, n, idx === notes.length - 1 ? 0.26 : 0.1, 'square', 0.08, idx * 0.09);
+                });
+            }
+        }
 
         const canvas = document.getElementById('gameCanvas');
         const ctx = canvas.getContext('2d');
         const scoreEl = document.getElementById('score');
+        const highScoreEl = document.getElementById('high-score');
+        const winsEl = document.getElementById('wins');
         const aiCountEl = document.getElementById('ai-count');
         const messageEl = document.getElementById('message');
         const restartButton = document.getElementById('restartButton');
+        const startButton = document.getElementById('startButton');
+        const pauseButton = document.getElementById('pauseButton');
+        const muteButton = document.getElementById('muteButton');
+        const speedSelect = document.getElementById('speedSelect');
+        const aiSelect = document.getElementById('aiSelect');
+        const canvasOverlay = document.getElementById('canvasOverlay');
+        const overlayTitle = document.getElementById('overlayTitle');
+        const overlaySubtitle = document.getElementById('overlaySubtitle');
+        const dpad = document.getElementById('dpad');
 
         canvas.width = CANVAS_SIZE;
         canvas.height = CANVAS_SIZE;
 
         const engine = new SnakeChaseEngine();
+        const sfx = new SnakeSfx();
         let gameInterval = null;
+        let currentSpeedMs = GAME_SPEED_MS;
+        let uiState = 'ready'; // 'ready' | 'playing' | 'paused' | 'gameover'
+
+        let highScore = Math.max(3, Number.parseInt(readStorage(STORAGE_HIGH_SCORE, '3'), 10) || 3);
+        let wins = Math.max(0, Number.parseInt(readStorage(STORAGE_WINS, '0'), 10) || 0);
 
         function drawSquare(x, y, color) {
             ctx.fillStyle = color;
@@ -166,13 +493,47 @@
             }
         }
 
+        function syncOverlay() {
+            if (uiState === 'ready') {
+                canvasOverlay.style.display = 'flex';
+                overlayTitle.textContent = 'READY';
+                overlayTitle.style.color = '#4CAF50';
+                overlaySubtitle.textContent = 'Press Any Arrow/WASD Key or Click Start';
+                startButton.textContent = 'Start Game';
+            } else if (uiState === 'paused') {
+                canvasOverlay.style.display = 'flex';
+                overlayTitle.textContent = 'PAUSED';
+                overlayTitle.style.color = '#38bdf8';
+                overlaySubtitle.textContent = 'Press P or Click Resume to continue';
+                startButton.textContent = 'Resume';
+            } else {
+                canvasOverlay.style.display = 'none';
+            }
+        }
+
         function syncHud() {
             const state = engine.getState();
+            if (state.score > highScore) {
+                highScore = state.score;
+                writeStorage(STORAGE_HIGH_SCORE, highScore);
+            }
+
             scoreEl.textContent = String(state.score);
+            highScoreEl.textContent = String(highScore);
+            winsEl.textContent = String(wins);
             aiCountEl.textContent = String(state.aiAliveCount);
             messageEl.textContent = state.message;
             messageEl.classList.toggle('win', state.status === 'won');
             restartButton.style.display = state.gameOver ? 'block' : 'none';
+
+            pauseButton.textContent = uiState === 'paused' ? 'Resume' : 'Pause';
+            pauseButton.classList.toggle('active', uiState === 'paused');
+            pauseButton.disabled = uiState === 'ready' || state.gameOver;
+
+            muteButton.textContent = sfx.muted ? 'SFX: Off' : 'SFX: On';
+            muteButton.classList.toggle('muted', sfx.muted);
+
+            syncOverlay();
         }
 
         function stopGameLoop() {
@@ -182,54 +543,207 @@
             }
         }
 
-        function startGameLoop() {
-            stopGameLoop();
-            gameInterval = setInterval(() => {
-                if (!engine.gameOver) {
-                    engine.tick();
-                    drawGame();
-                    syncHud();
-                }
-                if (engine.gameOver) {
-                    stopGameLoop();
-                }
-            }, GAME_SPEED_MS);
-        }
+        function stepTick() {
+            if (uiState !== 'playing' || engine.gameOver) return;
+            const prevStatus = engine.status;
+            const state = engine.tick();
+            const ev = state.lastTickEvents || {};
 
-        function resetAndStart() {
-            stopGameLoop();
-            engine.reset();
+            if (state.status === 'won' && prevStatus !== 'won') {
+                wins += 1;
+                writeStorage(STORAGE_WINS, wins);
+                sfx.playVictory();
+            } else if (ev.humanDied) {
+                sfx.playCrash();
+            } else if (ev.tailBites > 0) {
+                sfx.playTailBite();
+            } else if (ev.humanAteFruit || ev.humanAteDeadFood) {
+                sfx.playFruitCrunch();
+            } else if (ev.aiDiedCount > 0) {
+                sfx.playAiPop();
+            }
+
+            if (engine.gameOver) {
+                uiState = 'gameover';
+                stopGameLoop();
+            }
+
             drawGame();
             syncHud();
+        }
+
+        function startGameLoop() {
+            stopGameLoop();
+            uiState = 'playing';
+            syncHud();
+            gameInterval = setInterval(stepTick, currentSpeedMs);
+        }
+
+        function startFromReady(initialDir = null) {
+            sfx.unlock();
+            if (initialDir) {
+                engine.queueHumanDirection(initialDir);
+            }
             startGameLoop();
         }
 
+        function togglePause() {
+            sfx.unlock();
+            if (engine.gameOver || uiState === 'ready') return;
+            if (uiState === 'playing') {
+                uiState = 'paused';
+                stopGameLoop();
+                syncHud();
+            } else if (uiState === 'paused') {
+                startGameLoop();
+            }
+        }
+
+        function resetToReady() {
+            stopGameLoop();
+            engine.reset();
+            uiState = 'ready';
+            drawGame();
+            syncHud();
+        }
+
+        function resetAndStart() {
+            sfx.unlock();
+            stopGameLoop();
+            engine.reset();
+            drawGame();
+            startGameLoop();
+        }
+
+        function applyDirection(dir) {
+            if (!dir) return;
+            sfx.unlock();
+            if (engine.gameOver) return;
+            if (uiState === 'ready') {
+                startFromReady(dir);
+                return;
+            }
+            if (uiState === 'playing') {
+                engine.queueHumanDirection(dir);
+            }
+        }
+
         function handleKeyDown(event) {
+            const key = event.key;
+
+            if (key === 'm' || key === 'M') {
+                event.preventDefault();
+                sfx.unlock();
+                sfx.toggleMute();
+                syncHud();
+                return;
+            }
+
+            if (key === 'p' || key === 'P') {
+                event.preventDefault();
+                togglePause();
+                return;
+            }
+
             if (engine.gameOver) {
-                if (event.key === 'Enter' || event.key === ' ') {
+                if (key === 'Enter' || key === ' ') {
                     event.preventDefault();
                     resetAndStart();
                 }
                 return;
             }
 
-            if (engine.queueHumanKey(event.key)) {
+            const dir = keyToDirection(key);
+            if (dir) {
                 event.preventDefault();
-            } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
-                event.preventDefault();
+                applyDirection(dir);
+                return;
+            }
+
+            if (key === 'Enter' || key === ' ') {
+                if (uiState === 'ready') {
+                    event.preventDefault();
+                    startFromReady();
+                } else if (uiState === 'paused') {
+                    event.preventDefault();
+                    togglePause();
+                }
             }
         }
 
-        restartButton.addEventListener('click', resetAndStart);
+        startButton.addEventListener('click', () => {
+            if (uiState === 'ready') {
+                startFromReady();
+            } else if (uiState === 'paused') {
+                togglePause();
+            }
+            startButton.blur();
+        });
+
+        restartButton.addEventListener('click', () => {
+            resetAndStart();
+            restartButton.blur();
+        });
+
+        pauseButton.addEventListener('click', () => {
+            togglePause();
+            pauseButton.blur();
+        });
+
+        muteButton.addEventListener('click', () => {
+            sfx.unlock();
+            sfx.toggleMute();
+            syncHud();
+            muteButton.blur();
+        });
+
+        speedSelect.addEventListener('change', () => {
+            currentSpeedMs = Number.parseInt(speedSelect.value, 10) || GAME_SPEED_MS;
+            speedSelect.blur();
+            if (uiState === 'playing') {
+                startGameLoop();
+            }
+        });
+
+        aiSelect.addEventListener('change', () => {
+            engine.numAiSnakes = Number.parseInt(aiSelect.value, 10) || 3;
+            aiSelect.blur();
+            resetToReady();
+        });
+
+        dpad.addEventListener('pointerdown', (event) => {
+            const btn = event.target.closest('[data-dir]');
+            if (!btn) return;
+            event.preventDefault();
+            applyDirection(btn.dataset.dir);
+        });
+
+        // Touch swipe support on canvas
+        let touchStart = null;
+        canvas.addEventListener('pointerdown', (event) => {
+            touchStart = { x: event.clientX, y: event.clientY };
+        });
+        canvas.addEventListener('pointerup', (event) => {
+            if (!touchStart) return;
+            const dx = event.clientX - touchStart.x;
+            const dy = event.clientY - touchStart.y;
+            touchStart = null;
+            if (Math.hypot(dx, dy) < 20) return;
+            if (Math.abs(dx) >= Math.abs(dy)) {
+                applyDirection(dx > 0 ? 'right' : 'left');
+            } else {
+                applyDirection(dy > 0 ? 'down' : 'up');
+            }
+        });
+
         document.addEventListener('keydown', handleKeyDown);
 
-        // Expose engine hook for inspection/testing if needed
+        // Expose engine hook for inspection/testing
         window.__snakeChaseEngine = engine;
 
-        // Initial render and single loop start
+        // Initial render in Ready state (prevents auto-crash on page load)
         drawGame();
         syncHud();
-        startGameLoop();
     </script>
 </body>
 </html>

@@ -2,15 +2,41 @@ import assert from 'node:assert/strict';
 import { runBrowserSmoke } from '../../tests/cdp-harness.mjs';
 
 await runBrowserSmoke('/kanban/index.html', async ({ cdp }) => {
-    // Verify starter board renders with 3 lanes and 4 cards
+    // Verify starter board renders with 3 lanes, count badges, and 4 cards
     const initial = await cdp.eval(`({
         projectTitle: document.getElementById('current-project-title')?.textContent,
         lanes: document.querySelectorAll('.lane').length,
-        cards: document.querySelectorAll('.card').length
+        cards: document.querySelectorAll('.card').length,
+        firstBadge: document.querySelector('.lane .lane-count-badge')?.textContent
     })`);
     assert.equal(initial.projectTitle, 'Product Roadmap');
     assert.equal(initial.lanes, 3, 'Expected 3 starter lanes');
     assert.equal(initial.cards, 4, 'Expected 4 starter cards');
+    assert.equal(initial.firstBadge, '(2)', 'First lane should display count badge (2)');
+
+    // Reorder first lane right and back left via header controls
+    await cdp.eval(`document.querySelector('.lane .lane-move-right-btn').click()`);
+    const reorderedFirst = await cdp.eval(`document.querySelector('.lane .lane-title')?.textContent`);
+    assert.equal(reorderedFirst, 'In Progress', 'Moving Backlog right should bring In Progress to index 0');
+    await cdp.eval(`document.querySelectorAll('.lane')[1].querySelector('.lane-move-left-btn').click()`);
+    const restoredFirst = await cdp.eval(`document.querySelector('.lane .lane-title')?.textContent`);
+    assert.equal(restoredFirst, 'Backlog', 'Moving Backlog left should restore Backlog to index 0');
+
+    // Verify search filter & Overdue/Due Soon filter chip
+    await cdp.eval(`(() => {
+        const input = document.getElementById('board-search-input');
+        input.value = 'Stripe';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    const filteredCards = await cdp.eval(`document.querySelectorAll('.card').length`);
+    assert.equal(filteredCards, 1, 'Search query "Stripe" should filter down to 1 matching card');
+    await cdp.eval(`document.getElementById('board-search-clear').click()`);
+    assert.equal(await cdp.eval(`document.querySelectorAll('.card').length`), 4, 'Clearing search should restore all 4 cards');
+
+    await cdp.eval(`document.getElementById('filter-due-btn').click()`);
+    const dueSoonCount = await cdp.eval(`document.querySelectorAll('.card').length`);
+    assert.equal(dueSoonCount, 1, 'Starter card due in +5 days should match Overdue / Due Soon filter');
+    await cdp.eval(`document.getElementById('filter-due-btn').click()`);
 
     // Add a new list inline
     await cdp.eval(`(() => {
@@ -50,6 +76,43 @@ await runBrowserSmoke('/kanban/index.html', async ({ cdp }) => {
         document.getElementById('card-modal-close').click();
     })()`);
 
+    // Verify Escape saves edits in Card Modal, Move-to-Lane works, and Delete Card prompts confirmation
+    await cdp.eval(`(() => {
+        const cards = Array.from(document.querySelectorAll('.card'));
+        const target = cards.find(c => c.textContent.includes('Smoke Test Card'));
+        target.click();
+    })()`);
+    await cdp.eval(`(() => {
+        const title = document.getElementById('card-modal-title');
+        title.value = 'Smoke Test Card Edited';
+        const laneSel = document.getElementById('card-modal-lane');
+        laneSel.value = 'lane-2';
+        laneSel.dispatchEvent(new Event('change', { bubbles: true }));
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    })()`);
+    const afterEscape = await cdp.eval(`(() => {
+        const lane2 = document.querySelector('.lane[data-lane-id="lane-2"]');
+        return {
+            modalClosed: !document.getElementById('card-modal-overlay'),
+            inLane2: lane2?.textContent.includes('Smoke Test Card Edited')
+        };
+    })()`);
+    assert.equal(afterEscape.modalClosed, true, 'Escape should close card modal');
+    assert.equal(afterEscape.inLane2, true, 'Escape should save card edits and persist Move-to-Lane');
+
+    // Clicking Delete Card must open confirmation dialog (not delete immediately)
+    await cdp.eval(`(() => {
+        const cards = Array.from(document.querySelectorAll('.card'));
+        const target = cards.find(c => c.textContent.includes('Smoke Test Card Edited'));
+        target.click();
+        document.getElementById('card-modal-delete').click();
+    })()`);
+    const cardDeleteConfirm = await cdp.eval(`Boolean(document.getElementById('confirm-modal-overlay'))`);
+    assert.equal(cardDeleteConfirm, true, 'Deleting a card must open confirm dialog');
+    await cdp.eval(`document.getElementById('confirm-cancel-btn').click()`);
+    assert.equal(await cdp.eval(`document.querySelectorAll('.card').length`), 5, 'Cancelling card delete should keep card');
+    await cdp.eval(`document.getElementById('card-modal-close').click()`);
+
     // Create a second project via project menu and verify switch
     await cdp.eval(`(() => {
         document.getElementById('project-menu-btn').click();
@@ -68,6 +131,28 @@ await runBrowserSmoke('/kanban/index.html', async ({ cdp }) => {
     const savedState = await cdp.eval(`JSON.parse(localStorage.getItem('kanban-v1'))`);
     assert.equal(savedState.projects.length, 2, 'Two projects should be persisted in localStorage');
     assert.ok(savedState.projects.some(p => p.title === 'Q4 Launch'), 'Renamed project should persist');
+
+    // Verify Project Delete opens confirmation dialog and only deletes on Confirm
+    await cdp.eval(`(() => {
+        document.getElementById('project-settings-btn').click();
+        document.getElementById('settings-delete-btn').click();
+    })()`);
+    assert.equal(await cdp.eval(`Boolean(document.getElementById('confirm-modal-overlay'))`), true, 'Deleting a project must open confirm dialog');
+    await cdp.eval(`document.getElementById('confirm-ok-btn').click()`);
+    const afterProjDelete = await cdp.eval(`JSON.parse(localStorage.getItem('kanban-v1')).projects.length`);
+    assert.equal(afterProjDelete, 1, 'Confirming project delete should remove project');
+
+    // Verify JSON Import validation + confirmation overwrite flow
+    await cdp.eval(`(() => {
+        const sample = JSON.stringify({
+            currentProjectId: 'imp-1',
+            projects: [{ id: 'imp-1', title: 'Imported Board', lanes: [{ id: 'l1', title: 'Inbox', cards: [{ id: 'c1', title: 'Restored Task' }] }] }]
+        });
+        window.__kanban.handleImportText(sample);
+        document.getElementById('confirm-ok-btn').click();
+    })()`);
+    const importedTitle = await cdp.eval(`document.getElementById('current-project-title')?.textContent`);
+    assert.equal(importedTitle, 'Imported Board', 'Confirmed JSON import should replace current board');
 
     console.log('PASS: Kanban browser smoke test passed with 0 errors.');
 });

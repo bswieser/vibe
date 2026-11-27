@@ -35,11 +35,12 @@
             width: 100%;
             height: 100%;
             pointer-events: none;
-            padding: 20px;
+            padding: 18px 22px;
             box-sizing: border-box;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
+            z-index: 10;
         }
         .header {
             display: flex;
@@ -47,6 +48,7 @@
             align-items: flex-start;
             text-transform: uppercase;
             text-shadow: 0 0 10px rgba(0, 255, 204, 0.5);
+            gap: 12px;
         }
         .title {
             font-size: 24px;
@@ -54,15 +56,44 @@
             letter-spacing: 2px;
         }
         .subtitle {
-            font-size: 14px;
-            opacity: 0.7;
+            font-size: 13px;
+            opacity: 0.75;
+            display: block;
+            margin-top: 2px;
+        }
+        .hud-actions {
+            display: flex;
+            gap: 8px;
+            margin-top: 10px;
+            pointer-events: auto;
+        }
+        .hud-btn {
+            background: rgba(5, 5, 8, 0.72);
+            color: var(--ui-color);
+            border: 1px solid rgba(0, 255, 204, 0.65);
+            padding: 5px 10px;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 12px;
+            cursor: pointer;
+            text-transform: uppercase;
+            transition: all 0.15s;
+        }
+        .hud-btn:hover {
+            background: var(--ui-color);
+            color: var(--bg-color);
+            box-shadow: 0 0 10px var(--ui-color);
         }
         .stats {
             text-align: right;
-            font-size: 18px;
+            font-size: 17px;
         }
         .stat-row {
-            margin-bottom: 5px;
+            margin-bottom: 4px;
+        }
+        .stat-row.best-row {
+            font-size: 13px;
+            opacity: 0.85;
+            color: #99ffee;
         }
         .critical {
             color: var(--alert-color);
@@ -74,52 +105,108 @@
             50% { opacity: 0.5; }
             100% { opacity: 1; }
         }
-        #game-over {
+        .modal-overlay {
             position: absolute;
             top: 50%;
             left: 50%;
             transform: translate(-50%, -50%);
             text-align: center;
             display: none;
-            background: rgba(5, 5, 8, 0.92);
-            padding: 40px;
+            background: rgba(5, 5, 10, 0.93);
+            padding: 34px 40px;
             border: 2px solid var(--ui-color);
-            box-shadow: 0 0 20px var(--ui-color);
+            box-shadow: 0 0 24px rgba(0, 255, 204, 0.45);
             pointer-events: auto;
-            z-index: 20;
+            z-index: 25;
+            max-width: min(560px, 88vw);
+            width: max-content;
+            box-sizing: border-box;
+        }
+        #start-overlay {
+            display: block;
+        }
+        #start-overlay h1 {
+            color: var(--ui-color);
+            font-size: 40px;
+            margin: 0 0 6px 0;
+            letter-spacing: 3px;
+            text-shadow: 0 0 18px rgba(0, 255, 204, 0.6);
+        }
+        #start-overlay .tagline {
+            font-size: 14px;
+            color: #88ccff;
+            margin-bottom: 18px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        #start-overlay .briefing {
+            font-size: 13px;
+            line-height: 1.65;
+            color: #ccfff4;
+            border: 1px dashed rgba(0, 255, 204, 0.45);
+            padding: 12px 16px;
+            margin-bottom: 16px;
+            background: rgba(0, 40, 35, 0.3);
+        }
+        .best-summary {
+            font-size: 14px;
+            color: #ffe066;
+            margin-bottom: 20px;
+            text-transform: uppercase;
+        }
+        .start-hint {
+            margin-top: 12px;
+            font-size: 12px;
+            opacity: 0.72;
+        }
+        #pause-overlay h2 {
+            font-size: 38px;
+            margin: 0 0 10px 0;
+            color: #ffe066;
+            text-shadow: 0 0 14px rgba(255, 224, 102, 0.5);
+        }
+        #pause-overlay p {
+            margin: 0 0 22px 0;
+            font-size: 15px;
+            color: #ccfff4;
         }
         #game-over h1 {
             color: var(--alert-color);
-            font-size: 44px;
-            margin: 0 0 20px 0;
+            font-size: 40px;
+            margin: 0 0 18px 0;
             text-shadow: 0 0 20px var(--alert-color);
         }
-        button {
+        #game-over p {
+            margin: 8px 0;
+            font-size: 18px;
+        }
+        button.primary-btn {
             background: transparent;
             color: var(--ui-color);
             border: 1px solid var(--ui-color);
-            padding: 15px 30px;
+            padding: 13px 28px;
             font-family: 'Courier New', Courier, monospace;
-            font-size: 20px;
+            font-size: 18px;
             cursor: pointer;
             transition: all 0.2s;
             text-transform: uppercase;
         }
-        button:hover {
+        button.primary-btn:hover {
             background: var(--ui-color);
             color: var(--bg-color);
             box-shadow: 0 0 15px var(--ui-color);
         }
         #instructions {
             position: absolute;
-            bottom: 20px;
+            bottom: 18px;
             left: 50%;
             transform: translateX(-50%);
             text-align: center;
-            font-size: 14px;
+            font-size: 13px;
             opacity: 0.75;
             pointer-events: none;
             white-space: nowrap;
+            z-index: 10;
         }
         #notifications {
             position: absolute;
@@ -134,6 +221,7 @@
             text-shadow: 0 0 10px var(--ui-color);
             opacity: 0;
             transition: opacity 0.4s;
+            z-index: 15;
         }
     </style>
 </head>
@@ -143,13 +231,18 @@
     <div id="ui-layer">
         <div class="header">
             <div class="title">
-                Project DART<br>
-                <span class="subtitle">Orbital Defense System v1.2</span>
+                Project DART
+                <span class="subtitle">Orbital Defense System v1.3</span>
+                <div class="hud-actions">
+                    <button id="pause-btn" class="hud-btn" type="button">[P] Pause</button>
+                    <button id="mute-btn" class="hud-btn" type="button">[M] SFX: ON</button>
+                </div>
             </div>
             <div class="stats">
                 <div class="stat-row">Score: <span id="score">0</span></div>
                 <div class="stat-row">Level: <span id="level">1</span></div>
                 <div class="stat-row" id="earth-health-container">Earth Integrity: <span id="earth-health">100</span>%</div>
+                <div class="stat-row best-row">Best: <span id="best-score">0</span> | Wave <span id="best-wave">1</span></div>
             </div>
         </div>
     </div>
@@ -157,15 +250,37 @@
     <div id="notifications">ORBITAL CAPTURE +1000</div>
 
     <div id="instructions">
-        [ MOUSE ] Aim &nbsp;&nbsp; | &nbsp;&nbsp; [ HOLD CLICK / SPACE ] Charge Kinetic Impactor &nbsp;&nbsp; | &nbsp;&nbsp; Deflect, Capture, or Destroy
+        [ MOUSE ] Aim &nbsp;|&nbsp; [ HOLD CLICK / SPACE ] Charge Kinetic Impactor &nbsp;|&nbsp; [ P ] Pause &nbsp;|&nbsp; [ M ] Mute
     </div>
 
-    <div id="game-over">
+    <div id="start-overlay" class="modal-overlay">
+        <h1>PROJECT DART</h1>
+        <div class="tagline">Orbital Asteroid Defense</div>
+        <div class="briefing">
+            Aim with the <strong>MOUSE</strong> and hold <strong>CLICK / SPACE</strong> to charge kinetic impactors.<br>
+            Deflect incoming threats, shatter large rocks, or nudge asteroids into a stable orbit around Earth for <strong>+1000 Orbital Capture</strong>.
+        </div>
+        <div class="best-summary">
+            High Score: <span id="start-best-score">0</span> &nbsp;|&nbsp; Best Wave: <span id="start-best-wave">1</span>
+        </div>
+        <button id="start-btn" class="primary-btn" type="button">Engage Defense</button>
+        <div class="start-hint">Click / Space / Enter to begin</div>
+    </div>
+
+    <div id="pause-overlay" class="modal-overlay">
+        <h2>DEFENSE PAUSED</h2>
+        <p>Orbital telemetry frozen &mdash; Press P to resume</p>
+        <button id="resume-btn" class="primary-btn" type="button">Resume Defense</button>
+    </div>
+
+    <div id="game-over" class="modal-overlay">
         <h1>CATASTROPHIC IMPACT</h1>
         <p>Final Score: <span id="final-score">0</span></p>
         <p>Levels Cleared: <span id="final-level">0</span></p>
-        <br>
-        <button id="restart-btn" type="button">Initialize Restart</button>
+        <div class="best-summary" style="margin-top: 14px;">
+            High Score: <span id="go-best-score">0</span> &nbsp;|&nbsp; Best Wave: <span id="go-best-wave">1</span>
+        </div>
+        <button id="restart-btn" class="primary-btn" type="button">Initialize Restart</button>
     </div>
 
 <script type="module">
@@ -175,8 +290,12 @@
         getLevelParams,
         MAX_CHARGE,
         ORBIT_RING_START_FRAMES,
-        ORBIT_CAPTURE_FRAMES
+        ORBIT_CAPTURE_FRAMES,
+        ORBIT_CAPTURE_MIN_SWEEP
     } from './dart-engine.js';
+
+    const FIXED_DT = 1000 / 60;
+    const STORAGE_KEY = 'dart_best_v1';
 
     const canvas = document.getElementById('gameCanvas');
     const ctx = canvas.getContext('2d');
@@ -185,6 +304,19 @@
     const levelEl = document.getElementById('level');
     const healthEl = document.getElementById('earth-health');
     const healthContainer = document.getElementById('earth-health-container');
+    const bestScoreEl = document.getElementById('best-score');
+    const bestWaveEl = document.getElementById('best-wave');
+    const startBestScoreEl = document.getElementById('start-best-score');
+    const startBestWaveEl = document.getElementById('start-best-wave');
+    const goBestScoreEl = document.getElementById('go-best-score');
+    const goBestWaveEl = document.getElementById('go-best-wave');
+
+    const startOverlay = document.getElementById('start-overlay');
+    const startBtn = document.getElementById('start-btn');
+    const pauseOverlay = document.getElementById('pause-overlay');
+    const resumeBtn = document.getElementById('resume-btn');
+    const pauseBtn = document.getElementById('pause-btn');
+    const muteBtn = document.getElementById('mute-btn');
     const gameOverScreen = document.getElementById('game-over');
     const finalScoreEl = document.getElementById('final-score');
     const finalLevelEl = document.getElementById('final-level');
@@ -194,6 +326,215 @@
     let stars = [];
     const mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2 - 120 };
     let notificationTimer = null;
+    let hasStarted = false;
+    let isPaused = false;
+    let lastFrameTime = null;
+    let accumulator = 0;
+
+    // --- LocalStorage High Score & Best Wave ---
+    function loadBest() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                return {
+                    bestScore: Math.max(0, Number(parsed.bestScore) || 0),
+                    bestWave: Math.max(1, Number(parsed.bestWave) || 1)
+                };
+            }
+        } catch {}
+        return { bestScore: 0, bestWave: 1 };
+    }
+
+    function saveBest(data) {
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        } catch {}
+    }
+
+    const bestStats = loadBest();
+
+    // --- Procedural Web Audio Retro SFX Synth ---
+    const sfx = (() => {
+        let audioCtx = null;
+        let noiseBuffer = null;
+        let muted = false;
+        let chargeOsc = null;
+        let chargeGain = null;
+
+        function getCtx() {
+            if (muted) return null;
+            try {
+                if (!audioCtx) {
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (!AC) return null;
+                    audioCtx = new AC();
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume().catch(() => {});
+                }
+                return audioCtx;
+            } catch {
+                return null;
+            }
+        }
+
+        function getNoiseBuffer(ac) {
+            if (noiseBuffer && noiseBuffer.sampleRate === ac.sampleRate) return noiseBuffer;
+            const len = Math.floor(ac.sampleRate * 0.6);
+            const buf = ac.createBuffer(1, len, ac.sampleRate);
+            const data = buf.getChannelData(0);
+            for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+            noiseBuffer = buf;
+            return buf;
+        }
+
+        function playTone(fStart, fEnd, dur, type = 'sine', vol = 0.08, delay = 0) {
+            try {
+                const ac = getCtx();
+                if (!ac) return;
+                const now = ac.currentTime + delay;
+                const osc = ac.createOscillator();
+                const gain = ac.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(Math.max(25, fStart), now);
+                if (fEnd !== fStart) {
+                    osc.frequency.exponentialRampToValueAtTime(Math.max(25, fEnd), now + dur);
+                }
+                gain.gain.setValueAtTime(0.0001, now);
+                gain.gain.linearRampToValueAtTime(vol, now + 0.008);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+                osc.connect(gain);
+                gain.connect(ac.destination);
+                osc.start(now);
+                osc.stop(now + dur + 0.02);
+            } catch {}
+        }
+
+        function playNoise(dur, filterFreq, vol = 0.12, filterType = 'lowpass') {
+            try {
+                const ac = getCtx();
+                if (!ac) return;
+                const now = ac.currentTime;
+                const src = ac.createBufferSource();
+                src.buffer = getNoiseBuffer(ac);
+                const filter = ac.createBiquadFilter();
+                filter.type = filterType;
+                filter.frequency.setValueAtTime(filterFreq, now);
+                filter.frequency.exponentialRampToValueAtTime(Math.max(50, filterFreq * 0.25), now + dur);
+                const gain = ac.createGain();
+                gain.gain.setValueAtTime(vol, now);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+                src.connect(filter);
+                filter.connect(gain);
+                gain.connect(ac.destination);
+                src.start(now);
+                src.stop(now + dur + 0.02);
+            } catch {}
+        }
+
+        function stopChargeHum() {
+            try {
+                if (chargeGain && audioCtx) {
+                    const now = audioCtx.currentTime;
+                    chargeGain.gain.cancelScheduledValues(now);
+                    chargeGain.gain.setTargetAtTime(0.0001, now, 0.02);
+                }
+                if (chargeOsc) {
+                    const oscToStop = chargeOsc;
+                    chargeOsc = null;
+                    chargeGain = null;
+                    setTimeout(() => {
+                        try { oscToStop.stop(); oscToStop.disconnect(); } catch {}
+                    }, 60);
+                }
+            } catch {
+                chargeOsc = null;
+                chargeGain = null;
+            }
+        }
+
+        return {
+            unlock() { getCtx(); },
+            toggleMute() {
+                muted = !muted;
+                if (muted) stopChargeHum();
+                muteBtn.textContent = `[M] SFX: ${muted ? 'OFF' : 'ON'}`;
+                return muted;
+            },
+            stopChargeHum,
+            updateChargeHum(active, chargeLevel) {
+                if (!active || muted) {
+                    if (chargeOsc) stopChargeHum();
+                    return;
+                }
+                try {
+                    const ac = getCtx();
+                    if (!ac || ac.state !== 'running') return;
+                    const now = ac.currentTime;
+                    const freq = 140 + (chargeLevel / MAX_CHARGE) * 480;
+                    const vol = 0.025 + (chargeLevel / MAX_CHARGE) * 0.04;
+                    if (!chargeOsc) {
+                        chargeOsc = ac.createOscillator();
+                        chargeGain = ac.createGain();
+                        chargeOsc.type = 'sawtooth';
+                        const filter = ac.createBiquadFilter();
+                        filter.type = 'lowpass';
+                        filter.frequency.setValueAtTime(900, now);
+                        chargeOsc.frequency.setValueAtTime(freq, now);
+                        chargeGain.gain.setValueAtTime(0.0001, now);
+                        chargeGain.gain.linearRampToValueAtTime(vol, now + 0.04);
+                        chargeOsc.connect(filter);
+                        filter.connect(chargeGain);
+                        chargeGain.connect(ac.destination);
+                        chargeOsc.start(now);
+                    } else {
+                        chargeOsc.frequency.setTargetAtTime(freq, now, 0.03);
+                        chargeGain.gain.setTargetAtTime(vol, now, 0.03);
+                    }
+                } catch {}
+            },
+            launchThump(charge) {
+                stopChargeHum();
+                const ratio = charge / MAX_CHARGE;
+                playTone(170 + ratio * 110, 42, 0.16 + ratio * 0.08, 'triangle', 0.11 + ratio * 0.04);
+                playTone(420 + ratio * 240, 120, 0.07, 'sine', 0.05);
+            },
+            kineticHit(charge = 20) {
+                const ratio = charge / MAX_CHARGE;
+                playTone(520 + ratio * 220, 160, 0.09, 'square', 0.065);
+                playNoise(0.07, 1600, 0.06, 'bandpass');
+            },
+            shatter() {
+                playNoise(0.32, 900, 0.14, 'lowpass');
+                playTone(140, 35, 0.28, 'sawtooth', 0.1);
+            },
+            miningLaser() {
+                playTone(320, 960, 0.34, 'sine', 0.08, 0);
+                playTone(640, 1280, 0.34, 'triangle', 0.06, 0.04);
+                playTone(880, 880, 0.12, 'square', 0.05, 0.24);
+                playTone(1318.5, 1318.5, 0.22, 'square', 0.06, 0.34);
+            },
+            earthHit() {
+                playNoise(0.4, 520, 0.18, 'lowpass');
+                playTone(95, 28, 0.36, 'sawtooth', 0.14, 0);
+                playTone(520, 340, 0.14, 'square', 0.08, 0.05);
+                playTone(520, 340, 0.14, 'square', 0.08, 0.22);
+            },
+            waveClear() {
+                playTone(440, 440, 0.09, 'triangle', 0.07, 0);
+                playTone(554.37, 554.37, 0.09, 'triangle', 0.07, 0.09);
+                playTone(659.25, 659.25, 0.09, 'triangle', 0.07, 0.18);
+                playTone(880, 880, 0.24, 'triangle', 0.085, 0.27);
+            },
+            gameOver() {
+                stopChargeHum();
+                playNoise(0.55, 420, 0.18, 'lowpass');
+                playTone(260, 75, 0.55, 'sawtooth', 0.12, 0);
+                playTone(195, 55, 0.65, 'triangle', 0.1, 0.15);
+            }
+        };
+    })();
 
     const engine = new DartEngine({
         width: window.innerWidth,
@@ -220,6 +561,14 @@
         initStars();
     }
 
+    function clearNotification() {
+        if (notificationTimer) {
+            clearTimeout(notificationTimer);
+            notificationTimer = null;
+        }
+        notificationEl.style.opacity = '0';
+    }
+
     function showNotification(text) {
         notificationEl.innerText = text;
         notificationEl.style.opacity = '1';
@@ -230,7 +579,29 @@
         }, 2000);
     }
 
+    function syncBest() {
+        let changed = false;
+        if (engine.score > bestStats.bestScore) {
+            bestStats.bestScore = engine.score;
+            changed = true;
+        }
+        if (engine.level > bestStats.bestWave) {
+            bestStats.bestWave = engine.level;
+            changed = true;
+        }
+        if (changed) saveBest(bestStats);
+
+        bestScoreEl.innerText = String(bestStats.bestScore);
+        bestWaveEl.innerText = String(bestStats.bestWave);
+        startBestScoreEl.innerText = String(bestStats.bestScore);
+        startBestWaveEl.innerText = String(bestStats.bestWave);
+        goBestScoreEl.innerText = String(bestStats.bestScore);
+        goBestWaveEl.innerText = String(bestStats.bestWave);
+    }
+
     function syncUI() {
+        syncBest();
+
         scoreEl.innerText = String(engine.score);
         levelEl.innerText = String(engine.level);
         healthEl.innerText = String(Math.max(0, engine.earthHealth));
@@ -242,22 +613,68 @@
         }
 
         if (engine.isGameOver) {
+            startOverlay.style.display = 'none';
+            pauseOverlay.style.display = 'none';
+            isPaused = false;
             gameOverScreen.style.display = 'block';
             finalScoreEl.innerText = String(engine.score);
             finalLevelEl.innerText = String(engine.levelsCleared);
         } else {
             gameOverScreen.style.display = 'none';
+            startOverlay.style.display = hasStarted ? 'none' : 'block';
+            pauseOverlay.style.display = (hasStarted && isPaused) ? 'block' : 'none';
+            pauseBtn.textContent = isPaused ? '[P] Resume' : '[P] Pause';
         }
     }
 
+    function startDefense() {
+        if (hasStarted) return;
+        sfx.unlock();
+        hasStarted = true;
+        isPaused = false;
+        lastFrameTime = null;
+        accumulator = 0;
+        engine.cancelCharge();
+        syncUI();
+    }
+
+    function togglePause() {
+        if (!hasStarted || engine.isGameOver) return;
+        isPaused = !isPaused;
+        if (isPaused) {
+            engine.cancelCharge();
+            sfx.stopChargeHum();
+        }
+        lastFrameTime = null;
+        accumulator = 0;
+        syncUI();
+    }
+
     function handleRestart() {
+        sfx.unlock();
+        sfx.stopChargeHum();
+        clearNotification();
+        hasStarted = true;
+        isPaused = false;
+        lastFrameTime = null;
+        accumulator = 0;
         engine.startGame();
         syncUI();
     }
 
+    function handleBlurCleanup() {
+        engine.cancelCharge();
+        sfx.stopChargeHum();
+        lastFrameTime = null;
+        accumulator = 0;
+    }
+
     // --- Input Handling ---
     window.addEventListener('resize', resize);
-    window.addEventListener('blur', () => engine.cancelCharge());
+    window.addEventListener('blur', handleBlurCleanup);
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) handleBlurCleanup();
+    });
 
     window.addEventListener('mousemove', (e) => {
         mouse.x = e.clientX;
@@ -265,37 +682,72 @@
     });
 
     window.addEventListener('mousedown', (e) => {
-        if (e.button !== 0 || engine.isGameOver) return;
+        if (e.button !== 0 || engine.isGameOver || !hasStarted || isPaused) return;
         if (e.target && e.target.closest && e.target.closest('button')) return;
+        sfx.unlock();
         mouse.x = e.clientX;
         mouse.y = e.clientY;
         engine.beginCharge();
     });
 
     window.addEventListener('mouseup', () => {
-        if (engine.isGameOver) return;
+        if (engine.isGameOver || !hasStarted || isPaused) return;
         if (engine.isCharging) {
-            engine.releaseFire(mouse.x, mouse.y);
+            const launchedCharge = engine.chargeLevel;
+            const missile = engine.releaseFire(mouse.x, mouse.y);
+            if (missile) sfx.launchThump(launchedCharge);
         }
     });
 
     window.addEventListener('keydown', (e) => {
+        if (e.code === 'KeyM' && !e.repeat) {
+            sfx.toggleMute();
+            return;
+        }
+
+        if (!hasStarted) {
+            if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
+                e.preventDefault();
+                startDefense();
+            }
+            return;
+        }
+
+        if (engine.isGameOver) {
+            if (e.key === 'Enter' || e.key.toLowerCase() === 'r') {
+                handleRestart();
+            }
+            return;
+        }
+
+        if (e.code === 'KeyP' && !e.repeat) {
+            togglePause();
+            return;
+        }
+
+        if (isPaused) return;
+
         if (e.code === 'Space') {
             e.preventDefault();
-            if (!engine.isGameOver && !e.repeat) {
+            if (!e.repeat) {
+                sfx.unlock();
                 engine.beginCharge();
             }
-        } else if (engine.isGameOver && (e.key === 'Enter' || e.key.toLowerCase() === 'r')) {
-            handleRestart();
         }
     });
 
     window.addEventListener('keyup', (e) => {
-        if (e.code === 'Space' && !engine.isGameOver && engine.isCharging) {
-            engine.releaseFire(mouse.x, mouse.y);
+        if (e.code === 'Space' && hasStarted && !isPaused && !engine.isGameOver && engine.isCharging) {
+            const launchedCharge = engine.chargeLevel;
+            const missile = engine.releaseFire(mouse.x, mouse.y);
+            if (missile) sfx.launchThump(launchedCharge);
         }
     });
 
+    startBtn.addEventListener('click', startDefense);
+    resumeBtn.addEventListener('click', () => { if (isPaused) togglePause(); });
+    pauseBtn.addEventListener('click', togglePause);
+    muteBtn.addEventListener('click', () => sfx.toggleMute());
     restartBtn.addEventListener('click', handleRestart);
 
     // --- Rendering ---
@@ -367,13 +819,12 @@
         ctx.lineWidth = 2;
         ctx.stroke();
 
-        if (a.timeInOrbit > ORBIT_RING_START_FRAMES) {
+        if (a.timeInOrbit > ORBIT_RING_START_FRAMES && a.orbitSweep >= ORBIT_CAPTURE_MIN_SWEEP * 0.35) {
             ctx.rotate(-a.rotation);
-            const progress = Math.min(
-                1,
-                (a.timeInOrbit - ORBIT_RING_START_FRAMES) / (ORBIT_CAPTURE_FRAMES - ORBIT_RING_START_FRAMES)
-            );
-            ctx.strokeStyle = `rgba(0, 255, 204, ${progress})`;
+            const timeProgress = (a.timeInOrbit - ORBIT_RING_START_FRAMES) / (ORBIT_CAPTURE_FRAMES - ORBIT_RING_START_FRAMES);
+            const sweepProgress = a.orbitSweep / ORBIT_CAPTURE_MIN_SWEEP;
+            const progress = Math.max(0, Math.min(1, Math.min(timeProgress, sweepProgress)));
+            ctx.strokeStyle = `rgba(0, 255, 204, ${Math.max(0.25, progress)})`;
             ctx.beginPath();
             ctx.arc(0, 0, a.radius + 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
             ctx.stroke();
@@ -423,7 +874,7 @@
         ctx.lineTo(mouse.x, mouse.y + 10);
         ctx.stroke();
 
-        if (!engine.isGameOver) {
+        if (!engine.isGameOver && hasStarted && !isPaused) {
             ctx.setLineDash([2, 8]);
             ctx.beginPath();
             ctx.moveTo(engine.earth.pos.x, engine.earth.pos.y);
@@ -510,13 +961,42 @@
         ctx.restore();
     }
 
-    function loop() {
-        const events = engine.step();
+    function handleStepEvents(events) {
         for (const ev of events) {
             if (ev.type === 'orbital_capture') {
                 showNotification(ev.message);
+                sfx.miningLaser();
+            } else if (ev.type === 'asteroid_hit') {
+                sfx.kineticHit(ev.charge);
+            } else if (ev.type === 'asteroid_destroyed') {
+                sfx.shatter();
+            } else if (ev.type === 'earth_hit') {
+                sfx.earthHit();
+            } else if (ev.type === 'level_cleared') {
+                sfx.waveClear();
+            } else if (ev.type === 'game_over') {
+                sfx.gameOver();
             }
         }
+    }
+
+    function loop(now) {
+        if (lastFrameTime === null) lastFrameTime = now;
+        const dt = Math.min(100, Math.max(0, now - lastFrameTime));
+        lastFrameTime = now;
+
+        if (hasStarted && !isPaused) {
+            accumulator += dt;
+            while (accumulator >= FIXED_DT) {
+                const events = engine.step();
+                handleStepEvents(events);
+                accumulator -= FIXED_DT;
+            }
+            sfx.updateChargeHum(engine.isCharging && !engine.isGameOver, engine.chargeLevel);
+        } else {
+            sfx.updateChargeHum(false, 0);
+        }
+
         syncUI();
         draw();
         requestAnimationFrame(loop);

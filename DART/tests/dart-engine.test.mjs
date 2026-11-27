@@ -8,9 +8,12 @@ import {
     Missile,
     predictTrajectory,
     getLevelParams,
+    GRAVITY_CONSTANT,
+    EARTH_MASS,
     EARTH_RADIUS,
     MAX_CHARGE,
     ORBIT_CAPTURE_FRAMES,
+    ORBIT_CAPTURE_MIN_SWEEP,
     LEVEL_TRANSITION_FRAMES,
     TRAJECTORY_STEPS
 } from '../dart-engine.js';
@@ -141,15 +144,30 @@ describe('DartEngine (Project DART: Orbital Defense)', () => {
         assert.equal(fragments[0].originalRadius, 15);
     });
 
-    it('triggers Orbital Capture (+1000 and mining laser) after 600 frames inside viewport', () => {
+    it('triggers Orbital Capture (+1000 and mining laser) for a genuine orbit and rejects slow non-orbiting drift', () => {
         const engine = new DartEngine({ width: 1000, height: 800, rng: makeSeededRng(33) });
         engine.asteroids = [];
-        const orbiter = new Asteroid(700, 400, 0, 2.5, 18, makeSeededRng(34));
-        orbiter.timeInOrbit = ORBIT_CAPTURE_FRAMES; // Next frame pushes to 601 > 600
+
+        // 1. Real circular orbit around Earth: r = 200, v_c = sqrt(G * M / r)
+        const r = 200;
+        const vc = Math.sqrt((GRAVITY_CONSTANT * EARTH_MASS) / r);
+        const orbiter = new Asteroid(engine.earth.pos.x + r, engine.earth.pos.y, 0, vc, 18, makeSeededRng(34));
         engine.asteroids.push(orbiter);
 
-        const events = engine.step();
-        assert.ok(events.some(e => e.type === 'orbital_capture'));
+        let captured = false;
+        let maxSweep = 0;
+        for (let i = 0; i < ORBIT_CAPTURE_FRAMES + 5; i++) {
+            if (engine.asteroids[0]) {
+                maxSweep = Math.max(maxSweep, engine.asteroids[0].orbitSweep);
+            }
+            const events = engine.step();
+            if (events.some(e => e.type === 'orbital_capture')) {
+                captured = true;
+                break;
+            }
+        }
+        assert.equal(captured, true, 'Real circular orbit should trigger Orbital Capture');
+        assert.ok(maxSweep >= ORBIT_CAPTURE_MIN_SWEEP, `Expected orbitSweep >= ${ORBIT_CAPTURE_MIN_SWEEP}, got ${maxSweep}`);
         assert.equal(engine.score, 1000);
         assert.equal(engine.miningLasers.length, 1);
         assert.equal(engine.asteroids.length, 0);
@@ -157,6 +175,17 @@ describe('DartEngine (Project DART: Orbital Defense)', () => {
         // Mining laser decays during step()
         for (let i = 0; i < 35; i++) engine.step();
         assert.equal(engine.miningLasers.length, 0);
+
+        // 2. Non-orbiting asteroid with timeInOrbit > ORBIT_CAPTURE_FRAMES but negligible angular sweep must NOT trigger capture
+        const engine2 = new DartEngine({ width: 1000, height: 800, rng: makeSeededRng(35) });
+        engine2.asteroids = [];
+        const drifter = new Asteroid(engine2.earth.pos.x + 250, engine2.earth.pos.y, 0.2, 0, 18, makeSeededRng(36));
+        drifter.timeInOrbit = ORBIT_CAPTURE_FRAMES + 50;
+        drifter.orbitSweep = 0.2;
+        engine2.asteroids.push(drifter);
+
+        const driftEvents = engine2.step();
+        assert.equal(driftEvents.some(e => e.type === 'orbital_capture'), false, 'Low-sweep non-orbiting asteroid must not trigger Orbital Capture');
     });
 
     it('transitions to next level after clearing all asteroids and increments levelsCleared', () => {

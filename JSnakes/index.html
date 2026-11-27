@@ -74,12 +74,36 @@
             width: 20px;
             accent-color: #00ff00;
         }
-        select:hover, button:hover {
+        select:hover:not(:disabled), button:hover:not(:disabled) {
             background-color: #444;
             border-color: #666;
         }
-        button:active {
+        select:disabled, button:disabled, input:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+        button:active:not(:disabled) {
             background-color: #555;
+        }
+        .action-buttons {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            justify-content: center;
+        }
+        .btn-primary {
+            border-color: #4ade80;
+            color: #4ade80;
+        }
+        .btn-primary:hover:not(:disabled) {
+            background-color: #1f3d2b;
+            border-color: #4ade80;
+        }
+        .canvas-wrapper {
+            position: relative;
+            display: inline-flex;
+            max-width: 100%;
         }
         #gameCanvas {
             border: 5px solid #4f4f4f;
@@ -89,17 +113,47 @@
             max-width: 100%;
             height: auto;
             image-rendering: pixelated;
+            display: block;
+        }
+        .pause-overlay {
+            display: none;
+            position: absolute;
+            inset: 5px;
+            border-radius: 4px;
+            background: rgba(0, 0, 0, 0.72);
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
+            text-align: center;
+            z-index: 10;
+        }
+        .pause-overlay h2 {
+            margin: 0;
+            font-size: 1.5rem;
+            color: #ffcc00;
+        }
+        .pause-overlay p {
+            margin: 0;
+            font-size: 0.72rem;
+            color: #d0d0d0;
+            line-height: 1.6;
         }
         .info-panel {
             display: flex;
+            flex-wrap: wrap;
             justify-content: space-around;
+            gap: 10px;
             width: 100%;
-            padding: 8px;
+            padding: 10px;
             background-color: #2a2a2a;
             border-radius: 12px;
         }
-        .score, .message-area {
-            font-size: 0.9rem;
+        .score, .best-score, .message-area {
+            font-size: 0.85rem;
+        }
+        .best-score {
+            color: #4ade80;
         }
         .message-area {
             color: #ffcc00;
@@ -236,13 +290,28 @@
                 <label for="addHappy">Add Happy (Snakes):</label>
                 <input type="checkbox" id="addHappy">
             </div>
-            <button id="startButton">Start Game</button>
+            <div class="action-buttons">
+                <button id="startButton" class="btn-primary">Start Game</button>
+                <button id="pauseButton" disabled>Pause (P)</button>
+                <button id="muteButton">SFX: ON (M)</button>
+            </div>
         </div>
 
-        <canvas id="gameCanvas" width="600" height="400"></canvas>
+        <div class="canvas-wrapper">
+            <canvas id="gameCanvas" width="600" height="400"></canvas>
+            <div id="pauseOverlay" class="pause-overlay" role="status" aria-live="polite">
+                <h2>PAUSED</h2>
+                <p>Press SPACE or P to Resume</p>
+                <div class="action-buttons">
+                    <button id="resumeOverlayBtn" class="btn-primary">Resume</button>
+                    <button id="stopOverlayBtn">Change Options</button>
+                </div>
+            </div>
+        </div>
 
         <div class="info-panel">
-            <div class="score">Score: <span id="scoreDisplay">0</span></div>
+            <div class="score"><span id="scoreLabel">Score:</span> <span id="scoreDisplay">0</span></div>
+            <div class="best-score"><span id="bestLabel">Best:</span> <span id="bestDisplay">0</span></div>
         </div>
         <div class="message-area" id="messageArea">Select options and press Start!</div>
 
@@ -281,11 +350,19 @@
         const ctx = canvas.getContext('2d');
 
         const startButton = document.getElementById('startButton');
+        const pauseButton = document.getElementById('pauseButton');
+        const muteButton = document.getElementById('muteButton');
+        const pauseOverlay = document.getElementById('pauseOverlay');
+        const resumeOverlayBtn = document.getElementById('resumeOverlayBtn');
+        const stopOverlayBtn = document.getElementById('stopOverlayBtn');
         const aiOpponentsSelect = document.getElementById('aiOpponents');
         const gameThemeSelect = document.getElementById('gameTheme');
         const gameSpeedSelect = document.getElementById('gameSpeed');
         const addHappyCheckbox = document.getElementById('addHappy');
+        const scoreLabel = document.getElementById('scoreLabel');
         const scoreDisplay = document.getElementById('scoreDisplay');
+        const bestLabel = document.getElementById('bestLabel');
+        const bestDisplay = document.getElementById('bestDisplay');
         const messageArea = document.getElementById('messageArea');
         const fruitLegend = document.getElementById('fruitLegend');
         const gameOverModal = document.getElementById('gameOverModal');
@@ -294,6 +371,8 @@
         const finalScoreRow = document.getElementById('finalScoreRow');
         const finalScoreSpan = document.getElementById('finalScore');
         const restartButton = document.getElementById('restartButton');
+
+        const BEST_STORAGE_KEY = 'jsnakes_best_v1';
 
         const engine = new JSnakesEngine({
             theme: 'snakes',
@@ -306,6 +385,184 @@
         let gameSpeed = 100;
         let gameLoopTimeout = null;
         let assetLoadToken = 0;
+        let isPaused = false;
+        let isMuted = false;
+        let audioCtx = null;
+        let bestScores = loadBestScores();
+
+        function loadBestScores() {
+            try {
+                const raw = localStorage.getItem(BEST_STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object') {
+                        return {
+                            snakes: Number(parsed.snakes) || 0,
+                            cycles: Number(parsed.cycles) || 0
+                        };
+                    }
+                }
+            } catch {
+                // Ignore storage errors in restricted environments
+            }
+            return { snakes: 0, cycles: 0 };
+        }
+
+        function saveBestScores() {
+            try {
+                localStorage.setItem(BEST_STORAGE_KEY, JSON.stringify(bestScores));
+            } catch {
+                // Ignore storage errors
+            }
+        }
+
+        function updateBestScoreIfNeeded() {
+            if (engine.theme === 'snakes') {
+                if (engine.score > bestScores.snakes) {
+                    bestScores.snakes = engine.score;
+                    saveBestScores();
+                }
+            } else {
+                if (engine.survivalTicks > bestScores.cycles) {
+                    bestScores.cycles = engine.survivalTicks;
+                    saveBestScores();
+                }
+            }
+        }
+
+        function playSfx(type, extra = 0) {
+            if (isMuted || !type) return;
+            try {
+                if (!audioCtx) {
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (!AC) return;
+                    audioCtx = new AC();
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume().catch(() => {});
+                }
+                const now = audioCtx.currentTime;
+
+                if (type === 'eat') {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    const baseFreq = 360 + (Number(extra) || 1) * 70;
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(baseFreq, now);
+                    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.65, now + 0.09);
+                    gain.gain.setValueAtTime(0.08, now);
+                    gain.gain.linearRampToValueAtTime(0.001, now + 0.1);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.1);
+                } else if (type === 'bounce') {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(520, now);
+                    osc.frequency.exponentialRampToValueAtTime(280, now + 0.08);
+                    gain.gain.setValueAtTime(0.09, now);
+                    gain.gain.linearRampToValueAtTime(0.001, now + 0.09);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.09);
+                } else if (type === 'crash') {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(220, now);
+                    osc.frequency.exponentialRampToValueAtTime(42, now + 0.28);
+                    gain.gain.setValueAtTime(0.11, now);
+                    gain.gain.linearRampToValueAtTime(0.001, now + 0.3);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                } else if (type === 'disintegrate') {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(480, now);
+                    osc.frequency.exponentialRampToValueAtTime(90, now + 0.22);
+                    gain.gain.setValueAtTime(0.07, now);
+                    gain.gain.linearRampToValueAtTime(0.001, now + 0.24);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.24);
+                } else if (type === 'victory') {
+                    const notes = [523.25, 659.25, 783.99, 1046.5];
+                    notes.forEach((freq, idx) => {
+                        const osc = audioCtx.createOscillator();
+                        const gain = audioCtx.createGain();
+                        const t = now + idx * 0.11;
+                        osc.type = 'square';
+                        osc.frequency.setValueAtTime(freq, t);
+                        gain.gain.setValueAtTime(0.08, t);
+                        gain.gain.linearRampToValueAtTime(0.001, t + 0.16);
+                        osc.connect(gain);
+                        gain.connect(audioCtx.destination);
+                        osc.start(t);
+                        osc.stop(t + 0.17);
+                    });
+                }
+            } catch {
+                // Ignore Web Audio errors in headless or locked contexts
+            }
+        }
+
+        function setSetupControlsDisabled(disabled) {
+            gameThemeSelect.disabled = disabled;
+            aiOpponentsSelect.disabled = disabled;
+            gameSpeedSelect.disabled = disabled;
+            addHappyCheckbox.disabled = disabled || engine.theme !== 'snakes';
+            addHappyCheckbox.parentElement.style.opacity = addHappyCheckbox.disabled ? '0.5' : '1';
+            pauseButton.disabled = !disabled;
+        }
+
+        function setPaused(nextPaused) {
+            if (!engine.gameRunning || engine.gameOver) {
+                isPaused = false;
+                pauseOverlay.style.display = 'none';
+                pauseButton.textContent = 'Pause (P)';
+                return;
+            }
+            if (isPaused === nextPaused) return;
+            isPaused = nextPaused;
+            if (isPaused) {
+                if (gameLoopTimeout) {
+                    clearTimeout(gameLoopTimeout);
+                    gameLoopTimeout = null;
+                }
+                pauseOverlay.style.display = 'flex';
+                pauseButton.textContent = 'Resume (P)';
+                messageArea.textContent = 'Game Paused';
+            } else {
+                pauseOverlay.style.display = 'none';
+                pauseButton.textContent = 'Pause (P)';
+                messageArea.textContent = engine.message;
+                drawGame();
+                gameLoopTimeout = setTimeout(gameLoop, gameSpeed);
+            }
+        }
+
+        function stopToMenu() {
+            if (gameLoopTimeout) {
+                clearTimeout(gameLoopTimeout);
+                gameLoopTimeout = null;
+            }
+            engine.gameRunning = false;
+            engine.gameOver = false;
+            isPaused = false;
+            pauseOverlay.style.display = 'none';
+            pauseButton.textContent = 'Pause (P)';
+            setSetupControlsDisabled(false);
+            startButton.textContent = 'Start Game';
+            messageArea.textContent = 'Select options and press Start!';
+            drawSplash();
+        }
 
         function loadSprites(theme, numAI, callback) {
             const token = ++assetLoadToken;
@@ -423,7 +680,25 @@
         }
 
         function updateScoreDisplay() {
-            scoreDisplay.textContent = engine.theme === 'cycles' ? 'N/A' : String(engine.score);
+            updateBestScoreIfNeeded();
+            if (engine.theme === 'cycles') {
+                const trailLen = engine.playerTrailLength;
+                const ticks = engine.survivalTicks;
+                if (engine.numAIOpponents === 0) {
+                    scoreLabel.textContent = 'Survival:';
+                    scoreDisplay.textContent = `${ticks} ticks | Trail ${trailLen}`;
+                } else {
+                    scoreLabel.textContent = 'Trail:';
+                    scoreDisplay.textContent = `${trailLen} (${ticks} ticks)`;
+                }
+                bestLabel.textContent = 'Best:';
+                bestDisplay.textContent = `${bestScores.cycles} ticks`;
+            } else {
+                scoreLabel.textContent = 'Score:';
+                scoreDisplay.textContent = String(engine.score);
+                bestLabel.textContent = 'Best:';
+                bestDisplay.textContent = String(bestScores.snakes);
+            }
         }
 
         function populateFruitLegend() {
@@ -435,8 +710,8 @@
                 return;
             }
             fruitLegend.style.display = 'block';
-            addHappyCheckbox.disabled = false;
-            addHappyCheckbox.parentElement.style.opacity = '1';
+            addHappyCheckbox.disabled = Boolean(engine.gameRunning && !engine.gameOver);
+            addHappyCheckbox.parentElement.style.opacity = addHappyCheckbox.disabled ? '0.5' : '1';
 
             const activeSnakesConfig = PARSED_GAME_CONFIGS.snakes;
             const basePath = activeSnakesConfig.imagePath;
@@ -462,19 +737,31 @@
         }
 
         function showGameOverModal() {
+            engine.gameRunning = false;
+            isPaused = false;
+            pauseOverlay.style.display = 'none';
+            pauseButton.textContent = 'Pause (P)';
+            setSetupControlsDisabled(false);
+            updateBestScoreIfNeeded();
+            updateScoreDisplay();
+
             if (engine.theme === 'cycles') {
                 if (engine.playerWon) {
                     gameOverTitle.textContent = 'VICTORY!';
-                    gameOverMessage.textContent = 'You are the last cycle standing!';
+                    gameOverMessage.textContent = `You are the last cycle standing! (${engine.survivalTicks} ticks)`;
                 } else {
                     gameOverTitle.textContent = 'Eliminated!';
-                    gameOverMessage.textContent = 'Your cycle was eliminated.';
+                    gameOverMessage.textContent = engine.numAIOpponents === 0
+                        ? `Survived ${engine.survivalTicks} ticks (Trail length: ${engine.playerTrailLength}).`
+                        : 'Your cycle was eliminated.';
                 }
                 finalScoreRow.style.display = 'none';
             } else {
                 if (engine.playerWon) {
                     gameOverTitle.textContent = 'VICTORY!';
-                    gameOverMessage.textContent = 'You are the last snake standing!';
+                    gameOverMessage.textContent = engine.boardCleared
+                        ? 'Board Cleared! You Win!'
+                        : 'You are the last snake standing!';
                 } else {
                     gameOverTitle.textContent = 'Game Over!';
                     gameOverMessage.textContent = engine.message || 'You were eliminated!';
@@ -485,7 +772,30 @@
             gameOverModal.style.display = 'flex';
         }
 
+        function handleStepAudio(events) {
+            if (!events || events.length === 0) return;
+            for (const ev of events) {
+                if (ev.type === 'food_eaten') {
+                    playSfx('eat', ev.points);
+                } else if (ev.type === 'body_bounce') {
+                    playSfx('bounce');
+                } else if (ev.type === 'victory' || ev.type === 'board_cleared') {
+                    playSfx('victory');
+                } else if (ev.type === 'victory_pending') {
+                    playSfx('disintegrate');
+                } else if (
+                    ev.type === 'self_or_wall_crash' ||
+                    ev.type === 'head_on' ||
+                    ev.type === 'trail_hit' ||
+                    ev.type === 'head_zap'
+                ) {
+                    playSfx(engine.theme === 'cycles' ? 'disintegrate' : 'crash');
+                }
+            }
+        }
+
         function gameLoop() {
+            if (isPaused) return;
             if (engine.gameOver) {
                 drawGame();
                 updateScoreDisplay();
@@ -495,7 +805,8 @@
             }
             if (!engine.gameRunning) return;
 
-            engine.step();
+            const stepRes = engine.step();
+            handleStepAudio(stepRes.events);
             drawGame();
             updateScoreDisplay();
             messageArea.textContent = engine.message;
@@ -512,6 +823,10 @@
                 clearTimeout(gameLoopTimeout);
                 gameLoopTimeout = null;
             }
+            isPaused = false;
+            pauseOverlay.style.display = 'none';
+            pauseButton.textContent = 'Pause (P)';
+
             const numAI = parseInt(aiOpponentsSelect.value, 10);
             const theme = gameThemeSelect.value;
             gameSpeed = parseInt(gameSpeedSelect.value, 10);
@@ -519,10 +834,12 @@
 
             gameOverModal.style.display = 'none';
             messageArea.textContent = 'Loading assets...';
+            setSetupControlsDisabled(true);
 
             loadSprites(theme, numAI, () => {
                 engine.start({ theme, numAIOpponents: numAI, addHappy });
                 startButton.textContent = 'Restart Game';
+                setSetupControlsDisabled(true);
                 populateFruitLegend();
                 updateScoreDisplay();
                 messageArea.textContent = engine.message;
@@ -531,11 +848,26 @@
             });
         }
 
+        function toggleMute() {
+            isMuted = !isMuted;
+            muteButton.textContent = isMuted ? 'SFX: OFF (M)' : 'SFX: ON (M)';
+        }
+
         function handleKeyPress(event) {
             const key = event.key.toLowerCase();
+            if (key === 'm' && !event.repeat) {
+                toggleMute();
+                return;
+            }
+            if ((key === 'p' || event.key === ' ') && !event.repeat && engine.gameRunning && !engine.gameOver) {
+                event.preventDefault();
+                setPaused(!isPaused);
+                return;
+            }
             if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key) && engine.gameRunning) {
                 event.preventDefault();
             }
+            if (isPaused) return;
             switch (key) {
                 case 'arrowup':
                 case 'w':
@@ -557,21 +889,59 @@
         }
 
         gameThemeSelect.addEventListener('change', () => {
+            if (engine.gameRunning && !engine.gameOver) {
+                gameThemeSelect.value = engine.theme;
+                return;
+            }
             engine.theme = gameThemeSelect.value;
             populateFruitLegend();
             updateScoreDisplay();
         });
-        startButton.addEventListener('click', startGameSequence);
+        aiOpponentsSelect.addEventListener('change', () => {
+            if (engine.gameRunning && !engine.gameOver) {
+                aiOpponentsSelect.value = String(engine.numAIOpponents);
+                return;
+            }
+            engine.numAIOpponents = parseInt(aiOpponentsSelect.value, 10) || 0;
+            updateScoreDisplay();
+        });
+        startButton.addEventListener('click', () => {
+            startButton.blur();
+            startGameSequence();
+        });
+        pauseButton.addEventListener('click', () => {
+            pauseButton.blur();
+            setPaused(!isPaused);
+        });
+        resumeOverlayBtn.addEventListener('click', () => {
+            resumeOverlayBtn.blur();
+            setPaused(false);
+        });
+        stopOverlayBtn.addEventListener('click', () => {
+            stopOverlayBtn.blur();
+            stopToMenu();
+        });
+        muteButton.addEventListener('click', () => {
+            muteButton.blur();
+            toggleMute();
+        });
         restartButton.addEventListener('click', () => {
+            restartButton.blur();
             gameOverModal.style.display = 'none';
             startGameSequence();
         });
         window.addEventListener('keydown', handleKeyPress);
+        window.addEventListener('blur', () => {
+            if (engine.gameRunning && !engine.gameOver && !isPaused) {
+                setPaused(true);
+            }
+        });
 
         aiOpponentsSelect.value = String(engine.numAIOpponents);
         gameThemeSelect.value = engine.theme;
         gameSpeedSelect.value = String(gameSpeed);
         addHappyCheckbox.checked = engine.addHappy;
+        setSetupControlsDisabled(false);
         populateFruitLegend();
         updateScoreDisplay();
         drawSplash();

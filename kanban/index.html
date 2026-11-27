@@ -43,14 +43,96 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0.75rem 1rem;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      padding: 0.65rem 1rem;
       background: rgba(0, 0, 0, 0.42);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
       color: #ffffff;
       border-bottom: 1px solid rgba(255, 255, 255, 0.12);
     }
-    .nav-left { display: flex; align-items: center; gap: 1rem; }
+    .nav-left { display: flex; align-items: center; gap: 0.85rem; }
+    .nav-center { display: flex; align-items: center; gap: 0.5rem; flex: 1; justify-content: center; min-width: 14rem; }
+    .nav-right { display: flex; align-items: center; gap: 0.5rem; }
+
+    .search-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+      width: 100%;
+      max-width: 16rem;
+    }
+    .search-box svg {
+      position: absolute;
+      left: 0.6rem;
+      color: rgba(255, 255, 255, 0.72);
+      pointer-events: none;
+    }
+    .search-input {
+      width: 100%;
+      padding: 0.38rem 1.75rem 0.38rem 2rem;
+      border-radius: 0.375rem;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      font-size: 0.85rem;
+      outline: none;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .search-input::placeholder { color: rgba(255, 255, 255, 0.7); }
+    .search-input:focus {
+      background: rgba(255, 255, 255, 0.22);
+      border-color: #93c5fd;
+    }
+    .search-clear-btn {
+      position: absolute;
+      right: 0.35rem;
+      padding: 0.2rem;
+      color: rgba(255, 255, 255, 0.8);
+      border-radius: 0.25rem;
+      display: flex;
+      align-items: center;
+    }
+    .search-clear-btn:hover { background: rgba(255, 255, 255, 0.18); color: #ffffff; }
+
+    .filter-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.38rem 0.7rem;
+      border-radius: 9999px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      font-size: 0.8rem;
+      font-weight: 500;
+      white-space: nowrap;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .filter-chip:hover { background: rgba(255, 255, 255, 0.22); }
+    .filter-chip.active {
+      background: #fef9c3;
+      border-color: #facc15;
+      color: #854d0e;
+      font-weight: 600;
+    }
+
+    .nav-action-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.42rem 0.65rem;
+      border-radius: 0.375rem;
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      font-size: 0.82rem;
+      font-weight: 500;
+      white-space: nowrap;
+      transition: background 0.15s ease;
+    }
+    .nav-action-btn:hover { background: rgba(255, 255, 255, 0.22); }
+    .nav-action-btn:focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; }
     .brand {
       display: flex;
       align-items: center;
@@ -176,15 +258,52 @@
       gap: 0.5rem;
       cursor: pointer;
     }
+    .lane-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      flex: 1;
+      min-width: 0;
+    }
     .lane-title {
       margin: 0;
       font-weight: 600;
       color: #374151;
-      padding: 0 0.5rem;
+      padding: 0 0.25rem 0 0.5rem;
       font-size: 0.875rem;
-      flex: 1;
       word-break: break-word;
     }
+    .lane-count-badge {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: #6b7280;
+      background: #e5e7eb;
+      padding: 0.08rem 0.45rem;
+      border-radius: 9999px;
+      flex-shrink: 0;
+    }
+    .lane-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.15rem;
+      flex-shrink: 0;
+    }
+    .lane-move-btn {
+      padding: 0.25rem 0.35rem;
+      color: #6b7280;
+      border-radius: 0.375rem;
+      font-size: 0.7rem;
+      line-height: 1;
+      opacity: 0.65;
+      transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .lane-header:hover .lane-move-btn,
+    .lane-move-btn:focus-visible { opacity: 1; }
+    .lane-move-btn:hover:not(:disabled) { color: #1f2937; background: #e5e7eb; }
+    .lane-move-btn:disabled { opacity: 0.25; cursor: not-allowed; }
     .lane-title-input {
       flex: 1;
       padding: 0.25rem 0.5rem;
@@ -522,6 +641,45 @@
       transition: background 0.15s ease, color 0.15s ease;
     }
     .delete-card-btn:hover { background: #fee2e2; color: #dc2626; }
+    .modal-card-footer {
+      padding: 0.85rem 1.5rem;
+      background: #ffffff;
+      border-top: 1px solid #e5e7eb;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0.65rem;
+    }
+    .confirm-overlay { z-index: 60; }
+    .toast-root {
+      position: fixed;
+      bottom: 1.25rem;
+      right: 1.25rem;
+      z-index: 70;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      pointer-events: none;
+    }
+    .toast-banner {
+      background: #111827;
+      color: #f9fafb;
+      padding: 0.65rem 1rem;
+      border-radius: 0.5rem;
+      font-size: 0.85rem;
+      font-weight: 500;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      animation: fadeIn 0.15s ease-out forwards;
+    }
+    .toast-banner.error { background: #991b1b; border-color: #f87171; }
+    .empty-filter-note {
+      font-size: 0.78rem;
+      color: #6b7280;
+      text-align: center;
+      padding: 0.75rem 0.5rem;
+      font-style: italic;
+    }
 
     /* Project Settings Modal */
     .modal-settings { max-width: 32rem; }
@@ -637,9 +795,34 @@
           </div>
         </div>
       </div>
-      <button id="project-settings-btn" class="settings-btn" title="Project Settings" aria-label="Project Settings">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-      </button>
+      <div class="nav-center">
+        <div class="search-box">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input id="board-search-input" class="search-input" type="text" placeholder="Filter cards..." aria-label="Filter cards by title or description">
+          <button id="board-search-clear" class="search-clear-btn hidden" title="Clear search" aria-label="Clear search">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+        <button id="filter-due-btn" class="filter-chip" type="button" aria-pressed="false" title="Show only overdue or due soon cards">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+          <span>Overdue / Due Soon</span>
+        </button>
+      </div>
+
+      <div class="nav-right">
+        <button id="export-json-btn" class="nav-action-btn" type="button" title="Export all boards as JSON backup">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          <span>Export JSON</span>
+        </button>
+        <button id="import-json-btn" class="nav-action-btn" type="button" title="Import boards from a JSON backup">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+          <span>Import JSON</span>
+        </button>
+        <input id="import-json-input" type="file" accept="application/json,.json" class="hidden" aria-label="Import Kanban JSON backup file">
+        <button id="project-settings-btn" class="settings-btn" title="Project Settings" aria-label="Project Settings">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+        </button>
+      </div>
     </nav>
 
     <main class="board-main">
@@ -647,6 +830,8 @@
     </main>
 
     <div id="modal-root"></div>
+    <div id="confirm-root"></div>
+    <div id="toast-root" class="toast-root" aria-live="polite"></div>
   </div>
 
   <script type="module">
@@ -655,8 +840,12 @@
       PRESET_BACKGROUNDS,
       KanbanStore,
       formatDate,
+      getRelativeDateISO,
       getDueDateStatus,
       getFallbackGradient,
+      exportBackupJson,
+      parseBackupJson,
+      cardMatchesFilter,
       selectProject,
       createProject,
       updateProject,
@@ -664,6 +853,7 @@
       addLane,
       updateLaneTitle,
       deleteLane,
+      reorderLane,
       addCard,
       updateCard,
       deleteCard,
@@ -691,8 +881,11 @@
       editingLaneTitleId: null,
       draggingCardId: null,
       editingCard: null, // { laneId, cardId }
+      closeCardModal: null, // callback invoked on Escape / X / backdrop / Save
       isSettingsOpen: false,
-      confirmDialog: null // { message, onConfirm }
+      confirmDialog: null, // { title?, message, confirmLabel?, confirmClass?, onConfirm }
+      searchQuery: '',
+      dueSoonOnly: false
     };
 
     const appEl = document.getElementById('app');
@@ -703,8 +896,26 @@
     const projectMenuListEl = document.getElementById('project-menu-list');
     const createProjectBtn = document.getElementById('create-project-btn');
     const projectSettingsBtn = document.getElementById('project-settings-btn');
+    const exportJsonBtn = document.getElementById('export-json-btn');
+    const importJsonBtn = document.getElementById('import-json-btn');
+    const importJsonInput = document.getElementById('import-json-input');
+    const boardSearchInput = document.getElementById('board-search-input');
+    const boardSearchClear = document.getElementById('board-search-clear');
+    const filterDueBtn = document.getElementById('filter-due-btn');
     const boardColumnsEl = document.getElementById('board-columns');
     const modalRoot = document.getElementById('modal-root');
+    const confirmRoot = document.getElementById('confirm-root');
+    const toastRoot = document.getElementById('toast-root');
+
+    window.__kanban = { store, ui, handleImportText };
+
+    function showToast(message, isError = false) {
+      const el = document.createElement('div');
+      el.className = `toast-banner${isError ? ' error' : ''}`;
+      el.textContent = message;
+      toastRoot.appendChild(el);
+      setTimeout(() => el.remove(), 3500);
+    }
 
     function escapeHtml(str) {
       return String(str ?? '')
@@ -827,10 +1038,15 @@
       return el;
     }
 
-    function createLaneElement(lane, dateSettings) {
+    function createLaneElement(lane, laneIndex, totalLanes, dateSettings) {
       const laneEl = document.createElement('section');
       laneEl.className = 'lane';
       laneEl.dataset.laneId = lane.id;
+
+      const isFiltering = Boolean(ui.searchQuery.trim() || ui.dueSoonOnly);
+      const visibleCards = isFiltering
+        ? lane.cards.filter(card => cardMatchesFilter(card, { query: ui.searchQuery, dueSoonOnly: ui.dueSoonOnly }, dateSettings))
+        : lane.cards;
 
       laneEl.addEventListener('dragover', (e) => {
         e.preventDefault();
@@ -878,37 +1094,88 @@
         header.appendChild(input);
         queueMicrotask(() => { input.focus(); input.select(); });
       } else {
+        const titleWrap = document.createElement('div');
+        titleWrap.className = 'lane-title-wrap';
         const h3 = document.createElement('h3');
         h3.className = 'lane-title';
         h3.textContent = lane.title;
-        header.appendChild(h3);
+        const countBadge = document.createElement('span');
+        countBadge.className = 'lane-count-badge';
+        countBadge.textContent = isFiltering && visibleCards.length !== lane.cards.length
+          ? `(${visibleCards.length}/${lane.cards.length})`
+          : `(${lane.cards.length})`;
+        countBadge.title = isFiltering
+          ? `${visibleCards.length} matching of ${lane.cards.length} cards`
+          : `${lane.cards.length} cards`;
+        titleWrap.append(h3, countBadge);
+        header.appendChild(titleWrap);
         header.addEventListener('click', () => {
           ui.editingLaneTitleId = lane.id;
           renderBoard();
         });
       }
 
+      const headerActions = document.createElement('div');
+      headerActions.className = 'lane-header-actions';
+
+      const moveLeftBtn = document.createElement('button');
+      moveLeftBtn.className = 'lane-move-btn lane-move-left-btn';
+      moveLeftBtn.type = 'button';
+      moveLeftBtn.textContent = '◀';
+      moveLeftBtn.title = 'Move list left';
+      moveLeftBtn.setAttribute('aria-label', `Move list ${lane.title} left`);
+      moveLeftBtn.disabled = laneIndex === 0;
+      moveLeftBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        store.dispatch(s => reorderLane(s, lane.id, laneIndex - 1));
+      });
+
+      const moveRightBtn = document.createElement('button');
+      moveRightBtn.className = 'lane-move-btn lane-move-right-btn';
+      moveRightBtn.type = 'button';
+      moveRightBtn.textContent = '▶';
+      moveRightBtn.title = 'Move list right';
+      moveRightBtn.setAttribute('aria-label', `Move list ${lane.title} right`);
+      moveRightBtn.disabled = laneIndex >= totalLanes - 1;
+      moveRightBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        store.dispatch(s => reorderLane(s, lane.id, laneIndex + 1));
+      });
+
       const delBtn = document.createElement('button');
       delBtn.className = 'lane-delete-btn';
+      delBtn.type = 'button';
       delBtn.title = 'Delete List';
       delBtn.setAttribute('aria-label', `Delete list ${lane.title}`);
       delBtn.innerHTML = SVG.trash(15);
       delBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         ui.confirmDialog = {
-          message: 'Are you sure you want to delete this list? All cards inside it will be permanently deleted.',
+          title: 'Delete List?',
+          message: `Are you sure you want to delete "${lane.title}"? All ${lane.cards.length} card(s) inside it will be permanently deleted.`,
+          confirmLabel: 'Confirm Delete',
           onConfirm: () => store.dispatch(s => deleteLane(s, lane.id))
         };
-        renderModals();
+        renderConfirmDialog();
       });
-      header.appendChild(delBtn);
+
+      headerActions.append(moveLeftBtn, moveRightBtn, delBtn);
+      header.appendChild(headerActions);
 
       // Cards container
       const cardsEl = document.createElement('div');
       cardsEl.className = 'lane-cards custom-scrollbar';
-      lane.cards.forEach((card, idx) => {
-        cardsEl.appendChild(createCardElement(card, lane, idx, dateSettings));
-      });
+      if (isFiltering && lane.cards.length > 0 && visibleCards.length === 0) {
+        const emptyNote = document.createElement('div');
+        emptyNote.className = 'empty-filter-note';
+        emptyNote.textContent = 'No matching cards';
+        cardsEl.appendChild(emptyNote);
+      } else {
+        visibleCards.forEach((card) => {
+          const trueIdx = lane.cards.indexOf(card);
+          cardsEl.appendChild(createCardElement(card, lane, trueIdx, dateSettings));
+        });
+      }
 
       // Footer (Add Card)
       const footer = document.createElement('div');
@@ -973,9 +1240,9 @@
       renderProjectMenu();
 
       boardColumnsEl.innerHTML = '';
-      for (const lane of project.lanes) {
-        boardColumnsEl.appendChild(createLaneElement(lane, project.dateSettings));
-      }
+      project.lanes.forEach((lane, idx) => {
+        boardColumnsEl.appendChild(createLaneElement(lane, idx, project.lanes.length, project.dateSettings));
+      });
 
       // Add Lane Control
       const addLaneWrap = document.createElement('div');
@@ -1030,37 +1297,50 @@
       boardColumnsEl.appendChild(addLaneWrap);
     }
 
+    function renderConfirmDialog() {
+      confirmRoot.innerHTML = '';
+      if (!ui.confirmDialog) return;
+
+      const {
+        title = 'Are you sure?',
+        message,
+        confirmLabel = 'Confirm Delete',
+        confirmClass = 'btn-danger',
+        onConfirm
+      } = ui.confirmDialog;
+
+      const overlay = document.createElement('div');
+      overlay.className = 'modal-overlay confirm-overlay';
+      overlay.id = 'confirm-modal-overlay';
+      overlay.innerHTML = `
+        <div class="modal-box modal-confirm" role="dialog" aria-modal="true">
+          <h3>${escapeHtml(title)}</h3>
+          <p>${escapeHtml(message)}</p>
+          <div class="modal-confirm-actions">
+            <button class="btn-ghost" id="confirm-cancel-btn" type="button">Cancel</button>
+            <button class="${escapeHtml(confirmClass)}" id="confirm-ok-btn" type="button">${escapeHtml(confirmLabel)}</button>
+          </div>
+        </div>
+      `;
+      const dismiss = () => {
+        ui.confirmDialog = null;
+        renderConfirmDialog();
+      };
+      overlay.addEventListener('click', (e) => {
+        if (e.target === overlay) dismiss();
+      });
+      overlay.querySelector('#confirm-cancel-btn').addEventListener('click', dismiss);
+      overlay.querySelector('#confirm-ok-btn').addEventListener('click', () => {
+        ui.confirmDialog = null;
+        renderConfirmDialog();
+        onConfirm();
+      });
+      confirmRoot.appendChild(overlay);
+    }
+
     function renderModals() {
       modalRoot.innerHTML = '';
-
-      if (ui.confirmDialog) {
-        const overlay = document.createElement('div');
-        overlay.className = 'modal-overlay';
-        overlay.innerHTML = `
-          <div class="modal-box modal-confirm" role="dialog" aria-modal="true">
-            <h3>Are you sure?</h3>
-            <p>${escapeHtml(ui.confirmDialog.message)}</p>
-            <div class="modal-confirm-actions">
-              <button class="btn-ghost" id="confirm-cancel-btn">Cancel</button>
-              <button class="btn-danger" id="confirm-ok-btn">Confirm Delete</button>
-            </div>
-          </div>
-        `;
-        overlay.addEventListener('click', (e) => {
-          if (e.target === overlay) { ui.confirmDialog = null; renderModals(); }
-        });
-        overlay.querySelector('#confirm-cancel-btn').addEventListener('click', () => {
-          ui.confirmDialog = null;
-          renderModals();
-        });
-        overlay.querySelector('#confirm-ok-btn').addEventListener('click', () => {
-          const cb = ui.confirmDialog.onConfirm;
-          ui.confirmDialog = null;
-          renderModals();
-          cb();
-        });
-        modalRoot.appendChild(overlay);
-      }
+      ui.closeCardModal = null;
 
       if (ui.editingCard) {
         const project = store.getCurrentProject();
@@ -1069,6 +1349,14 @@
         if (!lane || !card) {
           ui.editingCard = null;
         } else {
+          const originalCard = { ...card };
+          const originalLaneId = lane.id;
+          let currentLaneId = lane.id;
+
+          const laneOptionsHtml = project.lanes
+            .map(l => `<option value="${escapeHtml(l.id)}"${l.id === lane.id ? ' selected' : ''}>${escapeHtml(l.title)}</option>`)
+            .join('');
+
           const overlay = document.createElement('div');
           overlay.className = 'modal-overlay';
           overlay.id = 'card-modal-overlay';
@@ -1079,10 +1367,10 @@
                   ${SVG.checkSquare(22)}
                   <div class="modal-card-title-wrap">
                     <input id="card-modal-title" class="modal-card-title-input" value="${escapeHtml(card.title)}" placeholder="Card Title">
-                    <p class="modal-card-subtitle">in list <strong>${escapeHtml(lane.title)}</strong></p>
+                    <p class="modal-card-subtitle">in list <strong id="card-modal-lane-name">${escapeHtml(lane.title)}</strong></p>
                   </div>
                 </div>
-                <button id="card-modal-close" class="modal-close-btn" aria-label="Close card details">${SVG.x(20)}</button>
+                <button id="card-modal-close" class="modal-close-btn" aria-label="Save and close card details">${SVG.x(20)}</button>
               </div>
               <div class="modal-card-body">
                 <div class="modal-card-main">
@@ -1094,16 +1382,24 @@
                 </div>
                 <div class="modal-card-sidebar">
                   <div>
+                    <h4 class="sidebar-label">Move to List</h4>
+                    <select id="card-modal-lane" class="date-input" aria-label="Move card to list">${laneOptionsHtml}</select>
+                  </div>
+                  <div>
                     <h4 class="sidebar-label">Due Date</h4>
                     <input id="card-modal-date" type="date" class="date-input" value="${escapeHtml(card.dueDate || '')}">
                   </div>
                   <div>
                     <h4 class="sidebar-label">Actions</h4>
-                    <button id="card-modal-delete" class="delete-card-btn">
+                    <button id="card-modal-delete" class="delete-card-btn" type="button">
                       ${SVG.trash(15)}<span>Delete Card</span>
                     </button>
                   </div>
                 </div>
+              </div>
+              <div class="modal-card-footer">
+                <button id="card-modal-discard" class="btn-ghost" type="button">Discard Changes</button>
+                <button id="card-modal-save" class="btn-primary" type="button">Save &amp; Close</button>
               </div>
             </div>
           `;
@@ -1111,10 +1407,12 @@
           const titleInput = overlay.querySelector('#card-modal-title');
           const descInput = overlay.querySelector('#card-modal-desc');
           const dateInput = overlay.querySelector('#card-modal-date');
+          const laneSelect = overlay.querySelector('#card-modal-lane');
+          const laneNameEl = overlay.querySelector('#card-modal-lane-name');
 
           const saveChanges = () => {
-            store.dispatch(s => updateCard(s, lane.id, card.id, {
-              title: titleInput.value.trim() || card.title,
+            store.dispatch(s => updateCard(s, currentLaneId, card.id, {
+              title: titleInput.value.trim() || originalCard.title,
               description: descInput.value,
               dueDate: dateInput.value
             }));
@@ -1122,18 +1420,60 @@
           const closeModal = () => {
             saveChanges();
             ui.editingCard = null;
+            ui.closeCardModal = null;
             renderModals();
           };
+          const discardModal = () => {
+            store.dispatch(s => {
+              let next = s;
+              if (currentLaneId !== originalLaneId) {
+                next = moveCard(next, card.id, currentLaneId, originalLaneId, -1);
+              }
+              return updateCard(next, originalLaneId, card.id, {
+                title: originalCard.title,
+                description: originalCard.description,
+                dueDate: originalCard.dueDate
+              });
+            });
+            ui.editingCard = null;
+            ui.closeCardModal = null;
+            renderModals();
+          };
+
+          ui.closeCardModal = closeModal;
 
           titleInput.addEventListener('blur', saveChanges);
           descInput.addEventListener('blur', saveChanges);
           dateInput.addEventListener('change', saveChanges);
+          laneSelect.addEventListener('change', () => {
+            const nextLaneId = laneSelect.value;
+            if (!nextLaneId || nextLaneId === currentLaneId) return;
+            saveChanges();
+            store.dispatch(s => moveCard(s, card.id, currentLaneId, nextLaneId, -1));
+            currentLaneId = nextLaneId;
+            if (ui.editingCard) ui.editingCard.laneId = nextLaneId;
+            const movedLane = store.getCurrentProject().lanes.find(l => l.id === nextLaneId);
+            if (movedLane) laneNameEl.textContent = movedLane.title;
+          });
+
           overlay.querySelector('#card-modal-close').addEventListener('click', closeModal);
+          overlay.querySelector('#card-modal-save').addEventListener('click', closeModal);
+          overlay.querySelector('#card-modal-discard').addEventListener('click', discardModal);
           overlay.addEventListener('click', (e) => { if (e.target === overlay) closeModal(); });
           overlay.querySelector('#card-modal-delete').addEventListener('click', () => {
-            ui.editingCard = null;
-            renderModals();
-            store.dispatch(s => deleteCard(s, lane.id, card.id));
+            const label = titleInput.value.trim() || originalCard.title;
+            ui.confirmDialog = {
+              title: 'Delete Card?',
+              message: `Are you sure you want to delete "${label}"? This action cannot be undone.`,
+              confirmLabel: 'Confirm Delete',
+              onConfirm: () => {
+                ui.editingCard = null;
+                ui.closeCardModal = null;
+                renderModals();
+                store.dispatch(s => deleteCard(s, currentLaneId, card.id));
+              }
+            };
+            renderConfirmDialog();
           });
           modalRoot.appendChild(overlay);
         }
@@ -1181,10 +1521,10 @@
               </div>
             </div>
             <div class="modal-settings-footer">
-              <button id="settings-delete-btn" class="btn-delete-project" ${canDelete ? '' : 'disabled'}>Delete Project</button>
+              <button id="settings-delete-btn" class="btn-delete-project" type="button" ${canDelete ? '' : 'disabled'}>Delete Project</button>
               <div class="footer-right">
-                <button id="settings-cancel-btn" class="btn-ghost">Cancel</button>
-                <button id="settings-save-btn" class="btn-primary">Save Changes</button>
+                <button id="settings-cancel-btn" class="btn-ghost" type="button">Cancel</button>
+                <button id="settings-save-btn" class="btn-primary" type="button">Save Changes</button>
               </div>
             </div>
           </div>
@@ -1239,16 +1579,110 @@
         });
         overlay.querySelector('#settings-delete-btn').addEventListener('click', () => {
           if (!canDelete) return;
-          ui.isSettingsOpen = false;
-          renderModals();
-          store.dispatch(s => deleteProject(s, project.id));
+          ui.confirmDialog = {
+            title: 'Delete Project?',
+            message: `Are you sure you want to delete project "${project.title}" and all of its lists and cards? This cannot be undone.`,
+            confirmLabel: 'Confirm Delete',
+            onConfirm: () => {
+              ui.isSettingsOpen = false;
+              renderModals();
+              store.dispatch(s => deleteProject(s, project.id));
+            }
+          };
+          renderConfirmDialog();
         });
 
         modalRoot.appendChild(overlay);
       }
+
+      renderConfirmDialog();
+    }
+
+    function handleImportText(jsonText) {
+      const parsed = parseBackupJson(jsonText);
+      if (!parsed.ok) {
+        showToast(`Import failed: ${parsed.error}`, true);
+        return false;
+      }
+      const projCount = parsed.state.projects.length;
+      const cardCount = parsed.state.projects.reduce(
+        (sum, p) => sum + p.lanes.reduce((lSum, l) => lSum + l.cards.length, 0),
+        0
+      );
+      ui.confirmDialog = {
+        title: 'Import Backup JSON?',
+        message: `This will replace all current boards with ${projCount} project(s) and ${cardCount} card(s) from the backup file.`,
+        confirmLabel: 'Overwrite & Import',
+        confirmClass: 'btn-primary',
+        onConfirm: () => {
+          ui.isProjectMenuOpen = false;
+          ui.isAddingLane = false;
+          ui.addingCardLaneId = null;
+          ui.editingLaneTitleId = null;
+          ui.editingCard = null;
+          ui.closeCardModal = null;
+          ui.isSettingsOpen = false;
+          renderModals();
+          store.dispatch(() => parsed.state);
+          showToast(`Imported ${projCount} project(s) and ${cardCount} card(s).`);
+        }
+      };
+      renderConfirmDialog();
+      return true;
     }
 
     // --- Top-Level Listeners ---
+    boardSearchInput.addEventListener('input', () => {
+      ui.searchQuery = boardSearchInput.value;
+      boardSearchClear.classList.toggle('hidden', !ui.searchQuery);
+      renderBoard();
+    });
+    boardSearchClear.addEventListener('click', () => {
+      ui.searchQuery = '';
+      boardSearchInput.value = '';
+      boardSearchClear.classList.add('hidden');
+      renderBoard();
+      boardSearchInput.focus();
+    });
+    filterDueBtn.addEventListener('click', () => {
+      ui.dueSoonOnly = !ui.dueSoonOnly;
+      filterDueBtn.classList.toggle('active', ui.dueSoonOnly);
+      filterDueBtn.setAttribute('aria-pressed', String(ui.dueSoonOnly));
+      renderBoard();
+    });
+
+    exportJsonBtn.addEventListener('click', () => {
+      const json = exportBackupJson(store.state);
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `kanban-backup-${getRelativeDateISO(0)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast('Exported Kanban backup JSON.');
+    });
+
+    importJsonBtn.addEventListener('click', () => {
+      importJsonInput.value = '';
+      importJsonInput.click();
+    });
+
+    importJsonInput.addEventListener('change', async () => {
+      const file = importJsonInput.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        handleImportText(text);
+      } catch {
+        showToast('Import failed: Could not read selected file.', true);
+      } finally {
+        importJsonInput.value = '';
+      }
+    });
+
     projectMenuBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       ui.isProjectMenuOpen = !ui.isProjectMenuOpen;
@@ -1272,8 +1706,11 @@
     });
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
-      if (ui.confirmDialog) { ui.confirmDialog = null; renderModals(); }
-      else if (ui.editingCard) { ui.editingCard = null; renderModals(); }
+      if (ui.confirmDialog) { ui.confirmDialog = null; renderConfirmDialog(); }
+      else if (ui.editingCard) {
+        if (typeof ui.closeCardModal === 'function') ui.closeCardModal();
+        else { ui.editingCard = null; renderModals(); }
+      }
       else if (ui.isSettingsOpen) { ui.isSettingsOpen = false; renderModals(); }
       else if (ui.isProjectMenuOpen) { ui.isProjectMenuOpen = false; renderProjectMenu(); }
     });

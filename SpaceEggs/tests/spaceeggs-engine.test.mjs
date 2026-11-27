@@ -6,6 +6,8 @@ import {
     createInitialState,
     computeEggBlockBottomY,
     getEggWorldRect,
+    getWaveProfile,
+    createSpiderDiveVelocity,
     stepGame,
     proceedToNextWave,
     togglePause,
@@ -225,5 +227,32 @@ describe('SpaceEggs Engine', () => {
         assert.equal(state.score, 0);
         assert.equal(state.ships, CONFIG.STARTING_SHIPS);
         assert.equal(aabbOverlap({ x: 0, y: 0, width: 10, height: 10 }, { x: 20, y: 0, width: 10, height: 10 }), false);
+    });
+
+    it('varies formations, bobbing amplitude, and spider diving aggression across waves', () => {
+        const w1 = getWaveProfile(1);
+        const w2 = getWaveProfile(2);
+        const w3 = getWaveProfile(3);
+        const w4 = getWaveProfile(4);
+
+        assert.equal(w1.formation, 'classic');
+        assert.equal(w2.formation, 'staggered');
+        assert.equal(w3.formation, 'chevron');
+        assert.equal(w4.formation, 'wide_arc');
+
+        assert.ok(w2.bobRange > w1.bobRange);
+        assert.ok(w3.spiderDiveScale > w1.spiderDiveScale);
+        assert.ok(w4.eggDropChance > w1.eggDropChance);
+
+        const dive1 = createSpiderDiveVelocity(fixedRng(0.5), 1);
+        const dive4 = createSpiderDiveVelocity(fixedRng(0.5), 4);
+        assert.ok(dive4.dy > dive1.dy, 'Higher wave spiders should dive faster');
+
+        // Verify wave 2 staggered formation actually shifts bottom row X relative to top row
+        const state = createInitialState({ rng: fixedRng(0.5) });
+        state.phase = 'wave_won';
+        proceedToNextWave(state, fixedRng(0.5));
+        assert.equal(state.eggBlock.formation, 'staggered');
+        assert.notEqual(state.eggs[0].x, state.eggs[CONFIG.EGGS_PER_ROW].x);
     });
 });

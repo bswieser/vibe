@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+    SONGBOOK_STORAGE_KEY,
     DEFAULT_CONFIG,
     PRESET_CALLS,
     autoCorrelate,
@@ -12,7 +13,13 @@ import {
     trainSyllable,
     createMynaState,
     loadPresetIntoState,
-    saveLearnedSong
+    saveLearnedSong,
+    normalizeSongbook,
+    loadSongbookFromStorage,
+    saveSongbookToStorage,
+    renameSongInState,
+    deleteSongFromState,
+    exportSongToJson
 } from '../myna-engine.js';
 
 function makeSeededRng(seed = 42) {
@@ -134,5 +141,72 @@ describe('Myna / Mimus AI v2 Engine', () => {
         assert.equal(state.songbook.length, 1);
         assert.equal(saved.syllables.length, 3);
         assert.ok(saved.avgMatchPct > 0);
+    });
+
+    it('normalizes, persists, renames, exports, and deletes Songbook items safely', () => {
+        const mem = new Map();
+        const storage = {
+            getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+            setItem: (k, v) => mem.set(k, String(v))
+        };
+
+        // Corrupted JSON and throwing storage degrade cleanly
+        mem.set(SONGBOOK_STORAGE_KEY, '{broken json');
+        assert.deepEqual(loadSongbookFromStorage(storage), { songbook: [], nextSongId: 1 });
+        const brokenStorage = {
+            getItem() { throw new Error('blocked'); },
+            setItem() { throw new Error('quota'); }
+        };
+        assert.deepEqual(loadSongbookFromStorage(brokenStorage), { songbook: [], nextSongId: 1 });
+        assert.equal(saveSongbookToStorage(createMynaState(), brokenStorage), false);
+
+        // Normalization drops invalid entries, deduplicates IDs, and computes nextSongId
+        const normalized = normalizeSongbook({
+            songbook: [
+                null,
+                { id: 1, name: 'Empty', syllables: [] },
+                {
+                    id: 5,
+                    name: '  Dawn Whistle  ',
+                    syllables: [{ carrierStart: 700, carrierEnd: 1400, mod: 40, index: 0.5, duration: 200, gapBefore: 0, matchPct: 92 }],
+                    target: [{ startPitch: 700, endPitch: 1400, duration: 200, gapBefore: 0 }]
+                },
+                {
+                    id: 5, // duplicate ID must be reassigned
+                    name: '',
+                    syllables: [{ carrierStart: 900, carrierEnd: 600, duration: 180, matchPct: 84 }]
+                }
+            ]
+        });
+        assert.equal(normalized.songbook.length, 2);
+        assert.equal(normalized.songbook[0].id, 5);
+        assert.equal(normalized.songbook[0].name, 'Dawn Whistle');
+        assert.equal(normalized.songbook[1].id, 6);
+        assert.equal(normalized.songbook[1].name, 'Learned Call #6');
+        assert.equal(normalized.nextSongId, 7);
+
+        // Save -> load round-trip + rename + export + delete
+        const state = createMynaState();
+        state.songbook = normalized.songbook;
+        state.nextSongId = normalized.nextSongId;
+
+        assert.equal(renameSongInState(state, 5, '   '), null);
+        assert.equal(renameSongInState(state, 999, 'Nope'), null);
+        const renamed = renameSongInState(state, 5, 'Morning Call');
+        assert.equal(renamed?.name, 'Morning Call');
+
+        const exported = JSON.parse(exportSongToJson(renamed));
+        assert.equal(exported.song.name, 'Morning Call');
+        assert.equal(exported.song.syllables.length, 1);
+
+        assert.equal(saveSongbookToStorage(state, storage), true);
+        const reloaded = loadSongbookFromStorage(storage);
+        assert.equal(reloaded.songbook.length, 2);
+        assert.equal(reloaded.songbook[0].name, 'Morning Call');
+
+        assert.equal(deleteSongFromState(state, 999), false);
+        assert.equal(deleteSongFromState(state, 5), true);
+        assert.equal(state.songbook.length, 1);
+        assert.equal(state.songbook[0].id, 6);
     });
 });

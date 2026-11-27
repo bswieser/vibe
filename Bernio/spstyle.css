@@ -56,6 +56,13 @@ body {
     font-variant-numeric: tabular-nums;
 }
 
+.autosave-status {
+    font-size: 0.78rem;
+    color: #4b5563;
+    padding: 0 0.4rem;
+    white-space: nowrap;
+}
+
 /* Buttons & Form Controls */
 .btn,
 #toolbar select,

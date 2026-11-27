@@ -9,6 +9,10 @@ import {
     MAX_LASERS,
     GORGON_WIDTH,
     GORGON_HEIGHT,
+    GORGON_SPEED_Y,
+    GORGON_DROP_CHANCE,
+    MAX_GORGONS,
+    GORGON_FIRE_CHANCE,
     HUMAN_WIDTH,
     HUMAN_HEIGHT,
     INITIAL_HUMANS,
@@ -215,4 +219,79 @@ test('pellet and gorgon collisions decrement lives, trigger invulnerability, and
     assert.equal(PLAYER_WIDTH, 40);
     assert.equal(PLAYER_HEIGHT, 20);
     assert.equal(HUMAN_WIDTH, 8);
+});
+
+test('progressive difficulty scales spawn chance, speed, fire chance, and max gorgons with kills and score', () => {
+    const game = new GorgonGame({ rng: createSeededRng(2026) });
+    const base = game.getDifficultyMetrics();
+    assert.equal(base.wave, 1);
+    assert.equal(base.difficultyLevel, 1);
+    assert.equal(base.maxGorgons, MAX_GORGONS);
+    assert.equal(base.spawnChance, GORGON_DROP_CHANCE);
+    assert.equal(base.gorgonSpeedY, GORGON_SPEED_Y);
+    assert.equal(base.fireChance, GORGON_FIRE_CHANCE);
+
+    // Advance via gorgonsDestroyed
+    game.gorgonsDestroyed = 15;
+    const mid = game.getDifficultyMetrics();
+    assert.ok(mid.wave > base.wave, 'Wave should climb with gorgonsDestroyed');
+    assert.equal(mid.difficultyLevel, mid.wave);
+    assert.ok(mid.maxGorgons > base.maxGorgons, 'maxGorgons should increase');
+    assert.ok(mid.spawnChance > base.spawnChance, 'spawnChance should increase');
+    assert.ok(mid.gorgonSpeedY > base.gorgonSpeedY, 'gorgonSpeedY should increase');
+    assert.ok(mid.fireChance > base.fireChance, 'fireChance should increase');
+
+    // Verify diving gorgons actually move faster at higher difficulty
+    game.gorgons = [{
+        x: 500,
+        y: 20,
+        width: GORGON_WIDTH,
+        height: GORGON_HEIGHT,
+        color: '#FF00FF',
+        isTargetingHuman: false,
+        targetHuman: null,
+        isReturning: false
+    }];
+    game.updateGorgons();
+    assert.ok(
+        game.gorgons[0].y > 20 + GORGON_SPEED_Y,
+        'Gorgon vertical dive speed should reflect scaled difficulty'
+    );
+
+    // Advance further via score
+    game.gorgonsDestroyed = 0;
+    game.score = 4000;
+    const high = game.getDifficultyMetrics();
+    assert.ok(high.wave > mid.wave, 'Wave should also scale when score climbs');
+
+    // Reset restores baseline difficulty
+    game.reset();
+    assert.equal(game.wave, 1);
+    assert.equal(game.difficultyLevel, 1);
+    assert.equal(game.getDifficultyMetrics().maxGorgons, MAX_GORGONS);
+});
+
+test('spawnGorgon avoids duplicate human targeting while untargeted humans remain available', () => {
+    const game = new GorgonGame({ rng: createSeededRng(777) });
+    assert.equal(game.humans.length, INITIAL_HUMANS);
+
+    const targets = new Set();
+    for (let i = 0; i < INITIAL_HUMANS; i++) {
+        const gorgon = game.spawnGorgon(true);
+        assert.ok(gorgon, `Gorgon #${i + 1} should spawn`);
+        assert.equal(gorgon.isTargetingHuman, true);
+        assert.ok(gorgon.targetHuman, 'Gorgon should target a human');
+        targets.add(gorgon.targetHuman);
+    }
+
+    assert.equal(
+        targets.size,
+        INITIAL_HUMANS,
+        'Each of the first INITIAL_HUMANS Gorgons must target a distinct untargeted human'
+    );
+
+    // Once all humans are already targeted, an additional Gorgon falls back to an available human
+    const extraGorgon = game.spawnGorgon(true);
+    assert.ok(extraGorgon, 'Additional Gorgon should still spawn below maxGorgons');
+    assert.ok(game.humans.includes(extraGorgon.targetHuman), 'Fallback target must be a valid available human');
 });

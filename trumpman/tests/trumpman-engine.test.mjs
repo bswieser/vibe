@@ -22,7 +22,7 @@ function test(name, fn) {
 
 console.log('Running Trumpman Engine Tests...');
 
-test('Initializes Level 1 with cash bags, Trumpman spawn, and 3 cops in jail', () => {
+test('Initializes Level 1 with cash bags, Trumpman spawn, and 4 cops in jail', () => {
     const eng = new TrumpmanEngine({ seed: 42 });
     eng.startNewGame({ skipCountdown: true });
     assert.equal(eng.gameState, GAME_STATE.PLAYING);
@@ -31,7 +31,7 @@ test('Initializes Level 1 with cash bags, Trumpman spawn, and 3 cops in jail', (
     assert.ok(eng.totalCashBags > 50, 'Expected cash bags on level 1');
     assert.equal(eng.trumpman.x, 1);
     assert.equal(eng.trumpman.y, 1);
-    assert.equal(eng.cops.length, 3);
+    assert.equal(eng.cops.length, 4);
     assert.ok(eng.cops.every(c => c.state === 'IN_JAIL'));
 });
 
@@ -260,6 +260,88 @@ test('Level Editor paints tiles, resizes grid, exports valid JSON, and exits cle
     const parsed = JSON.parse(exported.json);
     assert.equal(parsed[0].length, oldCols + 1);
 
+    assert.equal(eng.toggleEditor(), GAME_STATE.COUNTDOWN);
+});
+
+test('All 4 levels spawn 4 Cops (including purple Cop) and Level 2 right jail wall is solid WALL', () => {
+    assert.equal(MAZE_LEVELS[1][5][13], TILE.WALL, 'Level 2 (col 13, row 5) must be TILE.WALL');
+    assert.equal(MAZE_LEVELS[1][6][13], TILE.WALL, 'Level 2 (col 13, row 6) must be TILE.WALL');
+
+    const eng = new TrumpmanEngine({ seed: 77 });
+    for (let lvl = 0; lvl < MAZE_LEVELS.length; lvl++) {
+        eng.loadLevel(lvl, false);
+        assert.equal(eng.cops.length, 4, `Level ${lvl + 1} must spawn 4 Cops`);
+        assert.equal(eng.cops[3].color, '#B10DC9', `Level ${lvl + 1} 4th Cop must be purple (#B10DC9)`);
+    }
+});
+
+test('Every Cop on Level 3 (and all 4 built-in levels) exits jail cleanly into the maze', () => {
+    for (let lvl = 0; lvl < MAZE_LEVELS.length; lvl++) {
+        const eng = new TrumpmanEngine({ seed: 100 + lvl });
+        eng.startNewGame({ skipCountdown: true });
+        eng.loadLevel(lvl, false);
+        eng.gameState = GAME_STATE.PLAYING;
+        // Keep Trumpman invulnerable so Cops roaming don't interrupt exit simulation
+        eng.trumpman.isInvulnerable = true;
+        eng.invulnerableTimer = 999999;
+
+        const exited = new Set();
+        for (let tick = 0; tick < 500 && exited.size < 4; tick++) {
+            eng.step(50);
+            for (const c of eng.cops) {
+                if (c.state !== 'IN_JAIL' && c.state !== 'EXITING_JAIL') {
+                    exited.add(c.id);
+                }
+            }
+        }
+        assert.equal(
+            exited.size,
+            4,
+            `All 4 Cops on Level ${lvl + 1} must exit jail cleanly (only ${exited.size} exited)`
+        );
+    }
+});
+
+test('Level Editor supports JSON import, paintAt, and warns before exiting if missing PLAYER_SPAWN or JAIL_DOOR', () => {
+    const eng = new TrumpmanEngine({ seed: 88 });
+    eng.startNewGame({ skipCountdown: true });
+    assert.equal(eng.toggleEditor(), GAME_STATE.EDITOR);
+
+    // Reject malformed JSON and out-of-range tiles
+    const badJson = eng.handleEditorAction({ type: 'import', json: '{not valid' });
+    assert.equal(badJson.ok, false);
+    const badTile = eng.handleEditorAction({
+        type: 'import',
+        json: JSON.stringify(Array.from({ length: 5 }, () => [1, 1, 9, 1, 1]))
+    });
+    assert.equal(badTile.ok, false);
+
+    // Import a valid custom 6x6 map lacking PLAYER_SPAWN and JAIL_DOOR
+    const customNoDoor = [
+        [1, 1, 1, 1, 1, 1],
+        [1, 0, 0, 0, 0, 1],
+        [1, 0, 4, 5, 0, 1],
+        [1, 0, 0, 0, 0, 1],
+        [1, 0, 0, 0, 0, 1],
+        [1, 1, 1, 1, 1, 1]
+    ];
+    const okImport = eng.handleEditorAction({ type: 'import', json: JSON.stringify(customNoDoor) });
+    assert.equal(okImport.ok, true);
+    assert.equal(eng.gameMap.length, 6);
+    assert.equal(eng.gameMap[0].length, 6);
+
+    // First exit attempt warns and stays in EDITOR
+    const vBefore = eng.validateMap();
+    assert.equal(vBefore.valid, false);
+    assert.equal(vBefore.hasPlayerSpawn, false);
+    assert.equal(vBefore.hasJailDoor, false);
+    assert.equal(eng.toggleEditor(), GAME_STATE.EDITOR);
+    assert.match(eng.message.text, /Warning:/);
+
+    // Paint PLAYER_SPAWN and JAIL_DOOR via paintAt -> now exits cleanly
+    eng.handleEditorAction({ type: 'paintAt', x: 1, y: 1, tile: TILE.TRUMPMAN_START });
+    eng.handleEditorAction({ type: 'paintAt', x: 3, y: 1, tile: TILE.JAIL_DOOR });
+    assert.equal(eng.validateMap().valid, true);
     assert.equal(eng.toggleEditor(), GAME_STATE.COUNTDOWN);
 });
 

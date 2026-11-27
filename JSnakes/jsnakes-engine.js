@@ -8,6 +8,7 @@ export const GRID_WIDTH = 30;
 export const GRID_HEIGHT = 20;
 export const CANVAS_WIDTH = GRID_WIDTH * CELL_SIZE;
 export const CANVAS_HEIGHT = GRID_HEIGHT * CELL_SIZE;
+export const CYCLES_VICTORY_GRACE_TICKS = 15;
 
 export const DIR_UP = Object.freeze({ x: 0, y: -1, name: 'UP' });
 export const DIR_DOWN = Object.freeze({ x: 0, y: 1, name: 'DOWN' });
@@ -399,36 +400,49 @@ export class Food {
     }
 
     spawn(allEntities = [], gridWidth = GRID_WIDTH, gridHeight = GRID_HEIGHT, rng = Math.random) {
-        this.currentFoodDetails = this.foodDefinitions[Math.floor(rng() * this.foodDefinitions.length)];
-        let newPos = null;
-        let onEntity = false;
-        let attempts = 0;
+        const occupied = new Set();
+        for (const entity of allEntities) {
+            if (entity.body) {
+                for (const seg of entity.body) {
+                    occupied.add(`${seg.x},${seg.y}`);
+                }
+            } else if (entity.x !== undefined && entity.y !== undefined) {
+                occupied.add(`${entity.x},${entity.y}`);
+            }
+        }
 
-        do {
-            onEntity = false;
-            newPos = {
-                x: Math.floor(rng() * gridWidth),
-                y: Math.floor(rng() * gridHeight)
-            };
-            for (const entity of allEntities) {
-                if (entity.body) {
-                    if (entity.body.some(seg => seg.x === newPos.x && seg.y === newPos.y)) {
-                        onEntity = true;
-                        break;
-                    }
-                } else if (entity.x === newPos.x && entity.y === newPos.y) {
-                    onEntity = true;
-                    break;
+        const foodChoice = this.foodDefinitions[Math.floor(rng() * this.foodDefinitions.length)];
+
+        // Fast random sampling first
+        for (let attempts = 0; attempts < 100; attempts++) {
+            const x = Math.floor(rng() * gridWidth);
+            const y = Math.floor(rng() * gridHeight);
+            if (!occupied.has(`${x},${y}`)) {
+                this.currentFoodDetails = foodChoice;
+                this.x = x;
+                this.y = y;
+                return true;
+            }
+        }
+
+        // Deterministic fallback scan for nearly full boards
+        const freeCells = [];
+        for (let y = 0; y < gridHeight; y++) {
+            for (let x = 0; x < gridWidth; x++) {
+                if (!occupied.has(`${x},${y}`)) {
+                    freeCells.push({ x, y });
                 }
             }
-            attempts++;
-        } while (onEntity && attempts < 200);
+        }
 
-        if (!onEntity && newPos) {
-            this.x = newPos.x;
-            this.y = newPos.y;
+        if (freeCells.length > 0) {
+            const chosen = freeCells[Math.floor(rng() * freeCells.length)];
+            this.currentFoodDetails = foodChoice;
+            this.x = chosen.x;
+            this.y = chosen.y;
             return true;
         }
+
         this.x = -1;
         this.y = -1;
         this.currentFoodDetails = null;
@@ -557,11 +571,19 @@ export class JSnakesEngine {
         this.currentFood = null;
         this.happyEnemy = null;
         this.score = 0;
+        this.survivalTicks = 0;
         this.gameOver = false;
         this.playerWon = false;
         this.gameRunning = false;
+        this.victoryPending = false;
+        this.victoryGraceTicks = 0;
+        this.boardCleared = false;
         this.message = 'Select options and press Start!';
         this.tickCount = 0;
+    }
+
+    get playerTrailLength() {
+        return this.playerSnake ? this.playerSnake.body.length : 0;
     }
 
     getOccupiedCells() {
@@ -621,7 +643,11 @@ export class JSnakesEngine {
         this.gameOver = false;
         this.playerWon = false;
         this.gameRunning = true;
+        this.victoryPending = false;
+        this.victoryGraceTicks = 0;
+        this.boardCleared = false;
         this.score = 0;
+        this.survivalTicks = 0;
         this.tickCount = 0;
         this.message = 'Game On!';
 
@@ -666,7 +692,7 @@ export class JSnakesEngine {
     }
 
     setPlayerDirection(dirOrName) {
-        if (!this.playerSnake || !this.playerSnake.alive || this.playerSnake.isDisintegrating || this.gameOver || !this.gameRunning) {
+        if (!this.playerSnake || !this.playerSnake.alive || this.playerSnake.isDisintegrating || this.gameOver || !this.gameRunning || this.victoryPending) {
             return false;
         }
         const dir = typeof dirOrName === 'string' ? DIRECTION_BY_NAME[dirOrName.toUpperCase()] : dirOrName;
@@ -676,11 +702,49 @@ export class JSnakesEngine {
     step() {
         const events = [];
         if (!this.gameRunning || this.gameOver || !this.playerSnake) {
-            return { events, gameOver: this.gameOver, playerWon: this.playerWon, score: this.score, message: this.message };
+            return {
+                events,
+                gameOver: this.gameOver,
+                playerWon: this.playerWon,
+                score: this.score,
+                survivalTicks: this.survivalTicks,
+                victoryPending: this.victoryPending,
+                message: this.message
+            };
         }
 
         this.tickCount++;
         const allSnakesThisTurn = [this.playerSnake, ...this.aiSnakes];
+
+        // Cycles victory grace period: let eliminated AI trails finish disintegrating before popping modal
+        if (this.victoryPending) {
+            if (this.theme === 'cycles') {
+                for (const snake of allSnakesThisTurn) {
+                    if (snake.isDisintegrating) {
+                        snake.disintegrateSegment(this.theme);
+                    }
+                }
+            }
+            this.victoryGraceTicks++;
+            const anyDisintegrating = this.aiSnakes.some(ai => ai.isDisintegrating && ai.body.length > 0);
+            if (!anyDisintegrating || this.victoryGraceTicks >= CYCLES_VICTORY_GRACE_TICKS) {
+                this.gameOver = true;
+                this.playerWon = true;
+                this.gameRunning = false;
+                this.victoryPending = false;
+                this.message = 'You are the last one standing! VICTORY!';
+                events.push({ type: 'victory' });
+            }
+            return {
+                events,
+                gameOver: this.gameOver,
+                playerWon: this.playerWon,
+                score: this.score,
+                survivalTicks: this.survivalTicks,
+                victoryPending: this.victoryPending,
+                message: this.message
+            };
+        }
 
         // 0. Handle Cycle Disintegration
         if (this.theme === 'cycles') {
@@ -736,7 +800,10 @@ export class JSnakesEngine {
                     this.score += points;
                 }
                 events.push({ type: 'food_eaten', snakeId: snake.id, fruit: fruitName, points });
-                this.currentFood.spawn(this.getAllEntities(), this.gridWidth, this.gridHeight, this.rng);
+                const spawned = this.currentFood.spawn(this.getAllEntities(), this.gridWidth, this.gridHeight, this.rng);
+                if (!spawned) {
+                    this.boardCleared = true;
+                }
             }
 
             if (snake.checkSelfCollision(this.gridWidth, this.gridHeight, this.theme)) {
@@ -792,6 +859,10 @@ export class JSnakesEngine {
         const stillAlivePlayer = this.playerSnake.alive && !this.playerSnake.isDisintegrating;
         const stillAliveAIs = this.aiSnakes.filter(ai => ai.alive && !ai.isDisintegrating).length;
 
+        if (stillAlivePlayer && this.theme === 'cycles') {
+            this.survivalTicks++;
+        }
+
         if (!stillAlivePlayer) {
             this.gameOver = true;
             this.playerWon = false;
@@ -799,12 +870,26 @@ export class JSnakesEngine {
             if (this.message === 'Game On!') {
                 this.message = 'You were eliminated!';
             }
-        } else if (stillAliveAIs === 0 && this.numAIOpponents > 0) {
+        } else if (this.theme === 'snakes' && this.boardCleared) {
             this.gameOver = true;
             this.playerWon = true;
             this.gameRunning = false;
-            this.message = 'You are the last one standing! VICTORY!';
-            events.push({ type: 'victory' });
+            this.message = 'Board Cleared! You Win!';
+            events.push({ type: 'board_cleared' }, { type: 'victory' });
+        } else if (stillAliveAIs === 0 && this.numAIOpponents > 0) {
+            const anyDisintegrating = this.theme === 'cycles' && this.aiSnakes.some(ai => ai.isDisintegrating && ai.body.length > 0);
+            if (anyDisintegrating) {
+                this.victoryPending = true;
+                this.victoryGraceTicks = 0;
+                this.message = 'All rivals eliminated! Finishing disintegration...';
+                events.push({ type: 'victory_pending' });
+            } else {
+                this.gameOver = true;
+                this.playerWon = true;
+                this.gameRunning = false;
+                this.message = 'You are the last one standing! VICTORY!';
+                events.push({ type: 'victory' });
+            }
         }
 
         return {
@@ -812,6 +897,8 @@ export class JSnakesEngine {
             gameOver: this.gameOver,
             playerWon: this.playerWon,
             score: this.score,
+            survivalTicks: this.survivalTicks,
+            victoryPending: this.victoryPending,
             message: this.message
         };
     }

@@ -67,10 +67,10 @@ export const LEVELS = {
         name: 'Level 2: Wings',
         spawnRoom: 0,
         mapState: [
-            '0,Tmpl_2,#4066e5,5,1,5,11', '1,Tmpl_3,#f26d21,6,2,6,0', '2,Tmpl_4,#31b52d,7,3,7,1', '3,Tmpl_5,#c247a8,13,4,8,2',
-            '4,Tmpl_6,#4066e5,9,11,9,3', '5,Tmpl_7,#c247a8,0,6,0,16', '6,Tmpl_8,#31b52d,1,7,1,5', '7,Tmpl_9,#c247a8,2,8,2,6',
-            '8,Tmpl_10,#c247a8,3,9,13,7', '9,Tmpl_11,#f26d21,4,15,4,8', '11,Tmpl_12,#31b52d,21,0,16,4', '13,Tmpl_13,#31b52d,8,20,3,21',
-            '15,Tmpl_14,#f26d21,20,16,20,9', '16,Tmpl_15,#4066e5,11,5,21,15', '20,Tmpl_16,#4066e5,15,21,15,13', '21,Tmpl_17,#c247a8,16,13,11,20'
+            '0,Tmpl_2,#4066e5,5,1,5,11,170,50', '1,Tmpl_3,#f26d21,6,2,6,0,290,50', '2,Tmpl_4,#31b52d,7,3,7,1,410,50', '3,Tmpl_5,#c247a8,13,4,8,2,530,50',
+            '4,Tmpl_6,#4066e5,9,11,9,3,650,50', '5,Tmpl_7,#c247a8,0,6,0,16,170,130', '6,Tmpl_8,#31b52d,1,7,1,5,290,130', '7,Tmpl_9,#c247a8,2,8,2,6,410,130',
+            '8,Tmpl_10,#c247a8,3,9,13,7,530,130', '9,Tmpl_11,#f26d21,4,15,4,8,650,130', '11,Tmpl_12,#31b52d,21,0,16,4,50,50', '13,Tmpl_13,#31b52d,8,20,3,21,530,210',
+            '15,Tmpl_14,#f26d21,20,16,20,9,770,130', '16,Tmpl_15,#4066e5,11,5,21,15,50,130', '20,Tmpl_16,#4066e5,15,21,15,13,770,210', '21,Tmpl_17,#c247a8,16,13,11,20,50,210'
         ],
         templates: [
             { id: 'Tmpl_2', metadata: { width: 140, height: 96, cols: 46, rows: 32, accuracy: '100%' }, colors: ['#4066e5'], data: ['3fffffffffff', '3fffffffffff', '3fffffffffff', '3fffffffffff', '3f0020000000', '3f0020000000', '3f0020000000', '3f0020000000', '3f0020000000', '3f0020000000', '3f0020000000', '3f00207fffff', '3f00207fffff', '3f0020400000', '3f0020400000', '3f0020400000', '3f0020400000', '3f0020400000', '3f0020400000', '3f0020400000', '3f002043ffc0', '3f0020420000', '3f0020420000', '3f0020420000', '3f0020420000', '3f0020420000', '3f0020420000', '3f0020420000', '3f0000400001', '3f0000400001', '3f0000400001', '3f000040003f'] },
@@ -95,20 +95,20 @@ export const LEVELS = {
         name: 'Level 3: Adventure',
         spawnRoom: 34,
         mapState: [
-            '1,Tmpl_2,#c247a8,,,6,',
-            '6,Tmpl_3,#f26d21,1,,35,',
-            '16,Tmpl_4,#4066e5,35,25,21,26',
-            '18,Tmpl_2,#f26d21,,,23,',
-            '21,Tmpl_6,#4066e5,16,22,26,22',
-            '22,Tmpl_7,#4066e5,25,21,27,21',
-            '23,Tmpl_8,#f26d21,18,,28,23',
-            '25,Tmpl_9,#4066e5,,26,22,16',
-            '26,Tmpl_10,#4066e5,21,16,,25',
-            '27,Tmpl_11,#31b52d,22,28,,29',
-            '28,Tmpl_11,#31b52d,23,29,,27',
-            '29,Tmpl_13,#f26d21,,27,34,28',
-            '34,Tmpl_14,#f26d21,29,,,',
-            '35,Tmpl_8,#ffffff,6,,16,'
+            '1,Tmpl_2,#c247a8,,,6,,170,50',
+            '6,Tmpl_3,#f26d21,1,,35,,170,130',
+            '16,Tmpl_4,#4066e5,35,25,21,26,170,290',
+            '18,Tmpl_2,#f26d21,,,23,,410,290',
+            '21,Tmpl_6,#4066e5,16,22,26,22,170,370',
+            '22,Tmpl_7,#4066e5,25,21,27,21,290,370',
+            '23,Tmpl_8,#f26d21,18,,28,23,410,370',
+            '25,Tmpl_9,#4066e5,,26,22,16,290,290',
+            '26,Tmpl_10,#4066e5,21,16,,25,50,290',
+            '27,Tmpl_11,#31b52d,22,28,,29,290,450',
+            '28,Tmpl_11,#31b52d,23,29,,27,410,450',
+            '29,Tmpl_13,#f26d21,,27,34,28,170,450',
+            '34,Tmpl_14,#f26d21,29,,,,170,530',
+            '35,Tmpl_8,#ffffff,6,,16,,170,210'
         ],
         templates: [
             { id: 'Tmpl_2', metadata: { width: 320, height: 193, cols: 40, rows: 24, accuracy: '100%' }, colors: ['#c247a8'], data: ['ffffffffff', 'ffffffffff', 'c000000003', 'c000000003', 'c000000003', 'c000000003', 'c000000003', 'c000000003', 'c000000003', 'c000000003', 'c000000003', 'c000000003', 'c000000003', 'c000000003', 'c000000003', 'c000000003', 'c000000003', 'c000000003', 'c000000003', 'c000000003', 'c000000003', 'c000000003', 'ffff00ffff', 'ffff00ffff'] },
@@ -311,17 +311,26 @@ export function findValidSpawn(maze, roomId, reqRad = 1, avoidX = -1, avoidY = -
 }
 
 /**
- * Initializes a fresh game state for the requested level (1, 2, or 3).
+ * Initializes a fresh game state for a built-in level (1, 2, or 3)
+ * or a custom playtest level configuration object ({ name, spawnRoom, templates, mapState }).
  */
 export function createGameState(levelId = 1, rng = Math.random) {
-    const lvlId = LEVELS[levelId] ? Number(levelId) : 1;
-    const rawLvl = LEVELS[lvlId];
+    const isCustom = typeof levelId === 'object' && levelId !== null &&
+        Array.isArray(levelId.templates) && Array.isArray(levelId.mapState);
+    const lvlId = isCustom ? (levelId.levelId ?? 'custom') : (LEVELS[levelId] ? Number(levelId) : 1);
+    const rawLvl = isCustom ? levelId : LEVELS[lvlId];
 
     const templates = decodeTemplates(rawLvl.templates);
     const mapState = decodeMapState(rawLvl.mapState);
     const { maze, vaultRoomId } = buildMaze(mapState, templates, lvlId);
 
-    const currentRoomId = rawLvl.spawnRoom;
+    const hasSpawnRoom = mapState.some(m => m.id === rawLvl.spawnRoom);
+    const currentRoomId = hasSpawnRoom ? rawLvl.spawnRoom : (mapState[0] ? mapState[0].id : 0);
+    const hasVaultMechanics = vaultRoomId !== null && lvlId !== 3;
+    const goalRoomId = lvlId === 3
+        ? 1
+        : (isCustom && !hasVaultMechanics ? (mapState.some(m => m.id === 1) ? 1 : currentRoomId) : vaultRoomId);
+
     const pSpawn = findValidSpawn(maze, currentRoomId, 1);
     const player = {
         roomId: currentRoomId,
@@ -369,17 +378,27 @@ export function createGameState(levelId = 1, rng = Math.random) {
             [validRooms[i], validRooms[j]] = [validRooms[j], validRooms[i]];
         }
 
-        if (validRooms.length >= 3) {
-            const g1 = findValidSpawn(maze, validRooms[0], 1); addGhost(validRooms[0], g1.x, g1.y);
-            const g2 = findValidSpawn(maze, validRooms[1], 1); addGhost(validRooms[1], g2.x, g2.y);
-            const g3 = findValidSpawn(maze, validRooms[2], 1); addGhost(validRooms[2], g3.x, g3.y);
+        const ghostCount = Math.min(3, validRooms.length);
+        for (let gi = 0; gi < ghostCount; gi++) {
+            const gSpot = findValidSpawn(maze, validRooms[gi], 1);
+            addGhost(validRooms[gi], gSpot.x, gSpot.y);
         }
 
+        const placementRooms = validRooms.length > 0 ? validRooms : mapState.map(m => m.id);
         let rIdx = 0;
-        const getR = () => validRooms[rIdx++ % validRooms.length];
-        [STAR, STAR, STAR, STAR, RING, MAGNET, VASE, STONE, 'Mummy', 'Mummy', 'Mummy', 'Mummy'].forEach(item => {
-            placements.push({ roomId: getR(), item });
-        });
+        const getR = () => placementRooms[rIdx++ % placementRooms.length];
+
+        // Level 3 (and non-vault custom maps) has no Vault deposit mechanic, so replace the 4 useless Stars
+        // with an extra Stone + 3 empty coffins while keeping the 12-coffin exploration pool intact.
+        const coffinPool = hasVaultMechanics
+            ? [STAR, STAR, STAR, STAR, RING, MAGNET, VASE, STONE, 'Mummy', 'Mummy', 'Mummy', 'Mummy']
+            : [RING, MAGNET, VASE, STONE, STONE, null, null, null, 'Mummy', 'Mummy', 'Mummy', 'Mummy'];
+
+        if (placementRooms.length > 0) {
+            coffinPool.forEach(item => {
+                placements.push({ roomId: getR(), item });
+            });
+        }
     }
 
     placements.forEach(p => {
@@ -394,17 +413,22 @@ export function createGameState(levelId = 1, rng = Math.random) {
         }
     });
 
+    const levelName = rawLvl.name || (isCustom ? 'Custom Playtest Map' : `Level ${lvlId}`);
     const objectiveHint = lvlId === 3
         ? 'Find the Key, unlock the Castle, and bring the Vase to Room 1!'
-        : `Loaded ${rawLvl.name}! Find the Key and open Coffins.`;
+        : (isCustom && !hasVaultMechanics
+            ? `Playtesting ${levelName}! Find the Vase and bring it to Room ${goalRoomId}.`
+            : `Loaded ${levelName}! Find the Key and open Coffins.`);
 
     return {
         levelId: lvlId,
-        levelName: rawLvl.name,
+        isCustom,
+        levelName,
         mapState,
         templates,
         maze,
         vaultRoomId,
+        goalRoomId,
         currentRoomId,
         player,
         items,
@@ -604,10 +628,12 @@ function applyPlayerPosition(state, next, nowMs, sounds) {
         if (res.sound) sounds.push(res.sound);
     }
 
-    if (state.levelId === 3 && state.currentRoomId === 1 && state.player.inventory === VASE) {
+    const goalId = state.goalRoomId ?? 1;
+    if ((state.levelId === 3 || (state.isCustom && state.vaultRoomId === null)) &&
+        state.currentRoomId === goalId && state.player.inventory === VASE) {
         state.hasWon = true;
         state.player.inventory = null;
-        state.message = 'YOU BROUGHT THE CHALICE TO ROOM 1! YOU WIN!';
+        state.message = `YOU BROUGHT THE CHALICE TO ROOM ${goalId}! YOU WIN!`;
         state.messageColor = '#FFD700';
         sounds.push('win');
     }
@@ -662,10 +688,12 @@ export function performAction(state) {
             state.items.push({ roomId: state.currentRoomId, x: state.player.x, y: state.player.y, type: oldInv });
         }
 
-        if (state.levelId === 3 && state.currentRoomId === 1 && state.player.inventory === VASE) {
+        const goalId = state.goalRoomId ?? 1;
+        if ((state.levelId === 3 || (state.isCustom && state.vaultRoomId === null)) &&
+            state.currentRoomId === goalId && state.player.inventory === VASE) {
             state.hasWon = true;
             state.player.inventory = null;
-            state.message = 'YOU BROUGHT THE CHALICE TO ROOM 1! YOU WIN!';
+            state.message = `YOU BROUGHT THE CHALICE TO ROOM ${goalId}! YOU WIN!`;
             state.messageColor = '#FFD700';
             return { action: 'win', sound: 'win' };
         }
@@ -678,6 +706,11 @@ export function performAction(state) {
     if (coffin) {
         if (state.player.inventory === KEY) {
             coffin.isOpen = true;
+            if (!coffin.content) {
+                state.message = 'Opened coffin — it is empty!';
+                state.messageColor = '#aaa';
+                return { action: 'open_empty', sound: 'open' };
+            }
             if (coffin.content === 'Mummy') {
                 state.mummies.push({ roomId: state.currentRoomId, x: coffin.x, y: coffin.y });
                 state.message = 'A Mummy awoke!';
@@ -786,8 +819,9 @@ export function stepMummies(state, nowMs = 0, rng = Math.random) {
     }
 
     const activeMummies = state.mummies.slice();
-    activeMummies.forEach(m => {
-        if (m.roomId !== state.currentRoomId) return;
+    for (const m of activeMummies) {
+        if (state.isGameOver || state.hasWon) break;
+        if (m.roomId !== state.currentRoomId) continue;
 
         if (ringX !== null && ringY !== null) {
             let dx = Math.sign(m.x - ringX);
@@ -819,9 +853,20 @@ export function stepMummies(state, nowMs = 0, rng = Math.random) {
 
         const res = checkMummyCollision(state, m, nowMs);
         if (res.sound) sounds.push(res.sound);
-    });
+        if (state.isGameOver || state.hasWon) break;
+    }
 
     return { sounds };
+}
+
+export function isTileWalkableForItem(state, roomId, x, y) {
+    if (x < 0 || x >= ROOM_COLS || y < 0 || y >= ROOM_ROWS) return false;
+    const grid = state.maze && state.maze[roomId];
+    if (!grid || !grid[y]) return false;
+    const tile = grid[y][x];
+    if (tile === EMPTY) return true;
+    if (tile === GATE_CLOSED && isGateOpen(state, roomId)) return true;
+    return false;
 }
 
 export function stepMagnet(state) {
@@ -830,10 +875,29 @@ export function stepMagnet(state) {
     let pulled = false;
     state.items.forEach(item => {
         if (item.roomId === state.currentRoomId && item.type !== RING) {
-            if (item.x < state.player.x) { item.x += 2; pulled = true; }
-            else if (item.x > state.player.x) { item.x -= 2; pulled = true; }
-            if (item.y < state.player.y) { item.y += 2; pulled = true; }
-            else if (item.y > state.player.y) { item.y -= 2; pulled = true; }
+            const dx = Math.sign(state.player.x - item.x);
+            const stepsX = Math.min(2, Math.abs(state.player.x - item.x));
+            for (let s = 0; s < stepsX; s++) {
+                const nx = item.x + dx;
+                if (isTileWalkableForItem(state, item.roomId, nx, item.y)) {
+                    item.x = nx;
+                    pulled = true;
+                } else {
+                    break;
+                }
+            }
+
+            const dy = Math.sign(state.player.y - item.y);
+            const stepsY = Math.min(2, Math.abs(state.player.y - item.y));
+            for (let s = 0; s < stepsY; s++) {
+                const ny = item.y + dy;
+                if (isTileWalkableForItem(state, item.roomId, item.x, ny)) {
+                    item.y = ny;
+                    pulled = true;
+                } else {
+                    break;
+                }
+            }
         }
     });
     return pulled;

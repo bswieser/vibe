@@ -31,20 +31,38 @@
         .game-info {
             display: flex;
             justify-content: space-between;
+            align-items: center;
             width: 800px;
             margin-bottom: 10px;
-            font-size: 1.5em;
+            font-size: 1.25em;
+            gap: 8px;
         }
-        #score, #waveDisplay, #landedDisplay {
+        #score, #highScoreDisplay, #waveDisplay, #landedDisplay {
             padding: 5px 10px;
             background-color: rgba(0, 50, 0, 0.5);
+            border: 1px solid rgba(0, 255, 0, 0.35);
             border-radius: 5px;
         }
-        #messageOverlay, #waveNoticeOverlay, #pauseOverlay {
+        #highScoreDisplay { color: #ffff66; }
+        .hud-btn {
+            background-color: #003300;
+            color: #00ff00;
+            border: 1px solid #00ff00;
+            padding: 5px 12px;
+            font-size: 0.72em;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background-color 0.2s, color 0.2s;
+        }
+        .hud-btn:hover {
+            background-color: #00ff00;
+            color: #000010;
+        }
+        #startOverlay, #messageOverlay, #waveNoticeOverlay, #pauseOverlay {
             position: fixed;
             left: 50%;
             transform: translate(-50%, -50%);
-            background-color: rgba(0, 20, 0, 0.88);
+            background-color: rgba(0, 20, 0, 0.9);
             color: #00ff00;
             padding: 30px;
             border-radius: 10px;
@@ -55,34 +73,85 @@
             display: none;
             box-shadow: 0 0 20px #00ff00;
         }
+        #startOverlay { top: 50%; display: block; max-width: 560px; }
+        #startOverlay h1 { margin: 0 0 12px 0; font-size: 1.3em; letter-spacing: 3px; color: #00ffff; text-shadow: 0 0 12px #00ffff; }
+        #startOverlay .start-subtitle { font-size: 0.48em; color: #b8ffb8; margin: 8px 0; line-height: 1.5; }
+        #startOverlay .start-high { font-size: 0.52em; color: #ffff66; margin: 10px 0 4px 0; }
+        #startOverlay .start-hint { font-size: 0.45em; color: #00ffaa; margin-top: 14px; }
         #messageOverlay { top: 50%; }
+        #messageOverlay .restart-hint { font-size: 0.45em; color: #aaffaa; margin-top: 10px; }
         #waveNoticeOverlay { top: 40%; font-size: 1.8em; border-color: #00dd00; box-shadow: 0 0 15px #00dd00; }
         #pauseOverlay { top: 50%; font-size: 2.5em; padding: 40px; }
-        #messageOverlay button {
+        #startOverlay button, #messageOverlay button {
             background-color: #003300;
             color: #00ff00;
             border: 1px solid #00ff00;
-            padding: 10px 20px;
-            font-size: 0.8em;
+            padding: 10px 22px;
+            font-size: 0.72em;
             border-radius: 5px;
             cursor: pointer;
-            margin-top: 20px;
+            margin-top: 16px;
             transition: background-color 0.3s, color 0.3s;
         }
-        #messageOverlay button:hover {
+        #startOverlay button:hover, #messageOverlay button:hover {
             background-color: #00ff00;
             color: #000010;
         }
         .controls-info {
-            margin-top: 15px;
+            margin-top: 12px;
             font-size: 0.9em;
             color: #aaa;
             text-align: center;
             width: 800px;
         }
-        .game-debug-controls {
+        .dev-tools-wrapper {
             margin-top: 10px;
-            color: #0f0;
+            width: 800px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        #devToolsToggle {
+            background-color: rgba(0, 40, 0, 0.7);
+            color: #77cc77;
+            border: 1px solid #006600;
+            padding: 4px 12px;
+            font-size: 0.8em;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        #devToolsToggle:hover {
+            border-color: #00ff00;
+            color: #00ff00;
+        }
+        #devToolsPanel {
+            display: none;
+            margin-top: 8px;
+            padding: 10px 16px;
+            border: 1px dashed #008800;
+            border-radius: 6px;
+            background-color: rgba(0, 30, 0, 0.65);
+            color: #00ff00;
+            font-size: 0.85em;
+            gap: 14px;
+            align-items: center;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        #devToolsPanel.open {
+            display: flex;
+        }
+        #devToolsPanel button {
+            background-color: #003300;
+            color: #00ff00;
+            border: 1px solid #00aa00;
+            padding: 4px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.9em;
+        }
+        #devToolsPanel button:hover {
+            background-color: #006600;
         }
 
         /* Debug Mode Styles */
@@ -153,22 +222,39 @@
     <div class="game-container">
         <div class="game-info">
             <div id="score">Score: 0</div>
+            <div id="highScoreDisplay">Best: 0</div>
             <div id="waveDisplay">Wave: 1</div>
             <div id="landedDisplay">Landed (L/R): 0/0</div>
+            <button id="muteButton" class="hud-btn" type="button" aria-label="Toggle Sound">🔊 Sound [M]</button>
         </div>
         <canvas id="gameCanvas" width="800" height="600"></canvas>
         <div class="controls-info">
-            Controls: Left/Right Arrows = Rotate Turret | Space/Up Arrow = Fire | Click = Aim &amp; Fire | 'D' = Debug | 'J' = Spawn Jet | '`' or 'P' = Pause
+            Controls: Left/Right Arrows = Rotate Turret | Space/Up Arrow = Fire | Click = Aim &amp; Fire | 'P' or '`' = Pause | 'M' = Mute
         </div>
-        <div class="game-debug-controls">
-            <label for="simpleDrawCheckbox">Simple Draw (Rectangles): </label>
-            <input type="checkbox" id="simpleDrawCheckbox">
+        <div class="dev-tools-wrapper">
+            <button id="devToolsToggle" type="button" aria-expanded="false">Dev Tools ▾</button>
+            <div id="devToolsPanel">
+                <button id="spawnJetBtn" type="button">Spawn Jet [J]</button>
+                <button id="openDebugBtn" type="button">Asset Debugger [D]</button>
+                <label for="simpleDrawCheckbox">
+                    <input type="checkbox" id="simpleDrawCheckbox"> Simple Draw (Rectangles)
+                </label>
+            </div>
         </div>
+    </div>
+
+    <div id="startOverlay">
+        <h1>VECTOR SABOTAGE</h1>
+        <p class="start-subtitle">Defend your turret against waves of helicopters, paratroopers, and jet bombers.<br>Shoot paratroopers in midair — once landed, they cannot be shot!</p>
+        <p class="start-high" id="startHighScoreText">Best Score: 0</p>
+        <button id="startButton" type="button">Start Defense</button>
+        <p class="start-hint">Click or Press Space / Enter to Start</p>
     </div>
 
     <div id="messageOverlay">
         <p id="messageText">Game Over!</p>
-        <button id="restartButton">Restart Game</button>
+        <button id="restartButton" type="button">Restart Game</button>
+        <p class="restart-hint">Press Enter or Space to Restart</p>
     </div>
     <div id="waveNoticeOverlay">
         <p id="waveNoticeText"></p>
@@ -208,8 +294,17 @@
         const gameContainer = document.querySelector('.game-container');
 
         const scoreDisplay = document.getElementById('score');
+        const highScoreDisplay = document.getElementById('highScoreDisplay');
         const waveDisplay = document.getElementById('waveDisplay');
         const landedDisplay = document.getElementById('landedDisplay');
+        const muteButton = document.getElementById('muteButton');
+        const devToolsToggle = document.getElementById('devToolsToggle');
+        const devToolsPanel = document.getElementById('devToolsPanel');
+        const spawnJetBtn = document.getElementById('spawnJetBtn');
+        const openDebugBtn = document.getElementById('openDebugBtn');
+        const startOverlay = document.getElementById('startOverlay');
+        const startButton = document.getElementById('startButton');
+        const startHighScoreText = document.getElementById('startHighScoreText');
         const gameOverMessageOverlay = document.getElementById('messageOverlay');
         const gameOverMessageText = document.getElementById('messageText');
         const restartButton = document.getElementById('restartButton');
@@ -226,9 +321,214 @@
         const copyDebugDataBtn = document.getElementById('copyDebugDataBtn');
         const exitDebugModeBtn = document.getElementById('exitDebugMode');
 
-        const engine = new SabotageEngine({ canvasWidth: CANVAS_WIDTH, canvasHeight: CANVAS_HEIGHT });
-        window.__sabotageEngine = engine;
+        const HIGH_SCORE_KEY = 'vector_sabotage_high_score_v1';
+        function loadHighScore() {
+            try {
+                return Math.max(0, parseInt(localStorage.getItem(HIGH_SCORE_KEY) || '0', 10) || 0);
+            } catch {
+                return 0;
+            }
+        }
+        function saveHighScore(val) {
+            try {
+                localStorage.setItem(HIGH_SCORE_KEY, String(val));
+            } catch {}
+        }
 
+        // Self-contained procedural Web Audio API retro SFX synthesizer (headless-safe)
+        class RetroSFX {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+                this.noiseBuffer = null;
+            }
+
+            _ensureContext() {
+                if (this.muted) return null;
+                try {
+                    if (!this.ctx) {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (!AudioCtx) return null;
+                        this.ctx = new AudioCtx();
+                    }
+                    if (this.ctx.state === 'suspended') {
+                        const p = this.ctx.resume();
+                        if (p && typeof p.catch === 'function') p.catch(() => {});
+                    }
+                    return this.ctx;
+                } catch {
+                    return null;
+                }
+            }
+
+            _getNoiseBuffer(ac) {
+                if (this.noiseBuffer && this.noiseBuffer.sampleRate === ac.sampleRate) {
+                    return this.noiseBuffer;
+                }
+                const length = Math.floor(ac.sampleRate * 1.0);
+                const buffer = ac.createBuffer(1, length, ac.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+                this.noiseBuffer = buffer;
+                return buffer;
+            }
+
+            unlock() {
+                this._ensureContext();
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                return this.muted;
+            }
+
+            play(eventName) {
+                if (this.muted) return;
+                try {
+                    const ac = this._ensureContext();
+                    if (!ac) return;
+                    const now = ac.currentTime;
+
+                    if (eventName === 'cannon_fire') {
+                        const osc = ac.createOscillator();
+                        const gain = ac.createGain();
+                        osc.type = 'square';
+                        osc.frequency.setValueAtTime(520, now);
+                        osc.frequency.exponentialRampToValueAtTime(110, now + 0.08);
+                        gain.gain.setValueAtTime(0.14, now);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+                        osc.connect(gain);
+                        gain.connect(ac.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.09);
+                    } else if (eventName === 'helicopter_explosion' || eventName === 'plane_explosion' || eventName === 'bomb_explosion') {
+                        const dur = eventName === 'bomb_explosion' ? 0.16 : 0.32;
+                        const src = ac.createBufferSource();
+                        src.buffer = this._getNoiseBuffer(ac);
+                        const filter = ac.createBiquadFilter();
+                        filter.type = 'lowpass';
+                        filter.frequency.setValueAtTime(eventName === 'plane_explosion' ? 1400 : 950, now);
+                        filter.frequency.exponentialRampToValueAtTime(120, now + dur);
+                        const gain = ac.createGain();
+                        gain.gain.setValueAtTime(0.22, now);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+                        src.connect(filter);
+                        filter.connect(gain);
+                        gain.connect(ac.destination);
+                        src.start(now);
+                        src.stop(now + dur);
+                    } else if (eventName === 'parachute_pop') {
+                        const osc = ac.createOscillator();
+                        const gain = ac.createGain();
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(760, now);
+                        osc.frequency.exponentialRampToValueAtTime(220, now + 0.07);
+                        gain.gain.setValueAtTime(0.16, now);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+                        osc.connect(gain);
+                        gain.connect(ac.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.08);
+                    } else if (eventName === 'paratrooper_hit') {
+                        const osc = ac.createOscillator();
+                        const gain = ac.createGain();
+                        osc.type = 'sawtooth';
+                        osc.frequency.setValueAtTime(360, now);
+                        osc.frequency.exponentialRampToValueAtTime(95, now + 0.11);
+                        gain.gain.setValueAtTime(0.13, now);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+                        osc.connect(gain);
+                        gain.connect(ac.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.12);
+                    } else if (eventName === 'ground_splat') {
+                        const src = ac.createBufferSource();
+                        src.buffer = this._getNoiseBuffer(ac);
+                        const filter = ac.createBiquadFilter();
+                        filter.type = 'bandpass';
+                        filter.frequency.setValueAtTime(420, now);
+                        filter.Q.value = 1.8;
+                        const gain = ac.createGain();
+                        gain.gain.setValueAtTime(0.16, now);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+                        src.connect(filter);
+                        filter.connect(gain);
+                        gain.connect(ac.destination);
+                        src.start(now);
+                        src.stop(now + 0.14);
+                    } else if (eventName === 'jet_bomb_whistle') {
+                        const osc = ac.createOscillator();
+                        const gain = ac.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(1150, now);
+                        osc.frequency.exponentialRampToValueAtTime(320, now + 0.42);
+                        gain.gain.setValueAtTime(0.1, now);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
+                        osc.connect(gain);
+                        gain.connect(ac.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.45);
+                    } else if (eventName === 'mushroom_cloud' || eventName === 'turret_shatter') {
+                        const dur = eventName === 'mushroom_cloud' ? 0.85 : 0.5;
+                        const src = ac.createBufferSource();
+                        src.buffer = this._getNoiseBuffer(ac);
+                        const filter = ac.createBiquadFilter();
+                        filter.type = 'lowpass';
+                        filter.frequency.setValueAtTime(eventName === 'mushroom_cloud' ? 600 : 1200, now);
+                        filter.frequency.exponentialRampToValueAtTime(55, now + dur);
+                        const gain = ac.createGain();
+                        gain.gain.setValueAtTime(0.3, now);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+                        src.connect(filter);
+                        filter.connect(gain);
+                        gain.connect(ac.destination);
+                        src.start(now);
+                        src.stop(now + dur);
+
+                        const sub = ac.createOscillator();
+                        const subGain = ac.createGain();
+                        sub.type = 'sawtooth';
+                        sub.frequency.setValueAtTime(140, now);
+                        sub.frequency.exponentialRampToValueAtTime(32, now + dur);
+                        subGain.gain.setValueAtTime(0.18, now);
+                        subGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+                        sub.connect(subGain);
+                        subGain.connect(ac.destination);
+                        sub.start(now);
+                        sub.stop(now + dur);
+                    } else if (eventName === 'wave_clear') {
+                        const notes = [440, 554.37, 659.25, 880];
+                        notes.forEach((freq, idx) => {
+                            const osc = ac.createOscillator();
+                            const gain = ac.createGain();
+                            const t = now + idx * 0.08;
+                            osc.type = 'square';
+                            osc.frequency.setValueAtTime(freq, t);
+                            gain.gain.setValueAtTime(0.1, t);
+                            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+                            osc.connect(gain);
+                            gain.connect(ac.destination);
+                            osc.start(t);
+                            osc.stop(t + 0.13);
+                        });
+                    }
+                } catch {
+                    // Safely ignore audio restrictions in headless/locked browsers
+                }
+            }
+        }
+
+        const sfx = new RetroSFX();
+        const engine = new SabotageEngine({
+            canvasWidth: CANVAS_WIDTH,
+            canvasHeight: CANVAS_HEIGHT,
+            onEvent: (eventName) => sfx.play(eventName)
+        });
+        window.__sabotageEngine = engine;
+        window.__sabotageSfx = sfx;
+
+        let highScore = loadHighScore();
+        let waitingForStart = true;
         let simpleDrawMode = false;
         let debugModeActive = false;
         let debugAnimationActive = false;
@@ -242,6 +542,7 @@
             ArrowUp: false,
             KeyD: false,
             KeyJ: false,
+            KeyM: false,
             Backquote: false,
             KeyP: false
         };
@@ -563,21 +864,30 @@
         }
 
         function syncOverlaysAndHUD() {
+            if (engine.score > highScore) {
+                highScore = engine.score;
+                saveHighScore(highScore);
+            }
             scoreDisplay.textContent = `Score: ${engine.score}`;
+            highScoreDisplay.textContent = `Best: ${highScore}`;
+            startHighScoreText.textContent = `Best Score: ${highScore}`;
             waveDisplay.textContent = `Wave: ${engine.wave}`;
             landedDisplay.textContent = `Landed (L/R): ${engine.landedCounts.left}/${engine.landedCounts.right}`;
+            muteButton.textContent = sfx.muted ? '🔇 Muted [M]' : '🔊 Sound [M]';
 
-            if (engine.waveNoticeActive && !engine.gameOver) {
+            startOverlay.style.display = (waitingForStart && !debugModeActive) ? 'block' : 'none';
+
+            if (!waitingForStart && engine.waveNoticeActive && !engine.gameOver) {
                 waveNoticeText.textContent = `Wave ${engine.wave + 1} Incoming!`;
                 waveNoticeOverlay.style.display = 'block';
             } else {
                 waveNoticeOverlay.style.display = 'none';
             }
 
-            pauseOverlay.style.display = (engine.gamePaused && !debugModeActive && !engine.gameOver) ? 'block' : 'none';
+            pauseOverlay.style.display = (!waitingForStart && engine.gamePaused && !debugModeActive && !engine.gameOver) ? 'block' : 'none';
 
-            if (engine.gameOver) {
-                gameOverMessageText.innerHTML = `${engine.gameOverReason}<br>Final Score: ${engine.score}<br>Wave Reached: ${engine.wave}`;
+            if (!waitingForStart && engine.gameOver) {
+                gameOverMessageText.innerHTML = `${engine.gameOverReason}<br>Final Score: ${engine.score} | Best: ${highScore}<br>Wave Reached: ${engine.wave}`;
                 gameOverMessageOverlay.style.display = 'block';
             } else {
                 gameOverMessageOverlay.style.display = 'none';
@@ -930,6 +1240,7 @@
             debugModeActive = !debugModeActive;
             if (debugModeActive) {
                 gameContainer.style.display = 'none';
+                startOverlay.style.display = 'none';
                 pauseOverlay.style.display = 'none';
                 setupDebugUI();
                 debugOverlay.style.display = 'block';
@@ -964,6 +1275,12 @@
                 return;
             }
 
+            if (waitingForStart) {
+                drawObjects();
+                syncOverlaysAndHUD();
+                return;
+            }
+
             engine.step(keys);
             drawObjects();
             syncOverlaysAndHUD();
@@ -973,11 +1290,26 @@
             }
         }
 
+        function showReadyScreen() {
+            if (animationFrameId) {
+                cancelAnimationFrame(animationFrameId);
+                animationFrameId = null;
+            }
+            waitingForStart = true;
+            engine.reset();
+            engine.gameRunning = false;
+            drawObjects();
+            syncOverlaysAndHUD();
+        }
+
         function initGame() {
             if (animationFrameId) {
                 cancelAnimationFrame(animationFrameId);
                 animationFrameId = null;
             }
+            sfx.unlock();
+            waitingForStart = false;
+            for (const k in keys) keys[k] = false;
             engine.reset();
             drawObjects();
             syncOverlaysAndHUD();
@@ -986,7 +1318,40 @@
             }
         }
 
+        function isEditableTarget(target) {
+            if (!target) return false;
+            const tag = target.tagName;
+            return tag === 'TEXTAREA' || tag === 'INPUT' || target.isContentEditable;
+        }
+
         window.addEventListener('keydown', e => {
+            if (isEditableTarget(e.target)) return;
+
+            if (e.code === 'KeyM') {
+                if (!keys.KeyM) {
+                    sfx.toggleMute();
+                    syncOverlaysAndHUD();
+                }
+                keys.KeyM = true;
+                return;
+            }
+
+            if (waitingForStart && !debugModeActive) {
+                if (e.code === 'Space' || e.code === 'Enter') {
+                    e.preventDefault();
+                    initGame();
+                }
+                return;
+            }
+
+            if (engine.gameOver && !debugModeActive) {
+                if (e.code === 'Enter' || e.code === 'Space') {
+                    e.preventDefault();
+                    initGame();
+                }
+                return;
+            }
+
             if (e.code === 'Backquote' || e.code === 'KeyP') {
                 if (!debugModeActive && !keys[e.code]) {
                     engine.togglePause();
@@ -1027,19 +1392,45 @@
             for (const k in keys) keys[k] = false;
         });
 
+        startButton.addEventListener('click', initGame);
+        startOverlay.addEventListener('click', e => {
+            if (e.target === startOverlay || e.target.tagName !== 'BUTTON') {
+                initGame();
+            }
+        });
         restartButton.addEventListener('click', initGame);
+        muteButton.addEventListener('click', () => {
+            sfx.toggleMute();
+            syncOverlaysAndHUD();
+        });
+        devToolsToggle.addEventListener('click', () => {
+            const isOpen = devToolsPanel.classList.toggle('open');
+            devToolsToggle.setAttribute('aria-expanded', String(isOpen));
+            devToolsToggle.textContent = isOpen ? 'Dev Tools ▴' : 'Dev Tools ▾';
+        });
+        spawnJetBtn.addEventListener('click', () => {
+            if (!waitingForStart && !debugModeActive) engine.spawnPlane();
+        });
+        openDebugBtn.addEventListener('click', () => {
+            if (!debugModeActive) toggleDebugMode();
+        });
         simpleDrawCheckbox.addEventListener('change', e => {
             simpleDrawMode = e.target.checked;
         });
         canvas.addEventListener('click', e => {
             if (debugModeActive) return;
+            if (waitingForStart) {
+                initGame();
+                return;
+            }
+            sfx.unlock();
             const rect = canvas.getBoundingClientRect();
             const scaleX = canvas.width / rect.width;
             const scaleY = canvas.height / rect.height;
             engine.aimAndShootAt((e.clientX - rect.left) * scaleX, (e.clientY - rect.top) * scaleY);
         });
 
-        initGame();
+        showReadyScreen();
     </script>
 </body>
 </html>

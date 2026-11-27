@@ -271,6 +271,10 @@
                     <button id="add-animation-frame" class="control-button full-width">Add Current SVG Frame</button>
                 </div>
                 <div class="row">
+                    <button id="delete-selected-frame" class="control-button">Delete Selected</button>
+                    <button id="clear-film-strip" class="control-button">Clear Strip</button>
+                </div>
+                <div class="row">
                     <input type="file" id="import-anim" accept=".json" class="hidden">
                     <label for="import-anim" class="file-label">Load JSON</label>
                     <button id="export-anim" class="control-button">Save JSON</button>
@@ -321,6 +325,7 @@
             tailRotorAngle: 0,
             playingRotors: true,
             frames: [],
+            selectedFrameIdx: -1,
             playbackIdx: 0,
             playingMain2D: false,
             main2DIdx: 0,
@@ -442,7 +447,7 @@
             container.innerHTML = '';
             state.frames.forEach((f, idx) => {
                 const div = document.createElement('div');
-                div.className = 'film-strip-frame';
+                div.className = 'film-strip-frame' + (idx === state.selectedFrameIdx ? ' selected' : '');
                 div.innerHTML = `<span>#${idx + 1}</span>`;
                 const c = document.createElement('canvas');
                 c.width = 96;
@@ -450,6 +455,7 @@
                 div.appendChild(c);
                 renderSvgToCanvas(f.svgString, c.getContext('2d'), 96, 96);
                 div.addEventListener('click', () => {
+                    state.selectedFrameIdx = idx;
                     svgOutput.value = f.svgString;
                     renderSvgToCanvas(f.svgString, ctxSvg, svgCanvas.width, svgCanvas.height);
                     document.querySelectorAll('.film-strip-frame.selected').forEach(el => el.classList.remove('selected'));
@@ -527,8 +533,51 @@
         document.getElementById('add-animation-frame').addEventListener('click', () => {
             const svgString = svgOutput.value || captureCurrentSVG();
             state.frames.push({ id: `frame-${Date.now()}-${state.frames.length}`, svgString });
+            state.selectedFrameIdx = state.frames.length - 1;
             renderFilmStrip();
             showStatus(`Added frame #${state.frames.length}`);
+        });
+
+        document.getElementById('delete-selected-frame').addEventListener('click', () => {
+            if (state.frames.length === 0) {
+                showStatus('No frames to delete.');
+                return;
+            }
+            const idx = (state.selectedFrameIdx >= 0 && state.selectedFrameIdx < state.frames.length)
+                ? state.selectedFrameIdx
+                : state.frames.length - 1;
+            state.frames.splice(idx, 1);
+            if (state.frames.length === 0) {
+                state.selectedFrameIdx = -1;
+                state.playbackIdx = 0;
+                state.main2DIdx = 0;
+                state.playingMain2D = false;
+                document.getElementById('toggle-main-2d-animation').textContent = 'Play Strip in 2D View';
+            } else {
+                state.selectedFrameIdx = Math.min(idx, state.frames.length - 1);
+                state.playbackIdx = state.playbackIdx % state.frames.length;
+                state.main2DIdx = state.main2DIdx % state.frames.length;
+                const active = state.frames[state.selectedFrameIdx];
+                svgOutput.value = active.svgString;
+                renderSvgToCanvas(active.svgString, ctxSvg, svgCanvas.width, svgCanvas.height);
+            }
+            renderFilmStrip();
+            showStatus(`Deleted frame #${idx + 1} (${state.frames.length} left)`);
+        });
+
+        document.getElementById('clear-film-strip').addEventListener('click', () => {
+            if (state.frames.length === 0) {
+                showStatus('Film strip is already empty.');
+                return;
+            }
+            state.frames = [];
+            state.selectedFrameIdx = -1;
+            state.playbackIdx = 0;
+            state.main2DIdx = 0;
+            state.playingMain2D = false;
+            document.getElementById('toggle-main-2d-animation').textContent = 'Play Strip in 2D View';
+            renderFilmStrip();
+            showStatus('Cleared film strip');
         });
 
         document.getElementById('toggle-main-2d-animation').addEventListener('click', (e) => {
@@ -556,6 +605,7 @@
                     const parsed = JSON.parse(ev.target.result);
                     if (Array.isArray(parsed) && parsed.every(f => typeof f.svgString === 'string')) {
                         state.frames = parsed;
+                        state.selectedFrameIdx = parsed.length > 0 ? 0 : -1;
                         state.playbackIdx = 0;
                         renderFilmStrip();
                         showStatus(`Loaded ${parsed.length} frames`);
@@ -579,10 +629,24 @@
             else if (e.key === 'ArrowDown') state.pitch -= STEP;
         });
 
+        const FIXED_DT = 1000 / 60;
+        let lastLoopTime = null;
+        let rotorAccumulator = 0;
+
         function loop(now) {
+            if (lastLoopTime === null) lastLoopTime = now;
+            const dt = Math.min(100, Math.max(0, now - lastLoopTime));
+            lastLoopTime = now;
+
             if (state.playingRotors) {
-                state.mainRotorAngle += 0.14;
-                state.tailRotorAngle += 0.28;
+                rotorAccumulator += dt;
+                while (rotorAccumulator >= FIXED_DT) {
+                    state.mainRotorAngle += 0.14;
+                    state.tailRotorAngle += 0.28;
+                    rotorAccumulator -= FIXED_DT;
+                }
+            } else {
+                rotorAccumulator = 0;
             }
             draw3DView();
 

@@ -153,6 +153,197 @@ await runBrowserSmoke('/Bernio/index.html', async ({ cdp }) => {
     assert.equal(svgRoundTrip.hasSvgTag, true);
     assert.ok(svgRoundTrip.shapeCount > 0);
     assert.ok(svgRoundTrip.lineCount > 0);
+
+    // 10. Regression: Resized group preserves scale on drag AND connected line stays snapped to grouped child
+    await cdp.eval('window.bernioApp.clearCanvas()');
+    const groupScaleAndConn = await cdp.eval(`(() => {
+        const idA = window.bernioApp.createShape('rect', 60, 60, 100, 60, 'A');
+        const idB = window.bernioApp.createShape('rect', 60, 180, 100, 60, 'B');
+        const idExt = window.bernioApp.createShape('rect', 340, 100, 100, 60, 'Ext');
+
+        // Draw a line connecting A (will be grouped) -> Ext (external)
+        document.getElementById('lineTool').click();
+        const svg = document.getElementById('svgCanvas');
+        const container = document.getElementById('svgCanvasContainer');
+        const rect = svg.getBoundingClientRect();
+        const mk = (type, x, y) => new PointerEvent(type, {
+            bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse',
+            button: 0, buttons: type === 'pointerup' ? 0 : 1,
+            clientX: rect.left + x, clientY: rect.top + y
+        });
+        const aEl = document.getElementById(idA);
+        aEl.dispatchEvent(mk('pointerdown', 110, 90));
+        container.dispatchEvent(mk('pointermove', 380, 130));
+        document.dispatchEvent(mk('pointerup', 380, 130));
+
+        // Group A and B
+        window.bernioApp.selectById(idA, false);
+        window.bernioApp.selectById(idB, true);
+        window.bernioApp.groupSelectedElements();
+
+        const stGroup = window.bernioApp.getState();
+        const groupObj = stGroup.shapes.find((s) => s.type === 'group');
+        const groupEl = document.getElementById(groupObj.id);
+        const lineId = stGroup.lines[0].id;
+        const lineEl = document.getElementById(lineId);
+
+        // Resize the group via its SE handle
+        const seHandle = groupEl.querySelector('.resize-handle[data-handle-type="se"]');
+        const seBox = seHandle.getBoundingClientRect();
+        seHandle.dispatchEvent(new PointerEvent('pointerdown', {
+            bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse',
+            button: 0, buttons: 1, clientX: seBox.left + 4, clientY: seBox.top + 4
+        }));
+        container.dispatchEvent(new PointerEvent('pointermove', {
+            bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse',
+            button: 0, buttons: 1, clientX: seBox.left + 64, clientY: seBox.top + 44
+        }));
+        document.dispatchEvent(new PointerEvent('pointerup', {
+            bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse',
+            button: 0, buttons: 0, clientX: seBox.left + 64, clientY: seBox.top + 44
+        }));
+
+        const mAfterResize = groupEl.transform.baseVal.consolidate().matrix;
+        const scaleAfterResize = { a: mAfterResize.a, d: mAfterResize.d };
+        const x1BeforeDrag = parseFloat(lineEl.getAttribute('x1'));
+        const y1BeforeDrag = parseFloat(lineEl.getAttribute('y1'));
+
+        // Now drag the resized group by (+50, +30)
+        const gBox = groupEl.getBoundingClientRect();
+        const dragStartX = gBox.left + gBox.width * 0.5;
+        const dragStartY = gBox.top + gBox.height * 0.5;
+        groupEl.dispatchEvent(new PointerEvent('pointerdown', {
+            bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse',
+            button: 0, buttons: 1, clientX: dragStartX, clientY: dragStartY
+        }));
+        container.dispatchEvent(new PointerEvent('pointermove', {
+            bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse',
+            button: 0, buttons: 1, clientX: dragStartX + 50, clientY: dragStartY + 30
+        }));
+        document.dispatchEvent(new PointerEvent('pointerup', {
+            bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse',
+            button: 0, buttons: 0, clientX: dragStartX + 50, clientY: dragStartY + 30
+        }));
+
+        const mAfterDrag = groupEl.transform.baseVal.consolidate().matrix;
+        const x1AfterDrag = parseFloat(lineEl.getAttribute('x1'));
+        const y1AfterDrag = parseFloat(lineEl.getAttribute('y1'));
+
+        return {
+            scaleAfterResize,
+            scaleAfterDrag: { a: mAfterDrag.a, d: mAfterDrag.d },
+            lineDeltaX: x1AfterDrag - x1BeforeDrag,
+            lineDeltaY: y1AfterDrag - y1BeforeDrag
+        };
+    })()`);
+    assert.ok(groupScaleAndConn.scaleAfterResize.a > 1.2, `Expected resized group scaleX > 1.2, got ${groupScaleAndConn.scaleAfterResize.a}`);
+    assert.ok(
+        Math.abs(groupScaleAndConn.scaleAfterDrag.a - groupScaleAndConn.scaleAfterResize.a) < 1e-3,
+        `Dragging resized group reset scaleX: ${groupScaleAndConn.scaleAfterResize.a} -> ${groupScaleAndConn.scaleAfterDrag.a}`
+    );
+    assert.ok(
+        Math.abs(groupScaleAndConn.scaleAfterDrag.d - groupScaleAndConn.scaleAfterResize.d) < 1e-3,
+        `Dragging resized group reset scaleY: ${groupScaleAndConn.scaleAfterResize.d} -> ${groupScaleAndConn.scaleAfterDrag.d}`
+    );
+    assert.ok(
+        Math.abs(groupScaleAndConn.lineDeltaX - 50) < 2 && Math.abs(groupScaleAndConn.lineDeltaY - 30) < 2,
+        `Connected line did not track grouped child during drag: delta=(${groupScaleAndConn.lineDeltaX}, ${groupScaleAndConn.lineDeltaY})`
+    );
+
+    // 11. Regression: Curved <path class="line connectable"> drag + JSON round-trip
+    const pathRoundTrip = await cdp.eval(`(() => {
+        window.bernioApp.loadExample('aiAgentFlow');
+        const pathEl = document.getElementById('path_agent_loop');
+        const origD = pathEl.getAttribute('d');
+        window.bernioApp.selectById('path_agent_loop', false);
+        const centerHandle = document.querySelector('.line-center-handle[data-parent-id="path_agent_loop"]');
+        const hBox = centerHandle.getBoundingClientRect();
+        const container = document.getElementById('svgCanvasContainer');
+        centerHandle.dispatchEvent(new PointerEvent('pointerdown', {
+            bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse',
+            button: 0, buttons: 1, clientX: hBox.left + 4, clientY: hBox.top + 4
+        }));
+        container.dispatchEvent(new PointerEvent('pointermove', {
+            bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse',
+            button: 0, buttons: 1, clientX: hBox.left + 34, clientY: hBox.top + 24
+        }));
+        document.dispatchEvent(new PointerEvent('pointerup', {
+            bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse',
+            button: 0, buttons: 0, clientX: hBox.left + 34, clientY: hBox.top + 24
+        }));
+        const hasDeadX1 = pathEl.hasAttribute('x1');
+        const transformAfterDrag = pathEl.getAttribute('transform') || '';
+
+        const exported = window.bernioApp.exportJSONData();
+        window.bernioApp.clearCanvas();
+        const ok = window.bernioApp.importJSONData(exported);
+        const restoredPath = document.getElementById('path_agent_loop');
+        return {
+            ok,
+            hasDeadX1,
+            transformAfterDrag,
+            restoredTag: restoredPath?.tagName?.toLowerCase(),
+            restoredD: restoredPath?.getAttribute('d'),
+            origD
+        };
+    })()`);
+    assert.equal(pathRoundTrip.ok, true);
+    assert.equal(pathRoundTrip.hasDeadX1, false, '<path> drag should not write dead x1 attribute');
+    assert.ok(pathRoundTrip.transformAfterDrag.includes('translate'), `Expected transform translate on dragged <path>, got: ${pathRoundTrip.transformAfterDrag}`);
+    assert.equal(pathRoundTrip.restoredTag, 'path', 'JSON round-trip must preserve <path> connector tag');
+    assert.equal(pathRoundTrip.restoredD, pathRoundTrip.origD, 'JSON round-trip must preserve <path d="...">');
+
+    // 12. Regression: Duplicate (Ctrl+D), Copy/Paste, Arrow start/both, Clear Canvas button, & Autosave
+    const uxChecks = await cdp.eval(`(() => {
+        window.bernioApp.clearCanvas();
+        const s1 = window.bernioApp.createShape('rect', 100, 100, 80, 50, 'Orig');
+        window.bernioApp.selectById(s1, false);
+
+        // Trigger Ctrl+D keyboard shortcut
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', ctrlKey: true, bubbles: true }));
+        const afterDupCount = window.bernioApp.getState().shapeCount;
+
+        // Trigger Ctrl+C then Ctrl+V
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, bubbles: true }));
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', ctrlKey: true, bubbles: true }));
+        const afterPasteCount = window.bernioApp.getState().shapeCount;
+
+        // Verify autosave populated localStorage
+        const autosavePresent = Boolean(window.localStorage.getItem('bernio_autosave_v1'));
+
+        // Verify arrow styles start & both exist and PNG export button exists
+        const arrowOptions = Array.from(document.getElementById('arrowStyle').options).map((o) => o.value);
+        const hasStartMarker = Boolean(document.getElementById('arrowhead-start'));
+        const hasPngBtn = Boolean(document.getElementById('exportPNG'));
+
+        // Verify visible Clear Canvas button with confirmation modal
+        document.getElementById('clearCanvas').click();
+        const modalVisible = !document.getElementById('confirmationModal').classList.contains('hidden');
+        document.getElementById('modalConfirmBtn').click();
+        const afterClearCount = window.bernioApp.getState().shapeCount;
+        const autosaveCleared = window.localStorage.getItem('bernio_autosave_v1') === null;
+
+        return {
+            afterDupCount,
+            afterPasteCount,
+            autosavePresent,
+            arrowOptions,
+            hasStartMarker,
+            hasPngBtn,
+            modalVisible,
+            afterClearCount,
+            autosaveCleared
+        };
+    })()`);
+    assert.equal(uxChecks.afterDupCount, 2, 'Ctrl+D should duplicate selected shape');
+    assert.equal(uxChecks.afterPasteCount, 3, 'Ctrl+C/V should copy & paste selected shape');
+    assert.equal(uxChecks.autosavePresent, true, 'Autosave should write bernio_autosave_v1');
+    assert.ok(uxChecks.arrowOptions.includes('start') && uxChecks.arrowOptions.includes('both'), 'Arrow style must include start and both');
+    assert.equal(uxChecks.hasStartMarker, true, 'SVG <defs> must include #arrowhead-start');
+    assert.equal(uxChecks.hasPngBtn, true, 'Toolbar/Footer must include #exportPNG button');
+    assert.equal(uxChecks.modalVisible, true, 'Clear Canvas button should show confirmation modal');
+    assert.equal(uxChecks.afterClearCount, 0, 'Confirming Clear Canvas should empty canvas');
+    assert.equal(uxChecks.autosaveCleared, true, 'Clearing canvas should clear autosave draft');
 });
 
 console.log('Bernio browser smoke test PASSED (0 JS/CDP console errors).');

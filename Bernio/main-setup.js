@@ -10,9 +10,17 @@ import {
     formatSVG,
     showConfirmationModal,
     getGlobalBBox,
-    rgbToHex
+    rgbToHex,
+    formatTransformWithTranslation
 } from './utils.js';
-import { saveState, undo, redo, updateUndoRedoButtons as updateHistoryButtons } from './history.js';
+import {
+    saveState,
+    undo,
+    redo,
+    updateUndoRedoButtons as updateHistoryButtons,
+    registerOnSaveCallback,
+    historyManager
+} from './history.js';
 import { setTool } from './tools.js';
 import {
     createShape,
@@ -37,6 +45,7 @@ import {
     applyLineStyle,
     applyArrowStyle,
     updateLineConnections,
+    getLineGeometryPoints,
     getClosestPointOnShape as getClosestPointOnShapeForLine
 } from './lines.js';
 import { diagramExamplesData } from './diagram-examples.js';
@@ -253,7 +262,12 @@ export function toggleSelectionInternal(elementToSelect) {
                 else DOM.lineStyleCtrl.value = 'solid';
             }
             if (DOM.arrowStyleCtrl) {
-                DOM.arrowStyleCtrl.value = actualElementToSelect.hasAttribute('marker-end') ? 'end' : 'none';
+                const hasStart = actualElementToSelect.hasAttribute('marker-start');
+                const hasEnd = actualElementToSelect.hasAttribute('marker-end');
+                if (hasStart && hasEnd) DOM.arrowStyleCtrl.value = 'both';
+                else if (hasStart) DOM.arrowStyleCtrl.value = 'start';
+                else if (hasEnd) DOM.arrowStyleCtrl.value = 'end';
+                else DOM.arrowStyleCtrl.value = 'none';
             }
         } else if (
             actualElementToSelect.classList.contains('shape') &&
@@ -272,6 +286,46 @@ export function toggleSelectionInternal(elementToSelect) {
     AppState.setSelectedElementsState(currentSelection);
     updateInspector();
     updateTextControlsForSelected();
+}
+
+const AUTOSAVE_KEY = 'bernio_autosave_v1';
+
+function setAutosaveIndicator(text) {
+    if (DOM.autosaveStatus) {
+        DOM.autosaveStatus.textContent = text || '';
+    }
+}
+
+function clearAutosaveDraft() {
+    try {
+        window.localStorage.removeItem(AUTOSAVE_KEY);
+    } catch {
+        // Ignore storage errors (private mode / quota / disabled)
+    }
+    setAutosaveIndicator('');
+}
+
+function saveAutosaveDraft() {
+    if (!DOM.svgCanvas) return;
+    if (AppState.shapes.length === 0 && AppState.lines.length === 0) {
+        clearAutosaveDraft();
+        return;
+    }
+    try {
+        const data = importExport.buildExportJSONData(
+            AppState,
+            DOM.svgCanvas.getAttribute('width'),
+            DOM.svgCanvas.getAttribute('height')
+        );
+        data.savedAt = Date.now();
+        window.localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(data));
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        setAutosaveIndicator(`Saved ${hh}:${mm}`);
+    } catch {
+        // Ignore storage quota / access errors
+    }
 }
 
 export function clearCanvasAndStateInternal(saveHistory = true) {
@@ -293,7 +347,10 @@ export function clearCanvasAndStateInternal(saveHistory = true) {
     AppState.setShapesState([]);
     AppState.setLinesState([]);
     clearSelectionsInternal();
-    if (saveHistory) saveState('clear canvas');
+    if (saveHistory) {
+        clearAutosaveDraft();
+        saveState('clear canvas');
+    }
     updateHistoryButtons();
 }
 
@@ -373,15 +430,12 @@ function showTextEditor(elementData, boundingBoxElement) {
             overlayY = screenPoint.y - overlayHeight / 2;
         } else {
             const lineElement = elementData.element;
-            const x1 = parseFloat(lineElement.getAttribute('x1') || 0);
-            const y1 = parseFloat(lineElement.getAttribute('y1') || 0);
-            const x2 = parseFloat(lineElement.getAttribute('x2') || 0);
-            const y2 = parseFloat(lineElement.getAttribute('y2') || 0);
+            const { start, end, mid } = getLineGeometryPoints(lineElement);
             const midSvgPoint = DOM.svgCanvas.createSVGPoint();
-            midSvgPoint.x = (x1 + x2) / 2;
-            midSvgPoint.y = (y1 + y2) / 2;
+            midSvgPoint.x = mid.x;
+            midSvgPoint.y = mid.y;
             const screenMidPoint = midSvgPoint.matrixTransform(CTM);
-            overlayWidth = Math.max(120, Math.abs(x2 - x1) * AppState.currentZoom * 0.5);
+            overlayWidth = Math.max(120, Math.abs(end.x - start.x) * AppState.currentZoom * 0.5);
             overlayHeight = 72;
             overlayX = screenMidPoint.x - overlayWidth / 2;
             overlayY = screenMidPoint.y - overlayHeight / 2 - 20;
@@ -480,6 +534,26 @@ function removeElementDataInternal(elementToRemove) {
             });
         } else if (shapeData.type === 'group') {
             shapeData.children.forEach((childId) => {
+                // Remove external connector lines attached to this grouped child
+                const attachedLines = AppState.lines.filter(
+                    (l) => l.startShapeId === childId || l.endShapeId === childId
+                );
+                attachedLines.forEach((lineDataToRemove) => {
+                    const idx = AppState.lines.indexOf(lineDataToRemove);
+                    if (idx > -1) AppState.lines.splice(idx, 1);
+                    const handleParent = lineDataToRemove.element?.parentNode || DOM.svgCanvas;
+                    if (lineDataToRemove.element?.parentNode) lineDataToRemove.element.remove();
+                    if (lineDataToRemove.centerHandleElement?.parentNode) {
+                        lineDataToRemove.centerHandleElement.remove();
+                    }
+                    handleParent
+                        ?.querySelectorAll(`.line-handle[data-parent-id="${lineDataToRemove.id}"]`)
+                        .forEach((h) => h.remove());
+                    if (lineDataToRemove.textEl?.parentNode) lineDataToRemove.textEl.remove();
+                    AppState.shapes.forEach((other) => {
+                        other.connections = other.connections.filter((c) => c.lineId !== lineDataToRemove.id);
+                    });
+                });
                 const childElement = document.getElementById(childId);
                 if (childElement) {
                     removeElementDataInternal(childElement);
@@ -652,12 +726,7 @@ export function initializeElementsFromSVG(isImportOrRestore = false) {
                 updateLineConnections(s.id);
             } else if (s.type === 'group') {
                 updateResizeHandles(s);
-                s.children.forEach((childId) => {
-                    const childShape = AppState.shapes.find((cs) => cs.id === childId);
-                    if (childShape && childShape.type !== 'textShape' && childShape.type !== 'group') {
-                        updateLineConnections(childShape.id);
-                    }
-                });
+                updateLineConnections(s.id);
             }
         } catch (error) {
             console.error(`Error updating connections/handles for shape ${s.id}:`, error);
@@ -698,6 +767,179 @@ const mainSetupExportsForImporter = {
     SVG_NAMESPACE: AppState.SVG_NAMESPACE,
     getGlobalBBox
 };
+
+function extractMatrixTuple(el) {
+    const t = el?.transform?.baseVal?.consolidate();
+    if (t?.matrix) {
+        return {
+            a: t.matrix.a,
+            b: t.matrix.b,
+            c: t.matrix.c,
+            d: t.matrix.d,
+            e: t.matrix.e,
+            f: t.matrix.f
+        };
+    }
+    return { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+}
+
+let clipboardSnapshot = null;
+let clipboardPasteCount = 0;
+
+function serializeElementsForClone(elements) {
+    const items = [];
+    elements.forEach((el) => {
+        if (!el || !el.id) return;
+        const clone = el.cloneNode(true);
+        clone.classList.remove('selected');
+        clone
+            .querySelectorAll('.resize-handle, .connection-point, .line-handle, .line-center-handle')
+            .forEach((h) => h.remove());
+        const shapeData = AppState.shapes.find((s) => s.element === el);
+        const lineData = AppState.lines.find((l) => l.element === el);
+        items.push({
+            origId: el.id,
+            node: clone,
+            isLine: Boolean(lineData || el.classList.contains('line')),
+            shapeType: shapeData?.type || null,
+            textContent: shapeData?.textContent ?? lineData?.textContent ?? '',
+            startShapeId: lineData?.startShapeId ?? null,
+            startAnchor: lineData?.startAnchor ?? null,
+            endShapeId: lineData?.endShapeId ?? null,
+            endAnchor: lineData?.endAnchor ?? null
+        });
+    });
+    return items;
+}
+
+function offsetClonedElement(el, dx, dy) {
+    if (el.classList.contains('text-shape')) {
+        const nx = parseFloat(el.getAttribute('x') || 0) + dx;
+        const ny = parseFloat(el.getAttribute('y') || 0) + dy;
+        el.setAttribute('x', String(nx));
+        el.setAttribute('y', String(ny));
+        el.querySelectorAll('tspan').forEach((ts) => ts.setAttribute('x', String(nx)));
+    } else if (el.classList.contains('line') && el.tagName.toLowerCase() === 'line') {
+        el.setAttribute('x1', String(parseFloat(el.getAttribute('x1') || 0) + dx));
+        el.setAttribute('y1', String(parseFloat(el.getAttribute('y1') || 0) + dy));
+        el.setAttribute('x2', String(parseFloat(el.getAttribute('x2') || 0) + dx));
+        el.setAttribute('y2', String(parseFloat(el.getAttribute('y2') || 0) + dy));
+    } else {
+        // Shapes, groups, and <path class="line"> — preserve affine scale/rotation while translating (e, f)
+        const m = extractMatrixTuple(el);
+        el.setAttribute('transform', formatTransformWithTranslation(m, m.e + dx, m.f + dy));
+    }
+}
+
+function insertClonedItems(serializedItems, dx, dy, actionLabel) {
+    if (!serializedItems || serializedItems.length === 0 || !DOM.svgCanvas) return [];
+
+    const idMap = new Map();
+    const prepared = serializedItems.map((item) => {
+        const node = item.node.cloneNode(true);
+        const prefix = item.isLine
+            ? node.tagName.toLowerCase() === 'path'
+                ? 'path'
+                : 'line'
+            : item.shapeType === 'group'
+                ? 'group_master'
+                : item.shapeType === 'textShape'
+                    ? 'textshape'
+                    : `group_${item.shapeType || 'shape'}`;
+        const newId = generateId(prefix);
+        idMap.set(item.origId, newId);
+        node.id = newId;
+
+        // Reassign unique IDs for any descendants (e.g., grouped children)
+        node.querySelectorAll('[id]').forEach((desc) => {
+            const oldChildId = desc.id;
+            const childPrefix = desc.classList.contains('line')
+                ? 'line'
+                : desc.classList.contains('text-shape')
+                    ? 'textshape'
+                    : 'shape';
+            const newChildId = generateId(childPrefix);
+            idMap.set(oldChildId, newChildId);
+            desc.id = newChildId;
+        });
+        node.querySelectorAll('text[data-line-id]').forEach((lbl) => {
+            const mapped = idMap.get(lbl.dataset.lineId);
+            if (mapped) lbl.dataset.lineId = mapped;
+        });
+
+        return { item, node, newId };
+    });
+
+    const newlyCreatedEls = [];
+
+    // Insert non-line shapes first so remapped connector lines can bind to them
+    prepared
+        .filter((p) => !p.item.isLine)
+        .forEach(({ item, node }) => {
+            DOM.svgCanvas.appendChild(node);
+            offsetClonedElement(node, dx, dy);
+
+            if (node.classList.contains('text-shape')) {
+                addShapeData(node, null, 'textShape', item.textContent || node.textContent || '');
+            } else if (node.classList.contains('group')) {
+                addShapeData(node, null, 'group', item.textContent || '');
+            } else {
+                const visEl = node.querySelector('rect, circle, ellipse, path');
+                const inferredType = item.shapeType || visEl?.tagName.toLowerCase() || 'rect';
+                addShapeData(node, visEl, inferredType, item.textContent || '');
+            }
+            newlyCreatedEls.push(node);
+        });
+
+    prepared
+        .filter((p) => p.item.isLine)
+        .forEach(({ item, node }) => {
+            DOM.svgCanvas.appendChild(node);
+            offsetClonedElement(node, dx, dy);
+
+            const remappedStart =
+                item.startShapeId && idMap.has(item.startShapeId)
+                    ? { elementId: idMap.get(item.startShapeId), anchorType: item.startAnchor }
+                    : null;
+            const remappedEnd =
+                item.endShapeId && idMap.has(item.endShapeId)
+                    ? { elementId: idMap.get(item.endShapeId), anchorType: item.endAnchor }
+                    : null;
+
+            const newLineData = addLineData(node, item.textContent || '', remappedStart, remappedEnd);
+            if (remappedStart) updateLineConnections(remappedStart.elementId);
+            if (remappedEnd) updateLineConnections(remappedEnd.elementId);
+            updateAllLineHandles(newLineData);
+            newlyCreatedEls.push(node);
+        });
+
+    clearSelectionsInternal();
+    newlyCreatedEls.forEach((el) => toggleSelectionInternal(el));
+    saveState(actionLabel);
+    updateInspector();
+    updateTextControlsForSelected();
+    return newlyCreatedEls.map((el) => el.id);
+}
+
+export function copySelectedElements() {
+    if (AppState.selectedElements.length === 0) return false;
+    clipboardSnapshot = serializeElementsForClone(AppState.selectedElements);
+    clipboardPasteCount = 0;
+    return clipboardSnapshot.length > 0;
+}
+
+export function pasteClipboardElements() {
+    if (!clipboardSnapshot || clipboardSnapshot.length === 0) return [];
+    clipboardPasteCount += 1;
+    const offset = 20 * clipboardPasteCount;
+    return insertClonedItems(clipboardSnapshot, offset, offset, 'paste elements');
+}
+
+export function duplicateSelectedElements() {
+    if (AppState.selectedElements.length === 0) return [];
+    const items = serializeElementsForClone(AppState.selectedElements);
+    return insertClonedItems(items, 20, 20, 'duplicate elements');
+}
 
 export function loadDiagramExample(key) {
     if (!diagramExamplesData[key]) return false;
@@ -857,15 +1099,19 @@ window.addEventListener('DOMContentLoaded', () => {
                 const pLId = closestIntEl.dataset.parentId;
                 AppState.setActiveElementState(document.getElementById(pLId));
                 if (AppState.activeElement && AppState.selectedElements.includes(AppState.activeElement)) {
-                    AppState.setIsDraggingLineCenter({
-                        lineData: AppState.lines.find((l) => l.element === AppState.activeElement)
-                    });
-                    AppState.setLineDragStartCoords({
-                        x1: parseFloat(AppState.activeElement.getAttribute('x1') || 0),
-                        y1: parseFloat(AppState.activeElement.getAttribute('y1') || 0),
-                        x2: parseFloat(AppState.activeElement.getAttribute('x2') || 0),
-                        y2: parseFloat(AppState.activeElement.getAttribute('y2') || 0)
-                    });
+                    const lineData = AppState.lines.find((l) => l.element === AppState.activeElement);
+                    AppState.setIsDraggingLineCenter({ lineData });
+                    if (AppState.activeElement.tagName.toLowerCase() === 'path') {
+                        AppState.setSingleDragInitialMatrix(extractMatrixTuple(AppState.activeElement));
+                    } else {
+                        AppState.setSingleDragInitialMatrix(null);
+                        AppState.setLineDragStartCoords({
+                            x1: parseFloat(AppState.activeElement.getAttribute('x1') || 0),
+                            y1: parseFloat(AppState.activeElement.getAttribute('y1') || 0),
+                            x2: parseFloat(AppState.activeElement.getAttribute('x2') || 0),
+                            y2: parseFloat(AppState.activeElement.getAttribute('y2') || 0)
+                        });
+                    }
                     AppState.setDragOffsetX(sPos.x);
                     AppState.setDragOffsetY(sPos.y);
                     document.body.style.cursor = 'grabbing';
@@ -901,33 +1147,50 @@ window.addEventListener('DOMContentLoaded', () => {
                                     y: parseFloat(el.getAttribute('y') || 0)
                                 });
                             } else if (el.classList.contains('shape')) {
-                                const t = el.transform?.baseVal?.consolidate();
+                                const matrix = extractMatrixTuple(el);
                                 AppState.multiDragInitialPositions.push({
                                     el,
-                                    tx: t ? t.matrix.e : 0,
-                                    ty: t ? t.matrix.f : 0
+                                    matrix,
+                                    tx: matrix.e,
+                                    ty: matrix.f
                                 });
-                            } else if (el.classList.contains('line') && el.tagName.toLowerCase() === 'line') {
-                                AppState.multiDragInitialPositions.push({
-                                    el,
-                                    x1: parseFloat(el.getAttribute('x1') || 0),
-                                    y1: parseFloat(el.getAttribute('y1') || 0),
-                                    x2: parseFloat(el.getAttribute('x2') || 0),
-                                    y2: parseFloat(el.getAttribute('y2') || 0)
-                                });
+                            } else if (el.classList.contains('line')) {
+                                if (el.tagName.toLowerCase() === 'path') {
+                                    const matrix = extractMatrixTuple(el);
+                                    AppState.multiDragInitialPositions.push({
+                                        el,
+                                        isPathLine: true,
+                                        matrix,
+                                        tx: matrix.e,
+                                        ty: matrix.f
+                                    });
+                                } else {
+                                    AppState.multiDragInitialPositions.push({
+                                        el,
+                                        x1: parseFloat(el.getAttribute('x1') || 0),
+                                        y1: parseFloat(el.getAttribute('y1') || 0),
+                                        x2: parseFloat(el.getAttribute('x2') || 0),
+                                        y2: parseFloat(el.getAttribute('y2') || 0)
+                                    });
+                                }
                             }
                         });
                         AppState.setDragOffsetX(sPos.x);
                         AppState.setDragOffsetY(sPos.y);
                     } else if (AppState.activeElement) {
                         if (AppState.activeElement.classList.contains('text-shape')) {
+                            AppState.setSingleDragInitialMatrix(null);
                             AppState.setDragOffsetX(sPos.x - parseFloat(AppState.activeElement.getAttribute('x') || 0));
                             AppState.setDragOffsetY(sPos.y - parseFloat(AppState.activeElement.getAttribute('y') || 0));
-                        } else if (AppState.activeElement.classList.contains('shape')) {
-                            const t = AppState.activeElement.transform?.baseVal?.consolidate();
-                            const cT = t ? t.matrix : { e: 0, f: 0 };
-                            AppState.setDragOffsetX(sPos.x - cT.e);
-                            AppState.setDragOffsetY(sPos.y - cT.f);
+                        } else if (
+                            AppState.activeElement.classList.contains('shape') ||
+                            (AppState.activeElement.classList.contains('line') &&
+                                AppState.activeElement.tagName.toLowerCase() === 'path')
+                        ) {
+                            const matrix = extractMatrixTuple(AppState.activeElement);
+                            AppState.setSingleDragInitialMatrix(matrix);
+                            AppState.setDragOffsetX(sPos.x - matrix.e);
+                            AppState.setDragOffsetY(sPos.y - matrix.f);
                         }
                     }
                 }
@@ -1052,12 +1315,6 @@ window.addEventListener('DOMContentLoaded', () => {
                     `matrix(${newGroupMatrix.a} ${newGroupMatrix.b} ${newGroupMatrix.c} ${newGroupMatrix.d} ${newGroupMatrix.e} ${newGroupMatrix.f})`
                 );
                 updateResizeHandles(sD);
-                sD.children.forEach((childId) => {
-                    const childShapeData = AppState.shapes.find((sh) => sh.id === childId);
-                    if (childShapeData) updateLineConnections(childShapeData.id);
-                    const childLineData = AppState.lines.find((ln) => ln.id === childId);
-                    if (childLineData) updateAllLineHandles(childLineData);
-                });
                 updateLineConnections(sD.id);
                 if (AppState.selectedElements.length === 1) updateInspector();
             } else {
@@ -1173,10 +1430,15 @@ window.addEventListener('DOMContentLoaded', () => {
             const lEl = lD.element;
             const dx = sPos.x - AppState.dragOffsetX;
             const dy = sPos.y - AppState.dragOffsetY;
-            lEl.setAttribute('x1', String(AppState.lineDragStartCoords.x1 + dx));
-            lEl.setAttribute('y1', String(AppState.lineDragStartCoords.y1 + dy));
-            lEl.setAttribute('x2', String(AppState.lineDragStartCoords.x2 + dx));
-            lEl.setAttribute('y2', String(AppState.lineDragStartCoords.y2 + dy));
+            if (lEl.tagName.toLowerCase() === 'path') {
+                const m = AppState.singleDragInitialMatrix || extractMatrixTuple(lEl);
+                lEl.setAttribute('transform', formatTransformWithTranslation(m, m.e + dx, m.f + dy));
+            } else {
+                lEl.setAttribute('x1', String(AppState.lineDragStartCoords.x1 + dx));
+                lEl.setAttribute('y1', String(AppState.lineDragStartCoords.y1 + dy));
+                lEl.setAttribute('x2', String(AppState.lineDragStartCoords.x2 + dx));
+                lEl.setAttribute('y2', String(AppState.lineDragStartCoords.y2 + dy));
+            }
             updateAllLineHandles(lD);
             updateShapeTextLabelPosition(lD);
             if (AppState.selectedElements.length === 1) updateInspector();
@@ -1194,33 +1456,35 @@ window.addEventListener('DOMContentLoaded', () => {
                         el.setAttribute('y', String(nY));
                         Array.from(el.querySelectorAll('tspan')).forEach((ts) => ts.setAttribute('x', String(nX)));
                     } else if (el.classList.contains('shape')) {
-                        el.setAttribute('transform', `translate(${item.tx + dx},${item.ty + dy})`);
+                        el.setAttribute(
+                            'transform',
+                            formatTransformWithTranslation(item.matrix, item.tx + dx, item.ty + dy)
+                        );
                         const shapeData = AppState.shapes.find((sh) => sh.element === el);
                         if (shapeData) {
                             updateLineConnections(shapeData.id);
-                            if (shapeData.type === 'group') {
-                                shapeData.children.forEach((childId) => {
-                                    const childShape = AppState.shapes.find((s) => s.id === childId);
-                                    if (childShape) updateLineConnections(childShape.id);
-                                    const childLine = AppState.lines.find((l) => l.id === childId);
-                                    if (childLine) updateAllLineHandles(childLine);
-                                });
-                            }
                         }
                     } else if (el.classList.contains('line')) {
                         const lineData = AppState.lines.find((l) => l.id === el.id);
                         if (lineData) {
-                            el.setAttribute('x1', String(item.x1 + dx));
-                            el.setAttribute('y1', String(item.y1 + dy));
-                            el.setAttribute('x2', String(item.x2 + dx));
-                            el.setAttribute('y2', String(item.y2 + dy));
+                            if (item.isPathLine || el.tagName.toLowerCase() === 'path') {
+                                el.setAttribute(
+                                    'transform',
+                                    formatTransformWithTranslation(item.matrix, item.tx + dx, item.ty + dy)
+                                );
+                            } else {
+                                el.setAttribute('x1', String(item.x1 + dx));
+                                el.setAttribute('y1', String(item.y1 + dy));
+                                el.setAttribute('x2', String(item.x2 + dx));
+                                el.setAttribute('y2', String(item.y2 + dy));
+                            }
                             updateAllLineHandles(lineData);
                             updateShapeTextLabelPosition(lineData);
                         }
                     }
                 });
                 updateInspector();
-            } else if (AppState.activeElement && !AppState.activeElement.classList.contains('line')) {
+            } else if (AppState.activeElement) {
                 if (AppState.activeElement.classList.contains('text-shape')) {
                     const nX = sPos.x - AppState.dragOffsetX;
                     const nY = sPos.y - AppState.dragOffsetY;
@@ -1234,16 +1498,26 @@ window.addEventListener('DOMContentLoaded', () => {
                     if (sD_drag) {
                         const nX = sPos.x - AppState.dragOffsetX;
                         const nY = sPos.y - AppState.dragOffsetY;
-                        AppState.activeElement.setAttribute('transform', `translate(${nX},${nY})`);
+                        AppState.activeElement.setAttribute(
+                            'transform',
+                            formatTransformWithTranslation(AppState.singleDragInitialMatrix, nX, nY)
+                        );
                         updateLineConnections(sD_drag.id);
-                        if (sD_drag.type === 'group') {
-                            sD_drag.children.forEach((childId) => {
-                                const childShape = AppState.shapes.find((s) => s.id === childId);
-                                if (childShape) updateLineConnections(childShape.id);
-                                const childLine = AppState.lines.find((l) => l.id === childId);
-                                if (childLine) updateAllLineHandles(childLine);
-                            });
-                        }
+                    }
+                } else if (
+                    AppState.activeElement.classList.contains('line') &&
+                    AppState.activeElement.tagName.toLowerCase() === 'path'
+                ) {
+                    const lineData = AppState.lines.find((l) => l.element === AppState.activeElement);
+                    if (lineData) {
+                        const nX = sPos.x - AppState.dragOffsetX;
+                        const nY = sPos.y - AppState.dragOffsetY;
+                        AppState.activeElement.setAttribute(
+                            'transform',
+                            formatTransformWithTranslation(AppState.singleDragInitialMatrix, nX, nY)
+                        );
+                        updateAllLineHandles(lineData);
+                        updateShapeTextLabelPosition(lineData);
                     }
                 }
                 if (AppState.selectedElements.length === 1) updateInspector();
@@ -1365,6 +1639,7 @@ window.addEventListener('DOMContentLoaded', () => {
             actionTakenForSaveState = 'drag element(s)';
             AppState.setIsDragging(false);
             AppState.setMultiDragInitialPositions([]);
+            AppState.setSingleDragInitialMatrix(null);
         }
         if (AppState.isResizing) {
             const sD = AppState.shapes.find((s) => s.element === AppState.activeElement);
@@ -1380,6 +1655,7 @@ window.addEventListener('DOMContentLoaded', () => {
         if (AppState.isDraggingLineCenter) {
             document.body.style.cursor = 'default';
             AppState.setIsDraggingLineCenter(null);
+            AppState.setSingleDragInitialMatrix(null);
             actionTakenForSaveState = 'move line';
         }
         if (AppState.isDraggingLineEnd?.lineData) {
@@ -1569,14 +1845,9 @@ window.addEventListener('DOMContentLoaded', () => {
                     svgElementForBBox = isLine ? elementToEdit.element : elementToEdit.shapeEl || elementToEdit.element;
                     if (!elementToEdit.textEl) {
                         const newText = elementToEdit.type === 'group' ? 'Group Text' : 'Label';
-                        const textX = isLine
-                            ? (parseFloat(elementToEdit.element.getAttribute('x1') || 0) +
-                                  parseFloat(elementToEdit.element.getAttribute('x2') || 0)) / 2
-                            : 0;
-                        const textY = isLine
-                            ? (parseFloat(elementToEdit.element.getAttribute('y1') || 0) +
-                                  parseFloat(elementToEdit.element.getAttribute('y2') || 0)) / 2 - 5
-                            : 0;
+                        const geom = isLine ? getLineGeometryPoints(elementToEdit.element) : null;
+                        const textX = geom ? geom.mid.x : 0;
+                        const textY = geom ? geom.mid.y - 5 : 0;
                         elementToEdit.textEl = createTextLabel(newText, textX, textY, isLine ? elementToEdit.id : null);
                         if (!isLine) elementToEdit.element.appendChild(elementToEdit.textEl);
                         else (elementToEdit.element.parentNode || DOM.svgCanvas).appendChild(elementToEdit.textEl);
@@ -1907,6 +2178,34 @@ window.addEventListener('DOMContentLoaded', () => {
         closeParentDropdown(DOM.sendBackwardBtn);
     });
 
+    DOM.clearCanvasBtn?.addEventListener('click', () => {
+        showConfirmationModal(
+            DOM.modalMessage,
+            DOM.confirmationModal,
+            AppState.currentModalActionObject,
+            'Clear the entire canvas? This removes all shapes and lines.',
+            () => {
+                clearCanvasAndStateInternal(true);
+                DOM.confirmationModal.classList.add('hidden');
+                DOM.modalConfirmBtn.textContent = 'Confirm';
+                DOM.modalCancelBtn.classList.remove('hidden');
+            }
+        );
+    });
+
+    DOM.duplicateBtn?.addEventListener('click', () => {
+        duplicateSelectedElements();
+        closeParentDropdown(DOM.duplicateBtn);
+    });
+    DOM.copyBtn?.addEventListener('click', () => {
+        copySelectedElements();
+        closeParentDropdown(DOM.copyBtn);
+    });
+    DOM.pasteBtn?.addEventListener('click', () => {
+        pasteClipboardElements();
+        closeParentDropdown(DOM.pasteBtn);
+    });
+
     DOM.deleteBtn?.addEventListener('click', () => {
         if (AppState.selectedElements.length > 0) {
             showConfirmationModal(
@@ -1960,6 +2259,19 @@ window.addEventListener('DOMContentLoaded', () => {
         } else if (mod && e.shiftKey && key === 'g') {
             e.preventDefault();
             DOM.ungroupElementsBtn?.click();
+        } else if (mod && key === 'd') {
+            e.preventDefault();
+            duplicateSelectedElements();
+        } else if (mod && key === 'c') {
+            if (AppState.selectedElements.length > 0) {
+                e.preventDefault();
+                copySelectedElements();
+            }
+        } else if (mod && key === 'v') {
+            if (clipboardSnapshot && clipboardSnapshot.length > 0) {
+                e.preventDefault();
+                pasteClipboardElements();
+            }
         } else if (!mod && !e.altKey) {
             if (key === 'v') { e.preventDefault(); DOM.selectToolBtn?.click(); }
             else if (key === 't') { e.preventDefault(); DOM.textToolBtn?.click(); }
@@ -2141,6 +2453,10 @@ window.addEventListener('DOMContentLoaded', () => {
         importExport.exportSVG(DOM.svgCanvas, AppState.SVG_NAMESPACE, formatSVG);
     });
 
+    DOM.exportPNGBtn?.addEventListener('click', () => {
+        importExport.exportPNG(DOM.svgCanvas, AppState.SVG_NAMESPACE, formatSVG);
+    });
+
     DOM.exportJSONBtn?.addEventListener('click', () => {
         importExport.exportJSON(AppState, DOM.svgCanvas.getAttribute('width'), DOM.svgCanvas.getAttribute('height'));
     });
@@ -2164,11 +2480,41 @@ window.addEventListener('DOMContentLoaded', () => {
     DOM.alignInCircleBtn?.addEventListener('click', () => { alignElements('circle'); closeParentDropdown(DOM.alignInCircleBtn); });
 
     activateTool('select');
+    let restoredFromAutosave = false;
     try {
-        initializeElementsFromSVG();
-    } catch (error) {
-        console.error('FATAL: Error during initial diagram loading in DOMContentLoaded:', error);
+        const rawDraft = window.localStorage.getItem(AUTOSAVE_KEY);
+        if (rawDraft) {
+            const parsedDraft = JSON.parse(rawDraft);
+            if (
+                parsedDraft &&
+                ((Array.isArray(parsedDraft.shapes) && parsedDraft.shapes.length > 0) ||
+                    (Array.isArray(parsedDraft.lines) && parsedDraft.lines.length > 0))
+            ) {
+                historyManager.clear();
+                restoredFromAutosave = importExport.importJSON(parsedDraft, mainSetupExportsForImporter);
+                if (restoredFromAutosave) {
+                    setAutosaveIndicator('Draft restored');
+                }
+            }
+        }
+    } catch {
+        // Ignore corrupt or inaccessible localStorage
+        restoredFromAutosave = false;
     }
+
+    if (!restoredFromAutosave) {
+        try {
+            initializeElementsFromSVG();
+        } catch (error) {
+            console.error('FATAL: Error during initial diagram loading in DOMContentLoaded:', error);
+        }
+    }
+
+    registerOnSaveCallback((actionDescription) => {
+        if (actionDescription === 'initial canvas load') return;
+        saveAutosaveDraft();
+    });
+
     updateInspector();
     updateTextControlsForSelected();
     updateHistoryButtons();
@@ -2224,7 +2570,11 @@ window.addEventListener('DOMContentLoaded', () => {
         distributeElements,
         groupSelectedElements,
         ungroupSelectedElements,
+        duplicateSelected: duplicateSelectedElements,
+        copySelected: copySelectedElements,
+        pasteClipboard: pasteClipboardElements,
         clearCanvas: () => clearCanvasAndStateInternal(true),
+        exportPNG: () => importExport.exportPNG(DOM.svgCanvas, AppState.SVG_NAMESPACE, formatSVG),
         exportJSONData: () =>
             importExport.buildExportJSONData(
                 AppState,

@@ -471,6 +471,64 @@ export function parsePathPoints(d) {
 }
 
 /**
+ * Parses a simple SVG transform attribute ('matrix(...)' or 'translate(...)')
+ * into a 2D affine matrix { a, b, c, d, e, f }.
+ */
+export function parseTransformMatrix(transformStr) {
+    const identity = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+    if (!transformStr || typeof transformStr !== 'string') return identity;
+
+    const matrixMatch = transformStr.match(/matrix\(\s*([^)]+)\)/i);
+    if (matrixMatch) {
+        const nums = matrixMatch[1].trim().split(/[\s,]+/).map(Number);
+        if (nums.length >= 6 && nums.every((n) => Number.isFinite(n))) {
+            return { a: nums[0], b: nums[1], c: nums[2], d: nums[3], e: nums[4], f: nums[5] };
+        }
+    }
+
+    const translateMatch = transformStr.match(/translate\(\s*([^)]+)\)/i);
+    if (translateMatch) {
+        const nums = translateMatch[1].trim().split(/[\s,]+/).map(Number);
+        if (nums.length >= 1 && Number.isFinite(nums[0])) {
+            return { a: 1, b: 0, c: 0, d: 1, e: nums[0], f: Number.isFinite(nums[1]) ? nums[1] : 0 };
+        }
+    }
+
+    return identity;
+}
+
+/**
+ * Formats an SVG transform string preserving affine scale/rotation/skew (a, b, c, d)
+ * while replacing only the translation components (e, f).
+ */
+export function formatTransformWithTranslation(matrix, newE, newF) {
+    const m = matrix || { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+    const a = Number.isFinite(m.a) ? m.a : 1;
+    const b = Number.isFinite(m.b) ? m.b : 0;
+    const c = Number.isFinite(m.c) ? m.c : 0;
+    const d = Number.isFinite(m.d) ? m.d : 1;
+    const e = Number.isFinite(newE) ? newE : 0;
+    const f = Number.isFinite(newF) ? newF : 0;
+
+    const isPureTranslate =
+        Math.abs(a - 1) < 1e-9 &&
+        Math.abs(b) < 1e-9 &&
+        Math.abs(c) < 1e-9 &&
+        Math.abs(d - 1) < 1e-9;
+
+    return isPureTranslate ? `translate(${e},${f})` : `matrix(${a} ${b} ${c} ${d} ${e} ${f})`;
+}
+
+/**
+ * Updates only the translation components (e, f) of an existing SVG transform string,
+ * preserving any scale/rotation/skew encoded in a matrix(...) transform.
+ */
+export function updateTransformTranslation(transformStr, newE, newF) {
+    const parsed = parseTransformMatrix(transformStr);
+    return formatTransformWithTranslation(parsed, newE, newF);
+}
+
+/**
  * Pure string-based SVG/XML pretty-printer that works identically in Node and browsers.
  */
 export function formatSVGMarkup(svgStr) {
@@ -526,15 +584,25 @@ export function normalizeImportedJSON(rawData) {
         : [];
 
     const lines = Array.isArray(rawData.lines)
-        ? rawData.lines.map((l) => ({
-            id: l.id || generateId('line_imported'),
-            textContent: typeof l.textContent === 'string' ? l.textContent : '',
-            startShapeId: l.startShapeId || null,
-            endShapeId: l.endShapeId || null,
-            startAnchor: l.startAnchor || null,
-            endAnchor: l.endAnchor || null,
-            lineAttributes: l.lineAttributes ? { ...l.lineAttributes } : {}
-        }))
+        ? rawData.lines.map((l) => {
+            const lineAttributes = l.lineAttributes ? { ...l.lineAttributes } : {};
+            const tagName =
+                typeof l.tagName === 'string'
+                    ? l.tagName.toLowerCase()
+                    : typeof lineAttributes.d === 'string'
+                        ? 'path'
+                        : 'line';
+            return {
+                id: l.id || generateId('line_imported'),
+                tagName,
+                textContent: typeof l.textContent === 'string' ? l.textContent : '',
+                startShapeId: l.startShapeId || null,
+                endShapeId: l.endShapeId || null,
+                startAnchor: l.startAnchor || null,
+                endAnchor: l.endAnchor || null,
+                lineAttributes
+            };
+        })
         : [];
 
     return {
@@ -693,9 +761,12 @@ export class DiagramModel {
         };
     }
 
-    addLine({ id, x1 = 0, y1 = 0, x2 = 100, y2 = 100, text = '', startShapeId = null, startAnchor = null, endShapeId = null, endAnchor = null } = {}) {
+    addLine({ id, tagName = 'line', d = null, x1 = 0, y1 = 0, x2 = 100, y2 = 100, text = '', startShapeId = null, startAnchor = null, endShapeId = null, endAnchor = null } = {}) {
+        const resolvedTag = d ? 'path' : tagName;
         const line = {
-            id: id || generateId('line'),
+            id: id || generateId(resolvedTag === 'path' ? 'path' : 'line'),
+            tagName: resolvedTag,
+            ...(d ? { d } : {}),
             x1,
             y1,
             x2,
@@ -861,18 +932,21 @@ export class DiagramModel {
             })),
             lines: this.lines.map((l) => ({
                 id: l.id,
+                tagName: l.tagName || (l.d ? 'path' : 'line'),
                 textContent: l.textContent,
                 startShapeId: l.startShapeId,
                 startAnchor: l.startAnchor,
                 endShapeId: l.endShapeId,
                 endAnchor: l.endAnchor,
-                lineAttributes: {
-                    x1: String(l.x1),
-                    y1: String(l.y1),
-                    x2: String(l.x2),
-                    y2: String(l.y2),
-                    stroke: l.stroke
-                }
+                lineAttributes: l.d
+                    ? { d: l.d, fill: 'none', stroke: l.stroke }
+                    : {
+                        x1: String(l.x1),
+                        y1: String(l.y1),
+                        x2: String(l.x2),
+                        y2: String(l.y2),
+                        stroke: l.stroke
+                    }
             })),
             nextColorsAndStyles: {
                 nextLineColor: this.styles.lineColor,
@@ -911,6 +985,8 @@ export class DiagramModel {
         });
         this.lines = norm.lines.map((l) => ({
             id: l.id,
+            tagName: l.tagName || (l.lineAttributes.d ? 'path' : 'line'),
+            ...(l.lineAttributes.d ? { d: l.lineAttributes.d } : {}),
             x1: parseFloat(l.lineAttributes.x1 || 0),
             y1: parseFloat(l.lineAttributes.y1 || 0),
             x2: parseFloat(l.lineAttributes.x2 || 0),

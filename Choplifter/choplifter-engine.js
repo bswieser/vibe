@@ -111,7 +111,8 @@ export class ChoplifterGame {
             }
         };
 
-        this.score = { rescued: 0, onboard: 0, tanksDestroyed: 0, choppersDestroyed: 0 };
+        this.score = { rescued: 0, onboard: 0, tanksDestroyed: 0, choppersDestroyed: 0, hostagesLost: 0 };
+        this._events = [];
         this.currentLevel = 1;
         this.totalHostagesInLevel = 0;
         this.hostagesRescuedThisLevel = 0;
@@ -144,6 +145,24 @@ export class ChoplifterGame {
         this.scenery = [];
 
         this.initLevel(1);
+    }
+
+    get hostagesLost() {
+        return this.score.hostagesLost;
+    }
+
+    _emitEvent(type, payload = {}) {
+        if (this._events.length >= 64) {
+            this._events.shift();
+        }
+        this._events.push({ type, ...payload });
+    }
+
+    drainEvents() {
+        if (this._events.length === 0) return [];
+        const out = this._events;
+        this._events = [];
+        return out;
     }
 
     /**
@@ -351,7 +370,8 @@ export class ChoplifterGame {
     }
 
     restart() {
-        this.score = { rescued: 0, onboard: 0, tanksDestroyed: 0, choppersDestroyed: 0 };
+        this.score = { rescued: 0, onboard: 0, tanksDestroyed: 0, choppersDestroyed: 0, hostagesLost: 0 };
+        this._events = [];
         this.gameFrame = 0;
         this.gameOver = false;
         this.gameOverMessage = '';
@@ -608,6 +628,7 @@ export class ChoplifterGame {
             remove: false
         };
         this.bullets.push(bullet);
+        this._emitEvent(isBomb ? 'bomb_drop' : 'cannon_fire', { isPlayer: chopper.isPlayer });
         return bullet;
     }
 
@@ -627,6 +648,9 @@ export class ChoplifterGame {
             this.createEffect(bldg.worldX + bldg.width / 2, bldg.worldY + bldg.height / 2, 'explosion', 'orange', 38);
             this.screenShakeTimer = Math.max(this.screenShakeTimer, 10);
             this.showLevelMessage('BUNKER BREACHED! LAND TO RESCUE HOSTAGES!', 120);
+            this._emitEvent('bunker_breach');
+        } else {
+            this._emitEvent('hit_spark');
         }
     }
 
@@ -659,15 +683,23 @@ export class ChoplifterGame {
         if (chopper.isPlayer) {
             this.screenShakeTimer = Math.max(this.screenShakeTimer, 10);
             this.hitFlashTimer = Math.max(this.hitFlashTimer, 12);
+            this._emitEvent('player_damage', { amount, health: Math.max(0, chopper.health) });
         }
         if (chopper.health <= 0) {
             chopper.health = 0;
             if (chopper.isPlayer) {
+                if (chopper.hostages && chopper.hostages.length > 0) {
+                    this.score.hostagesLost += chopper.hostages.length;
+                    chopper.hostages = [];
+                    this.score.onboard = 0;
+                }
+                this._emitEvent('player_death');
                 this.beginPlayerDeath(playerDeathReason);
             } else {
                 this.score.choppersDestroyed++;
                 this.screenShakeTimer = Math.max(this.screenShakeTimer, 16);
                 this.createEffect(chopper.worldX, chopper.worldY, 'explosion', chopper.color, 55);
+                this._emitEvent('explosion', { size: 'large', source: 'enemyChopper' });
                 this.enemyChopper = null;
             }
         }
@@ -684,6 +716,9 @@ export class ChoplifterGame {
             this.screenShakeTimer = Math.max(this.screenShakeTimer, 16);
             this.createEffect(tank.worldX, tank.worldY, 'explosion', ENEMY_COLOR, 55);
             this.showLevelMessage('ENEMY TANK DESTROYED!', 75);
+            this._emitEvent('explosion', { size: 'large', source: 'tank' });
+        } else {
+            this._emitEvent('hit_spark');
         }
     }
 
@@ -707,6 +742,8 @@ export class ChoplifterGame {
                 if (!this.base.isInSafeZone(obj.worldX) && Math.abs(obj.worldX - worldX) <= BOMB_SPLASH_RADIUS * 0.65) {
                     this.createEffect(obj.worldX, obj.worldY - 6, 'spark', ENEMY_COLOR, 0.8);
                     this.hostages.splice(j, 1);
+                    this.score.hostagesLost++;
+                    this._emitEvent('hostage_lost', { cause: 'bomb' });
                 }
             }
             const h = this.helicopter;
@@ -1203,6 +1240,7 @@ export class ChoplifterGame {
                         h.hostages.push({});
                         this.score.onboard = h.hostages.length;
                         this.hostages.splice(i, 1);
+                        this._emitEvent('hostage_boarded', { onboard: h.hostages.length });
                         continue;
                     }
                 }
@@ -1246,6 +1284,7 @@ export class ChoplifterGame {
                 this.score.rescued++;
                 this.hostagesRescuedThisLevel++;
                 this.disembarkingHostages.splice(i, 1);
+                this._emitEvent('hostage_rescued', { rescued: this.score.rescued });
             }
         }
     }
@@ -1261,6 +1300,7 @@ export class ChoplifterGame {
                 bullet.speedX = 0;
                 bullet.speedY = 0;
                 this.createEffect(bullet.worldX, this.groundLevel, bullet.isPlayerBullet ? 'groundBomb' : 'enemyGroundBomb', bullet.color, 1);
+                this._emitEvent('explosion', { size: 'medium', source: 'bomb' });
                 this._applyBombSplash(bullet.worldX, bullet.isPlayerBullet);
                 bullet.remove = true;
             }
@@ -1309,6 +1349,8 @@ export class ChoplifterGame {
                     tankTop < hostageBottom && tankBottom > hostageTop) {
                     this.createEffect(obj.worldX, obj.worldY - 6, 'spark', ENEMY_COLOR, 1.0);
                     this.hostages.splice(j, 1);
+                    this.score.hostagesLost++;
+                    this._emitEvent('hostage_lost', { cause: 'tank' });
                 }
             }
 
@@ -1409,6 +1451,8 @@ export class ChoplifterGame {
                         )) {
                             this.createEffect(obj.worldX, obj.worldY - 6, 'spark', WIREFRAME_COLOR, 0.7);
                             this.hostages.splice(j, 1);
+                            this.score.hostagesLost++;
+                            this._emitEvent('hostage_lost', { cause: 'bullet' });
                             hit = true;
                             break;
                         }
@@ -1424,6 +1468,8 @@ export class ChoplifterGame {
                         )) {
                             this.createEffect(dh.worldX, dh.worldY - 6, 'spark', WIREFRAME_COLOR, 0.7);
                             this.disembarkingHostages.splice(j, 1);
+                            this.score.hostagesLost++;
+                            this._emitEvent('hostage_lost', { cause: 'bullet' });
                             hit = true;
                             break;
                         }
@@ -1467,6 +1513,7 @@ export class ChoplifterGame {
         const completedLevel = this.currentLevel;
         this.showLevelMessage(`Level ${completedLevel} Cleared! Proceeding...`, LEVEL_TRANSITION_FRAMES);
         this.levelTransitionTimer = LEVEL_TRANSITION_FRAMES;
+        this._emitEvent('level_cleared', { level: completedLevel });
     }
 
     step(keys = {}) {

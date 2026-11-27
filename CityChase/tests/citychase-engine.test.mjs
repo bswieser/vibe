@@ -231,3 +231,127 @@ describe('GeneticPathPlanner', () => {
         assert.deepEqual(planner.planPath(start, [blockedCity, openCity], box), []);
     });
 });
+
+describe('CityChaseEngine mutual deadlock, deep levels, pause & retry', () => {
+    it('automatically resolves mutual deadlock by city count when remaining neutral cities are blocked for both runners', () => {
+        // Player has 2 cities, AI has 1, one neutral city remains walled off from both
+        const engine = new CityChaseEngine({
+            seed: 31,
+            skipCountdown: true,
+            customCities: [
+                { id: 'p0', x: 100, y: 100 },
+                { id: 'a0', x: 700, y: 500 },
+                { id: 'n1', x: 400, y: 300 }
+            ],
+            playerStartIndex: 0,
+            aiStartIndex: 1
+        });
+
+        engine.player.ownedCities = 3;
+        engine.ai.ownedCities = 1;
+        engine.ai.targetCity = null;
+        engine.aiPlannedPath = [];
+
+        // Enclose neutral city n1 inside a permanent box so neither runner has a clear straight path
+        engine.allLines.push(
+            { x1: 350, y1: 250, x2: 450, y2: 250, ownerColor: '#ef4444', owner: 'ai' },
+            { x1: 450, y1: 250, x2: 450, y2: 350, ownerColor: '#ef4444', owner: 'ai' },
+            { x1: 450, y1: 350, x2: 350, y2: 350, ownerColor: '#3b82f6', owner: 'player' },
+            { x1: 350, y1: 350, x2: 350, y2: 250, ownerColor: '#3b82f6', owner: 'player' }
+        );
+
+        assert.equal(engine._hasAnyReachableNeutral(engine.player), false);
+        assert.equal(engine._hasAnyReachableNeutral(engine.ai), false);
+
+        engine.step(16.67);
+        assert.equal(engine.phase, 'ended');
+        assert.equal(engine.outcome, 'win');
+        assert.match(engine.endReason, /All remaining cities blocked!/i);
+
+        // Equal city counts resolve as draw
+        const drawEngine = new CityChaseEngine({
+            seed: 32,
+            skipCountdown: true,
+            customCities: [
+                { id: 'p0', x: 100, y: 100 },
+                { id: 'a0', x: 700, y: 500 },
+                { id: 'n1', x: 400, y: 300 }
+            ],
+            playerStartIndex: 0,
+            aiStartIndex: 1
+        });
+        drawEngine.ai.targetCity = null;
+        drawEngine.allLines.push(
+            { x1: 350, y1: 250, x2: 450, y2: 250, ownerColor: '#ef4444', owner: 'ai' },
+            { x1: 450, y1: 250, x2: 450, y2: 350, ownerColor: '#ef4444', owner: 'ai' },
+            { x1: 450, y1: 350, x2: 350, y2: 350, ownerColor: '#3b82f6', owner: 'player' },
+            { x1: 350, y1: 350, x2: 350, y2: 250, ownerColor: '#3b82f6', owner: 'player' }
+        );
+        drawEngine.step(16.67);
+        assert.equal(drawEngine.phase, 'ended');
+        assert.equal(drawEngine.outcome, 'draw');
+        assert.match(drawEngine.endReason, /All remaining cities blocked!/i);
+    });
+
+    it('surfaces AI Trapped when only AI is blocked and keeps playing while player can still reach neutrals', () => {
+        const engine = new CityChaseEngine({
+            seed: 33,
+            skipCountdown: true,
+            customCities: [
+                { id: 'p0', x: 100, y: 100 },
+                { id: 'a0', x: 700, y: 500 },
+                { id: 'n1', x: 200, y: 100 }
+            ],
+            playerStartIndex: 0,
+            aiStartIndex: 1
+        });
+
+        engine.ai.targetCity = null;
+        // Box in only the AI at (700, 500)
+        engine.allLines.push(
+            { x1: 650, y1: 450, x2: 750, y2: 450, ownerColor: '#3b82f6', owner: 'player' },
+            { x1: 750, y1: 450, x2: 750, y2: 550, ownerColor: '#3b82f6', owner: 'player' },
+            { x1: 750, y1: 550, x2: 650, y2: 550, ownerColor: '#3b82f6', owner: 'player' },
+            { x1: 650, y1: 550, x2: 650, y2: 450, ownerColor: '#3b82f6', owner: 'player' }
+        );
+
+        engine.step(16.67);
+        assert.equal(engine.phase, 'playing', 'Game should keep playing while player can still reach neutral cities');
+        assert.equal(engine.aiTrapped, true, 'aiTrapped should be set');
+        assert.match(engine.message, /AI Trapped!/i);
+    });
+
+    it('gracefully adapts spacing on deep levels without under-spawning or overlapping cities', () => {
+        const engine = new CityChaseEngine({ seed: 404, level: 25 });
+        assert.equal(engine.cities.length, engine.config.maxCities, 'Deep level should reach full capped city count');
+
+        const minNonOverlap = engine.config.cityRadius * 2.2;
+        for (let i = 0; i < engine.cities.length; i++) {
+            for (let j = i + 1; j < engine.cities.length; j++) {
+                const d = Math.hypot(
+                    engine.cities[i].x - engine.cities[j].x,
+                    engine.cities[i].y - engine.cities[j].y
+                );
+                assert.ok(d >= minNonOverlap, `Deep level cities ${i} & ${j} overlapped: ${d}`);
+            }
+        }
+    });
+
+    it('supports pause/resume and retryLevel preserving current level', () => {
+        const engine = new CityChaseEngine({ seed: 505, level: 3 });
+        const beforeMs = engine.countdownRemainingMs;
+        assert.equal(engine.togglePause(), true);
+        engine.step(1000, { clamp: false });
+        assert.equal(engine.countdownRemainingMs, beforeMs, 'Paused engine must not advance');
+
+        assert.equal(engine.togglePause(), false);
+        engine.step(1000, { clamp: false });
+        assert.equal(engine.countdownRemainingMs, beforeMs - 1000);
+
+        engine._endGame('loss', 'Simulated loss');
+        engine.retryLevel();
+        assert.equal(engine.level, 3, 'retryLevel should keep the same level');
+        assert.equal(engine.phase, 'countdown');
+        assert.equal(engine.outcome, null);
+    });
+});

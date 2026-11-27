@@ -25,6 +25,9 @@ import {
     createExitDoor,
     checkPlayerExit,
     computeAIButtons,
+    resolveFighterBodyCollisions,
+    getAiDifficultyProfile,
+    FIGHTER_BODY_RADIUS_FACTOR,
     resolveCombatFrame,
     checkWinCondition,
     createMatchPlayers,
@@ -293,4 +296,106 @@ test('Simulation beam-in completion, ring spawn, and win condition checks', () =
     assert.equal(solo.length, 1);
     assert.equal(solo[0].isAi, false);
     assert.equal(WALK_ANIMATION.length, 8);
+});
+
+test('Fighter-to-fighter body collision separates overlapping living fighters without NaN', () => {
+    const ext = createDefaultExtents();
+    const minDist = 2 * ext.body.width * FIGHTER_BODY_RADIUS_FACTOR;
+
+    // 1. Overlapping fighters pushed apart to >= minDist
+    const p1 = new Player(1500, 1500, 0, 'p1', ext, { skipBeamIn: true });
+    const p2 = new Player(1510, 1500, 180, 'p2', ext, { skipBeamIn: true });
+    const sepCount = resolveFighterBodyCollisions([p1, p2]);
+    assert.ok(sepCount >= 1, 'Expected separation to trigger for overlapping fighters');
+    const distAfter = Math.hypot(p2.bodyData.x - p1.bodyData.x, p2.bodyData.y - p1.bodyData.y);
+    assert.ok(distAfter >= minDist - 0.5, `Expected separated distance >= ${minDist}, got ${distAfter}`);
+
+    // 2. Exact zero-distance overlap separates cleanly with finite coordinates
+    const p3 = new Player(1500, 1500, 0, 'p3', ext, { skipBeamIn: true });
+    const p4 = new Player(1500, 1500, 0, 'p4', ext, { skipBeamIn: true });
+    resolveFighterBodyCollisions([p3, p4]);
+    assert.ok(Number.isFinite(p3.bodyData.x) && Number.isFinite(p3.bodyData.y));
+    assert.ok(Number.isFinite(p4.bodyData.x) && Number.isFinite(p4.bodyData.y));
+    assert.ok(Math.hypot(p4.bodyData.x - p3.bodyData.x, p4.bodyData.y - p3.bodyData.y) >= minDist - 0.5);
+
+    // 3. Dead or beaming fighters are not separated
+    const dead = new Player(1500, 1500, 0, 'dead', ext, { skipBeamIn: true });
+    dead.isAlive = false;
+    const alive = new Player(1505, 1500, 0, 'alive', ext, { skipBeamIn: true });
+    const noSep = resolveFighterBodyCollisions([dead, alive]);
+    assert.equal(noSep, 0);
+    assert.equal(alive.bodyData.x, 1505);
+
+    // 4. stepSimulation prevents walking straight through an opponent torso
+    const rng = makeSeededRng(101);
+    const sim = createSimulationState({ numAiOpponents: 1, allAiEnabled: false, rng, skipBeamIn: true });
+    sim.players[0].bodyData.x = 1500;
+    sim.players[0].bodyData.y = 1540;
+    sim.players[0].bodyData.angle = 0; // facing North toward AI
+    sim.players[0].calculatePosition();
+    sim.players[1].bodyData.x = 1500;
+    sim.players[1].bodyData.y = 1500;
+    sim.players[1].calculatePosition();
+
+    for (let i = 0; i < 6; i++) {
+        stepSimulation(sim, createButtons({ move: 1 }), 1000 + i * 100, rng);
+    }
+    const finalDist = Math.hypot(
+        sim.players[1].bodyData.x - sim.players[0].bodyData.x,
+        sim.players[1].bodyData.y - sim.players[0].bodyData.y
+    );
+    assert.ok(finalDist >= minDist - 1.0, `Fighters must not pass through torsos (dist=${finalDist})`);
+});
+
+test('AI difficulty scales reaction/aggression and AI actively blocks with left shield arm', () => {
+    const ext = createDefaultExtents();
+    const easyProfile = getAiDifficultyProfile('easy');
+    const normalProfile = getAiDifficultyProfile('normal');
+    const hardProfile = getAiDifficultyProfile('hard');
+
+    assert.ok(hardProfile.attackCycleFrames < normalProfile.attackCycleFrames);
+    assert.ok(normalProfile.attackCycleFrames < easyProfile.attackCycleFrames);
+    assert.ok(hardProfile.fleeHpThreshold < easyProfile.fleeHpThreshold);
+    assert.ok(hardProfile.shieldEngageDist > easyProfile.shieldEngageDist);
+
+    // Verify difficulty propagates through createSimulationState and player.difficulty
+    const sim = createSimulationState({ numAiOpponents: 1, aiDifficulty: 'hard', skipBeamIn: true, rng: makeSeededRng(5) });
+    assert.equal(sim.players[1].difficulty, 'hard');
+    assert.equal(sim.players[1].aiDifficulty, 'hard');
+
+    // At 40% total HP: 'easy' flees (threshold 55%), 'hard' keeps attacking (threshold 30%)
+    const human = new Player(1500, 1500, 180, 'human', ext, { isAi: false, skipBeamIn: true });
+    const easyAi = new Player(1500, 1600, 0, 'easyAi', ext, { isAi: true, difficulty: 'easy', skipBeamIn: true });
+    const hardAi = new Player(1500, 1600, 0, 'hardAi', ext, { isAi: true, difficulty: 'hard', skipBeamIn: true });
+
+    // Reduce both AIs to ~40% total HP (keeping body/head alive and arms attached)
+    for (const ai of [easyAi, hardAi]) {
+        ai.bodyData.hp = 40;
+        ai.headData.hp = 30;
+        ai.leftUpperArmData.hp = 20;
+        ai.leftLowerArmData.hp = 12;
+        ai.leftHandData.hp = 8;
+        ai.rightUpperArmData.hp = 20;
+        ai.rightLowerArmData.hp = 12;
+        ai.rightHandData.hp = 8;
+    }
+
+    computeAIButtons(easyAi, [human, easyAi], { rng: makeSeededRng(9) });
+    computeAIButtons(hardAi, [human, hardAi], { rng: makeSeededRng(9) });
+    assert.equal(easyAi.aiMode, 'fleeing', 'Easy AI should flee at 40% HP');
+    assert.equal(hardAi.aiMode, 'attacking', 'Hard AI should stay aggressive at 40% HP');
+
+    // Active shield defense: AI facing nearby opponent raises/angles left shield arm
+    const shieldAi = new Player(1500, 1610, 0, 'shieldAi', ext, { isAi: true, difficulty: 'hard', skipBeamIn: true });
+    // Put left arm out of guard position
+    shieldAi.leftUpperArmData.angle = 175;
+    shieldAi.leftLowerArmData.angle = 5;
+    shieldAi.leftHandData.angle = 50;
+    shieldAi.calculatePosition();
+
+    const shieldBtns = computeAIButtons(shieldAi, [human, shieldAi], { rng: makeSeededRng(11) });
+    assert.ok(
+        shieldBtns.leftUpperArm !== 0 || shieldBtns.leftLowerArm !== 0 || shieldBtns.leftHand !== 0,
+        'AI must actively move its left shield arm to block nearby opponents'
+    );
 });

@@ -768,9 +768,12 @@
             HistoryStack,
             hexToRgba,
             rgbaToHex,
+            createBuffer,
             cloneBuffer,
             cropBuffer,
             resizeBuffer,
+            isGifFile,
+            normalizeAnimationFrames,
             plotLine,
             plotRect,
             plotOval,
@@ -779,6 +782,7 @@
             quantizeToPalette,
             replaceColor,
             resizePalette,
+            getEffectDefinition,
             applyEffectToRegion,
             encodeGIF,
             encodeAnimatedGIF,
@@ -885,8 +889,31 @@
         const MIN_SCALE = 0.05, MAX_SCALE = 64;
         let viewOriginX = 0, viewOriginY = 0;
 
-        const history = new HistoryStack(40);
+        const standaloneHistory = new HistoryStack(40);
         let strokeStartSnapshot = null;
+
+        function getActiveHistory() {
+            if (isAnimationMode && currentFrameIndex >= 0 && animationFrames[currentFrameIndex]) {
+                if (!animationFrames[currentFrameIndex].history) {
+                    const fh = new HistoryStack(40);
+                    fh.reset(animationFrames[currentFrameIndex].imageData);
+                    animationFrames[currentFrameIndex].history = fh;
+                }
+                return animationFrames[currentFrameIndex].history;
+            }
+            return standaloneHistory;
+        }
+
+        function createFrameHistory(initialBuf, sourceHistory = null) {
+            const fh = new HistoryStack(40);
+            if (sourceHistory && sourceHistory.undoStack.length > 0) {
+                fh.undoStack = sourceHistory.undoStack.map(cloneBuffer);
+                fh.redoStack = sourceHistory.redoStack.map(cloneBuffer);
+            } else if (initialBuf) {
+                fh.reset(initialBuf);
+            }
+            return fh;
+        }
 
         let selection = { x: 0, y: 0, width: 0, height: 0, active: false, tempX: 0, tempY: 0 };
         let clipboardData = null;
@@ -952,25 +979,52 @@
 
         function commitHistoryState(skipFrameSync = false) {
             const snap = readLogicalBuffer();
-            history.push(snap);
+            getActiveHistory().push(snap);
             updateUndoRedoButtons();
             if (!skipFrameSync) syncCurrentFrameFromCanvas();
         }
 
         function updateUndoRedoButtons() {
-            const canU = history.canUndo();
-            const canR = history.canRedo();
+            const activeHist = getActiveHistory();
+            const canU = activeHist.canUndo();
+            const canR = activeHist.canRedo();
             undoButton.disabled = !canU;
             quickUndoBtn.disabled = !canU;
             redoButton.disabled = !canR;
             quickRedoBtn.disabled = !canR;
         }
 
+        function syncOtherFramesToDimension(targetW, targetH, direction = 'undo') {
+            if (!isAnimationMode || animationFrames.length <= 1) return;
+            animationFrames.forEach((frame, idx) => {
+                if (idx === currentFrameIndex) return;
+                if (frame.imageData.width === targetW && frame.imageData.height === targetH) return;
+                const fh = frame.history;
+                if (fh) {
+                    if (direction === 'undo' && fh.canUndo()) {
+                        const prevEntry = fh.undoStack[fh.undoStack.length - 2];
+                        if (prevEntry && prevEntry.width === targetW && prevEntry.height === targetH) {
+                            frame.imageData = fh.undo();
+                            return;
+                        }
+                    } else if (direction === 'redo' && fh.canRedo()) {
+                        const nextEntry = fh.redoStack[fh.redoStack.length - 1];
+                        if (nextEntry && nextEntry.width === targetW && nextEntry.height === targetH) {
+                            frame.imageData = fh.redo();
+                            return;
+                        }
+                    }
+                }
+                frame.imageData = resizeBuffer(frame.imageData, targetW, targetH);
+            });
+        }
+
         function performUndo() {
-            const prev = history.undo();
+            const prev = getActiveHistory().undo();
             if (!prev) return false;
             const resized = prev.width !== logicalCanvas.width || prev.height !== logicalCanvas.height;
             writeLogicalBuffer(prev, true);
+            if (resized) syncOtherFramesToDimension(prev.width, prev.height, 'undo');
             clearSelection();
             if (resized) autoZoomToFit();
             else drawCanvasView();
@@ -980,10 +1034,11 @@
         }
 
         function performRedo() {
-            const next = history.redo();
+            const next = getActiveHistory().redo();
             if (!next) return false;
             const resized = next.width !== logicalCanvas.width || next.height !== logicalCanvas.height;
             writeLogicalBuffer(next, true);
+            if (resized) syncOtherFramesToDimension(next.width, next.height, 'redo');
             clearSelection();
             if (resized) autoZoomToFit();
             else drawCanvasView();
@@ -1291,7 +1346,6 @@
                 setTimeout(() => { justPanned = false; }, 30);
             }
         }
-        window.addEventListener('mouseup', stopPanning);
         canvasContainer.addEventListener('mouseleave', () => { pixelInfoBox.style.display = 'none'; });
 
         canvasContainer.addEventListener('wheel', (e) => {
@@ -1379,7 +1433,7 @@
             drawCanvasView();
         });
 
-        canvas.addEventListener('mousemove', (e) => {
+        function handleActivePointerMove(e) {
             if (isPanning) return;
             const phys = getMousePosOnCanvas(e);
             const logical = physicalToLogical(phys.x, phys.y);
@@ -1409,6 +1463,12 @@
                 prevStrokeY = logical.y;
                 drawCanvasView();
             }
+        }
+        canvas.addEventListener('mousemove', handleActivePointerMove);
+        window.addEventListener('mousemove', (e) => {
+            if (e.target !== canvas && (isSelecting || isDraggingSelection || isDrawing)) {
+                handleActivePointerMove(e);
+            }
         });
 
         function finishPointerAction(e) {
@@ -1422,8 +1482,16 @@
                 updateCursor();
             } else if (isDraggingSelection) {
                 isDraggingSelection = false;
-                const fx = currentMouseX - selectionDragOffsetX;
-                const fy = currentMouseY - selectionDragOffsetY;
+                let fx = selection.tempX;
+                let fy = selection.tempY;
+                if (e && typeof e.clientX === 'number' && typeof e.clientY === 'number') {
+                    const phys = getMousePosOnCanvas(e);
+                    const logical = physicalToLogical(phys.x, phys.y);
+                    currentMouseX = logical.x;
+                    currentMouseY = logical.y;
+                    fx = currentMouseX - selectionDragOffsetX;
+                    fy = currentMouseY - selectionDragOffsetY;
+                }
                 if (draggingSelectionBuffer) {
                     ctx.putImageData(draggingSelectionBuffer, Math.round(fx), Math.round(fy));
                 }
@@ -1445,9 +1513,19 @@
                 drawCanvasView();
             }
         }
-        canvas.addEventListener('mouseup', finishPointerAction);
-        canvas.addEventListener('mouseleave', () => {
-            if (isDrawing) finishPointerAction(null);
+        window.addEventListener('mouseup', (e) => {
+            const wasPanning = isPanning;
+            stopPanning();
+            if (!wasPanning) finishPointerAction(e);
+        });
+        window.addEventListener('blur', () => {
+            stopPanning();
+            if (isDrawing || isSelecting || isDraggingSelection) finishPointerAction(null);
+        });
+        canvas.addEventListener('mouseleave', (e) => {
+            if ((isDrawing || isSelecting || isDraggingSelection) && e.buttons === 0) {
+                finishPointerAction(null);
+            }
         });
 
         // --- Edit Actions ---
@@ -1483,9 +1561,25 @@
 
         cropCanvasToSelectionBtn.addEventListener('click', () => {
             if (!selection.active || selection.width < 1 || selection.height < 1) return;
-            const cropped = cropBuffer(readLogicalBuffer(), selection.x, selection.y, selection.width, selection.height);
-            writeLogicalBuffer(cropped, true);
-            commitHistoryState();
+            const sx = selection.x, sy = selection.y, sw = selection.width, sh = selection.height;
+            if (isAnimationMode && animationFrames.length > 0) {
+                if (currentFrameIndex >= 0 && animationFrames[currentFrameIndex]) {
+                    animationFrames[currentFrameIndex].imageData = readLogicalBuffer();
+                }
+                animationFrames.forEach((frame, idx) => {
+                    const croppedFrame = cropBuffer(frame.imageData, sx, sy, sw, sh);
+                    frame.imageData = croppedFrame;
+                    if (!frame.history) frame.history = createFrameHistory(croppedFrame);
+                    else frame.history.push(croppedFrame);
+                    if (idx === currentFrameIndex) writeLogicalBuffer(croppedFrame, true);
+                });
+                updateUndoRedoButtons();
+                renderFrameThumbnails();
+            } else {
+                const cropped = cropBuffer(readLogicalBuffer(), sx, sy, sw, sh);
+                writeLogicalBuffer(cropped, true);
+                commitHistoryState();
+            }
             clearSelection();
             autoZoomToFit();
         });
@@ -1506,9 +1600,24 @@
                 return;
             }
             if (nw === logicalCanvas.width && nh === logicalCanvas.height) return;
-            const resized = resizeBuffer(readLogicalBuffer(), nw, nh);
-            writeLogicalBuffer(resized, true);
-            commitHistoryState();
+            if (isAnimationMode && animationFrames.length > 0) {
+                if (currentFrameIndex >= 0 && animationFrames[currentFrameIndex]) {
+                    animationFrames[currentFrameIndex].imageData = readLogicalBuffer();
+                }
+                const normalized = normalizeAnimationFrames(animationFrames, nw, nh);
+                animationFrames.forEach((frame, idx) => {
+                    frame.imageData = normalized[idx].imageData;
+                    if (!frame.history) frame.history = createFrameHistory(frame.imageData);
+                    else frame.history.push(frame.imageData);
+                    if (idx === currentFrameIndex) writeLogicalBuffer(frame.imageData, true);
+                });
+                updateUndoRedoButtons();
+                renderFrameThumbnails();
+            } else {
+                const resized = resizeBuffer(readLogicalBuffer(), nw, nh);
+                writeLogicalBuffer(resized, true);
+                commitHistoryState();
+            }
             clearSelection();
             autoZoomToFit();
         });
@@ -1557,13 +1666,30 @@
                 const colorInput = document.createElement('input');
                 colorInput.type = 'color';
                 colorInput.value = color;
+                let previewStartBuffer = null;
+                let previewOriginColor = pal.colors[idx];
+
                 colorInput.addEventListener('input', (ev) => {
                     ev.stopPropagation();
-                    const oldCol = pal.colors[idx];
+                    if (!previewStartBuffer) {
+                        previewStartBuffer = readLogicalBuffer();
+                        previewOriginColor = pal.colors[idx];
+                    }
                     const newCol = ev.target.value.toUpperCase();
+                    swatch.style.backgroundColor = newCol;
+                    const remapped = replaceColor(previewStartBuffer, previewOriginColor, newCol);
+                    writeLogicalBuffer(remapped, false);
+                    drawCanvasView();
+                });
+                colorInput.addEventListener('change', (ev) => {
+                    ev.stopPropagation();
+                    const newCol = ev.target.value.toUpperCase();
+                    const baseBuf = previewStartBuffer || readLogicalBuffer();
+                    const oldCol = previewStartBuffer ? previewOriginColor : pal.colors[idx];
+                    previewStartBuffer = null;
                     if (oldCol === newCol) return;
                     pal.colors[idx] = newCol;
-                    const remapped = replaceColor(readLogicalBuffer(), oldCol, newCol);
+                    const remapped = replaceColor(baseBuf, oldCol, newCol);
                     writeLogicalBuffer(remapped, false);
                     commitHistoryState();
                     populatePalette();
@@ -1650,7 +1776,24 @@
             const after = applyEffectToRegion(before, region, effectId, paramValues);
             const resized = after.width !== before.width || after.height !== before.height;
             writeLogicalBuffer(after, true);
-            if (resized) clearSelection();
+            if (resized) {
+                clearSelection();
+                if (isAnimationMode && animationFrames.length > 1) {
+                    const def = getEffectDefinition(effectId);
+                    animationFrames.forEach((frame, idx) => {
+                        if (idx === currentFrameIndex) return;
+                        const nextBuf = def?.resizesCanvas
+                            ? applyEffectToRegion(frame.imageData, null, effectId, paramValues)
+                            : resizeBuffer(frame.imageData, after.width, after.height);
+                        frame.imageData =
+                            nextBuf.width === after.width && nextBuf.height === after.height
+                                ? nextBuf
+                                : resizeBuffer(nextBuf, after.width, after.height);
+                        if (!frame.history) frame.history = createFrameHistory(frame.imageData);
+                        else frame.history.push(frame.imageData);
+                    });
+                }
+            }
             commitHistoryState();
             if (resized) autoZoomToFit();
             else drawCanvasView();
@@ -1829,70 +1972,82 @@
             }
             currentFrameIndex = idx;
             const frame = animationFrames[idx];
+            if (!frame.history) {
+                frame.history = createFrameHistory(frame.imageData);
+            }
             const resized = frame.imageData.width !== logicalCanvas.width || frame.imageData.height !== logicalCanvas.height;
             writeLogicalBuffer(frame.imageData, true);
             currentPaletteName = frame.paletteName || 'default';
-            history.reset(frame.imageData);
+            clearSelection();
             updateUndoRedoButtons();
             if (resized) autoZoomToFit();
             else drawCanvasView();
             renderFrameThumbnails();
         }
 
-        function addNewFrame() {
+        function addNewFrame(useCurrentCanvas = false) {
             if (currentFrameIndex >= 0 && animationFrames[currentFrameIndex]) {
                 animationFrames[currentFrameIndex].imageData = readLogicalBuffer();
             }
+            const frameBuf = useCurrentCanvas
+                ? readLogicalBuffer()
+                : createBuffer(logicalCanvas.width, logicalCanvas.height, backgroundColor);
+            const frameHist = useCurrentCanvas
+                ? createFrameHistory(frameBuf, standaloneHistory)
+                : createFrameHistory(frameBuf);
             animationFrames.push({
-                imageData: readLogicalBuffer(),
+                imageData: frameBuf,
+                history: frameHist,
                 delayMs: 100,
                 paletteName: currentPaletteName,
                 transparentKey: getCurrentPalette().transparentKey,
             });
-            currentFrameIndex = animationFrames.length - 1;
-            loadFrameForEditing(currentFrameIndex);
+            const newIdx = animationFrames.length - 1;
+            loadFrameForEditing(newIdx);
         }
 
         function duplicateCurrentFrame() {
             if (currentFrameIndex < 0 || currentFrameIndex >= animationFrames.length) return;
             animationFrames[currentFrameIndex].imageData = readLogicalBuffer();
             const src = animationFrames[currentFrameIndex];
-            animationFrames.splice(currentFrameIndex + 1, 0, {
-                imageData: cloneBuffer(src.imageData),
+            const clonedBuf = cloneBuffer(src.imageData);
+            const insertIdx = currentFrameIndex + 1;
+            animationFrames.splice(insertIdx, 0, {
+                imageData: clonedBuf,
+                history: createFrameHistory(clonedBuf),
                 delayMs: src.delayMs,
                 paletteName: src.paletteName,
                 transparentKey: src.transparentKey,
             });
-            currentFrameIndex++;
-            loadFrameForEditing(currentFrameIndex);
+            loadFrameForEditing(insertIdx);
         }
 
         function deleteCurrentFrame() {
             if (currentFrameIndex < 0 || currentFrameIndex >= animationFrames.length) return;
-            animationFrames.splice(currentFrameIndex, 1);
+            const deletedIdx = currentFrameIndex;
+            animationFrames.splice(deletedIdx, 1);
+            currentFrameIndex = -1;
             if (animationFrames.length === 0) {
-                ctx.fillStyle = backgroundColor;
-                ctx.fillRect(0, 0, logicalCanvas.width, logicalCanvas.height);
-                currentFrameIndex = -1;
-                addNewFrame();
+                addNewFrame(false);
                 return;
             }
-            currentFrameIndex = Math.min(currentFrameIndex, animationFrames.length - 1);
-            loadFrameForEditing(currentFrameIndex);
+            loadFrameForEditing(Math.min(deletedIdx, animationFrames.length - 1));
         }
 
         animationModeToggle.addEventListener('change', (e) => {
             isAnimationMode = e.target.checked;
             animationStripContainer.style.display = isAnimationMode ? 'flex' : 'none';
             if (isAnimationMode && animationFrames.length === 0) {
-                addNewFrame();
+                addNewFrame(true);
             } else if (!isAnimationMode) {
                 stopPreviewPlayback();
                 currentPaletteName = 'default';
+                standaloneHistory.reset(readLogicalBuffer());
+                updateUndoRedoButtons();
             }
             drawCanvasView();
         });
-        addFrameBtn.addEventListener('click', addNewFrame);
+        addFrameBtn.addEventListener('click', () => addNewFrame(false));
         duplicateFrameBtn.addEventListener('click', duplicateCurrentFrame);
         deleteFrameBtn.addEventListener('click', deleteCurrentFrame);
         loopCountInput.addEventListener('change', (e) => {
@@ -1954,7 +2109,7 @@
                 setAntiAliasing(useAntiAliasing);
                 ctx.clearRect(0, 0, img.width, img.height);
                 ctx.drawImage(img, 0, 0);
-                history.reset(readLogicalBuffer());
+                standaloneHistory.reset(readLogicalBuffer());
                 clearSelection();
                 if (isAnimationMode) {
                     stopPreviewPlayback();
@@ -1978,7 +2133,7 @@
         function handleImageFile(file) {
             if (!file) return;
             const reader = new FileReader();
-            if (file.type === 'image/gif') {
+            if (isGifFile(file)) {
                 reader.onload = (ev) => {
                     try {
                         const decoded = decodeGIF(ev.target.result);
@@ -2008,6 +2163,7 @@
                                     }
                                     return {
                                         imageData: cf.imageData,
+                                        history: createFrameHistory(cf.imageData),
                                         delayMs: cf.delayMs || 100,
                                         paletteName: pName,
                                         transparentKey: cf.transparentColorIndex,
@@ -2164,7 +2320,7 @@
             setAntiAliasing(false);
             ctx.fillStyle = '#FFFFFF';
             ctx.fillRect(0, 0, logicalCanvas.width, logicalCanvas.height);
-            history.reset(readLogicalBuffer());
+            standaloneHistory.reset(readLogicalBuffer());
             updateUndoRedoButtons();
             setActiveTool('pencil');
             marqueeRect.style.display = 'none';
@@ -2177,8 +2333,22 @@
         window.__superpaint = {
             getDimensions: () => ({ width: logicalCanvas.width, height: logicalCanvas.height }),
             getPixelAt: (x, y) => Array.from(ctx.getImageData(x, y, 1, 1).data),
-            getHistoryCounts: () => ({ undo: history.undoStack.length, redo: history.redoStack.length }),
+            getHistoryCounts: () => {
+                const h = getActiveHistory();
+                return { undo: h.undoStack.length, redo: h.redoStack.length };
+            },
             getFrameCount: () => animationFrames.length,
+            getFrameDimensions: () =>
+                animationFrames.map((f) => ({ width: f.imageData.width, height: f.imageData.height })),
+            getFramePixelAt: (frameIdx, x, y) => {
+                const f = animationFrames[frameIdx];
+                if (!f) return null;
+                const i = (y * f.imageData.width + x) * 4;
+                return Array.from(f.imageData.data.subarray(i, i + 4));
+            },
+            loadFrameForEditing,
+            isDraggingSelection: () => isDraggingSelection,
+            isGifFile,
             setTool: setActiveTool,
             applyEffectById,
             undo: performUndo,

@@ -6,14 +6,14 @@ import * as DOM from './dom.js';
 import { generateId, getGlobalBBox, showConfirmationModal } from './utils.js';
 import {
     computeAlignmentDeltas,
-    computeDistributionDeltas,
-    parsePathPoints
+    computeDistributionDeltas
 } from './bernio-engine.js';
 import { saveState } from './history.js';
 import {
     updateAllLineHandles,
     updateLineConnections as updateConnectedLinesToShape,
-    addLineData
+    addLineData,
+    getLineGeometryPoints
 } from './lines.js';
 
 const SVG_NAMESPACE = AppState.SVG_NAMESPACE;
@@ -389,19 +389,13 @@ export function updateTextLabelPosition(elementData, createIfNeeded = false) {
     let textEl = elementData.textEl;
 
     if (createIfNeeded && !textEl && elementData.textContent) {
-        const x =
-            elementData.type === 'line'
-                ? (parseFloat(elementData.element.getAttribute('x1') || 0) +
-                      parseFloat(elementData.element.getAttribute('x2') || 0)) / 2
-                : 0;
-        const y =
-            elementData.type === 'line'
-                ? (parseFloat(elementData.element.getAttribute('y1') || 0) +
-                      parseFloat(elementData.element.getAttribute('y2') || 0)) / 2 - 5
-                : 0;
-        textEl = createTextLabel(elementData.textContent, x, y, elementData.type === 'line' ? elementData.id : null);
+        const isLine = elementData.type === 'line' || elementData.element?.classList?.contains('line');
+        const geom = isLine ? getLineGeometryPoints(elementData.element) : null;
+        const x = geom ? geom.mid.x : 0;
+        const y = geom ? geom.mid.y - 5 : 0;
+        textEl = createTextLabel(elementData.textContent, x, y, isLine ? elementData.id : null);
         elementData.textEl = textEl;
-        if (elementData.type !== 'line') {
+        if (!isLine) {
             elementData.element.appendChild(textEl);
         } else {
             (elementData.element.parentNode || DOM.svgCanvas).appendChild(textEl);
@@ -429,13 +423,9 @@ export function updateTextLabelPosition(elementData, createIfNeeded = false) {
             });
         }
     } else if (elementData.element?.classList.contains('line')) {
-        const visualElement = elementData.element;
-        const x1 = parseFloat(visualElement.getAttribute('x1') || 0);
-        const y1 = parseFloat(visualElement.getAttribute('y1') || 0);
-        const x2 = parseFloat(visualElement.getAttribute('x2') || 0);
-        const y2 = parseFloat(visualElement.getAttribute('y2') || 0);
-        const midX = (x1 + x2) / 2;
-        const midY = (y1 + y2) / 2 - 5;
+        const { mid } = getLineGeometryPoints(elementData.element);
+        const midX = mid.x;
+        const midY = mid.y - 5;
         textEl.setAttribute('x', String(midX));
         textEl.setAttribute('y', String(midY));
         Array.from(textEl.children).forEach((tspan) => {
@@ -508,21 +498,29 @@ export function groupSelectedElements() {
 
         if (el.classList.contains('line')) {
             const lineData = AppState.lines.find((l) => l.id === el.id);
-            const p1 = DOM.svgCanvas.createSVGPoint();
-            p1.x = parseFloat(el.getAttribute('x1') || 0);
-            p1.y = parseFloat(el.getAttribute('y1') || 0);
-            const p2 = DOM.svgCanvas.createSVGPoint();
-            p2.x = parseFloat(el.getAttribute('x2') || 0);
-            p2.y = parseFloat(el.getAttribute('y2') || 0);
+            if (el.tagName.toLowerCase() === 'line') {
+                const p1 = DOM.svgCanvas.createSVGPoint();
+                p1.x = parseFloat(el.getAttribute('x1') || 0);
+                p1.y = parseFloat(el.getAttribute('y1') || 0);
+                const p2 = DOM.svgCanvas.createSVGPoint();
+                p2.x = parseFloat(el.getAttribute('x2') || 0);
+                p2.y = parseFloat(el.getAttribute('y2') || 0);
 
-            const localP1 = p1.matrixTransform(invGroupTransformMatrix);
-            const localP2 = p2.matrixTransform(invGroupTransformMatrix);
+                const localP1 = p1.matrixTransform(invGroupTransformMatrix);
+                const localP2 = p2.matrixTransform(invGroupTransformMatrix);
 
-            el.setAttribute('x1', String(localP1.x));
-            el.setAttribute('y1', String(localP1.y));
-            el.setAttribute('x2', String(localP2.x));
-            el.setAttribute('y2', String(localP2.y));
-            el.removeAttribute('transform');
+                el.setAttribute('x1', String(localP1.x));
+                el.setAttribute('y1', String(localP1.y));
+                el.setAttribute('x2', String(localP2.x));
+                el.setAttribute('y2', String(localP2.y));
+                el.removeAttribute('transform');
+            } else {
+                const newLocalMatrix = invGroupTransformMatrix.multiply(originalGlobalMatrix);
+                el.setAttribute(
+                    'transform',
+                    `matrix(${newLocalMatrix.a} ${newLocalMatrix.b} ${newLocalMatrix.c} ${newLocalMatrix.d} ${newLocalMatrix.e} ${newLocalMatrix.f})`
+                );
+            }
 
             if (lineData) {
                 if (lineData.textEl) groupElement.appendChild(lineData.textEl);
@@ -613,19 +611,31 @@ export function ungroupSelectedElements() {
             newSelections.push(childEl);
 
             if (childEl.classList.contains('line')) {
-                const p1 = DOM.svgCanvas.createSVGPoint();
-                p1.x = parseFloat(childEl.getAttribute('x1') || 0);
-                p1.y = parseFloat(childEl.getAttribute('y1') || 0);
-                const p2 = DOM.svgCanvas.createSVGPoint();
-                p2.x = parseFloat(childEl.getAttribute('x2') || 0);
-                p2.y = parseFloat(childEl.getAttribute('y2') || 0);
-                const globalP1 = p1.matrixTransform(groupTransformMatrix);
-                const globalP2 = p2.matrixTransform(groupTransformMatrix);
-                childEl.setAttribute('x1', String(globalP1.x));
-                childEl.setAttribute('y1', String(globalP1.y));
-                childEl.setAttribute('x2', String(globalP2.x));
-                childEl.setAttribute('y2', String(globalP2.y));
-                childEl.removeAttribute('transform');
+                if (childEl.tagName.toLowerCase() === 'line') {
+                    const p1 = DOM.svgCanvas.createSVGPoint();
+                    p1.x = parseFloat(childEl.getAttribute('x1') || 0);
+                    p1.y = parseFloat(childEl.getAttribute('y1') || 0);
+                    const p2 = DOM.svgCanvas.createSVGPoint();
+                    p2.x = parseFloat(childEl.getAttribute('x2') || 0);
+                    p2.y = parseFloat(childEl.getAttribute('y2') || 0);
+                    const globalP1 = p1.matrixTransform(groupTransformMatrix);
+                    const globalP2 = p2.matrixTransform(groupTransformMatrix);
+                    childEl.setAttribute('x1', String(globalP1.x));
+                    childEl.setAttribute('y1', String(globalP1.y));
+                    childEl.setAttribute('x2', String(globalP2.x));
+                    childEl.setAttribute('y2', String(globalP2.y));
+                    childEl.removeAttribute('transform');
+                } else {
+                    const childOriginalLocalMatrix =
+                        childEl.transform?.baseVal?.length > 0
+                            ? childEl.transform.baseVal.consolidate().matrix
+                            : DOM.svgCanvas.createSVGMatrix();
+                    const newGlobalMatrix = groupTransformMatrix.multiply(childOriginalLocalMatrix);
+                    childEl.setAttribute(
+                        'transform',
+                        `matrix(${newGlobalMatrix.a} ${newGlobalMatrix.b} ${newGlobalMatrix.c} ${newGlobalMatrix.d} ${newGlobalMatrix.e} ${newGlobalMatrix.f})`
+                    );
+                }
 
                 const textEl = Array.from(groupEl.children).find(
                     (c) => c.tagName.toLowerCase() === 'text' && c.dataset.lineId === childId
@@ -664,7 +674,18 @@ export function ungroupSelectedElements() {
                 const textLabel = childEl.querySelector('text.svg-text-label');
                 const textContent = textLabel ? textLabel.textContent : '';
 
-                addShapeData(childEl, visEl, type, textContent);
+                const restoredShapeData = addShapeData(childEl, visEl, type, textContent);
+                if (restoredShapeData && type !== 'textShape' && type !== 'group') {
+                    AppState.lines.forEach((line) => {
+                        if (line.startShapeId === childEl.id) {
+                            restoredShapeData.connections.push({ lineId: line.id, end: 'start' });
+                        }
+                        if (line.endShapeId === childEl.id) {
+                            restoredShapeData.connections.push({ lineId: line.id, end: 'end' });
+                        }
+                    });
+                    updateConnectedLinesToShape(childEl.id);
+                }
             }
             childEl.classList.add('selected');
         });
@@ -697,26 +718,30 @@ function translateElementByDelta(el, dx, dy) {
         const shapeData = AppState.shapes.find((s) => s.element === el);
         if (shapeData) {
             updateConnectedLinesToShape(shapeData.id);
-            if (shapeData.type === 'group') {
-                shapeData.children.forEach((childId) => {
-                    const childShape = AppState.shapes.find((s) => s.id === childId);
-                    if (childShape) updateConnectedLinesToShape(childShape.id);
-                    const childLine = AppState.lines.find((l) => l.id === childId);
-                    if (childLine) updateAllLineHandles(childLine);
-                });
-            }
         }
     } else if (el.classList.contains('line')) {
         const lineData = AppState.lines.find((l) => l.element === el);
-        if (lineData && el.tagName.toLowerCase() === 'line') {
-            const x1 = parseFloat(el.getAttribute('x1') || 0) + dx;
-            const y1 = parseFloat(el.getAttribute('y1') || 0) + dy;
-            const x2 = parseFloat(el.getAttribute('x2') || 0) + dx;
-            const y2 = parseFloat(el.getAttribute('y2') || 0) + dy;
-            lineData.element.setAttribute('x1', String(x1));
-            lineData.element.setAttribute('y1', String(y1));
-            lineData.element.setAttribute('x2', String(x2));
-            lineData.element.setAttribute('y2', String(y2));
+        if (lineData) {
+            const tag = el.tagName.toLowerCase();
+            if (tag === 'line') {
+                const x1 = parseFloat(el.getAttribute('x1') || 0) + dx;
+                const y1 = parseFloat(el.getAttribute('y1') || 0) + dy;
+                const x2 = parseFloat(el.getAttribute('x2') || 0) + dx;
+                const y2 = parseFloat(el.getAttribute('y2') || 0) + dy;
+                lineData.element.setAttribute('x1', String(x1));
+                lineData.element.setAttribute('y1', String(y1));
+                lineData.element.setAttribute('x2', String(x2));
+                lineData.element.setAttribute('y2', String(y2));
+            } else if (tag === 'path') {
+                const transform = el.transform?.baseVal?.consolidate();
+                const currentMatrix = transform ? transform.matrix : DOM.svgCanvas.createSVGMatrix();
+                const translateMatrix = DOM.svgCanvas.createSVGMatrix().translate(dx, dy);
+                const newMatrix = translateMatrix.multiply(currentMatrix);
+                el.setAttribute(
+                    'transform',
+                    `matrix(${newMatrix.a} ${newMatrix.b} ${newMatrix.c} ${newMatrix.d} ${newMatrix.e} ${newMatrix.f})`
+                );
+            }
             updateAllLineHandles(lineData);
             updateTextLabelPosition(lineData);
             if (lineData.startShapeId) {
@@ -828,10 +853,4 @@ export function distributeElements(axis) {
         if (el) translateElementByDelta(el, dx, dy);
     });
     saveState(`distribute ${axis}`);
-}
-
-export function getPointsFromPath(pathElement) {
-    if (!pathElement) return [];
-    const d = typeof pathElement === 'string' ? pathElement : pathElement.getAttribute('d');
-    return parsePathPoints(d);
 }

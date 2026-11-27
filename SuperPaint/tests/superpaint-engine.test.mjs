@@ -15,6 +15,8 @@ import {
     cropBuffer,
     resizeBuffer,
     blitBuffer,
+    isGifFile,
+    normalizeAnimationFrames,
     plotLine,
     plotRect,
     plotOval,
@@ -299,5 +301,42 @@ describe('GIF89a Encoder & Decoder (Static + Animated)', () => {
             assert.equal(out[y * w], y);
             assert.equal(out[y * w + 1], y);
         }
+    });
+
+    it('detects GIF files by MIME type or .gif extension fallback', () => {
+        assert.equal(isGifFile({ type: 'image/gif', name: 'sprite.bin' }), true);
+        assert.equal(isGifFile({ type: '', name: 'walk_cycle.gif' }), true);
+        assert.equal(isGifFile({ type: 'application/octet-stream', name: 'ANIM.GIF' }), true);
+        assert.equal(isGifFile({ type: 'image/png', name: 'sprite.png' }), false);
+        assert.equal(isGifFile(null), false);
+    });
+
+    it('normalizes mismatched animation frame dimensions consistently in normalizeAnimationFrames & encodeAnimatedGIF', () => {
+        const palette = ['#000000', '#FFFFFF', '#FF0000', '#0000FF'];
+        const f1 = createBuffer(12, 10, '#FF0000');
+        const f2 = createBuffer(20, 16, '#0000FF');
+
+        const normalized = normalizeAnimationFrames([{ imageData: f1 }, { imageData: f2 }], 8, 8);
+        assert.equal(normalized[0].imageData.width, 8);
+        assert.equal(normalized[0].imageData.height, 8);
+        assert.equal(normalized[1].imageData.width, 8);
+        assert.equal(normalized[1].imageData.height, 8);
+
+        // Even if encodeAnimatedGIF receives mismatched frames directly, it normalizes against frames[0]
+        const gifBytes = encodeAnimatedGIF(
+            [
+                { imageData: f1, delayMs: 100 },
+                { imageData: f2, delayMs: 100 },
+            ],
+            palette,
+            0,
+            true
+        );
+        const decoded = decodeGIF(gifBytes);
+        assert.equal(decoded.lsd.width, 12);
+        assert.equal(decoded.lsd.height, 10);
+        assert.equal(decoded.frames.length, 2);
+        assert.equal(decoded.frames[1].width, 12);
+        assert.equal(decoded.frames[1].height, 10);
     });
 });

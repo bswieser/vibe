@@ -465,12 +465,23 @@ export class SabotageEngine {
         this.canvasHeight = options.canvasHeight ?? CANVAS_HEIGHT;
         this.groundSurfaceY = this.canvasHeight - GROUND_LINE_THICKNESS;
         this.rng = options.rng ?? Math.random;
+        this.onEvent = typeof options.onEvent === 'function' ? options.onEvent : null;
 
         this.paratrooperPoses = createDefaultParatrooperPoses();
         this.helicopterShapeData = createDefaultHelicopterShapeData();
         this.planeShapeData = createDefaultPlaneShapeData();
 
         this.reset();
+    }
+
+    _emit(type, detail = {}) {
+        if (this.onEvent) {
+            try {
+                this.onEvent(type, detail);
+            } catch {
+                // Keep engine deterministic even if an external listener throws
+            }
+        }
     }
 
     reset() {
@@ -561,6 +572,7 @@ export class SabotageEngine {
             this.bullets.push(new Bullet(bulletX, bulletY, this.turret.angle));
             if (this.score >= FIRE_COST) this.score -= FIRE_COST;
             this.lastFireFrame = this.frameCount;
+            this._emit('cannon_fire');
             return true;
         }
         return false;
@@ -609,6 +621,7 @@ export class SabotageEngine {
             const color = palette[Math.floor(this.rng() * palette.length)];
             this.particles.push(new Particle(x, y, color, size, particleType, this.rng));
         }
+        this._emit('ground_splat', { type });
     }
 
     createPowEffect(x, y) {
@@ -826,6 +839,7 @@ export class SabotageEngine {
                 pl.timeToDrop--;
                 if (pl.timeToDrop <= 0 && pl.x > 0 && pl.x < this.canvasWidth) {
                     this.bombs.push(new Bomb(pl.x, pl.y + pl.height / 2));
+                    this._emit('jet_bomb_whistle');
                     pl.timeToDrop = Math.max(60, pl.dropCooldownBase - this.wave * 7) + this.rng() * 40;
                 }
             }
@@ -853,6 +867,8 @@ export class SabotageEngine {
                 if (!this.gameOver && !this.gameOverAnimationActive) {
                     this.createMushroomCloud(bo.x, this.groundSurfaceY);
                     this.turret.shatter(this.rng);
+                    this._emit('mushroom_cloud');
+                    this._emit('turret_shatter');
                     this.startGameOverAnimation('Bomb Hit The Ground! Base Destroyed!');
                 }
             }
@@ -871,12 +887,14 @@ export class SabotageEngine {
                     h.active = false;
                     this.score += HELICOPTER_SCORE;
                     this.createExplosion(h.x, h.y, 'large');
+                    this._emit('helicopter_explosion');
                 }
             }
             if (!b.active) continue;
 
             for (const pt of this.paratroopers) {
-                if (!b.active || !pt.active || pt.state === 'landed_squashed_on_platform' || pt.state === 'shot_dead') continue;
+                // Classic Sabotage design: only airborne paratroopers can be shot; landed troopers are below the turret arc
+                if (!b.active || !pt.active || (pt.state !== 'falling_parachute' && pt.state !== 'falling_no_parachute')) continue;
                 const manTop = pt.y - pt.height / 2;
                 const manBottom = pt.y + pt.height / 2;
                 if (b.x > pt.x - pt.width / 2 && b.x < pt.x + pt.width / 2 && b.y > manTop && b.y < manBottom) {
@@ -885,8 +903,7 @@ export class SabotageEngine {
                     pt.state = 'shot_dead';
                     this.score += PARATROOPER_SCORE;
                     this.createBloodBurst(pt.x, pt.y);
-                    if (pt.originalLandingSide === 'left' && this.landedCounts.left > 0) this.landedCounts.left--;
-                    else if (pt.originalLandingSide === 'right' && this.landedCounts.right > 0) this.landedCounts.right--;
+                    this._emit('paratrooper_hit');
                     break;
                 }
                 if (pt.state === 'falling_parachute') {
@@ -899,6 +916,7 @@ export class SabotageEngine {
                     if (Math.hypot(b.x - pt.x, b.y - canopyCenterY) < canopyRadius + b.radius) {
                         b.active = false;
                         pt.hitParachute();
+                        this._emit('parachute_pop');
                         break;
                     }
                 }
@@ -916,6 +934,7 @@ export class SabotageEngine {
                     p.active = false;
                     this.score += PLANE_SCORE;
                     this.createExplosion(p.x, p.y, 'large');
+                    this._emit('plane_explosion');
                 }
             }
             if (!b.active) continue;
@@ -926,6 +945,7 @@ export class SabotageEngine {
                     bo.active = false;
                     this.score += BOMB_SCORE;
                     this.createExplosion(bo.x, bo.y, 'small');
+                    this._emit('bomb_explosion');
                 }
             }
         }
@@ -937,6 +957,7 @@ export class SabotageEngine {
             const side = this.landedCounts.left >= MAX_LANDED_SIDE_TROOPERS ? 'Left' : 'Right';
             this.turret.shatter(this.rng);
             this.turret.activateFireEffect(this.rng);
+            this._emit('turret_shatter');
             this.startGameOverAnimation(`Turret Overrun! ${MAX_LANDED_SIDE_TROOPERS} Paratroopers on the ${side} Side! Game Over!`);
             return true;
         }
@@ -1009,8 +1030,9 @@ export class SabotageEngine {
             this.waveNoticeFrames--;
             if (this.waveNoticeFrames <= 0) {
                 this.waveNoticeActive = false;
-                this.wave++;
                 this.score += this.wave * 10;
+                this.wave++;
+                this._emit('wave_clear', { completedWave: this.wave - 1, nextWave: this.wave });
                 this.queueWaveSpawns(this.wave);
             }
             return;

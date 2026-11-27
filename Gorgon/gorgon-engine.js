@@ -43,6 +43,12 @@ export const GORGON_COLOR = '#FF00FF';
 export const GORGON_SPEED_Y = 1.2;
 export const GORGON_DROP_CHANCE = 0.007;
 export const MAX_GORGONS = 9;
+export const MAX_GORGONS_CAP = 18;
+export const GORGON_SPEED_Y_CAP = 2.6;
+export const GORGON_DROP_CHANCE_CAP = 0.025;
+export const GORGON_FIRE_CHANCE_CAP = 0.04;
+export const GORGONS_PER_WAVE = 5;
+export const SCORE_PER_WAVE = 800;
 
 export const PELLET_COLOR = '#FFFF00';
 export const PELLET_SIZE = 3.5;
@@ -137,10 +143,13 @@ export class GorgonGame {
         this.lives = INITIAL_LIVES;
         this.humansSaved = 0;
         this.gorgonsDestroyed = 0;
+        this.wave = 1;
+        this.difficultyLevel = 1;
         this.gameOver = false;
         this.gameRunning = true;
         this.invulnerableFrames = 0;
         this.lastFlipTime = -FLIP_COOLDOWN_MS;
+        this.lastEventDetails = [];
 
         this.player = null;
         this.lasers = [];
@@ -159,10 +168,13 @@ export class GorgonGame {
         this.lives = INITIAL_LIVES;
         this.humansSaved = 0;
         this.gorgonsDestroyed = 0;
+        this.wave = 1;
+        this.difficultyLevel = 1;
         this.gameOver = false;
         this.gameRunning = true;
         this.invulnerableFrames = 0;
         this.lastFlipTime = -FLIP_COOLDOWN_MS;
+        this.lastEventDetails = [];
 
         this.player = {
             x: this.viewportWidth / 4,
@@ -259,34 +271,78 @@ export class GorgonGame {
     }
 
     /**
+     * Computes progressive difficulty parameters from score and gorgonsDestroyed.
+     */
+    getDifficultyMetrics() {
+        const killTier = Math.floor(this.gorgonsDestroyed / GORGONS_PER_WAVE);
+        const scoreTier = Math.floor(this.score / SCORE_PER_WAVE);
+        const tier = Math.max(killTier, scoreTier);
+        const level = 1 + tier;
+        this.difficultyLevel = level;
+        this.wave = level;
+
+        return {
+            wave: level,
+            difficultyLevel: level,
+            maxGorgons: Math.min(MAX_GORGONS_CAP, MAX_GORGONS + tier),
+            spawnChance: Math.min(
+                GORGON_DROP_CHANCE_CAP,
+                Number((GORGON_DROP_CHANCE + tier * 0.0018).toFixed(5))
+            ),
+            gorgonSpeedY: Math.min(
+                GORGON_SPEED_Y_CAP,
+                Number((GORGON_SPEED_Y + tier * 0.14).toFixed(4))
+            ),
+            fireChance: Math.min(
+                GORGON_FIRE_CHANCE_CAP,
+                Number((GORGON_FIRE_CHANCE + tier * 0.0025).toFixed(5))
+            )
+        };
+    }
+
+    _emitEvent(events, type, detail = null) {
+        if (Array.isArray(events)) {
+            events.push(type);
+        }
+        if (detail) {
+            this.lastEventDetails.push({ type, ...detail });
+        } else {
+            this.lastEventDetails.push({ type });
+        }
+    }
+
+    /**
      * Advances the simulation by one frame (~1/60s).
      * @param {{ left?: boolean, right?: boolean, up?: boolean, down?: boolean, fire?: boolean, flip?: boolean }} input
      * @param {number} nowMs
      */
     step(input = {}, nowMs = 0) {
+        this.lastEventDetails = [];
         if (!this.gameRunning || this.gameOver) {
-            return { gameOver: this.gameOver, events: [] };
+            return { gameOver: this.gameOver, events: [], eventDetails: [] };
         }
 
         const events = [];
+        this.getDifficultyMetrics();
 
         if (this.invulnerableFrames > 0) {
             this.invulnerableFrames--;
         }
 
-        this.updatePlayer(input, nowMs);
+        this.updatePlayer(input, nowMs, events);
         this.updateLasers();
         this.spawnGorgon();
-        this.updateGorgons();
+        this.updateGorgons(events);
         this.updatePellets();
         this.updateHumans(events);
         this.checkCollisions(events);
+        this.getDifficultyMetrics();
         this.updateCamera();
 
-        return { gameOver: this.gameOver, events };
+        return { gameOver: this.gameOver, events, eventDetails: this.lastEventDetails.slice() };
     }
 
-    updatePlayer(input = {}, nowMs = 0) {
+    updatePlayer(input = {}, nowMs = 0, events = null) {
         if (input.flip) {
             this.flipDirection(nowMs);
         }
@@ -311,7 +367,10 @@ export class GorgonGame {
         this.player.y = Math.max(0, Math.min(this.player.y, maxPlayerY));
 
         if (input.fire) {
-            this.fireLaser();
+            const laser = this.fireLaser();
+            if (laser && events) {
+                this._emitEvent(events, 'laser_fired', { x: laser.x, y: laser.y });
+            }
         }
     }
 
@@ -332,8 +391,9 @@ export class GorgonGame {
     }
 
     spawnGorgon(force = false) {
-        if (this.gorgons.length >= MAX_GORGONS) return null;
-        if (!force && this.rng() >= GORGON_DROP_CHANCE) return null;
+        const diff = this.getDifficultyMetrics();
+        if (this.gorgons.length >= diff.maxGorgons) return null;
+        if (!force && this.rng() >= diff.spawnChance) return null;
 
         const newGorgon = {
             x: this.rng() * this.levelWidth,
@@ -348,20 +408,31 @@ export class GorgonGame {
 
         const availableHumans = this.humans.filter(h => !h.isCaptured && !h.isFalling);
         if (availableHumans.length > 0) {
-            newGorgon.targetHuman = availableHumans[Math.floor(this.rng() * availableHumans.length)];
+            const targetedHumans = new Set(
+                this.gorgons
+                    .filter(g => g.isTargetingHuman && g.targetHuman && !g.isReturning)
+                    .map(g => g.targetHuman)
+            );
+            const untargetedHumans = availableHumans.filter(h => !targetedHumans.has(h));
+            const candidates = untargetedHumans.length > 0 ? untargetedHumans : availableHumans;
+            newGorgon.targetHuman = candidates[Math.floor(this.rng() * candidates.length)];
             newGorgon.isTargetingHuman = true;
         }
         this.gorgons.push(newGorgon);
         return newGorgon;
     }
 
-    updateGorgons() {
+    updateGorgons(events = null) {
+        const diff = this.getDifficultyMetrics();
+        const speedY = diff.gorgonSpeedY;
+        const fireChance = diff.fireChance;
+
         for (let i = this.gorgons.length - 1; i >= 0; i--) {
             const gorgon = this.gorgons[i];
             gorgon.x = wrapValue(gorgon.x, this.levelWidth);
 
             if (gorgon.isReturning) {
-                gorgon.y -= GORGON_SPEED_Y * 1.5;
+                gorgon.y -= speedY * 1.5;
                 if (gorgon.y < -gorgon.height) {
                     this.gorgons.splice(i, 1);
                     continue;
@@ -382,11 +453,11 @@ export class GorgonGame {
 
                 if (Math.abs(dx) > 5) {
                     gorgon.x = wrapValue(
-                        gorgon.x + Math.sign(dx) * (GORGON_SPEED_Y * 0.75),
+                        gorgon.x + Math.sign(dx) * (speedY * 0.75),
                         this.levelWidth
                     );
                 }
-                gorgon.y += GORGON_SPEED_Y;
+                gorgon.y += speedY;
 
                 if (
                     gorgon.y + gorgon.height >= target.y &&
@@ -396,18 +467,24 @@ export class GorgonGame {
                     target.capturedBy = gorgon;
                     gorgon.isReturning = true;
                     gorgon.isTargetingHuman = false;
+                    if (events) {
+                        this._emitEvent(events, 'human_captured', {
+                            x: target.x + target.width / 2,
+                            y: target.y
+                        });
+                    }
                 }
             } else {
                 gorgon.isTargetingHuman = false;
                 gorgon.targetHuman = null;
-                gorgon.y += GORGON_SPEED_Y;
+                gorgon.y += speedY;
                 if (gorgon.y > this.levelHeight) {
                     this.gorgons.splice(i, 1);
                     continue;
                 }
             }
 
-            if (!gorgon.isReturning && this.rng() < GORGON_FIRE_CHANCE) {
+            if (!gorgon.isReturning && this.rng() < fireChance) {
                 const dxToPlayer = wrappedDelta(
                     gorgon.x + gorgon.width / 2,
                     this.player.x + this.player.width / 2,
@@ -449,18 +526,21 @@ export class GorgonGame {
                 );
                 human.y = human.capturedBy.y + GORGON_HEIGHT;
                 if (human.y < -human.height) {
+                    const lostX = human.x + human.width / 2;
                     this.humans.splice(i, 1);
-                    events.push('human_lost');
+                    this._emitEvent(events, 'human_lost', { x: lostX, y: 12 });
                     this._replenishHumans();
-                    this._penalizeLife(events);
+                    this._penalizeLife(events, lostX, 24);
                 }
             } else if (human.isFalling) {
                 human.y += HUMAN_FALL_SPEED;
                 if (human.y + human.height >= this.groundY) {
                     human.isFalling = false;
                     human.y = this.groundY - human.height;
-                    events.push('human_impact');
-                    this._penalizeLife(events);
+                    const impactX = human.x + human.width / 2;
+                    const impactY = this.groundY - human.height / 2;
+                    this._emitEvent(events, 'human_impact', { x: impactX, y: impactY });
+                    this._penalizeLife(events, impactX, impactY);
                 }
             }
         }
@@ -473,12 +553,14 @@ export class GorgonGame {
             for (let j = this.gorgons.length - 1; j >= 0; j--) {
                 const gorgon = this.gorgons[j];
                 if (checkWrappedCollision(laser, gorgon, this.levelWidth)) {
+                    const gx = gorgon.x + gorgon.width / 2;
+                    const gy = gorgon.y + gorgon.height / 2;
                     this.score += SCORE_GORGON_KILL;
                     this.gorgonsDestroyed++;
                     this._releaseCapturedHuman(gorgon);
                     this.gorgons.splice(j, 1);
                     this.lasers.splice(i, 1);
-                    events.push('gorgon_destroyed');
+                    this._emitEvent(events, 'gorgon_destroyed', { x: gx, y: gy, points: SCORE_GORGON_KILL });
                     break;
                 }
             }
@@ -489,8 +571,11 @@ export class GorgonGame {
             for (let i = this.gorgons.length - 1; i >= 0; i--) {
                 const gorgon = this.gorgons[i];
                 if (checkWrappedCollision(this.player, gorgon, this.levelWidth)) {
+                    const gx = gorgon.x + gorgon.width / 2;
+                    const gy = gorgon.y + gorgon.height / 2;
                     this._releaseCapturedHuman(gorgon);
                     this.gorgons.splice(i, 1);
+                    this._emitEvent(events, 'gorgon_destroyed', { x: gx, y: gy, points: 0 });
                     this.loseLife(events);
                     break;
                 }
@@ -513,11 +598,13 @@ export class GorgonGame {
         for (let i = this.humans.length - 1; i >= 0; i--) {
             const human = this.humans[i];
             if (human.isFalling && checkWrappedCollision(this.player, human, this.levelWidth)) {
+                const hx = human.x + human.width / 2;
+                const hy = human.y + human.height / 2;
                 human.isFalling = false;
                 this.humans.splice(i, 1);
                 this.score += SCORE_HUMAN_RESCUE;
                 this.humansSaved++;
-                events.push('human_saved');
+                this._emitEvent(events, 'human_saved', { x: hx, y: hy, points: SCORE_HUMAN_RESCUE });
                 this._replenishHumans();
             }
         }
@@ -532,10 +619,12 @@ export class GorgonGame {
                     !human.isCaptured &&
                     checkWrappedCollision(laser, human, this.levelWidth)
                 ) {
+                    const hx = human.x + human.width / 2;
+                    const hy = human.y + human.height / 2;
                     this.score = Math.max(0, this.score - PENALTY_FRIENDLY_FIRE);
                     this.humans.splice(j, 1);
                     this.lasers.splice(i, 1);
-                    events.push('friendly_fire');
+                    this._emitEvent(events, 'friendly_fire', { x: hx, y: hy, points: -PENALTY_FRIENDLY_FIRE });
                     this._replenishHumans();
                     break;
                 }
@@ -561,21 +650,25 @@ export class GorgonGame {
         }
     }
 
-    _penalizeLife(events = []) {
+    _penalizeLife(events = [], x = null, y = null) {
         if (!this.gameRunning) return;
         this.lives = Math.max(0, this.lives - 1);
-        events.push('life_lost');
+        const px = x ?? (this.player.x + this.player.width / 2);
+        const py = y ?? (this.player.y + this.player.height / 2);
+        this._emitEvent(events, 'life_lost', { x: px, y: py, cause: 'human' });
         if (this.lives <= 0) {
-            this.handleGameOver(events);
+            this.handleGameOver(events, px, py);
         }
     }
 
     loseLife(events = []) {
         if (!this.gameRunning) return;
+        const px = this.player.x + this.player.width / 2;
+        const py = this.player.y + this.player.height / 2;
         this.lives = Math.max(0, this.lives - 1);
-        events.push('life_lost');
+        this._emitEvent(events, 'life_lost', { x: px, y: py, cause: 'ship' });
         if (this.lives <= 0) {
-            this.handleGameOver(events);
+            this.handleGameOver(events, px, py);
         } else {
             this.player.x = wrapValue(this.cameraX + this.viewportWidth / 4, this.levelWidth);
             this.player.y = this.levelHeight - PLAYER_HEIGHT - GROUND_HEIGHT - 20;
@@ -585,11 +678,13 @@ export class GorgonGame {
         }
     }
 
-    handleGameOver(events = []) {
+    handleGameOver(events = [], x = null, y = null) {
         if (!this.gameRunning && this.gameOver) return;
         this.gameRunning = false;
         this.gameOver = true;
-        events.push('game_over');
+        const px = x ?? (this.player.x + this.player.width / 2);
+        const py = y ?? (this.player.y + this.player.height / 2);
+        this._emitEvent(events, 'game_over', { x: px, y: py });
     }
 
     updateCamera() {

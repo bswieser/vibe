@@ -346,7 +346,8 @@
             <button id="saveJsonBtn" class="btn btn-purple" type="button">Save JSON</button>
             <button id="loadJsonBtn" class="btn btn-amber" type="button">Load JSON</button>
             <button id="dumpJsBtn" class="btn btn-gold" type="button">Dump JS</button>
-            <a class="btn btn-green" href="index.html">Play Game</a>
+            <button id="playtestBtn" class="btn btn-green" type="button">Playtest Map</button>
+            <a class="btn" href="index.html">Play Game</a>
             <input type="file" id="importProject" hidden accept=".json">
         </div>
     </div>
@@ -395,6 +396,7 @@
                 <div class="col-buffer">
                     <div style="display:flex; gap:6px;">
                         <button id="fuseBtn" class="btn" style="flex:1;" type="button">Fuse (OR)</button>
+                        <button id="fuseAndBtn" class="btn" style="flex:1;" type="button">Fuse (AND)</button>
                         <button id="clearBufBtn" class="btn btn-red" style="flex:1;" type="button">Clear Selected</button>
                     </div>
                     <div id="extractBufferList"></div>
@@ -431,6 +433,9 @@
                         <div class="toolbar-group">
                             <label class="checkbox-label">
                                 <input type="checkbox" id="editTmplVault"> Vault
+                            </label>
+                            <label class="checkbox-label" title="Enable Level 3 castle portcullis gate on this template">
+                                <input type="checkbox" id="editTmplCastle"> Castle
                             </label>
                         </div>
                         <button id="deleteTemplateBtn" class="btn btn-red btn-sm" type="button" title="Delete Template">Delete</button>
@@ -644,6 +649,34 @@
             document.getElementById('exportOverlay').style.display = 'flex';
         }
 
+        function playtestMap(openWindow = true) {
+            if (templates.length === 0 || stateGraph.length === 0) {
+                showToast('Add at least one template and room before playtesting.');
+                return null;
+            }
+            const { exportTemplates, exportState } = exportGameConfigJs(templates, stateGraph);
+            const payload = {
+                name: 'Custom Editor Map',
+                spawnRoom: stateGraph[0].id,
+                templates: exportTemplates,
+                mapState: exportState
+            };
+            try {
+                localStorage.setItem('copts_playtest_map', JSON.stringify(payload));
+            } catch {
+                showToast('Could not save playtest map to localStorage.');
+                return null;
+            }
+            showToast('Saved playtest map! Opening game...');
+            if (openWindow) {
+                const win = window.open('index.html?playtest=1', '_blank');
+                if (!win) {
+                    window.location.href = 'index.html?playtest=1';
+                }
+            }
+            return payload;
+        }
+
         async function copyConfig() {
             const text = document.getElementById('exportText');
             try {
@@ -822,15 +855,16 @@
             });
         }
 
-        function mergeSelectedBuffer() {
+        function mergeSelectedBuffer(mode = 'OR') {
             if (bufferSelection.size < 2) return showToast('Select at least 2 templates to fuse.');
             const selectedIndices = Array.from(bufferSelection).sort((a, b) => b - a);
             const chosen = selectedIndices.map(idx => extractedDataCache[idx]);
-            const merged = fuseTemplates(chosen, 'OR');
+            const merged = fuseTemplates(chosen, mode);
             selectedIndices.forEach(idx => extractedDataCache.splice(idx, 1));
             extractedDataCache.push(merged);
             bufferSelection.clear();
             renderBufferList();
+            showToast(`Fused ${chosen.length} templates (${mode}).`);
         }
 
         function commitExtracted() {
@@ -838,7 +872,14 @@
             extractedDataCache.forEach(ex => {
                 const id = `Tmpl_${templates.length + 1}`;
                 const clonedData = JSON.parse(JSON.stringify(ex.data));
-                templates.push({ ...ex, id, vault: false, metadata: { ...ex.metadata, vault: false }, data: clonedData });
+                templates.push({
+                    ...ex,
+                    id,
+                    vault: false,
+                    castle: false,
+                    metadata: { ...ex.metadata, vault: false, castle: false },
+                    data: clonedData
+                });
             });
             extractedDataCache = [];
             bufferSelection.clear();
@@ -871,6 +912,7 @@
             document.getElementById('editTmplCols').value = tmpl.metadata.cols;
             document.getElementById('editTmplRows').value = tmpl.metadata.rows;
             document.getElementById('editTmplVault').checked = Boolean(tmpl.vault || (tmpl.metadata && tmpl.metadata.vault));
+            document.getElementById('editTmplCastle').checked = Boolean(tmpl.castle || (tmpl.metadata && tmpl.metadata.castle));
 
             const grid = document.getElementById('visualGrid');
             grid.style.gridTemplateColumns = `repeat(${tmpl.metadata.cols}, 20px)`;
@@ -1295,6 +1337,7 @@
         document.getElementById('loadJsonBtn').addEventListener('click', () => document.getElementById('importProject').click());
         document.getElementById('importProject').addEventListener('change', importGlobalProject);
         document.getElementById('dumpJsBtn').addEventListener('click', showExport);
+        document.getElementById('playtestBtn').addEventListener('click', () => playtestMap(true));
         document.getElementById('copyExportBtn').addEventListener('click', copyConfig);
         document.getElementById('closeExportBtn').addEventListener('click', () => {
             document.getElementById('exportOverlay').style.display = 'none';
@@ -1336,7 +1379,8 @@
         document.getElementById('autoDetectBtn').addEventListener('click', autoDetectSelectedTilePair);
         document.getElementById('extractSelectedBtn').addEventListener('click', extractSelectedRoom);
         document.getElementById('extractAllBtn').addEventListener('click', extractAllRooms);
-        document.getElementById('fuseBtn').addEventListener('click', mergeSelectedBuffer);
+        document.getElementById('fuseBtn').addEventListener('click', () => mergeSelectedBuffer('OR'));
+        document.getElementById('fuseAndBtn').addEventListener('click', () => mergeSelectedBuffer('AND'));
         document.getElementById('clearBufBtn').addEventListener('click', () => {
             extractedDataCache = extractedDataCache.filter((_, i) => !bufferSelection.has(i));
             bufferSelection.clear();
@@ -1378,6 +1422,16 @@
                 const checked = document.getElementById('editTmplVault').checked;
                 tmpl.vault = checked;
                 tmpl.metadata.vault = checked;
+                refreshJSONFields();
+            }
+        });
+        document.getElementById('editTmplCastle').addEventListener('change', () => {
+            const id = document.getElementById('templateSelector').value;
+            const tmpl = templates.find(t => t.id === id);
+            if (tmpl) {
+                const checked = document.getElementById('editTmplCastle').checked;
+                tmpl.castle = checked;
+                tmpl.metadata.castle = checked;
                 refreshJSONFields();
             }
         });
@@ -1523,7 +1577,8 @@
         // Expose lightweight hook for verification & debugging
         window.__mapEditor = {
             getState: () => ({ templates, stateGraph }),
-            switchTab: id => switchTab(id, document.querySelector(`.header > .btn[data-tab="${id}"]`))
+            switchTab: id => switchTab(id, document.querySelector(`.header > .btn[data-tab="${id}"]`)),
+            playtestMap
         };
     </script>
 </body>

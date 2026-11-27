@@ -321,10 +321,26 @@ export class WizardsQuestEngine {
             treasuresFound: 0,
             menAvailable: 0,
             treasuresToHide: [],
-            isAlive: true
+            isAlive: true,
+            searchedTerritories: []
         };
         this.players.push(player);
         return player;
+    }
+
+    hasPlayerSearched(playerId, territoryId) {
+        const p = this.getPlayerById(playerId);
+        if (!p || !Array.isArray(p.searchedTerritories)) return false;
+        return p.searchedTerritories.includes(territoryId);
+    }
+
+    markTerritorySearched(playerId, territoryId) {
+        const p = this.getPlayerById(playerId);
+        if (!p) return;
+        if (!Array.isArray(p.searchedTerritories)) p.searchedTerritories = [];
+        if (!p.searchedTerritories.includes(territoryId)) {
+            p.searchedTerritories.push(territoryId);
+        }
     }
 
     startGame(playerConfigs) {
@@ -430,8 +446,13 @@ export class WizardsQuestEngine {
 
     setupTreasurePhase() {
         for (let i = 0; i < this.players.length; i++) {
+            const p = this.players[i];
+            // A player's own territories cannot hold their hidden treasures
+            for (const owned of this.getPlayerTerritories(p.id)) {
+                this.markTerritorySearched(p.id, owned.id);
+            }
             const target = this.players[(i + 1) % this.players.length];
-            this.players[i].treasuresToHide = TREASURE_TYPES.map(type => ({
+            p.treasuresToHide = TREASURE_TYPES.map(type => ({
                 type,
                 owner: target.id
             }));
@@ -567,12 +588,16 @@ export class WizardsQuestEngine {
     stepAutoPhase() {
         if (this.phase === PHASE.ORC_PHASE) {
             this.handleOrcPhase();
-            this.phase = PHASE.DRAGON_PHASE;
+            if (!this.checkWinCondition()) {
+                this.phase = PHASE.DRAGON_PHASE;
+            }
             return PHASE.ORC_PHASE;
         }
         if (this.phase === PHASE.DRAGON_PHASE) {
             this.handleDragonPhase();
-            this.phase = PHASE.WIZARD_PHASE;
+            if (!this.checkWinCondition()) {
+                this.phase = PHASE.WIZARD_PHASE;
+            }
             return PHASE.DRAGON_PHASE;
         }
         if (this.phase === PHASE.WIZARD_PHASE) {
@@ -755,7 +780,7 @@ export class WizardsQuestEngine {
         return true;
     }
 
-    handleTerritoryClick(id) {
+    handleTerritoryClick(id, options = {}) {
         const t = this.territoryState[id];
         if (!t) return { ok: false, reason: 'invalid_territory' };
         this.inspectedId = id;
@@ -891,13 +916,22 @@ export class WizardsQuestEngine {
                 return { ok: false, reason: 'not_adjacent' };
             }
 
-            return this.resolveMove(this.selectedSource, id);
+            return this.resolveMove(this.selectedSource, id, options?.transferAmount ?? 1);
         }
 
         return { ok: true, action: 'inspect' };
     }
 
-    resolveMove(fromId, toId) {
+    computeTransferAmount(maxMovable, transferCount = 1) {
+        if (maxMovable <= 0) return 0;
+        if (transferCount === 'max') return maxMovable;
+        if (transferCount === 'half') return Math.max(1, Math.ceil(maxMovable / 2));
+        const n = Math.floor(Number(transferCount));
+        if (!Number.isFinite(n) || n <= 1) return 1;
+        return Math.min(maxMovable, n);
+    }
+
+    resolveMove(fromId, toId, transferCount = 1) {
         const adj = ADJACENCY[fromId] || [];
         if (!adj.includes(toId)) {
             return { ok: false, reason: 'not_adjacent' };
@@ -916,20 +950,22 @@ export class WizardsQuestEngine {
             return { ok: false, reason: 'need_two_units' };
         }
 
-        // Friendly reinforcement transfer
+        // Friendly reinforcement transfer (supports batch transfer: 1, 'half', 'max', or numeric count)
         if (target.owner === p.id) {
-            source.count--;
-            target.count++;
+            const amount = this.computeTransferAmount(source.count - 1, transferCount);
+            source.count -= amount;
+            target.count += amount;
             if (source.count <= 1) this.selectedSource = null;
-            this.log(`${p.name} moved 1 unit from ${fromId} to ${toId}.`);
-            return { ok: true, action: 'move' };
+            this.log(`${p.name} moved ${amount} unit${amount > 1 ? 's' : ''} from ${fromId} to ${toId}.`);
+            return { ok: true, action: 'move', amount };
         }
 
         // Empty / unclaimed territory (e.g., cleared by Dragon)
         if (target.owner === null || target.count <= 0) {
-            this.captureTerritory(fromId, toId);
+            const amount = this.computeTransferAmount(source.count - 1, transferCount);
+            const cap = this.captureTerritory(fromId, toId, amount);
             if (source.count <= 1) this.selectedSource = null;
-            return { ok: true, action: 'capture_empty' };
+            return { ok: true, action: 'capture_empty', amount: cap.moved, recoveredTreasures: cap.recoveredTreasures };
         }
 
         // Hostile combat
@@ -971,10 +1007,12 @@ export class WizardsQuestEngine {
         }
 
         let captured = false;
+        let recoveredTreasures = 0;
         if (target.count <= 0) {
             if (source.count > 1) {
-                this.captureTerritory(fromId, toId);
+                const cap = this.captureTerritory(fromId, toId);
                 captured = true;
+                recoveredTreasures = cap.recoveredTreasures;
             } else {
                 // Both sides reduced defender to 0 and attacker down to 1 — territory becomes vacant
                 this.setOwner(toId, null, 0);
@@ -982,28 +1020,32 @@ export class WizardsQuestEngine {
             }
         }
 
-        this.lastBattle = { fromId, toId, attScore, defScore, attRoll, defRoll, attHit, defHit, outcome, captured };
+        this.lastBattle = { fromId, toId, attScore, defScore, attRoll, defRoll, attHit, defHit, outcome, captured, recoveredTreasures };
         this.checkWinCondition();
         return this.lastBattle;
     }
 
-    captureTerritory(fromId, toId) {
+    captureTerritory(fromId, toId, moveCount = 1) {
         const source = this.territoryState[fromId];
         const target = this.territoryState[toId];
         const p = this.players[this.currentPlayerIdx];
         const toName = getTerritoryMeta(toId)?.name || toId;
+        const moved = Math.min(Math.max(1, source.count - 1), Math.max(1, Math.floor(Number(moveCount) || 1)));
 
         target.owner = p.id;
-        target.count = 1;
+        target.count = moved;
         target.hero = false;
         target.sorcerer = false;
-        source.count--;
+        source.count -= moved;
+        this.markTerritorySearched(p.id, toId);
 
         // Check for current player's hidden treasures
         const myTreasures = target.treasures.filter(tr => tr.owner === p.id);
+        let recoveredTreasures = 0;
         if (myTreasures.length > 0) {
             for (const tr of myTreasures) {
                 p.treasuresFound++;
+                recoveredTreasures++;
                 this.log(`${p.name} RECOVERED their ${tr.type} in ${toName}! (${p.treasuresFound}/3)`, 'turn');
             }
             target.treasures = target.treasures.filter(tr => tr.owner !== p.id);
@@ -1011,6 +1053,7 @@ export class WizardsQuestEngine {
 
         this.log(`${p.name} captured ${toName}!`, 'battle');
         this.checkWinCondition();
+        return { moved, recoveredTreasures };
     }
 
     checkWinCondition() {
@@ -1026,9 +1069,17 @@ export class WizardsQuestEngine {
             return true;
         }
 
-        // 2. Last Standing Victory (if at least 2 players started and only 1 holds land)
+        // 2. Total Extinction: Orcs & Dragon wiped out all players
         this.updateLivingPlayers();
         const alive = this.players.filter(p => p.isAlive);
+        if (this.players.length >= 1 && alive.length === 0) {
+            this.winner = null;
+            this.phase = PHASE.GAME_OVER;
+            this.log('All kingdoms have fallen to the Orcs and Dragon!', 'turn');
+            return true;
+        }
+
+        // 3. Last Standing Victory (if at least 2 players started and only 1 holds land)
         if (this.players.length >= 2 && alive.length === 1) {
             this.winner = { player: alive[0], reason: 'Last surviving kingdom in Marnon!' };
             this.phase = PHASE.GAME_OVER;
@@ -1037,6 +1088,34 @@ export class WizardsQuestEngine {
         }
 
         return false;
+    }
+
+    computeFrontlineDistances(playerId) {
+        const owned = this.getPlayerTerritories(playerId);
+        const ownedSet = new Set(owned.map(t => t.id));
+        const dist = new Map();
+        const queue = [];
+
+        for (const t of owned) {
+            const isBorder = (ADJACENCY[t.id] || []).some(n => !ownedSet.has(n));
+            if (isBorder) {
+                dist.set(t.id, 0);
+                queue.push(t.id);
+            }
+        }
+
+        let head = 0;
+        while (head < queue.length) {
+            const cur = queue[head++];
+            const d = dist.get(cur);
+            for (const nid of (ADJACENCY[cur] || [])) {
+                if (ownedSet.has(nid) && !dist.has(nid)) {
+                    dist.set(nid, d + 1);
+                    queue.push(nid);
+                }
+            }
+        }
+        return dist;
     }
 
     /**
@@ -1067,8 +1146,32 @@ export class WizardsQuestEngine {
                 }
                 const border = owned.filter(t => (ADJACENCY[t.id] || []).some(n => this.territoryState[n].owner !== actor.id));
                 const pool = border.length > 0 ? border : owned;
-                // Occasionally buy a Hero if affordable on a border territory without one
-                if (actor.menAvailable >= SPECIAL_COSTS.hero && this.rng() < 0.25) {
+                const ownedHeroes = owned.filter(t => t.hero).length;
+                const ownedSorcerers = owned.filter(t => t.sorcerer).length;
+
+                const facesToughEnemy = (t) => (ADJACENCY[t.id] || []).some(n => {
+                    const nb = this.territoryState[n];
+                    return nb.owner !== actor.id && nb.owner !== null && (nb.isCastle || nb.sorcerer || nb.count >= 4);
+                });
+
+                // Recruit Sorcerers (+2) when facing tough border castles/enemy Sorcerers or when already holding Heroes
+                if (actor.menAvailable >= SPECIAL_COSTS.sorcerer) {
+                    const toughSorcSpot = pool.find(t => !t.sorcerer && facesToughEnemy(t));
+                    const heroBackedSpot = ownedHeroes > 0 ? pool.find(t => !t.sorcerer) : null;
+                    const shouldBuyTough = toughSorcSpot && (ownedSorcerers === 0 || ownedHeroes > ownedSorcerers || this.rng() < 0.35);
+                    const shouldBuyAfterHero = !shouldBuyTough && heroBackedSpot && ownedSorcerers === 0 && (
+                        heroBackedSpot.count >= 2 || actor.menAvailable >= SPECIAL_COSTS.sorcerer + 1 || this.rng() < 0.5
+                    );
+                    const sorcSpot = shouldBuyTough ? toughSorcSpot : (shouldBuyAfterHero ? heroBackedSpot : null);
+                    if (sorcSpot) {
+                        this.setPlacementMode('sorcerer');
+                        this.handleTerritoryClick(sorcSpot.id);
+                        return true;
+                    }
+                }
+
+                // Occasionally buy a Hero (+1) if affordable on a border territory without one
+                if (actor.menAvailable >= SPECIAL_COSTS.hero && this.rng() < 0.28) {
                     const heroSpot = pool.find(t => !t.hero);
                     if (heroSpot) {
                         this.setPlacementMode('hero');
@@ -1081,7 +1184,33 @@ export class WizardsQuestEngine {
                 return true;
             }
 
-            // Combat phase: find best advantageous attack or empty land grab
+            // Interior consolidation: transfer surplus men (men > 1) from safe interior territories toward the frontline
+            const distToFront = this.computeFrontlineDistances(actor.id);
+            let bestTransfer = null;
+            let bestTransferScore = -Infinity;
+            for (const src of this.getPlayerTerritories(actor.id)) {
+                const srcDist = distToFront.get(src.id);
+                if (src.count <= 1 || srcDist === undefined || srcDist <= 0) continue;
+                const nextSteps = (ADJACENCY[src.id] || []).filter(nid =>
+                    this.territoryState[nid].owner === actor.id && distToFront.get(nid) === srcDist - 1
+                );
+                for (const nid of nextSteps) {
+                    const dst = this.territoryState[nid];
+                    const score = (src.count - 1) * 6 + srcDist * 2 - dst.count;
+                    if (score > bestTransferScore) {
+                        bestTransferScore = score;
+                        bestTransfer = { from: src.id, to: nid, amount: src.count - 1 };
+                    }
+                }
+            }
+            if (bestTransfer) {
+                this.selectedSource = bestTransfer.from;
+                this.resolveMove(bestTransfer.from, bestTransfer.to, bestTransfer.amount);
+                return true;
+            }
+
+            // Combat phase: find best advantageous attack or empty land grab (preferring unsearched territories for treasure hunting)
+            const huntingTreasures = actor.treasuresFound < TREASURE_TYPES.length;
             let bestMove = null;
             let bestScore = -Infinity;
             for (const src of this.getPlayerTerritories(actor.id)) {
@@ -1089,8 +1218,9 @@ export class WizardsQuestEngine {
                 for (const nid of (ADJACENCY[src.id] || [])) {
                     const dst = this.territoryState[nid];
                     if (dst.owner === actor.id) continue;
+                    const unsearchedBonus = (huntingTreasures && !this.hasPlayerSearched(actor.id, nid)) ? 12 : 0;
                     if (dst.owner === null || dst.count <= 0) {
-                        const val = 100 + src.count;
+                        const val = 100 + src.count + unsearchedBonus;
                         if (val > bestScore) {
                             bestScore = val;
                             bestMove = { from: src.id, to: nid };
@@ -1100,7 +1230,7 @@ export class WizardsQuestEngine {
                         const def = this.calculateCombatScore(nid, true, src.id);
                         // Attack when outnumbering or having clear score advantage
                         if (src.count >= dst.count + 1 && att >= def - 1) {
-                            const val = (src.count - dst.count) * 5 + (att - def) * 4 + (dst.isCastle ? 3 : 0);
+                            const val = (src.count - dst.count) * 5 + (att - def) * 4 + (dst.isCastle ? 3 : 0) + unsearchedBonus;
                             if (val > bestScore) {
                                 bestScore = val;
                                 bestMove = { from: src.id, to: nid };
@@ -1122,6 +1252,136 @@ export class WizardsQuestEngine {
         }
 
         return false;
+    }
+
+    serializeState() {
+        return {
+            version: 1,
+            seed: this.seed,
+            currentPlayerIdx: this.currentPlayerIdx,
+            phase: this.phase,
+            turnCount: this.turnCount,
+            selectedSource: this.selectedSource,
+            inspectedId: this.inspectedId,
+            placementMode: this.placementMode,
+            hidingPlayerIdx: this.hidingPlayerIdx,
+            winner: this.winner
+                ? {
+                    playerId: this.winner.player ? this.winner.player.id : null,
+                    reason: this.winner.reason
+                }
+                : null,
+            lastBattle: this.lastBattle ? { ...this.lastBattle } : null,
+            lastCard: this.lastCard ? { ...this.lastCard } : null,
+            players: this.players.map(p => ({
+                id: p.id,
+                type: p.type,
+                color: p.color,
+                name: p.name,
+                treasuresFound: p.treasuresFound,
+                menAvailable: p.menAvailable,
+                treasuresToHide: (p.treasuresToHide || []).map(tr => ({ type: tr.type, owner: tr.owner })),
+                isAlive: Boolean(p.isAlive),
+                searchedTerritories: Array.isArray(p.searchedTerritories) ? p.searchedTerritories.slice() : []
+            })),
+            territoryState: Object.fromEntries(
+                Object.entries(this.territoryState).map(([id, t]) => [
+                    id,
+                    {
+                        id: t.id,
+                        owner: t.owner,
+                        count: t.count,
+                        isCastle: Boolean(t.isCastle),
+                        dragon: Boolean(t.dragon),
+                        wizard: Boolean(t.wizard),
+                        treasures: (t.treasures || []).map(tr => ({ type: tr.type, owner: tr.owner })),
+                        hero: Boolean(t.hero),
+                        sorcerer: Boolean(t.sorcerer)
+                    }
+                ])
+            ),
+            petitionDeck: this.petitionDeck.map(c => ({ ...c })),
+            logs: this.logs.map(l => ({ ...l }))
+        };
+    }
+
+    loadState(input) {
+        let data = input;
+        if (typeof input === 'string') {
+            try {
+                data = JSON.parse(input);
+            } catch {
+                return { ok: false, error: 'Saved state is not valid JSON.' };
+            }
+        }
+        if (!data || typeof data !== 'object' || !Array.isArray(data.players) || !data.territoryState || typeof data.territoryState !== 'object') {
+            return { ok: false, error: 'Invalid saved state format.' };
+        }
+        if (typeof data.phase !== 'number' || data.phase < PHASE.SETUP_PLAYERS || data.phase > PHASE.GAME_OVER) {
+            return { ok: false, error: 'Invalid saved game phase.' };
+        }
+
+        const restoredTerritories = {};
+        for (const [id, meta] of TERRITORY_META.entries()) {
+            const saved = data.territoryState[id];
+            if (!saved || typeof saved !== 'object') {
+                return { ok: false, error: `Missing territory ${id} in saved state.` };
+            }
+            restoredTerritories[id] = {
+                id,
+                owner: saved.owner === undefined ? null : saved.owner,
+                count: Math.max(0, Number(saved.count) || 0),
+                isCastle: meta.isCastle,
+                dragon: Boolean(saved.dragon),
+                wizard: Boolean(saved.wizard),
+                treasures: Array.isArray(saved.treasures)
+                    ? saved.treasures.map(tr => ({ type: tr.type, owner: tr.owner }))
+                    : [],
+                hero: Boolean(saved.hero),
+                sorcerer: Boolean(saved.sorcerer)
+            };
+        }
+
+        this.seed = data.seed !== undefined ? data.seed : null;
+        this.rng = this.seed !== null ? createRng(this.seed) : Math.random;
+        this.players = data.players.map((p, idx) => ({
+            id: typeof p.id === 'number' ? p.id : idx,
+            type: p.type === 'ai' ? 'ai' : 'human',
+            color: p.color || '#3498db',
+            name: String(p.name || `Player ${idx + 1}`),
+            treasuresFound: Math.max(0, Number(p.treasuresFound) || 0),
+            menAvailable: Math.max(0, Number(p.menAvailable) || 0),
+            treasuresToHide: Array.isArray(p.treasuresToHide)
+                ? p.treasuresToHide.map(tr => ({ type: tr.type, owner: tr.owner }))
+                : [],
+            isAlive: p.isAlive !== undefined ? Boolean(p.isAlive) : true,
+            searchedTerritories: Array.isArray(p.searchedTerritories) ? p.searchedTerritories.slice() : []
+        }));
+        this.territoryState = restoredTerritories;
+        this.phase = data.phase;
+        this.turnCount = Math.max(1, Number(data.turnCount) || 1);
+        this.currentPlayerIdx = Math.max(0, Number(data.currentPlayerIdx) || 0);
+        this.hidingPlayerIdx = Math.max(0, Number(data.hidingPlayerIdx) || 0);
+        this.selectedSource = data.selectedSource && restoredTerritories[data.selectedSource] ? data.selectedSource : null;
+        this.inspectedId = data.inspectedId && restoredTerritories[data.inspectedId] ? data.inspectedId : null;
+        this.placementMode = (data.placementMode === 'hero' || data.placementMode === 'sorcerer') ? data.placementMode : null;
+        if (data.winner && typeof data.winner === 'object') {
+            const wPlayerId = data.winner.playerId !== undefined
+                ? data.winner.playerId
+                : (data.winner.player ? data.winner.player.id : null);
+            const wPlayer = wPlayerId !== null ? this.getPlayerById(wPlayerId) : null;
+            this.winner = wPlayer ? { player: wPlayer, reason: String(data.winner.reason || '') } : null;
+        } else {
+            this.winner = null;
+        }
+        this.lastBattle = data.lastBattle ? { ...data.lastBattle } : null;
+        this.lastCard = data.lastCard ? { ...data.lastCard } : null;
+        this.petitionDeck = Array.isArray(data.petitionDeck) && data.petitionDeck.length > 0
+            ? data.petitionDeck.map(c => ({ ...c }))
+            : [];
+        if (this.petitionDeck.length === 0) this.refillPetitionDeck();
+        this.logs = Array.isArray(data.logs) ? data.logs.slice(-250).map(l => ({ ...l })) : [];
+        return { ok: true };
     }
 
     getSnapshot() {

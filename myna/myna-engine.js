@@ -5,6 +5,8 @@
  * Zero DOM or Web Audio API dependencies — runs identically in Node.js and the browser.
  */
 
+export const SONGBOOK_STORAGE_KEY = 'myna_songbook_v1';
+
 export const DEFAULT_CONFIG = Object.freeze({
     volumeThreshold: 0.03,
     minPitchHz: 180,
@@ -439,15 +441,190 @@ export function saveLearnedSong(state, label = null) {
     const avgMatch =
         state.learnedMotorSequence.reduce((acc, s) => acc + (s.matchPct ?? 0), 0) /
         state.learnedMotorSequence.length;
+    const id = state.nextSongId++;
+    const cleanLabel = typeof label === 'string' && label.trim() ? label.trim() : `Learned Call #${id}`;
     const entry = {
-        id: state.nextSongId++,
-        name: label || `Learned Call #${state.nextSongId - 1}`,
+        id,
+        name: cleanLabel,
         syllables: state.learnedMotorSequence.map(s => ({ ...s })),
         target: state.targetSequence.map(s => ({ ...s })),
-        avgMatchPct: avgMatch
+        avgMatchPct: avgMatch,
+        createdAt: new Date().toISOString()
     };
     state.songbook.unshift(entry);
     return entry;
+}
+
+/**
+ * Normalizes a single target syllable record defensively.
+ */
+function normalizeTargetSyllable(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const startPitch = Number(raw.startPitch);
+    const endPitch = Number(raw.endPitch);
+    if (!Number.isFinite(startPitch) || !Number.isFinite(endPitch)) return null;
+    const duration = Number.isFinite(Number(raw.duration)) ? clamp(Number(raw.duration), 50, 10000) : 200;
+    const gapBefore = Number.isFinite(Number(raw.gapBefore)) ? clamp(Number(raw.gapBefore), 0, 10000) : 0;
+    return {
+        startPitch: clamp(startPitch, 20, 8000),
+        endPitch: clamp(endPitch, 20, 8000),
+        duration,
+        gapBefore
+    };
+}
+
+/**
+ * Normalizes a single learned FM motor syllable record defensively.
+ */
+function normalizeMotorSyllable(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const carrierStart = Number(raw.carrierStart);
+    const carrierEnd = Number(raw.carrierEnd);
+    if (!Number.isFinite(carrierStart) || !Number.isFinite(carrierEnd)) return null;
+    const mod = Number.isFinite(Number(raw.mod)) ? clamp(Number(raw.mod), 0, 2000) : 40;
+    const index = Number.isFinite(Number(raw.index)) ? clamp(Number(raw.index), 0, 10) : 0;
+    const duration = Number.isFinite(Number(raw.duration)) ? clamp(Number(raw.duration), 50, 10000) : 200;
+    const gapBefore = Number.isFinite(Number(raw.gapBefore)) ? clamp(Number(raw.gapBefore), 0, 10000) : 0;
+    const matchPct = Number.isFinite(Number(raw.matchPct)) ? clamp(Number(raw.matchPct), 0, 100) : 0;
+    return {
+        carrierStart: clamp(carrierStart, 20, 8000),
+        carrierEnd: clamp(carrierEnd, 20, 8000),
+        mod,
+        index,
+        duration,
+        gapBefore,
+        matchPct
+    };
+}
+
+/**
+ * Defensively normalizes a persisted songbook payload (array or { songbook, nextSongId }).
+ * Drops malformed entries, ensures unique integer IDs, and computes a safe nextSongId.
+ */
+export function normalizeSongbook(raw) {
+    const rawList = Array.isArray(raw)
+        ? raw
+        : (raw && typeof raw === 'object' && Array.isArray(raw.songbook) ? raw.songbook : []);
+
+    const usedIds = new Set();
+    let maxId = 0;
+    const songbook = [];
+
+    for (let i = 0; i < rawList.length; i++) {
+        const item = rawList[i];
+        if (!item || typeof item !== 'object') continue;
+        const syllables = Array.isArray(item.syllables)
+            ? item.syllables.map(normalizeMotorSyllable).filter(Boolean)
+            : [];
+        if (syllables.length === 0) continue;
+
+        let id = Number.isInteger(item.id) && item.id > 0 ? item.id : (maxId + 1);
+        while (usedIds.has(id)) id++;
+        usedIds.add(id);
+        if (id > maxId) maxId = id;
+
+        const target = Array.isArray(item.target)
+            ? item.target.map(normalizeTargetSyllable).filter(Boolean)
+            : [];
+
+        const computedAvg = syllables.reduce((acc, s) => acc + s.matchPct, 0) / syllables.length;
+        const avgMatchPct = Number.isFinite(Number(item.avgMatchPct))
+            ? clamp(Number(item.avgMatchPct), 0, 100)
+            : computedAvg;
+
+        const name = typeof item.name === 'string' && item.name.trim()
+            ? item.name.trim().slice(0, 120)
+            : `Learned Call #${id}`;
+
+        const createdAt = typeof item.createdAt === 'string' ? item.createdAt : null;
+
+        songbook.push({
+            id,
+            name,
+            syllables,
+            target,
+            avgMatchPct,
+            ...(createdAt ? { createdAt } : {})
+        });
+    }
+
+    const rawNext = raw && typeof raw === 'object' && Number.isInteger(raw.nextSongId) ? raw.nextSongId : 1;
+    const nextSongId = Math.max(maxId + 1, rawNext, 1);
+
+    return { songbook, nextSongId };
+}
+
+/**
+ * Loads and normalizes the Long-Term Memory songbook from storage (guarded in try/catch).
+ */
+export function loadSongbookFromStorage(storage, key = SONGBOOK_STORAGE_KEY) {
+    if (!storage || typeof storage.getItem !== 'function') {
+        return { songbook: [], nextSongId: 1 };
+    }
+    try {
+        const rawText = storage.getItem(key);
+        if (!rawText) return { songbook: [], nextSongId: 1 };
+        return normalizeSongbook(JSON.parse(rawText));
+    } catch {
+        return { songbook: [], nextSongId: 1 };
+    }
+}
+
+/**
+ * Saves state.songbook and state.nextSongId to storage (guarded in try/catch).
+ */
+export function saveSongbookToStorage(state, storage, key = SONGBOOK_STORAGE_KEY) {
+    if (!storage || typeof storage.setItem !== 'function') return false;
+    try {
+        storage.setItem(key, JSON.stringify({
+            version: 1,
+            nextSongId: state.nextSongId,
+            songbook: state.songbook
+        }));
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Renames a songbook entry by ID in state. Returns the updated entry or null.
+ */
+export function renameSongInState(state, songId, newName) {
+    const trimmed = typeof newName === 'string' ? newName.trim().slice(0, 120) : '';
+    if (!trimmed) return null;
+    const entry = state.songbook.find(s => s.id === songId);
+    if (!entry) return null;
+    entry.name = trimmed;
+    return entry;
+}
+
+/**
+ * Deletes a songbook entry by ID from state. Returns true if an entry was removed.
+ */
+export function deleteSongFromState(state, songId) {
+    const idx = state.songbook.findIndex(s => s.id === songId);
+    if (idx === -1) return false;
+    state.songbook.splice(idx, 1);
+    return true;
+}
+
+/**
+ * Exports a single songbook item as a formatted JSON string.
+ */
+export function exportSongToJson(song) {
+    if (!song || typeof song !== 'object') return '{}';
+    return JSON.stringify({
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        song: {
+            id: song.id,
+            name: song.name,
+            avgMatchPct: song.avgMatchPct,
+            syllables: song.syllables,
+            target: song.target
+        }
+    }, null, 2);
 }
 
 function clamp(val, min, max) {

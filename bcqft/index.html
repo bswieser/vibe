@@ -4,31 +4,40 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Thor's Patrol — Quest for Tires</title>
-    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
     <style>
         * { box-sizing: border-box; }
         body {
             margin: 0;
-            overflow: hidden;
+            overflow-x: hidden;
+            overflow-y: auto;
             display: flex;
             flex-direction: column;
             justify-content: center;
             align-items: center;
             min-height: 100vh;
-            font-family: 'Press Start 2P', monospace;
+            font-family: 'Courier New', 'Lucida Console', Consolas, Monaco, monospace;
+            font-weight: 700;
+            letter-spacing: 0.04em;
             background-color: #242428;
             color: #fff;
             padding: 12px;
             user-select: none;
         }
 
+        #gameScaleWrapper {
+            width: 800px;
+            height: 450px;
+            position: relative;
+            flex-shrink: 0;
+        }
+
         #gameContainer {
             width: 800px;
-            max-width: 100%;
             height: 450px;
             border: 2px solid #000;
             position: relative;
             overflow: hidden;
+            transform-origin: top left;
             background: linear-gradient(to bottom, #63bdd4 0%, #8cd6e3 75%, #b8e8ef 100%);
             box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
             border-radius: 10px;
@@ -142,48 +151,72 @@
             gap: 12px;
         }
 
-        #score { font-size: 18px; }
-        #highScore { font-size: 13px; color: #ffe066; }
-        #speedDisplay { font-size: 14px; }
+        #score { font-size: 20px; }
+        #highScore { font-size: 16px; color: #ffe066; }
+        #speedDisplay { font-size: 16px; }
 
-        #gameOverMessage {
+        .overlayCard {
             position: absolute;
             top: 50%;
             left: 50%;
             transform: translate(-50%, -50%);
-            color: #FF4136;
             text-align: center;
             display: none;
             flex-direction: column;
             align-items: center;
             gap: 10px;
-            background-color: rgba(0, 0, 0, 0.82);
+            background-color: rgba(14, 18, 26, 0.86);
             padding: 24px 32px;
             border-radius: 10px;
-            border: 3px solid #FF4136;
+            border: 3px solid #ffe066;
             z-index: 100;
-            min-width: 300px;
+            min-width: 340px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
         }
 
-        #gameOverMessage h2 {
+        .overlayCard h2 {
             margin: 0;
             font-size: 26px;
+            letter-spacing: 0.08em;
+        }
+
+        .overlayCard p {
+            margin: 0;
+            font-size: 13px;
+            color: #e6f2f5;
+            line-height: 1.5;
+        }
+
+        #startOverlay {
+            display: flex;
+            border-color: #2ECC40;
+            color: #ffe066;
+        }
+
+        #pauseOverlay {
+            border-color: #ffe066;
+            color: #ffe066;
+        }
+
+        #gameOverMessage {
+            color: #FF4136;
+            border-color: #FF4136;
         }
 
         #gameOverReason {
-            margin: 0;
-            font-size: 12px;
+            font-size: 14px;
             color: #ffd166;
         }
 
         #finalScore {
-            margin: 4px 0 8px 0;
-            font-size: 15px;
+            margin: 4px 0 6px 0;
+            font-size: 16px;
             color: #fff;
         }
 
-        #restartButton {
-            font-family: 'Press Start 2P', monospace;
+        .primary-button {
+            font-family: inherit;
+            font-weight: 700;
             font-size: 15px;
             padding: 12px 22px;
             background-color: #2ECC40;
@@ -195,8 +228,8 @@
             transition: transform 0.1s ease, background-color 0.1s ease;
         }
 
-        #restartButton:hover { background-color: #3D9970; }
-        #restartButton:active {
+        .primary-button:hover { background-color: #3D9970; }
+        .primary-button:active {
             box-shadow: 0 2px #1d8a2b;
             transform: translateY(2px);
         }
@@ -206,14 +239,16 @@
             justify-content: center;
             align-items: center;
             margin-top: 14px;
-            gap: 12px;
+            gap: 10px;
             flex-wrap: wrap;
+            max-width: 100%;
         }
 
         .control-button {
-            font-family: 'Press Start 2P', monospace;
+            font-family: inherit;
+            font-weight: 700;
             font-size: 16px;
-            padding: 12px 18px;
+            padding: 10px 16px;
             background-color: #4A4A4A;
             color: white;
             border: 2px solid #222;
@@ -221,8 +256,14 @@
             cursor: pointer;
             box-shadow: 0 4px #000;
             transition: transform 0.1s ease, background-color 0.1s ease;
-            min-width: 64px;
+            min-width: 58px;
             text-align: center;
+        }
+
+        .control-button.utility-button {
+            font-size: 13px;
+            background-color: #353a45;
+            min-width: 96px;
         }
 
         .control-button:hover { background-color: #666; }
@@ -235,36 +276,52 @@
 
         #hintBar {
             margin-top: 10px;
-            font-size: 10px;
+            font-size: 11px;
             color: #bbb;
             text-align: center;
             line-height: 1.6;
+            max-width: 800px;
         }
     </style>
 </head>
 <body>
 
-<div id="gameContainer" role="application" aria-label="Thor's Patrol Game">
-    <div id="sky"></div>
-    <div id="mountainsContainer">
-        <div class="mountainSvgWrapper" id="mountain1"></div>
-        <div class="mountainSvgWrapper" id="mountain2"></div>
-    </div>
-    <div id="ground"></div>
-    <div id="playerContainer"></div>
-    <div id="fallenThorBody"></div>
-    <div id="bouncingWheel"></div>
-    <div id="obstaclesContainer"></div>
-    <div id="uiContainer">
-        <div id="score">Score: 0</div>
-        <div id="highScore">Best: 0</div>
-        <div id="speedDisplay">Speed: 3.50</div>
-    </div>
-    <div id="gameOverMessage">
-        <h2>GAME OVER!</h2>
-        <p id="gameOverReason"></p>
-        <p id="finalScore">Your Score: 0</p>
-        <button id="restartButton" type="button">Restart</button>
+<div id="gameScaleWrapper">
+    <div id="gameContainer" role="application" aria-label="Thor's Patrol Game">
+        <div id="sky"></div>
+        <div id="mountainsContainer">
+            <div class="mountainSvgWrapper" id="mountain1"></div>
+            <div class="mountainSvgWrapper" id="mountain2"></div>
+        </div>
+        <div id="ground"></div>
+        <div id="playerContainer"></div>
+        <div id="fallenThorBody"></div>
+        <div id="bouncingWheel"></div>
+        <div id="obstaclesContainer"></div>
+        <div id="uiContainer">
+            <div id="score">Score: 0</div>
+            <div id="highScore">Best: 0</div>
+            <div id="speedDisplay">Speed: 3.50</div>
+        </div>
+
+        <div id="startOverlay" class="overlayCard">
+            <h2>THOR'S PATROL</h2>
+            <p>Jump rocks, cacti &amp; pits. Duck under low branches!</p>
+            <button id="startButton" class="primary-button" type="button">Press Space / Click to Start</button>
+        </div>
+
+        <div id="pauseOverlay" class="overlayCard">
+            <h2>PAUSED</h2>
+            <p>Take a breather on your stone unicycle.</p>
+            <button id="resumeButton" class="primary-button" type="button">Resume (P)</button>
+        </div>
+
+        <div id="gameOverMessage" class="overlayCard">
+            <h2>GAME OVER!</h2>
+            <p id="gameOverReason"></p>
+            <p id="finalScore">Your Score: 0</p>
+            <button id="restartButton" class="primary-button" type="button">Restart</button>
+        </div>
     </div>
 </div>
 
@@ -273,13 +330,15 @@
     <button id="jumpButton" class="control-button" type="button" title="Jump (Space / Up / W)">&uarr;</button>
     <button id="duckButton" class="control-button" type="button" title="Duck (Down Arrow / S)">&darr;</button>
     <button id="speedUpButton" class="control-button" type="button" title="Speed Up (Right Arrow)">&rarr;</button>
+    <button id="pauseButton" class="control-button utility-button" type="button" title="Pause / Resume (P)">Pause (P)</button>
+    <button id="muteButton" class="control-button utility-button" type="button" title="Toggle Audio (M)">SFX: ON</button>
 </div>
 <div id="hintBar">
-    [SPACE / &uarr; / W] Jump &nbsp;|&nbsp; [&darr; / S] Duck under branches &nbsp;|&nbsp; [&larr; / &rarr;] Adjust Speed &nbsp;|&nbsp; [R / ENTER] Restart
+    [SPACE / &uarr; / W] Jump &nbsp;|&nbsp; [&darr; / S] Duck &nbsp;|&nbsp; [&larr; / &rarr;] Speed &nbsp;|&nbsp; [P] Pause &nbsp;|&nbsp; [M] Mute &nbsp;|&nbsp; [R / ENTER] Restart
 </div>
 
 <script type="module">
-    import { BcqftEngine, SPEED_STEP } from './bcqft-engine.js';
+    import { BcqftEngine, GAME_WIDTH, GAME_HEIGHT, SPEED_STEP } from './bcqft-engine.js';
 
     const STORAGE_KEY = 'bcqft_high_score_v1';
 
@@ -298,7 +357,118 @@
         } catch {}
     }
 
+    // --- Self-Contained Web Audio API Retro SFX Synth ---
+    class RetroAudio {
+        constructor() {
+            this.ctx = null;
+            this.enabled = true;
+        }
+
+        unlock() {
+            if (!this.enabled) return;
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                if (!this.ctx) this.ctx = new AudioCtx();
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+            } catch {}
+        }
+
+        tone(type, freqStart, freqEnd, duration, volume, delay = 0) {
+            if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+            try {
+                const t0 = this.ctx.currentTime + delay;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(Math.max(20, freqStart), t0);
+                if (freqEnd !== freqStart) {
+                    osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t0 + duration);
+                }
+                gain.gain.setValueAtTime(volume, t0);
+                gain.gain.exponentialRampToValueAtTime(0.0008, t0 + duration);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(t0);
+                osc.stop(t0 + duration + 0.01);
+            } catch {}
+        }
+
+        noise(duration, volume, cutoff = 900, delay = 0) {
+            if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+            try {
+                const sr = this.ctx.sampleRate;
+                const len = Math.max(1, Math.floor(sr * duration));
+                const buf = this.ctx.createBuffer(1, len, sr);
+                const ch = buf.getChannelData(0);
+                for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+                const src = this.ctx.createBufferSource();
+                src.buffer = buf;
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.value = cutoff;
+                const gain = this.ctx.createGain();
+                const t0 = this.ctx.currentTime + delay;
+                gain.gain.setValueAtTime(volume, t0);
+                gain.gain.exponentialRampToValueAtTime(0.0008, t0 + duration);
+                src.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                src.start(t0);
+                src.stop(t0 + duration + 0.01);
+            } catch {}
+        }
+
+        play(eventName) {
+            try {
+                switch (eventName) {
+                    case 'start':
+                        this.tone('triangle', 330, 440, 0.09, 0.1, 0);
+                        this.tone('triangle', 440, 660, 0.11, 0.1, 0.08);
+                        break;
+                    case 'pause':
+                        this.tone('square', 392, 294, 0.08, 0.06, 0);
+                        break;
+                    case 'jump':
+                        // Classic springy stone-wheel jump boing
+                        this.tone('triangle', 210, 560, 0.14, 0.12, 0);
+                        this.tone('sine', 280, 640, 0.1, 0.06, 0.02);
+                        break;
+                    case 'duck':
+                        // Quick low duck whoosh
+                        this.tone('sine', 300, 115, 0.085, 0.08, 0);
+                        this.noise(0.08, 0.06, 650, 0);
+                        break;
+                    case 'score':
+                        // Crisp obstacle-cleared chime
+                        this.tone('square', 660, 880, 0.075, 0.06, 0);
+                        break;
+                    case 'milestone':
+                        // Speed-up milestone fanfare
+                        this.tone('triangle', 523.25, 523.25, 0.09, 0.11, 0);
+                        this.tone('triangle', 659.25, 659.25, 0.09, 0.11, 0.08);
+                        this.tone('triangle', 783.99, 783.99, 0.09, 0.11, 0.16);
+                        this.tone('triangle', 1046.5, 1046.5, 0.18, 0.12, 0.24);
+                        break;
+                    case 'crash':
+                        // Impact crunch + tumbling slide
+                        this.noise(0.28, 0.2, 520, 0);
+                        this.tone('sawtooth', 190, 48, 0.34, 0.14, 0);
+                        break;
+                    case 'wheelBounce':
+                        // Hollow stone tire bounce thump
+                        this.tone('triangle', 155, 68, 0.11, 0.11, 0);
+                        break;
+                }
+            } catch {}
+        }
+    }
+
     // DOM references
+    const gameScaleWrapper = document.getElementById('gameScaleWrapper');
+    const gameContainer = document.getElementById('gameContainer');
     const sky = document.getElementById('sky');
     const mountainsContainer = document.getElementById('mountainsContainer');
     const mountain1Wrapper = document.getElementById('mountain1');
@@ -310,6 +480,10 @@
     const scoreDisplay = document.getElementById('score');
     const highScoreDisplay = document.getElementById('highScore');
     const speedDisplay = document.getElementById('speedDisplay');
+    const startOverlay = document.getElementById('startOverlay');
+    const startButton = document.getElementById('startButton');
+    const pauseOverlay = document.getElementById('pauseOverlay');
+    const resumeButton = document.getElementById('resumeButton');
     const gameOverMessage = document.getElementById('gameOverMessage');
     const gameOverReasonEl = document.getElementById('gameOverReason');
     const finalScoreDisplay = document.getElementById('finalScore');
@@ -318,8 +492,21 @@
     const duckButton = document.getElementById('duckButton');
     const slowDownButton = document.getElementById('slowDownButton');
     const speedUpButton = document.getElementById('speedUpButton');
+    const pauseButton = document.getElementById('pauseButton');
+    const muteButton = document.getElementById('muteButton');
+    const allControlButtons = document.querySelectorAll('.control-button');
 
-    // Distinct 4-frame pedaling animation (fixed duplicate frames from bcqft1.htm) + rotating stone wheel spokes
+    // Responsive CSS transform scaling for viewports < 800px wide
+    function updateViewportScale() {
+        const availableW = Math.max(240, window.innerWidth - 24);
+        const scale = Math.min(1, availableW / GAME_WIDTH);
+        gameScaleWrapper.style.width = `${Math.round(GAME_WIDTH * scale)}px`;
+        gameScaleWrapper.style.height = `${Math.round(GAME_HEIGHT * scale)}px`;
+        gameContainer.style.transform = scale < 1 ? `scale(${scale})` : 'none';
+        return scale;
+    }
+
+    // Distinct 4-frame pedaling animation + rotating stone wheel spokes
     const playerSVGFrames = [
         `<svg viewBox="0 0 60 75" preserveAspectRatio="xMidYMid meet">
             <circle cx="30" cy="60" r="12" fill="#808080" stroke="#505050" stroke-width="2.5"/>
@@ -367,7 +554,6 @@
         </svg>`
     ];
 
-    // Crouching Thor SVG (restored ducking mechanic from bcqft.htm)
     const playerDuckSVG = `<svg viewBox="0 0 60 42" preserveAspectRatio="xMidYMid meet">
         <circle cx="30" cy="28" r="12" fill="#808080" stroke="#505050" stroke-width="2.5"/>
         <circle cx="30" cy="28" r="4" fill="#505050"/>
@@ -433,15 +619,74 @@
     fallenThorBodyContainer.innerHTML = fallenThorBodySVG;
     bouncingWheelContainer.innerHTML = bouncingWheelSVG;
 
-    const engine = new BcqftEngine({ highScore: loadHighScore() });
-    // Expose engine for automated smoke testing / debugging
+    const audio = new RetroAudio();
+    const engine = new BcqftEngine({ highScore: loadHighScore(), autoStart: false });
+
+    // Expose engine & helpers for automated smoke testing / debugging
     window.__bcqftEngine = engine;
+    window.__bcqftAudio = audio;
+    window.__bcqftUpdateScale = updateViewportScale;
 
     const obstacleEls = new Map();
     const cloudEls = new Map();
     let lastRenderedPlayerKey = '';
     let lastSavedHighScore = engine.highScore;
     let lastFrameTime = 0;
+
+    function clearInputsAndPressed() {
+        engine.setDucking(false);
+        for (const btn of allControlButtons) {
+            btn.classList.remove('pressed');
+        }
+    }
+
+    function toggleMute() {
+        audio.enabled = !audio.enabled;
+        muteButton.textContent = `SFX: ${audio.enabled ? 'ON' : 'OFF'}`;
+        if (audio.enabled) audio.unlock();
+    }
+
+    function handleStart() {
+        audio.unlock();
+        if (engine.start()) {
+            audio.play('start');
+            syncDOM();
+        }
+    }
+
+    function handleTogglePause() {
+        if (!engine.started || engine.gameOver) return;
+        audio.unlock();
+        clearInputsAndPressed();
+        engine.togglePause();
+        audio.play('pause');
+        syncDOM();
+    }
+
+    function handleJump() {
+        audio.unlock();
+        if (!engine.started && !engine.gameOver) {
+            handleStart();
+            return;
+        }
+        if (engine.jump()) {
+            audio.play('jump');
+        }
+    }
+
+    function handleDuckStart() {
+        audio.unlock();
+        const wasDucking = engine.player.isDucking;
+        if (engine.setDucking(true)) {
+            duckButton.classList.add('pressed');
+            if (!wasDucking) audio.play('duck');
+        }
+    }
+
+    function handleDuckRelease() {
+        engine.setDucking(false);
+        duckButton.classList.remove('pressed');
+    }
 
     function syncDOM() {
         const s = engine.getSnapshot();
@@ -507,8 +752,8 @@
             }
         }
 
-        // Player
-        if (s.running) {
+        // Player (visible both while running AND poised on Ready overlay)
+        if (!s.gameOver) {
             playerContainer.style.display = 'block';
             playerContainer.classList.toggle('ducking', s.player.isDucking);
             playerContainer.style.bottom = `${s.player.y + s.player.bounceOffset}px`;
@@ -540,7 +785,11 @@
             bouncingWheelContainer.style.display = 'none';
         }
 
-        // Game Over overlay
+        // Overlays
+        startOverlay.style.display = (!s.started && !s.gameOver) ? 'flex' : 'none';
+        pauseOverlay.style.display = (s.started && s.paused && !s.gameOver) ? 'flex' : 'none';
+        pauseButton.textContent = s.paused ? 'Resume (P)' : 'Pause (P)';
+
         if (s.showGameOverModal) {
             gameOverReasonEl.textContent = s.gameOverReason;
             finalScoreDisplay.textContent = `Your Score: ${s.score}`;
@@ -551,68 +800,122 @@
     }
 
     function restartGame() {
-        engine.reset();
+        audio.unlock();
+        clearInputsAndPressed();
+        engine.reset({ autoStart: true });
         lastRenderedPlayerKey = '';
+        audio.play('start');
         syncDOM();
     }
 
     // Input bindings
     document.addEventListener('keydown', (e) => {
+        const lower = e.key.toLowerCase();
         if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
             e.preventDefault();
         }
-        if (engine.running) {
-            if (e.key === ' ' || e.key === 'ArrowUp' || e.key.toLowerCase() === 'w') {
-                engine.jump();
-            } else if (e.key === 'ArrowDown' || e.key.toLowerCase() === 's') {
-                engine.setDucking(true);
-                duckButton.classList.add('pressed');
+
+        if (lower === 'm' && !e.repeat) {
+            toggleMute();
+            return;
+        }
+
+        if (!engine.started && !engine.gameOver) {
+            if ((e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowUp' || lower === 'w') && !e.repeat) {
+                handleStart();
+            }
+            return;
+        }
+
+        if (lower === 'p' && !e.repeat && engine.started && !engine.gameOver) {
+            handleTogglePause();
+            return;
+        }
+
+        if (engine.running && !engine.paused) {
+            if ((e.key === ' ' || e.key === 'ArrowUp' || lower === 'w') && !e.repeat) {
+                handleJump();
+            } else if (e.key === 'ArrowDown' || lower === 's') {
+                handleDuckStart();
             } else if (e.key === 'ArrowLeft') {
+                audio.unlock();
                 engine.adjustSpeed(-SPEED_STEP);
             } else if (e.key === 'ArrowRight') {
+                audio.unlock();
                 engine.adjustSpeed(SPEED_STEP);
             }
-        } else if (engine.showGameOverModal && (e.key === 'Enter' || e.key.toLowerCase() === 'r')) {
+        } else if (engine.showGameOverModal && (e.key === 'Enter' || lower === 'r') && !e.repeat) {
             restartGame();
         }
     });
 
     document.addEventListener('keyup', (e) => {
         if (e.key === 'ArrowDown' || e.key.toLowerCase() === 's') {
-            engine.setDucking(false);
-            duckButton.classList.remove('pressed');
+            handleDuckRelease();
         }
     });
 
-    jumpButton.addEventListener('click', () => engine.jump());
-    slowDownButton.addEventListener('click', () => engine.adjustSpeed(-SPEED_STEP));
-    speedUpButton.addEventListener('click', () => engine.adjustSpeed(SPEED_STEP));
+    // Clear stuck ducking & pressed states on window blur / tab switch
+    window.addEventListener('blur', clearInputsAndPressed);
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) clearInputsAndPressed();
+    });
+
+    startButton.addEventListener('click', handleStart);
+    startOverlay.addEventListener('click', (e) => {
+        if (e.target === startOverlay) handleStart();
+    });
+    resumeButton.addEventListener('click', handleTogglePause);
+    pauseButton.addEventListener('click', handleTogglePause);
+    muteButton.addEventListener('click', toggleMute);
+
+    jumpButton.addEventListener('click', handleJump);
+    slowDownButton.addEventListener('click', () => {
+        audio.unlock();
+        engine.adjustSpeed(-SPEED_STEP);
+        syncDOM();
+    });
+    speedUpButton.addEventListener('click', () => {
+        audio.unlock();
+        engine.adjustSpeed(SPEED_STEP);
+        syncDOM();
+    });
 
     duckButton.addEventListener('pointerdown', (e) => {
         e.preventDefault();
-        engine.setDucking(true);
-        duckButton.classList.add('pressed');
+        handleDuckStart();
     });
-    const releaseDuck = () => {
-        engine.setDucking(false);
-        duckButton.classList.remove('pressed');
-    };
-    duckButton.addEventListener('pointerup', releaseDuck);
-    duckButton.addEventListener('pointerleave', releaseDuck);
-    duckButton.addEventListener('pointercancel', releaseDuck);
+    duckButton.addEventListener('pointerup', handleDuckRelease);
+    duckButton.addEventListener('pointerleave', handleDuckRelease);
+    duckButton.addEventListener('pointercancel', handleDuckRelease);
 
     restartButton.addEventListener('click', restartGame);
+
+    window.addEventListener('resize', updateViewportScale);
+    window.addEventListener('orientationchange', updateViewportScale);
 
     function frame(timestamp) {
         if (!lastFrameTime) lastFrameTime = timestamp;
         const dt = timestamp - lastFrameTime;
         lastFrameTime = timestamp;
 
-        engine.step(dt);
+        const stepRes = engine.step(dt);
+        if (stepRes.milestoneReached) {
+            audio.play('milestone');
+        } else if (stepRes.scored > 0) {
+            audio.play('score');
+        }
+        if (stepRes.gameOverTriggered) {
+            audio.play('crash');
+        } else if (stepRes.wheelBounced) {
+            audio.play('wheelBounce');
+        }
+
         syncDOM();
         requestAnimationFrame(frame);
     }
 
+    updateViewportScale();
     syncDOM();
     requestAnimationFrame(frame);
 </script>

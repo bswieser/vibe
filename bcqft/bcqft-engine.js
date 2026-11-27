@@ -46,17 +46,21 @@ export function clamp(val, min, max) {
 
 export class BcqftEngine {
     /**
-     * @param {{ rng?: () => number, highScore?: number }} [options]
+     * @param {{ rng?: () => number, highScore?: number, autoStart?: boolean }} [options]
      */
     constructor(options = {}) {
         this.rng = typeof options.rng === 'function' ? options.rng : Math.random;
         this.highScore = Number.isFinite(options.highScore) ? Math.max(0, Math.floor(options.highScore)) : 0;
+        this._defaultAutoStart = options.autoStart !== false;
         this._nextId = 1;
-        this.reset();
+        this.reset({ autoStart: this._defaultAutoStart });
     }
 
-    reset() {
-        this.running = true;
+    reset(options = {}) {
+        const autoStart = options.autoStart !== undefined ? Boolean(options.autoStart) : true;
+        this.started = autoStart;
+        this.paused = false;
+        this.running = autoStart;
         this.gameOver = false;
         this.gameOverReason = '';
         this.gameOverElapsedMs = 0;
@@ -126,8 +130,30 @@ export class BcqftEngine {
         };
     }
 
+    start() {
+        if (this.started || this.gameOver) return false;
+        this.started = true;
+        this.paused = false;
+        this.running = true;
+        return true;
+    }
+
+    setPaused(paused) {
+        if (!this.started || this.gameOver) return false;
+        this.paused = Boolean(paused);
+        if (this.paused) {
+            this.player.isDucking = false;
+            this.player.height = PLAYER_STAND_HEIGHT;
+        }
+        return this.paused;
+    }
+
+    togglePause() {
+        return this.setPaused(!this.paused);
+    }
+
     jump() {
-        if (!this.running || this.player.isJumping) return false;
+        if (!this.running || this.paused || this.player.isJumping) return false;
         this.player.isDucking = false;
         this.player.height = PLAYER_STAND_HEIGHT;
         this.player.isJumping = true;
@@ -142,7 +168,7 @@ export class BcqftEngine {
             this.player.height = PLAYER_STAND_HEIGHT;
             return true;
         }
-        if (!this.running || this.player.isJumping) return false;
+        if (!this.running || this.paused || this.player.isJumping) return false;
         this.player.isDucking = true;
         this.player.height = PLAYER_DUCK_HEIGHT;
         this.player.bounceOffset = 0;
@@ -150,7 +176,7 @@ export class BcqftEngine {
     }
 
     adjustSpeed(delta) {
-        if (!this.running) return this.speed;
+        if (!this.running || this.paused) return this.speed;
         this.baseSpeed = Number(clamp(this.baseSpeed + delta, MIN_SPEED, MAX_SPEED).toFixed(2));
         this.speed = this.baseSpeed;
         return this.speed;
@@ -303,13 +329,43 @@ export class BcqftEngine {
     /**
      * Advance simulation by dtMs milliseconds (frame-rate independent).
      * @param {number} dtMs
-     * @returns {{ scored: number, gameOverTriggered: boolean, reason: string }}
+     * @returns {{ scored: number, milestoneReached: boolean, wheelBounced: boolean, gameOverTriggered: boolean, reason: string }}
      */
     step(dtMs) {
         const safeDt = clamp(Number.isFinite(dtMs) ? dtMs : FRAME_MS, 0, 50);
         const scale = safeDt / FRAME_MS;
         let scored = 0;
+        let milestoneReached = false;
+        let wheelBounced = false;
         let gameOverTriggered = false;
+
+        if (this.paused) {
+            return {
+                scored: 0,
+                milestoneReached: false,
+                wheelBounced: false,
+                gameOverTriggered: false,
+                reason: this.gameOverReason
+            };
+        }
+
+        if (!this.started && !this.gameOver) {
+            // Ready overlay idle: gently drift clouds only, Thor stays safely poised
+            for (const c of this.clouds) {
+                c.x -= c.speed * 0.45 * scale;
+                if (c.x < -c.width) {
+                    c.x = GAME_WIDTH + this.rng() * 180;
+                    c.y = 20 + this.rng() * 80;
+                }
+            }
+            return {
+                scored: 0,
+                milestoneReached: false,
+                wheelBounced: false,
+                gameOverTriggered: false,
+                reason: this.gameOverReason
+            };
+        }
 
         if (this.running) {
             // Player jump physics
@@ -382,6 +438,7 @@ export class BcqftEngine {
                         this.highScore = this.score;
                     }
                     if (this.score % SCORE_SPEED_MILESTONE === 0) {
+                        milestoneReached = true;
                         this.baseSpeed = Number(Math.min(MAX_SPEED, this.baseSpeed + 0.1).toFixed(2));
                         this.speed = this.baseSpeed;
                         this.spawnIntervalMs = Math.max(
@@ -404,7 +461,7 @@ export class BcqftEngine {
             }
         } else if (this.gameOver) {
             this.gameOverElapsedMs += safeDt;
-            this._updateDeathAnimation(scale);
+            wheelBounced = this._updateDeathAnimation(scale);
             if (
                 this.gameOverElapsedMs >= GAME_OVER_MODAL_DELAY_MS ||
                 (!this.fallenThor.active && !this.bouncingWheel.active)
@@ -415,12 +472,15 @@ export class BcqftEngine {
 
         return {
             scored,
+            milestoneReached,
+            wheelBounced,
             gameOverTriggered,
             reason: this.gameOverReason
         };
     }
 
     _updateDeathAnimation(scale) {
+        let wheelBounced = false;
         if (this.fallenThor.active) {
             this.fallenThor.vy -= DEATH_GRAVITY * scale;
             this.fallenThor.y += this.fallenThor.vy * scale;
@@ -438,8 +498,12 @@ export class BcqftEngine {
 
             if (this.bouncingWheel.y <= this.bouncingWheel.floorY && this.bouncingWheel.vy < 0) {
                 this.bouncingWheel.y = this.bouncingWheel.floorY;
+                const impactSpeed = Math.abs(this.bouncingWheel.vy);
                 this.bouncingWheel.vy *= WHEEL_BOUNCE_FACTOR;
                 this.bouncingWheel.bounces += 1;
+                if (impactSpeed >= 1.5 && this.bouncingWheel.bounces <= MAX_WHEEL_BOUNCES) {
+                    wheelBounced = true;
+                }
                 if (this.bouncingWheel.bounces >= MAX_WHEEL_BOUNCES || Math.abs(this.bouncingWheel.vy) < 1.5) {
                     this.bouncingWheel.vy = 0;
                     this.bouncingWheel.vx *= Math.pow(0.95, scale);
@@ -459,10 +523,13 @@ export class BcqftEngine {
                 this.bouncingWheel.active = false;
             }
         }
+        return wheelBounced;
     }
 
     getSnapshot() {
         return {
+            started: this.started,
+            paused: this.paused,
             running: this.running,
             gameOver: this.gameOver,
             gameOverReason: this.gameOverReason,

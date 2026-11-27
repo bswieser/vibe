@@ -1,13 +1,90 @@
 // lines.js
 import * as AppState from './state.js';
 import * as DOM from './dom.js';
-import { generateId } from './utils.js';
+import { generateId, getElementWorldMatrix } from './utils.js';
 import {
     computeAnchorCoords,
     computeClosestPointOnRect,
     computeClosestPointOnEllipse
 } from './bernio-engine.js';
 import { updateTextLabelPosition } from './shapes.js';
+
+/**
+ * Returns { start: {x,y}, end: {x,y}, mid: {x,y} } for either a <line> or <path class="line">
+ * in the line element's parent coordinate space (accounting for any transform on a <path>).
+ */
+export function getLineGeometryPoints(lineElement) {
+    if (!lineElement) {
+        return { start: { x: 0, y: 0 }, end: { x: 0, y: 0 }, mid: { x: 0, y: 0 } };
+    }
+    const tag = lineElement.tagName.toLowerCase();
+    if (tag === 'line') {
+        const x1 = parseFloat(lineElement.getAttribute('x1') || 0);
+        const y1 = parseFloat(lineElement.getAttribute('y1') || 0);
+        const x2 = parseFloat(lineElement.getAttribute('x2') || 0);
+        const y2 = parseFloat(lineElement.getAttribute('y2') || 0);
+        const sx = Number.isNaN(x1) ? 0 : x1;
+        const sy = Number.isNaN(y1) ? 0 : y1;
+        const ex = Number.isNaN(x2) ? 0 : x2;
+        const ey = Number.isNaN(y2) ? 0 : y2;
+        return {
+            start: { x: sx, y: sy },
+            end: { x: ex, y: ey },
+            mid: { x: (sx + ex) / 2, y: (sy + ey) / 2 }
+        };
+    }
+
+    let start = { x: 0, y: 0 };
+    let end = { x: 0, y: 0 };
+    let mid = { x: 0, y: 0 };
+
+    if (tag === 'path') {
+        let computed = false;
+        try {
+            if (typeof lineElement.getTotalLength === 'function' && typeof lineElement.getPointAtLength === 'function') {
+                const len = lineElement.getTotalLength();
+                if (Number.isFinite(len) && len >= 0) {
+                    const pStart = lineElement.getPointAtLength(0);
+                    const pEnd = lineElement.getPointAtLength(len);
+                    const pMid = lineElement.getPointAtLength(len / 2);
+                    start = { x: pStart.x, y: pStart.y };
+                    end = { x: pEnd.x, y: pEnd.y };
+                    mid = { x: pMid.x, y: pMid.y };
+                    computed = true;
+                }
+            }
+        } catch {
+            // Fall through to getBBox
+        }
+        if (!computed) {
+            try {
+                const bbox = lineElement.getBBox();
+                start = { x: bbox.x, y: bbox.y + bbox.height / 2 };
+                end = { x: bbox.x + bbox.width, y: bbox.y + bbox.height / 2 };
+                mid = { x: bbox.x + bbox.width / 2, y: bbox.y + bbox.height / 2 };
+            } catch {
+                // Keep zeroes
+            }
+        }
+        // Apply the path's own local transform so handles/labels follow when translated
+        const ownTransform = lineElement.transform?.baseVal?.consolidate();
+        if (ownTransform && DOM.svgCanvas?.createSVGPoint) {
+            const m = ownTransform.matrix;
+            const xform = (p) => {
+                const sp = DOM.svgCanvas.createSVGPoint();
+                sp.x = p.x;
+                sp.y = p.y;
+                const tp = sp.matrixTransform(m);
+                return { x: Number.isNaN(tp.x) ? 0 : tp.x, y: Number.isNaN(tp.y) ? 0 : tp.y };
+            };
+            start = xform(start);
+            end = xform(end);
+            mid = xform(mid);
+        }
+    }
+
+    return { start, end, mid };
+}
 
 export function addLineData(lineElement, textContent = '', startConnectionInfo = null, endConnectionInfo = null) {
     const lineId = lineElement.id;
@@ -106,37 +183,15 @@ export function updateLineEndHandles(lineData) {
     if (!handleParent) return;
     const handles = Array.from(handleParent.querySelectorAll(`.line-handle[data-parent-id="${lineData.id}"]`));
 
-    let p1x = 0, p1y = 0, p2x = 0, p2y = 0;
-    const tag = lineElement.tagName.toLowerCase();
-    if (tag === 'line') {
-        p1x = parseFloat(lineElement.getAttribute('x1'));
-        p1y = parseFloat(lineElement.getAttribute('y1'));
-        p2x = parseFloat(lineElement.getAttribute('x2'));
-        p2y = parseFloat(lineElement.getAttribute('y2'));
-    } else if (tag === 'path') {
-        try {
-            const bbox = lineElement.getBBox();
-            p1x = bbox.x;
-            p1y = bbox.y + bbox.height / 2;
-            p2x = bbox.x + bbox.width;
-            p2y = bbox.y + bbox.height / 2;
-        } catch {
-            p1x = p1y = p2x = p2y = 0;
-        }
-    }
-
-    const finalP1x = Number.isNaN(p1x) ? 0 : p1x;
-    const finalP1y = Number.isNaN(p1y) ? 0 : p1y;
-    const finalP2x = Number.isNaN(p2x) ? 0 : p2x;
-    const finalP2y = Number.isNaN(p2y) ? 0 : p2y;
+    const { start, end } = getLineGeometryPoints(lineElement);
 
     handles.forEach((h) => {
         if (h.dataset.handleType === 'start') {
-            h.setAttribute('cx', String(finalP1x));
-            h.setAttribute('cy', String(finalP1y));
+            h.setAttribute('cx', String(start.x));
+            h.setAttribute('cy', String(start.y));
         } else if (h.dataset.handleType === 'end') {
-            h.setAttribute('cx', String(finalP2x));
-            h.setAttribute('cy', String(finalP2y));
+            h.setAttribute('cx', String(end.x));
+            h.setAttribute('cy', String(end.y));
         }
     });
 }
@@ -162,29 +217,9 @@ export function addLineCenterHandle(lineData) {
 
 export function updateLineCenterHandlePosition(lineData) {
     if (!lineData?.element || !lineData.centerHandleElement) return;
-    const lineElement = lineData.element;
-    let midX = 0, midY = 0;
-    const tag = lineElement.tagName.toLowerCase();
-
-    if (tag === 'line') {
-        const x1 = parseFloat(lineElement.getAttribute('x1'));
-        const y1 = parseFloat(lineElement.getAttribute('y1'));
-        const x2 = parseFloat(lineElement.getAttribute('x2'));
-        const y2 = parseFloat(lineElement.getAttribute('y2'));
-        midX = (x1 + x2) / 2;
-        midY = (y1 + y2) / 2;
-    } else if (tag === 'path') {
-        try {
-            const bbox = lineElement.getBBox();
-            midX = bbox.x + bbox.width / 2;
-            midY = bbox.y + bbox.height / 2;
-        } catch {
-            midX = midY = 0;
-        }
-    }
-
-    lineData.centerHandleElement.setAttribute('cx', String(Number.isNaN(midX) ? 0 : midX));
-    lineData.centerHandleElement.setAttribute('cy', String(Number.isNaN(midY) ? 0 : midY));
+    const { mid } = getLineGeometryPoints(lineData.element);
+    lineData.centerHandleElement.setAttribute('cx', String(Number.isNaN(mid.x) ? 0 : mid.x));
+    lineData.centerHandleElement.setAttribute('cy', String(Number.isNaN(mid.y) ? 0 : mid.y));
 }
 
 export function recreateLineHandles(lineData) {
@@ -220,45 +255,96 @@ export function applyLineStyle(lineElement, style) {
 }
 
 export function applyArrowStyle(lineElement, style) {
-    const markerId = 'arrowEnd';
     if (style === 'end') {
-        lineElement.setAttribute('marker-end', `url(#${markerId})`);
+        lineElement.removeAttribute('marker-start');
+        lineElement.setAttribute('marker-end', 'url(#arrowhead)');
+    } else if (style === 'start') {
+        lineElement.setAttribute('marker-start', 'url(#arrowhead-start)');
+        lineElement.removeAttribute('marker-end');
+    } else if (style === 'both') {
+        lineElement.setAttribute('marker-start', 'url(#arrowhead-start)');
+        lineElement.setAttribute('marker-end', 'url(#arrowhead)');
     } else {
+        lineElement.removeAttribute('marker-start');
         lineElement.removeAttribute('marker-end');
     }
 }
 
 export function updateLineConnections(shapeId) {
-    if (!shapeId) return;
+    if (!shapeId || !DOM.svgCanvas) return;
     const shapeData = AppState.shapes.find((s) => s.id === shapeId);
-    if (!shapeData || shapeData.type === 'textShape' || shapeData.type === 'group' || !shapeData.shapeEl) return;
+    const shapeElement = shapeData?.element || document.getElementById(shapeId);
+    if (!shapeElement || shapeElement.classList.contains('text-shape')) return;
 
-    shapeData.connections.forEach((conn) => {
-        const lineData = AppState.lines.find((l) => l.id === conn.lineId);
-        if (!lineData || !lineData.element) return;
+    // If this is a group, recursively update connected lines for all grouped descendant shapes
+    if (shapeData?.type === 'group' || shapeElement.classList.contains('group')) {
+        const descendantIds = new Set(shapeData?.children || []);
+        shapeElement.querySelectorAll('.shape[id]').forEach((childEl) => {
+            if (childEl.id && childEl !== shapeElement) descendantIds.add(childEl.id);
+        });
+        descendantIds.forEach((childId) => {
+            const childEl = document.getElementById(childId);
+            if (!childEl) return;
+            if (childEl.classList.contains('line')) {
+                const childLineData = AppState.lines.find((l) => l.id === childId);
+                if (childLineData) updateAllLineHandles(childLineData);
+            } else if (childEl.classList.contains('shape')) {
+                updateLineConnections(childId);
+            }
+        });
+        return;
+    }
+
+    const visualEl =
+        shapeData?.shapeEl ||
+        shapeElement.querySelector(':scope > rect, :scope > circle, :scope > ellipse, :scope > path');
+    if (!visualEl) return;
+
+    // Match ALL lines referencing this shapeId (works even when the shape is inside a <g.group>!)
+    const connectedLines = AppState.lines.filter(
+        (l) => l && l.element && (l.startShapeId === shapeId || l.endShapeId === shapeId)
+    );
+    if (connectedLines.length === 0) return;
+
+    const worldMatrix = getElementWorldMatrix(visualEl, DOM.svgCanvas);
+
+    connectedLines.forEach((lineData) => {
         const lineElement = lineData.element;
+        if (!lineElement || lineElement.tagName.toLowerCase() !== 'line') return;
 
-        const groupTransform = shapeData.element.transform?.baseVal?.consolidate();
-        const groupMatrix = groupTransform ? groupTransform.matrix : DOM.svgCanvas.createSVGMatrix();
+        let targetMatrix = worldMatrix;
+        if (lineElement.parentNode && lineElement.parentNode !== DOM.svgCanvas) {
+            try {
+                const lineParentWorld = getElementWorldMatrix(lineElement.parentNode, DOM.svgCanvas);
+                if (lineParentWorld) {
+                    targetMatrix = lineParentWorld.inverse().multiply(worldMatrix);
+                }
+            } catch {
+                // Keep worldMatrix if non-invertible
+            }
+        }
 
-        const anchorCoordsLocal = getAnchorCoords(
-            shapeData.shapeEl,
-            conn.end === 'start' ? lineData.startAnchor : lineData.endAnchor
-        );
+        const projectAnchor = (anchorType) => {
+            const anchorCoordsLocal = getAnchorCoords(visualEl, anchorType);
+            const svgPoint = DOM.svgCanvas.createSVGPoint();
+            svgPoint.x = anchorCoordsLocal.x;
+            svgPoint.y = anchorCoordsLocal.y;
+            const pt = svgPoint.matrixTransform(targetMatrix);
+            return {
+                x: Number.isNaN(pt.x) ? 0 : pt.x,
+                y: Number.isNaN(pt.y) ? 0 : pt.y
+            };
+        };
 
-        const svgPoint = DOM.svgCanvas.createSVGPoint();
-        svgPoint.x = anchorCoordsLocal.x;
-        svgPoint.y = anchorCoordsLocal.y;
-        const globalAnchorCoords = svgPoint.matrixTransform(groupMatrix);
-        const gx = Number.isNaN(globalAnchorCoords.x) ? 0 : globalAnchorCoords.x;
-        const gy = Number.isNaN(globalAnchorCoords.y) ? 0 : globalAnchorCoords.y;
-
-        if (conn.end === 'start' && lineData.startAnchor) {
-            lineElement.setAttribute('x1', String(gx));
-            lineElement.setAttribute('y1', String(gy));
-        } else if (conn.end === 'end' && lineData.endAnchor) {
-            lineElement.setAttribute('x2', String(gx));
-            lineElement.setAttribute('y2', String(gy));
+        if (lineData.startShapeId === shapeId && lineData.startAnchor) {
+            const pt = projectAnchor(lineData.startAnchor);
+            lineElement.setAttribute('x1', String(pt.x));
+            lineElement.setAttribute('y1', String(pt.y));
+        }
+        if (lineData.endShapeId === shapeId && lineData.endAnchor) {
+            const pt = projectAnchor(lineData.endAnchor);
+            lineElement.setAttribute('x2', String(pt.x));
+            lineElement.setAttribute('y2', String(pt.y));
         }
         updateAllLineHandles(lineData);
         updateTextLabelPosition(lineData);

@@ -5,10 +5,13 @@ import {
     DIFFICULTY_REMOVALS,
     SudokuGame,
     copyGrid,
+    countSolutions,
     createSeededRng,
     findConflicts,
+    generateFullBoard,
     generatePuzzle,
     getCandidates,
+    getDeadEndCells,
     isBoardValidFully,
     mutateGrid,
     solve
@@ -103,5 +106,122 @@ describe('Sudoku Engine', () => {
         game.restart();
         assert.equal(game.gameState, 'playing');
         assert.equal(game.currentGrid[empty.r][empty.c], 0);
+    });
+
+    it('guarantees exactly 1 unique solution for Easy, Medium, and Hard generated puzzles across multiple seeds', () => {
+        const seeds = [1, 7, 42, 100, 2025];
+        for (const diff of ['easy', 'medium', 'hard']) {
+            for (const seed of seeds) {
+                const { solutionGrid, puzzleGrid } = generatePuzzle(diff, createSeededRng(seed));
+                assert.equal(isBoardValidFully(solutionGrid), true);
+                assert.equal(
+                    countSolutions(puzzleGrid, 2),
+                    1,
+                    `Expected unique solution (count === 1) for ${diff} seed=${seed}`
+                );
+            }
+        }
+
+        // Verify countSolutions detects 0 solutions (invalid) and >= 2 solutions (under-constrained)
+        const emptyBoard = Array.from({ length: 9 }, () => Array(9).fill(0));
+        assert.equal(countSolutions(emptyBoard, 2), 2, 'Empty board has multiple solutions (capped at limit=2)');
+
+        const badBoard = copyGrid(BASE_GRID);
+        badBoard[0][0] = badBoard[0][1]; // duplicate in row 0
+        assert.equal(countSolutions(badBoard, 2), 0, 'Invalid board has 0 solutions');
+    });
+
+    it('generates diverse boards via generateFullBoard and upgraded mutateGrid', () => {
+        const b1 = generateFullBoard(createSeededRng(10));
+        const b2 = generateFullBoard(createSeededRng(20));
+        assert.equal(isBoardValidFully(b1), true);
+        assert.equal(isBoardValidFully(b2), true);
+        assert.notDeepEqual(b1, b2, 'Different seeds should produce genuinely distinct full boards');
+
+        const m1 = mutateGrid(BASE_GRID, createSeededRng(10));
+        const m2 = mutateGrid(BASE_GRID, createSeededRng(20));
+        assert.equal(isBoardValidFully(m1), true);
+        assert.equal(isBoardValidFully(m2), true);
+        assert.notDeepEqual(m1, m2);
+    });
+
+    it('supports manual pencil-mark notes, peer auto-clearing, clearNotes, and full Undo restoration', () => {
+        const game = new SudokuGame(createSeededRng(33));
+        game.newGame('easy');
+
+        // Find two empty cells in the same row
+        let cellA = null;
+        let cellB = null;
+        for (let r = 0; r < 9 && !cellB; r++) {
+            const emptiesInRow = [];
+            for (let c = 0; c < 9; c++) {
+                if (game.puzzleGrid[r][c] === 0) emptiesInRow.push({ r, c });
+            }
+            if (emptiesInRow.length >= 2) {
+                cellA = emptiesInRow[0];
+                cellB = emptiesInRow[1];
+            }
+        }
+        assert.ok(cellA && cellB);
+
+        // Toggle notes on cellA and cellB
+        assert.equal(game.toggleNote(cellA.r, cellA.c, 3), true);
+        assert.equal(game.toggleNote(cellA.r, cellA.c, 7), true);
+        assert.deepEqual(game.getNotes(cellA.r, cellA.c), [3, 7]);
+
+        const solValA = game.solutionGrid[cellA.r][cellA.c];
+        assert.equal(game.toggleNote(cellB.r, cellB.c, solValA), true);
+        assert.deepEqual(game.getNotes(cellB.r, cellB.c), [solValA]);
+
+        // Toggling an existing note removes it, and Undo restores it
+        assert.equal(game.toggleNote(cellA.r, cellA.c, 3), true);
+        assert.deepEqual(game.getNotes(cellA.r, cellA.c), [7]);
+        game.undo();
+        assert.deepEqual(game.getNotes(cellA.r, cellA.c), [3, 7]);
+
+        // Entering a digit in cellA clears cellA's notes AND removes that digit from peer cellB's notes
+        assert.equal(game.setCell(cellA.r, cellA.c, solValA), true);
+        assert.deepEqual(game.getNotes(cellA.r, cellA.c), []);
+        assert.deepEqual(game.getNotes(cellB.r, cellB.c), []);
+
+        // Undo restores both cellA's notes and peer cellB's notes!
+        game.undo();
+        assert.equal(game.currentGrid[cellA.r][cellA.c], 0);
+        assert.deepEqual(game.getNotes(cellA.r, cellA.c), [3, 7]);
+        assert.deepEqual(game.getNotes(cellB.r, cellB.c), [solValA]);
+
+        // clearNotes clears all notes and Undo restores them
+        assert.equal(game.clearNotes(cellA.r, cellA.c), true);
+        assert.deepEqual(game.getNotes(cellA.r, cellA.c), []);
+        game.undo();
+        assert.deepEqual(game.getNotes(cellA.r, cellA.c), [3, 7]);
+    });
+
+    it('flags non-blocking dead-end warning whenever any empty cell has 0 candidates even when emptyCount > 8', () => {
+        const game = new SudokuGame(createSeededRng(77));
+        game.newGame('medium'); // 40 empty cells (> 8)
+
+        // Construct a board state with > 8 empty cells where (0,0) is empty and all digits 1..9 are blocked in its peers
+        const grid = copyGrid(BASE_GRID);
+        // Clear 12 cells across rows 3..8 so emptyCount > 8 while keeping row 0 & col 0 populated except (0,0)
+        grid[0][0] = 0; // solution is 1
+        // Put 1 in col 0 or box 0 by swapping in row 1 so (0,0) has 0 candidates
+        // Actually BASE_GRID row 0 has 2..9 at cols 1..8, so ONLY digit 1 is legal for (0,0).
+        // Put 1 into (1,0) (currently 4) -> now row 0 has 2..9 and col 0 has 1 -> (0,0) has 0 candidates!
+        grid[1][0] = 1;
+        for (let c = 0; c < 9; c++) grid[8][c] = 0; // +9 empty cells (total 10 empty cells > 8)
+        grid[7][8] = 0; // 11 empty cells
+
+        game.puzzleGrid = Array.from({ length: 9 }, () => Array(9).fill(0));
+        game.currentGrid = grid;
+        game.evaluateState();
+
+        assert.equal(game.gameState, 'playing', 'Non-blocking warning keeps gameState as playing when emptyCount > 8');
+        assert.equal(game.hasDeadEndWarning, true, 'Dead-end warning must trigger when any empty cell has 0 candidates');
+        assert.ok(
+            game.deadEndCells.some(cell => cell.r === 0 && cell.c === 0),
+            'deadEndCells includes the zero-candidate cell (0,0)'
+        );
+        assert.ok(getDeadEndCells(grid).some(cell => cell.r === 0 && cell.c === 0));
     });
 });

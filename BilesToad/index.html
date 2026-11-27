@@ -151,6 +151,11 @@
             border-color: #f59e0b;
             color: #fff;
         }
+        #muteButton.muted {
+            background: #475569;
+            border-color: #64748b;
+            color: #cbd5e1;
+        }
         #triggerEscapeButton {
             background: #7e22ce;
             border-color: #a855f7;
@@ -161,6 +166,51 @@
             background: #c2410c;
             border-color: #f97316;
             color: #fff;
+        }
+        #applyConstraintsButton {
+            background: #15803d;
+            border-color: #22c55e;
+            color: #fff;
+        }
+        #spectatorBanner {
+            width: min(920px, 98vw);
+            background: rgba(30, 41, 59, 0.96);
+            border: 1px solid var(--warning);
+            border-radius: 8px;
+            padding: 8px 14px;
+            margin-bottom: 8px;
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+        }
+        #spectatorBanner .spectator-text {
+            font-weight: 600;
+            color: #fde68a;
+            font-size: 0.9rem;
+        }
+        #spectatorBanner .spectator-actions {
+            display: flex;
+            gap: 8px;
+        }
+        #watchNextFighterButton {
+            background: #0284c7;
+            border-color: #38bdf8;
+            color: #fff;
+        }
+        #spectatorRestartButton, #playAgainButton {
+            background: #16a34a;
+            border-color: #22c55e;
+            color: #fff;
+            padding: 8px 18px;
+        }
+        #spectatorRestartButton:hover, #playAgainButton:hover {
+            background: #15803d;
+        }
+        #gameOverText {
+            margin-bottom: 14px;
         }
         input[type="range"] {
             width: 110px;
@@ -208,6 +258,7 @@
             display: block;
             user-select: none;
             -webkit-user-drag: none;
+            touch-action: none;
             transition: border-color 0.12s, background-color 0.12s;
         }
         img.control-button:hover {
@@ -315,7 +366,8 @@
         <div class="hud-stat"><span class="label">Phase</span> <span id="gamePhaseBadge">PLAYING</span></div>
         <div class="hud-stat"><span class="label">Timer</span> <span class="value" id="gameTimerDisplay">3:00</span></div>
         <div class="hud-stat"><span class="label">Alive</span> <span class="value" id="aliveCountDisplay">2 / 2</span></div>
-        <div class="hud-stat"><span class="label">Player HP</span> <span class="value" id="playerHpDisplay">100%</span></div>
+        <div class="hud-stat"><span class="label">HP</span> <span class="value" id="playerHpDisplay">100%</span></div>
+        <div class="hud-stat"><span class="label">Record</span> <span class="value" id="recordDisplay">0W (Streak 0)</span></div>
     </div>
 
     <div class="toolbar">
@@ -332,14 +384,30 @@
                 <option value="7">7 AIs</option>
             </select>
         </div>
+        <div class="control-group">
+            <label for="aiDifficultySelect">Difficulty:</label>
+            <select id="aiDifficultySelect">
+                <option value="easy">Easy</option>
+                <option value="normal" selected>Normal</option>
+                <option value="hard">Hard</option>
+            </select>
+        </div>
         <button id="toggleAIButton" class="active">Disable All AI</button>
         <div class="control-group">
             <input type="checkbox" id="aiAntagonisticCheckbox">
             <label for="aiAntagonisticCheckbox">Antagonistic AI (FFA)</label>
         </div>
         <button id="pauseButton">Pause</button>
-        <button id="triggerEscapeButton">Trigger Escape</button>
+        <button id="muteButton" title="Toggle Audio (M)">Sound: On</button>
         <button id="restartButton">Restart</button>
+    </div>
+
+    <div id="spectatorBanner" role="status" aria-live="polite">
+        <span class="spectator-text" id="spectatorText">You fell in battle! Spectating remaining fighters.</span>
+        <div class="spectator-actions">
+            <button id="watchNextFighterButton" type="button">Watch Next Fighter</button>
+            <button id="spectatorRestartButton" type="button">Restart Match (R)</button>
+        </div>
     </div>
 
     <div class="toolbar">
@@ -413,7 +481,7 @@
                 </td>
                 <td>
                     <img id="presetsButton" class="control-button" src="images/presets.png" alt="Pose Presets" title="Click slot (or press 1-8) for pose; Hold 1s to save current pose" width="128" height="18" style="margin:0 auto;">
-                    <div class="key-hint">Presets 1&ndash;8 (Hold 1s to Save Pose) &bull; P: Pause &bull; R: Restart</div>
+                    <div class="key-hint">Presets 1&ndash;8 (Hold 1s to Save Pose) &bull; P: Pause &bull; M: Mute &bull; R: Restart</div>
                 </td>
                 <td>
                     <img id="btnBody" class="control-button" src="images/bodyButton.png" alt="Rotate Body" title="Rotate Body (Left/Right Arrows)" width="64" height="32" style="margin:0 auto;">
@@ -426,8 +494,9 @@
     <div id="out">Loading BilesToad sprites...</div>
 
     <details class="advanced-drawer">
-        <summary>Advanced Tools: Visual Effects &amp; Joint Constraint Calibrator</summary>
+        <summary>Advanced Tools: Escape Trigger, Visual Effects &amp; Joint Constraint Calibrator</summary>
         <div class="drawer-section" id="effects-panel">
+            <button id="triggerEscapeButton" type="button">Trigger Escape</button>
             <label for="effectSelect">Visual Effect:</label>
             <select id="effectSelect">
                 <option value="blur">Gaussian Blur</option>
@@ -435,7 +504,7 @@
                 <option value="neon_pulse">Neon Pulse</option>
                 <option value="smear_fire">Smear Fire</option>
             </select>
-            <button id="applySelectedEffectButton">Apply to Player (5s)</button>
+            <button id="applySelectedEffectButton" type="button">Apply to Player (5s)</button>
         </div>
         <div class="drawer-section" id="constraint-setter-panel">
             <label for="constraintPlayerSelect">Fighter:</label>
@@ -449,19 +518,23 @@
                 <option value="rightLowerArm">Right Lower Arm</option>
                 <option value="rightHand">Right Hand</option>
             </select>
-            <button id="setConstraintMinButton">Set Min</button>
-            <button id="setConstraintMaxButton">Set Max</button>
-            <button id="toggleProjectionLineButton">Projection Line</button>
+            <button id="setConstraintMinButton" type="button">Set Min</button>
+            <button id="setConstraintMaxButton" type="button">Set Max</button>
+            <button id="applyConstraintsButton" type="button">Apply to Fighter</button>
+            <button id="toggleProjectionLineButton" type="button">Projection Line</button>
             <div class="control-group">
                 <input type="checkbox" id="enableConstraintsCheckbox" checked>
                 <label for="enableConstraintsCheckbox">Enable Constraints</label>
             </div>
-            <button id="exportConstraintsButton">Export JSON</button>
+            <button id="exportConstraintsButton" type="button">Copy / Export JSON</button>
             <textarea id="constraintsJsonOutput" readonly placeholder="Manual joint constraints JSON..."></textarea>
         </div>
     </details>
 
-    <div id="gameOverMessage"></div>
+    <div id="gameOverMessage">
+        <div id="gameOverText"></div>
+        <button id="playAgainButton" type="button">Play Again</button>
+    </div>
 
     <script type="module">
         import {
@@ -480,6 +553,7 @@
             createSimulationState,
             enterEscapePhaseState,
             stepSimulation,
+            normalizeAngle,
             dtor
         } from './bilestoad-engine.js';
 
@@ -535,19 +609,217 @@
         let gameSpeedMultiplier = 1.0;
         let isPaused = false;
         let numAiOpponents = 1;
+        let aiDifficulty = 'normal';
         let allAiEnabled = true;
         let isAiAntagonistic = false;
         let constraintsEnabled = true;
+        let cameraPlayerIndex = 0;
 
         let sim = null;
-        let gameLoopInterval = null;
-        let gameTimerInterval = null;
+        let rafId = null;
+        let lastFrameTime = 0;
+        let simAccumulatorMs = 0;
+        let timerAccumulatorMs = 0;
+        let prevPoses = new WeakMap();
         let spritesReady = false;
         const sharedImages = {};
 
         const buttons = createButtons();
         let showProjectionLineFor = null;
         let manualConstraints = {};
+
+        // Persistent Win/Streak Record
+        const RECORD_STORAGE_KEY = 'bilestoad_record_v1';
+        let matchRecord = { wins: 0, streak: 0 };
+        try {
+            const saved = JSON.parse(localStorage.getItem(RECORD_STORAGE_KEY) || 'null');
+            if (saved && typeof saved.wins === 'number' && typeof saved.streak === 'number') {
+                matchRecord = { wins: saved.wins, streak: saved.streak };
+            }
+        } catch (_) {}
+
+        function saveRecord() {
+            try {
+                localStorage.setItem(RECORD_STORAGE_KEY, JSON.stringify(matchRecord));
+            } catch (_) {}
+        }
+
+        // --- Procedural Web Audio SFX (100% guarded) ---
+        class BilesToadAudio {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+                this.lastSwooshTime = 0;
+                this.noiseBuffer = null;
+            }
+            ensureContext() {
+                if (this.muted) return null;
+                try {
+                    if (!this.ctx) {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (!AudioCtx) return null;
+                        this.ctx = new AudioCtx();
+                    }
+                    if (this.ctx.state === 'suspended') {
+                        this.ctx.resume().catch(() => {});
+                    }
+                    if (!this.noiseBuffer && this.ctx) {
+                        const len = Math.floor(this.ctx.sampleRate * 0.5);
+                        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+                        const data = buf.getChannelData(0);
+                        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+                        this.noiseBuffer = buf;
+                    }
+                    return this.ctx;
+                } catch (_) {
+                    return null;
+                }
+            }
+            playAxeSwoosh() {
+                try {
+                    const nowMs = performance.now();
+                    if (nowMs - this.lastSwooshTime < 220) return;
+                    this.lastSwooshTime = nowMs;
+                    const ac = this.ensureContext();
+                    if (!ac || !this.noiseBuffer) return;
+                    const t = ac.currentTime;
+                    const src = ac.createBufferSource();
+                    src.buffer = this.noiseBuffer;
+                    const filter = ac.createBiquadFilter();
+                    filter.type = 'bandpass';
+                    filter.Q.setValueAtTime(2.5, t);
+                    filter.frequency.setValueAtTime(320, t);
+                    filter.frequency.exponentialRampToValueAtTime(1100, t + 0.08);
+                    filter.frequency.exponentialRampToValueAtTime(240, t + 0.17);
+                    const gain = ac.createGain();
+                    gain.gain.setValueAtTime(0.001, t);
+                    gain.gain.linearRampToValueAtTime(0.09, t + 0.04);
+                    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+                    src.connect(filter).connect(gain).connect(ac.destination);
+                    src.start(t);
+                    src.stop(t + 0.19);
+                } catch (_) {}
+            }
+            playShieldClang() {
+                try {
+                    const ac = this.ensureContext();
+                    if (!ac) return;
+                    const t = ac.currentTime;
+                    const freqs = [880, 1420, 2190];
+                    freqs.forEach((f, idx) => {
+                        const osc = ac.createOscillator();
+                        osc.type = idx === 0 ? 'triangle' : 'sine';
+                        osc.frequency.setValueAtTime(f, t);
+                        osc.frequency.exponentialRampToValueAtTime(f * 0.92, t + 0.22);
+                        const gain = ac.createGain();
+                        gain.gain.setValueAtTime(0.11 / (idx + 1), t);
+                        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+                        osc.connect(gain).connect(ac.destination);
+                        osc.start(t);
+                        osc.stop(t + 0.25);
+                    });
+                } catch (_) {}
+            }
+            playHitThud(isDismember = false) {
+                try {
+                    const ac = this.ensureContext();
+                    if (!ac) return;
+                    const t = ac.currentTime;
+                    const osc = ac.createOscillator();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(isDismember ? 165 : 135, t);
+                    osc.frequency.exponentialRampToValueAtTime(38, t + (isDismember ? 0.24 : 0.15));
+                    const gain = ac.createGain();
+                    gain.gain.setValueAtTime(isDismember ? 0.24 : 0.16, t);
+                    gain.gain.exponentialRampToValueAtTime(0.001, t + (isDismember ? 0.26 : 0.16));
+                    osc.connect(gain).connect(ac.destination);
+                    osc.start(t);
+                    osc.stop(t + (isDismember ? 0.27 : 0.17));
+                    if (this.noiseBuffer) {
+                        const src = ac.createBufferSource();
+                        src.buffer = this.noiseBuffer;
+                        const filt = ac.createBiquadFilter();
+                        filt.type = 'lowpass';
+                        filt.frequency.setValueAtTime(isDismember ? 1400 : 750, t);
+                        const ng = ac.createGain();
+                        ng.gain.setValueAtTime(isDismember ? 0.18 : 0.08, t);
+                        ng.gain.exponentialRampToValueAtTime(0.001, t + (isDismember ? 0.2 : 0.11));
+                        src.connect(filt).connect(ng).connect(ac.destination);
+                        src.start(t);
+                        src.stop(t + (isDismember ? 0.21 : 0.12));
+                    }
+                } catch (_) {}
+            }
+            playTeleportHum(direction = 'in') {
+                try {
+                    const ac = this.ensureContext();
+                    if (!ac) return;
+                    const t = ac.currentTime;
+                    const osc = ac.createOscillator();
+                    osc.type = 'sine';
+                    const startF = direction === 'in' ? 220 : 520;
+                    const endF = direction === 'in' ? 560 : 880;
+                    osc.frequency.setValueAtTime(startF, t);
+                    osc.frequency.exponentialRampToValueAtTime(endF, t + 0.45);
+                    const lfo = ac.createOscillator();
+                    lfo.frequency.setValueAtTime(18, t);
+                    const lfoGain = ac.createGain();
+                    lfoGain.gain.setValueAtTime(25, t);
+                    lfo.connect(lfoGain).connect(osc.frequency);
+                    const gain = ac.createGain();
+                    gain.gain.setValueAtTime(0.001, t);
+                    gain.gain.linearRampToValueAtTime(0.09, t + 0.08);
+                    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
+                    osc.connect(gain).connect(ac.destination);
+                    osc.start(t);
+                    lfo.start(t);
+                    osc.stop(t + 0.5);
+                    lfo.stop(t + 0.5);
+                } catch (_) {}
+            }
+            playVictoryChime() {
+                try {
+                    const ac = this.ensureContext();
+                    if (!ac) return;
+                    const t = ac.currentTime;
+                    [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+                        const osc = ac.createOscillator();
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(freq, t + i * 0.09);
+                        const gain = ac.createGain();
+                        gain.gain.setValueAtTime(0.001, t + i * 0.09);
+                        gain.gain.linearRampToValueAtTime(0.12, t + i * 0.09 + 0.02);
+                        gain.gain.exponentialRampToValueAtTime(0.001, t + i * 0.09 + 0.35);
+                        osc.connect(gain).connect(ac.destination);
+                        osc.start(t + i * 0.09);
+                        osc.stop(t + i * 0.09 + 0.36);
+                    });
+                } catch (_) {}
+            }
+            playDeathChime() {
+                try {
+                    const ac = this.ensureContext();
+                    if (!ac) return;
+                    const t = ac.currentTime;
+                    [311.13, 277.18, 220.0, 146.83].forEach((freq, i) => {
+                        const osc = ac.createOscillator();
+                        osc.type = 'sawtooth';
+                        osc.frequency.setValueAtTime(freq, t + i * 0.12);
+                        const filt = ac.createBiquadFilter();
+                        filt.type = 'lowpass';
+                        filt.frequency.setValueAtTime(700, t + i * 0.12);
+                        const gain = ac.createGain();
+                        gain.gain.setValueAtTime(0.09, t + i * 0.12);
+                        gain.gain.exponentialRampToValueAtTime(0.001, t + i * 0.12 + 0.38);
+                        osc.connect(filt).connect(gain).connect(ac.destination);
+                        osc.start(t + i * 0.12);
+                        osc.stop(t + i * 0.12 + 0.4);
+                    });
+                } catch (_) {}
+            }
+        }
+
+        const audio = new BilesToadAudio();
 
         // Visual particle buffers
         let particles = [];
@@ -566,12 +838,21 @@
         const gameTimerDisplay = document.getElementById('gameTimerDisplay');
         const aliveCountDisplay = document.getElementById('aliveCountDisplay');
         const playerHpDisplay = document.getElementById('playerHpDisplay');
+        const recordDisplay = document.getElementById('recordDisplay');
         const gameOverMessageDiv = document.getElementById('gameOverMessage');
+        const gameOverTextDiv = document.getElementById('gameOverText');
+        const playAgainButton = document.getElementById('playAgainButton');
+        const spectatorBanner = document.getElementById('spectatorBanner');
+        const spectatorText = document.getElementById('spectatorText');
+        const watchNextFighterButton = document.getElementById('watchNextFighterButton');
+        const spectatorRestartButton = document.getElementById('spectatorRestartButton');
 
         const numAiPlayersSelect = document.getElementById('numAiPlayersSelect');
+        const aiDifficultySelect = document.getElementById('aiDifficultySelect');
         const toggleAIButton = document.getElementById('toggleAIButton');
         const aiAntagonisticCheckbox = document.getElementById('aiAntagonisticCheckbox');
         const pauseButton = document.getElementById('pauseButton');
+        const muteButton = document.getElementById('muteButton');
         const triggerEscapeButton = document.getElementById('triggerEscapeButton');
         const restartButton = document.getElementById('restartButton');
         const gameSpeedSlider = document.getElementById('gameSpeedSlider');
@@ -589,6 +870,7 @@
         const constraintPartSelect = document.getElementById('constraintPartSelect');
         const setConstraintMinButton = document.getElementById('setConstraintMinButton');
         const setConstraintMaxButton = document.getElementById('setConstraintMaxButton');
+        const applyConstraintsButton = document.getElementById('applyConstraintsButton');
         const toggleProjectionLineButton = document.getElementById('toggleProjectionLineButton');
         const enableConstraintsCheckbox = document.getElementById('enableConstraintsCheckbox');
         const exportConstraintsButton = document.getElementById('exportConstraintsButton');
@@ -719,12 +1001,12 @@
             });
         }
 
-        function updateAndDrawParticles() {
+        function updateAndDrawParticles(stepScale = 1) {
             for (let i = particles.length - 1; i >= 0; i--) {
                 const p = particles[i];
-                p.x += p.vx;
-                p.y += p.vy;
-                p.life--;
+                p.x += p.vx * stepScale;
+                p.y += p.vy * stepScale;
+                p.life -= stepScale;
                 if (p.life <= 0) { particles.splice(i, 1); continue; }
                 ctx.beginPath();
                 ctx.arc(p.x, p.y, Math.max(0.2, p.radius * (p.life / 30)), 0, Math.PI * 2);
@@ -733,9 +1015,9 @@
             }
         }
 
-        function updateAndDrawBloodPools() {
+        function updateAndDrawBloodPools(stepScale = 1) {
             for (const pool of bloodPools) {
-                if (pool.radius < pool.maxRadius) pool.radius += pool.growth;
+                if (pool.radius < pool.maxRadius) pool.radius = Math.min(pool.maxRadius, pool.radius + pool.growth * stepScale);
                 ctx.beginPath();
                 ctx.arc(pool.x, pool.y, pool.radius, 0, Math.PI * 2);
                 ctx.fillStyle = `rgba(139, 0, 0, ${pool.opacity})`;
@@ -743,14 +1025,15 @@
             }
         }
 
-        function updateAndDrawSparkles() {
+        function updateAndDrawSparkles(stepScale = 1) {
+            const drag = Math.pow(0.95, stepScale);
             for (let i = sparkleParticles.length - 1; i >= 0; i--) {
                 const p = sparkleParticles[i];
-                p.x += p.vx;
-                p.y += p.vy;
-                p.vx *= 0.95;
-                p.vy *= 0.95;
-                p.life--;
+                p.x += p.vx * stepScale;
+                p.y += p.vy * stepScale;
+                p.vx *= drag;
+                p.vy *= drag;
+                p.life -= stepScale;
                 if (p.life <= 0) { sparkleParticles.splice(i, 1); continue; }
                 const len = p.radius * (p.life / 15);
                 ctx.beginPath();
@@ -764,15 +1047,18 @@
             }
         }
 
-        function updateAndDrawFlameParticles() {
+        function updateAndDrawFlameParticles(stepScale = 1) {
+            const dragY = Math.pow(0.96, stepScale);
+            const dragX = Math.pow(0.98, stepScale);
+            const shrink = Math.pow(0.97, stepScale);
             for (let i = particleFlameParticles.length - 1; i >= 0; i--) {
                 const p = particleFlameParticles[i];
-                p.x += p.vx;
-                p.y += p.vy;
-                p.vy *= 0.96;
-                p.vx *= 0.98;
-                p.life--;
-                p.radius *= 0.97;
+                p.x += p.vx * stepScale;
+                p.y += p.vy * stepScale;
+                p.vy *= dragY;
+                p.vx *= dragX;
+                p.life -= stepScale;
+                p.radius *= shrink;
                 if (p.life <= 0 || p.radius < 0.2) { particleFlameParticles.splice(i, 1); continue; }
                 const ratio = p.life / p.initialLife;
                 let r = 255, g, b;
@@ -792,16 +1078,17 @@
             }
         }
 
-        function updateAndDrawSmearFire() {
+        function updateAndDrawSmearFire(stepScale = 1) {
+            const dragY = Math.pow(0.92, stepScale);
             for (let i = smearFireParticles.length - 1; i >= 0; i--) {
                 const p = smearFireParticles[i];
-                p.x += p.vx;
-                p.y += p.vy;
-                p.vy *= 0.92;
-                p.life--;
-                p.opacity -= (1 / p.initialLife) * 0.7;
-                p.height *= p.smearFactor;
-                p.smearFactor = Math.max(1, p.smearFactor * p.smearDecay);
+                p.x += p.vx * stepScale;
+                p.y += p.vy * stepScale;
+                p.vy *= dragY;
+                p.life -= stepScale;
+                p.opacity -= (1 / p.initialLife) * 0.7 * stepScale;
+                p.height *= Math.pow(p.smearFactor, stepScale);
+                p.smearFactor = Math.max(1, p.smearFactor * Math.pow(p.smearDecay, stepScale));
                 if (p.life <= 0 || p.opacity <= 0 || p.height < 1) { smearFireParticles.splice(i, 1); continue; }
                 ctx.fillStyle = `hsla(${p.colorHue}, 100%, ${p.lightness}%, ${p.opacity})`;
                 ctx.beginPath();
@@ -813,14 +1100,15 @@
             }
         }
 
-        function updateAndDrawBeamParticles() {
+        function updateAndDrawBeamParticles(stepScale = 1) {
+            const drag = Math.pow(0.9, stepScale);
             for (let i = beamParticles.length - 1; i >= 0; i--) {
                 const p = beamParticles[i];
-                p.x += p.vx;
-                p.y += p.vy;
-                p.life--;
-                if (p.type === 'in') { p.vx *= 0.9; p.vy *= 0.9; }
-                else { p.vy += 0.05; }
+                p.x += p.vx * stepScale;
+                p.y += p.vy * stepScale;
+                p.life -= stepScale;
+                if (p.type === 'in') { p.vx *= drag; p.vy *= drag; }
+                else { p.vy += 0.05 * stepScale; }
                 if (p.life <= 0) { beamParticles.splice(i, 1); continue; }
                 ctx.beginPath();
                 ctx.arc(p.x, p.y, Math.max(0.2, p.radius * (p.life / 20)), 0, Math.PI * 2);
@@ -1105,7 +1393,7 @@
                     ctx.lineTo(-tb, th / 2);
                     ctx.closePath();
                     ctx.fill();
-                    if (index === sim.activePlayerIndex) {
+                    if (index === cameraPlayerIndex) {
                         ctx.strokeStyle = MAP_CONFIG.activePlayerOutlineColor;
                         ctx.lineWidth = 1;
                         ctx.stroke();
@@ -1115,7 +1403,61 @@
             });
         }
 
-        function renderScene(now) {
+        function capturePose(p) {
+            return {
+                x: p.bodyData.x,
+                y: p.bodyData.y,
+                bodyAngle: p.bodyData.angle,
+                rua: p.rightUpperArmData.angle,
+                rla: p.rightLowerArmData.angle,
+                rh: p.rightHandData.angle,
+                lua: p.leftUpperArmData.angle,
+                lla: p.leftLowerArmData.angle,
+                lh: p.leftHandData.angle,
+                head: p.headData.angle
+            };
+        }
+
+        function lerpAngleDeg(a, b, t) {
+            const diff = normalizeAngle(b - a);
+            return normalizeAngle(a + diff * t);
+        }
+
+        function drawPlayerInterpolated(player, now, alpha) {
+            const prev = prevPoses.get(player);
+            if (!prev || alpha >= 0.999 || !player.isAlive) {
+                drawPlayer(player, now);
+                return;
+            }
+            const saved = capturePose(player);
+            player.bodyData.x = prev.x + (saved.x - prev.x) * alpha;
+            player.bodyData.y = prev.y + (saved.y - prev.y) * alpha;
+            player.bodyData.angle = lerpAngleDeg(prev.bodyAngle, saved.bodyAngle, alpha);
+            player.rightUpperArmData.angle = lerpAngleDeg(prev.rua, saved.rua, alpha);
+            player.rightLowerArmData.angle = lerpAngleDeg(prev.rla, saved.rla, alpha);
+            player.rightHandData.angle = lerpAngleDeg(prev.rh, saved.rh, alpha);
+            player.leftUpperArmData.angle = lerpAngleDeg(prev.lua, saved.lua, alpha);
+            player.leftLowerArmData.angle = lerpAngleDeg(prev.lla, saved.lla, alpha);
+            player.leftHandData.angle = lerpAngleDeg(prev.lh, saved.lh, alpha);
+            player.headData.angle = lerpAngleDeg(prev.head, saved.head, alpha);
+            player.calculatePosition();
+
+            drawPlayer(player, now);
+
+            player.bodyData.x = saved.x;
+            player.bodyData.y = saved.y;
+            player.bodyData.angle = saved.bodyAngle;
+            player.rightUpperArmData.angle = saved.rua;
+            player.rightLowerArmData.angle = saved.rla;
+            player.rightHandData.angle = saved.rh;
+            player.leftUpperArmData.angle = saved.lua;
+            player.leftLowerArmData.angle = saved.lla;
+            player.leftHandData.angle = saved.lh;
+            player.headData.angle = saved.head;
+            player.calculatePosition();
+        }
+
+        function renderScene(now, alpha = 1, particleStepScale = 0) {
             ctx.clearRect(0, 0, canvas.width, canvas.height);
             if (showBackground) {
                 ctx.fillStyle = '#202020';
@@ -1127,18 +1469,26 @@
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
             }
 
-            const focus = sim.players[sim.activePlayerIndex] || sim.players[0];
+            const focus = sim.players[cameraPlayerIndex] || sim.players[0];
             if (!focus) return;
+
+            const prevFocus = prevPoses.get(focus);
+            const focusX = (prevFocus && focus.isAlive && alpha < 1)
+                ? prevFocus.x + (focus.bodyData.x - prevFocus.x) * alpha
+                : focus.bodyData.x;
+            const focusY = (prevFocus && focus.isAlive && alpha < 1)
+                ? prevFocus.y + (focus.bodyData.y - prevFocus.y) * alpha
+                : focus.bodyData.y;
 
             ctx.save();
             ctx.translate(canvas.width / 2, canvas.height / 2);
             ctx.scale(gameScale, gameScale);
-            ctx.translate(-focus.bodyData.x, -focus.bodyData.y);
+            ctx.translate(-focusX, -focusY);
 
-            const viewLeft = focus.bodyData.x - canvas.width / (2 * gameScale);
-            const viewTop = focus.bodyData.y - canvas.height / (2 * gameScale);
-            const viewRight = focus.bodyData.x + canvas.width / (2 * gameScale);
-            const viewBottom = focus.bodyData.y + canvas.height / (2 * gameScale);
+            const viewLeft = focusX - canvas.width / (2 * gameScale);
+            const viewTop = focusY - canvas.height / (2 * gameScale);
+            const viewRight = focusX + canvas.width / (2 * gameScale);
+            const viewBottom = focusY + canvas.height / (2 * gameScale);
 
             if (showBackground && !useRectanglesDebugging && sharedImages.background && sharedImages.background.complete && !sharedImages.background.failedToLoad) {
                 const bg = sharedImages.background;
@@ -1216,26 +1566,64 @@
             else { ctx.moveTo(WORLD_MIN_X, WORLD_MAX_Y); ctx.lineTo(WORLD_MIN_X, WORLD_MIN_Y); }
             ctx.stroke();
 
-            updateAndDrawBloodPools();
+            updateAndDrawBloodPools(particleStepScale);
             drawDetachedLimbs();
-            for (const p of sim.players) drawPlayer(p, now);
-            updateAndDrawParticles();
-            updateAndDrawSparkles();
-            updateAndDrawFlameParticles();
-            updateAndDrawSmearFire();
-            updateAndDrawBeamParticles();
+            for (const p of sim.players) drawPlayerInterpolated(p, now, alpha);
+            updateAndDrawParticles(particleStepScale);
+            updateAndDrawSparkles(particleStepScale);
+            updateAndDrawFlameParticles(particleStepScale);
+            updateAndDrawSmearFire(particleStepScale);
+            updateAndDrawBeamParticles(particleStepScale);
 
             ctx.restore();
             drawMapOverlay();
         }
 
-        // --- HUD & Loop Control ---
+        // --- HUD, Spectator & Smooth rAF Loop Control ---
+        function updateSpectatorBanner() {
+            if (!sim || !sim.players.length) {
+                spectatorBanner.style.display = 'none';
+                return;
+            }
+            const human = sim.players[0];
+            const livingAiIndices = sim.players
+                .map((p, idx) => (p.isAi && p.isAlive ? idx : -1))
+                .filter(idx => idx >= 0);
+
+            if (!human.isAlive && sim.gameState !== 'GAME_OVER' && livingAiIndices.length >= 2) {
+                if (cameraPlayerIndex !== 0 && !sim.players[cameraPlayerIndex]?.isAlive) {
+                    cameraPlayerIndex = livingAiIndices[0];
+                }
+                const viewing = sim.players[cameraPlayerIndex];
+                const viewLabel = cameraPlayerIndex === 0
+                    ? 'your fallen fighter'
+                    : `Player ${cameraPlayerIndex + 1} (AI — ${Math.round(viewing.getTotalHpPercent())}% HP)`;
+                spectatorText.textContent = `You fell in battle! ${livingAiIndices.length} AIs remain — Viewing ${viewLabel}`;
+                spectatorBanner.style.display = 'flex';
+            } else {
+                spectatorBanner.style.display = 'none';
+            }
+        }
+
+        function watchNextLivingFighter() {
+            if (!sim) return;
+            const livingIndices = sim.players
+                .map((p, idx) => (p.isAlive ? idx : -1))
+                .filter(idx => idx >= 0);
+            if (livingIndices.length === 0) return;
+            const pos = livingIndices.indexOf(cameraPlayerIndex);
+            cameraPlayerIndex = livingIndices[(pos + 1) % livingIndices.length];
+            updateSpectatorBanner();
+            updateHud();
+        }
+
         function updateHud() {
             if (!sim || !sim.players.length) return;
-            const p = sim.players[sim.activePlayerIndex] || sim.players[0];
+            const p = sim.players[cameraPlayerIndex] || sim.players[0];
             const livingCount = sim.players.filter(pl => pl.isAlive).length;
             aliveCountDisplay.textContent = `${livingCount} / ${sim.players.length}`;
             playerHpDisplay.textContent = `${Math.round(p.getTotalHpPercent())}%`;
+            recordDisplay.textContent = `${matchRecord.wins}W (Streak ${matchRecord.streak})`;
 
             const mins = Math.floor(sim.gameTimer / 60);
             const secs = sim.gameTimer % 60;
@@ -1245,7 +1633,7 @@
             gamePhaseBadge.className = sim.gameState === 'ESCAPE_PHASE' ? 'escape' : (sim.gameState === 'GAME_OVER' ? 'gameover' : '');
 
             outEl.textContent =
-                `P${sim.activePlayerIndex + 1} (${p.isAlive ? 'Alive' : (p.isBeamingOut ? 'ESCAPED' : 'DEAD')}) ` +
+                `P${cameraPlayerIndex + 1} (${p.isAlive ? (p.isAi ? 'AI' : 'Alive') : (p.isBeamingOut ? 'ESCAPED' : 'DEAD')}) ` +
                 `X:${Math.trunc(p.bodyData.x)} Y:${Math.trunc(p.bodyData.y)} | ` +
                 `Body:${Math.trunc(p.bodyData.angle)}° | ` +
                 `L: UA ${p.leftUpperArmData.attached ? Math.trunc(p.leftUpperArmData.angle) : 'X'} ` +
@@ -1254,41 +1642,70 @@
                 `R: UA ${p.rightUpperArmData.attached ? Math.trunc(p.rightUpperArmData.angle) : 'X'} ` +
                 `LA ${p.rightLowerArmData.attached ? Math.trunc(p.rightLowerArmData.angle) : 'X'} ` +
                 `H ${p.rightHandData.attached ? Math.trunc(p.rightHandData.angle) : 'X'}`;
+
+            updateSpectatorBanner();
         }
 
         function showGameOverBanner() {
             let msg = '';
             if (sim.winnerIndex === null || sim.winnerIndex === undefined) {
                 msg = `Game Over — ${sim.winReason || 'Draw'}!`;
+                matchRecord.streak = 0;
+                audio.playDeathChime();
             } else {
                 const winner = sim.players[sim.winnerIndex];
                 msg = `Player ${sim.winnerIndex + 1} (${winner.isAi ? 'AI' : 'Human'}) Wins by ${sim.winReason}!`;
+                if (!winner.isAi && sim.players.length > 1) {
+                    matchRecord.wins += 1;
+                    matchRecord.streak += 1;
+                    audio.playVictoryChime();
+                } else if (winner.isAi) {
+                    matchRecord.streak = 0;
+                    audio.playDeathChime();
+                } else {
+                    audio.playVictoryChime();
+                }
             }
-            gameOverMessageDiv.textContent = msg;
+            saveRecord();
+            spectatorBanner.style.display = 'none';
+            gameOverTextDiv.textContent = msg;
             gameOverMessageDiv.style.display = 'block';
         }
 
-        function updateGameTimer() {
+        function tickCountdownSecond() {
             if (isPaused || !sim || sim.gameState !== 'PLAYING') return;
             sim.gameTimer--;
-            updateHud();
             if (sim.gameTimer <= 0) {
-                clearInterval(gameTimerInterval);
-                gameTimerInterval = null;
+                sim.gameTimer = 0;
                 if (enterEscapePhaseState(sim)) {
+                    audio.playTeleportHum('out');
                     showToast("TIME'S UP! Reach the green exit door!");
-                    updateHud();
                 }
             }
         }
 
-        function tickGame() {
-            if (isPaused || !sim || !spritesReady) return;
-            const now = performance.now();
+        function executeSimStep(now) {
+            for (const p of sim.players) {
+                prevPoses.set(p, capturePose(p));
+            }
+            const humanWasAlive = sim.players[0] && sim.players[0].isAlive;
+            const prevHumanAxeAngle = sim.players[0]
+                ? sim.players[0].rightUpperArmData.angle + sim.players[0].rightLowerArmData.angle
+                : 0;
+
             const events = stepSimulation(sim, buttons, now);
 
             if (buttons.button > 0 && sim.players[sim.activePlayerIndex] && sim.players[sim.activePlayerIndex].activePresetData === null) {
                 buttons.button = 0;
+            }
+
+            // Detect brisk axe swing for swoosh SFX
+            const human = sim.players[0];
+            if (human && human.isAlive && human.rightHandData.attached) {
+                const newHumanAxeAngle = human.rightUpperArmData.angle + human.rightLowerArmData.angle;
+                if (Math.abs(normalizeAngle(newHumanAxeAngle - prevHumanAxeAngle)) >= 7) {
+                    audio.playAxeSwoosh();
+                }
             }
 
             for (const s of events.sparkles) createSparkleEffect(s.x, s.y);
@@ -1296,40 +1713,97 @@
             for (const bp of events.bloodPools) addBloodPool(bp.x, bp.y, bp.radius, bp.isLimbLoss, bp.isDeathExplosion, bp.isTrail);
             for (const limb of events.detachedLimbs) detachedLimbs.push(limb);
 
+            if (events.sparkles.length > 0) {
+                audio.playShieldClang();
+            }
+            const unblockedHits = events.hits.filter(h => !h.blocked);
+            if (unblockedHits.length > 0 || events.detachedLimbs.length > 0) {
+                audio.playHitThud(events.detachedLimbs.length > 0);
+            }
+            if (events.escapedPlayerIndex !== null) {
+                audio.playTeleportHum('out');
+            }
+            if (humanWasAlive && human && !human.isAlive && !events.gameEnded) {
+                audio.playDeathChime();
+            }
+
             if (events.gameEnded) {
-                if (gameTimerInterval) { clearInterval(gameTimerInterval); gameTimerInterval = null; }
                 showGameOverBanner();
             }
+        }
 
-            renderScene(now);
-            updateHud();
+        function gameLoopFrame(now) {
+            if (!lastFrameTime) lastFrameTime = now;
+            const dt = Math.min(250, Math.max(0, now - lastFrameTime));
+            lastFrameTime = now;
 
-            if (sim.gameState === 'GAME_OVER') {
-                const stillAnimating = sim.players.some(p =>
-                    (p.isBeamingIn && now - p.beamInStartTime <= BEAM_ANIMATION_DURATION) ||
-                    (p.isBeamingOut && now - p.beamOutStartTime <= BEAM_ANIMATION_DURATION)
-                );
-                if (!stillAnimating && gameLoopInterval) {
-                    clearInterval(gameLoopInterval);
-                    gameLoopInterval = null;
+            let alpha = 1;
+            let particleStepScale = 0;
+
+            if (sim && spritesReady) {
+                if (!isPaused) {
+                    const stepIntervalMs = Math.max(20, BASE_GAME_INTERVAL_MS / gameSpeedMultiplier);
+                    particleStepScale = dt / stepIntervalMs;
+
+                    if (sim.gameState === 'PLAYING') {
+                        timerAccumulatorMs += dt;
+                        while (timerAccumulatorMs >= 1000 && sim.gameState === 'PLAYING') {
+                            timerAccumulatorMs -= 1000;
+                            tickCountdownSecond();
+                        }
+                    }
+
+                    const stillAnimatingGameOver = sim.gameState === 'GAME_OVER' && sim.players.some(p =>
+                        (p.isBeamingIn && now - p.beamInStartTime <= BEAM_ANIMATION_DURATION) ||
+                        (p.isBeamingOut && now - p.beamOutStartTime <= BEAM_ANIMATION_DURATION)
+                    );
+
+                    if (sim.gameState !== 'GAME_OVER' || stillAnimatingGameOver) {
+                        simAccumulatorMs += dt;
+                        let steps = 0;
+                        while (simAccumulatorMs >= stepIntervalMs && steps < 5) {
+                            executeSimStep(now);
+                            simAccumulatorMs -= stepIntervalMs;
+                            steps++;
+                        }
+                        if (steps >= 5) simAccumulatorMs = 0;
+                        alpha = sim.gameState === 'GAME_OVER'
+                            ? 1
+                            : Math.min(1, Math.max(0, simAccumulatorMs / stepIntervalMs));
+                    }
                 }
+                renderScene(now, alpha, particleStepScale);
+                updateHud();
             }
+
+            rafId = requestAnimationFrame(gameLoopFrame);
         }
 
         function startGameLoop() {
-            if (gameLoopInterval) return;
-            const intervalMs = Math.max(20, BASE_GAME_INTERVAL_MS / gameSpeedMultiplier);
-            gameLoopInterval = setInterval(tickGame, intervalMs);
+            if (rafId !== null) return;
+            lastFrameTime = performance.now();
+            rafId = requestAnimationFrame(gameLoopFrame);
+        }
+
+        function clearHeldInputs() {
+            Object.keys(buttons).forEach(k => { buttons[k] = 0; });
+            if (presetTimeoutId) {
+                clearTimeout(presetTimeoutId);
+                presetTimeoutId = null;
+            }
+            presetMouseDownTime = 0;
         }
 
         function restartMatch() {
-            if (gameLoopInterval) { clearInterval(gameLoopInterval); gameLoopInterval = null; }
-            if (gameTimerInterval) { clearInterval(gameTimerInterval); gameTimerInterval = null; }
-
             isPaused = false;
             pauseButton.textContent = 'Pause';
             pauseButton.classList.remove('paused');
             gameOverMessageDiv.style.display = 'none';
+            spectatorBanner.style.display = 'none';
+            cameraPlayerIndex = 0;
+            simAccumulatorMs = 0;
+            timerAccumulatorMs = 0;
+            prevPoses = new WeakMap();
 
             particles = [];
             bloodPools = [];
@@ -1338,15 +1812,21 @@
             particleFlameParticles = [];
             smearFireParticles = [];
             beamParticles = [];
-            Object.keys(buttons).forEach(k => { buttons[k] = 0; });
+            clearHeldInputs();
 
+            const now = performance.now();
             sim = createSimulationState({
                 numAiOpponents,
+                aiDifficulty,
                 isAiAntagonistic,
                 allAiEnabled,
                 constraintsEnabled,
-                now: performance.now()
+                now
             });
+            for (const p of sim.players) {
+                prevPoses.set(p, capturePose(p));
+            }
+            audio.playTeleportHum('in');
 
             constraintPlayerSelect.innerHTML = '';
             manualConstraints = {};
@@ -1360,8 +1840,7 @@
             showProjectionLineFor = null;
             constraintsJsonOutput.value = JSON.stringify(manualConstraints, null, 2);
 
-            gameTimerInterval = setInterval(updateGameTimer, 1000);
-            renderScene(performance.now());
+            renderScene(now, 1, 0);
             updateHud();
             startGameLoop();
         }
@@ -1371,24 +1850,28 @@
             if (sim.gameState === 'GAME_OVER') return;
             isPaused = !isPaused;
             if (isPaused) {
-                if (gameLoopInterval) { clearInterval(gameLoopInterval); gameLoopInterval = null; }
-                if (gameTimerInterval) { clearInterval(gameTimerInterval); gameTimerInterval = null; }
+                clearHeldInputs();
                 pauseButton.textContent = 'Resume';
                 pauseButton.classList.add('paused');
             } else {
-                startGameLoop();
-                if (!gameTimerInterval && sim.gameState === 'PLAYING') {
-                    gameTimerInterval = setInterval(updateGameTimer, 1000);
-                }
+                lastFrameTime = performance.now();
                 pauseButton.textContent = 'Pause';
                 pauseButton.classList.remove('paused');
             }
         }
 
-        // --- Input Binding (Keyboard + Hover/Pointer Controls) ---
+        function toggleMute() {
+            audio.muted = !audio.muted;
+            muteButton.textContent = audio.muted ? 'Sound: Off' : 'Sound: On';
+            muteButton.classList.toggle('muted', audio.muted);
+        }
+
+        // --- Input Binding (Keyboard + Hover/Pointer/Touch Controls) ---
         function handleKeyDown(evt) {
+            audio.ensureContext();
             const k = evt.key.length === 1 ? evt.key.toLowerCase() : evt.key;
             if (k === 'p') { togglePause(); evt.preventDefault(); return; }
+            if (k === 'm') { toggleMute(); evt.preventDefault(); return; }
             if (k === 'r') { restartMatch(); evt.preventDefault(); return; }
             if (isPaused || !sim || sim.gameState === 'GAME_OVER') return;
 
@@ -1441,35 +1924,65 @@
             }
         }
 
-        function bindHoverButton(id, field, axis = 'x') {
-            const el = document.getElementById(id);
-            el.addEventListener('mousemove', (evt) => {
-                if (isPaused || !sim || sim.gameState === 'GAME_OVER') return;
-                if (axis === 'y') {
-                    buttons[field] = (evt.offsetY / (evt.target.height / 2)) <= 1 ? 1 : -1;
-                } else {
-                    buttons[field] = (evt.offsetX / (evt.target.width / 2)) <= 1 ? -1 : 1;
-                }
-            });
-            el.addEventListener('mouseleave', () => { buttons[field] = 0; });
+        function computeControlDirection(el, clientX, clientY, axis) {
+            const rect = el.getBoundingClientRect();
+            if (axis === 'y') {
+                return (clientY - rect.top) <= rect.height / 2 ? 1 : -1;
+            }
+            return (clientX - rect.left) <= rect.width / 2 ? -1 : 1;
         }
 
-        bindHoverButton('btnLeftUpperArm', 'leftUpperArm', 'x');
-        bindHoverButton('btnLeftLowerArm', 'leftLowerArm', 'x');
-        bindHoverButton('btnLeftHand', 'leftHand', 'x');
-        bindHoverButton('btnRightUpperArm', 'rightUpperArm', 'x');
-        bindHoverButton('btnRightLowerArm', 'rightLowerArm', 'x');
-        bindHoverButton('btnRightHand', 'rightHand', 'x');
-        bindHoverButton('btnBody', 'body', 'x');
-        bindHoverButton('btnMove', 'move', 'y');
+        function bindPointerControlButton(id, field, axis = 'x') {
+            const el = document.getElementById(id);
+            let activePointerId = null;
+
+            el.addEventListener('pointerdown', (evt) => {
+                audio.ensureContext();
+                if (isPaused || !sim || sim.gameState === 'GAME_OVER') return;
+                evt.preventDefault();
+                activePointerId = evt.pointerId;
+                try { el.setPointerCapture(evt.pointerId); } catch (_) {}
+                buttons[field] = computeControlDirection(el, evt.clientX, evt.clientY, axis);
+            });
+            el.addEventListener('pointermove', (evt) => {
+                if (isPaused || !sim || sim.gameState === 'GAME_OVER') return;
+                if (activePointerId === evt.pointerId || evt.pointerType === 'mouse') {
+                    buttons[field] = computeControlDirection(el, evt.clientX, evt.clientY, axis);
+                }
+            });
+            const release = (evt) => {
+                if (activePointerId === null || evt.pointerId === activePointerId || evt.type === 'pointerleave') {
+                    activePointerId = null;
+                    buttons[field] = 0;
+                }
+            };
+            el.addEventListener('pointerup', release);
+            el.addEventListener('pointercancel', release);
+            el.addEventListener('pointerleave', (evt) => {
+                if (activePointerId === null) buttons[field] = 0;
+            });
+        }
+
+        bindPointerControlButton('btnLeftUpperArm', 'leftUpperArm', 'x');
+        bindPointerControlButton('btnLeftLowerArm', 'leftLowerArm', 'x');
+        bindPointerControlButton('btnLeftHand', 'leftHand', 'x');
+        bindPointerControlButton('btnRightUpperArm', 'rightUpperArm', 'x');
+        bindPointerControlButton('btnRightLowerArm', 'rightLowerArm', 'x');
+        bindPointerControlButton('btnRightHand', 'rightHand', 'x');
+        bindPointerControlButton('btnBody', 'body', 'x');
+        bindPointerControlButton('btnMove', 'move', 'y');
 
         let presetMouseDownTime = 0;
         let presetTimeoutId = null;
-        presetsButtonEl.addEventListener('mousedown', (evt) => {
+        presetsButtonEl.addEventListener('pointerdown', (evt) => {
+            audio.ensureContext();
+            evt.preventDefault();
+            try { presetsButtonEl.setPointerCapture(evt.pointerId); } catch (_) {}
             presetMouseDownTime = performance.now();
+            const clientX = evt.clientX;
             presetTimeoutId = setTimeout(() => {
-                const rect = evt.target.getBoundingClientRect();
-                const slot = Math.min(8, Math.max(1, 1 + Math.floor((evt.clientX - rect.left) / (rect.width / 8))));
+                const rect = presetsButtonEl.getBoundingClientRect();
+                const slot = Math.min(8, Math.max(1, 1 + Math.floor((clientX - rect.left) / (rect.width / 8))));
                 const p = sim && sim.players[sim.activePlayerIndex];
                 if (p && p.isAlive && !p.isAi) {
                     sim.presets[slot - 1] = p.getCurrentPoseArray();
@@ -1478,30 +1991,45 @@
                 presetTimeoutId = null;
             }, LONG_CLICK_THRESHOLD);
         });
-        presetsButtonEl.addEventListener('mouseup', (evt) => {
+        presetsButtonEl.addEventListener('pointerup', (evt) => {
             if (presetTimeoutId) {
                 clearTimeout(presetTimeoutId);
                 presetTimeoutId = null;
                 if (performance.now() - presetMouseDownTime < LONG_CLICK_THRESHOLD && !isPaused && sim && sim.gameState !== 'GAME_OVER') {
-                    const rect = evt.target.getBoundingClientRect();
+                    const rect = presetsButtonEl.getBoundingClientRect();
                     const slot = Math.min(8, Math.max(1, 1 + Math.floor((evt.clientX - rect.left) / (rect.width / 8))));
                     buttons.button = slot;
                 }
             }
             presetMouseDownTime = 0;
         });
-        presetsButtonEl.addEventListener('mouseleave', () => {
+        const cancelPresetHold = () => {
             if (presetTimeoutId) { clearTimeout(presetTimeoutId); presetTimeoutId = null; }
+            presetMouseDownTime = 0;
             buttons.button = 0;
-        });
+        };
+        presetsButtonEl.addEventListener('pointercancel', cancelPresetHold);
+        presetsButtonEl.addEventListener('pointerleave', cancelPresetHold);
 
         window.addEventListener('keydown', handleKeyDown);
         window.addEventListener('keyup', handleKeyUp);
+        window.addEventListener('blur', clearHeldInputs);
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) clearHeldInputs();
+        });
 
-        // --- Toolbar Controls ---
+        // --- Toolbar & Spectator Controls ---
         numAiPlayersSelect.addEventListener('change', () => {
             numAiOpponents = parseInt(numAiPlayersSelect.value, 10);
             restartMatch();
+        });
+        aiDifficultySelect.addEventListener('change', () => {
+            aiDifficulty = aiDifficultySelect.value;
+            if (sim) {
+                sim.aiDifficulty = aiDifficulty;
+                sim.players.forEach(p => { if (p.isAi) p.difficulty = aiDifficulty; });
+            }
+            showToast(`AI Difficulty: ${aiDifficulty.toUpperCase()}`);
         });
         toggleAIButton.addEventListener('click', () => {
             allAiEnabled = !allAiEnabled;
@@ -1517,21 +2045,22 @@
             }
         });
         pauseButton.addEventListener('click', togglePause);
+        muteButton.addEventListener('click', toggleMute);
         restartButton.addEventListener('click', restartMatch);
+        playAgainButton.addEventListener('click', restartMatch);
+        spectatorRestartButton.addEventListener('click', restartMatch);
+        watchNextFighterButton.addEventListener('click', watchNextLivingFighter);
+
         triggerEscapeButton.addEventListener('click', () => {
             if (sim && sim.gameState === 'PLAYING') {
                 sim.gameTimer = 1;
-                updateGameTimer();
+                tickCountdownSecond();
+                updateHud();
             }
         });
         gameSpeedSlider.addEventListener('input', () => {
             gameSpeedMultiplier = parseFloat(gameSpeedSlider.value);
             gameSpeedValue.textContent = `${gameSpeedMultiplier.toFixed(1)}x`;
-            if (gameLoopInterval && !isPaused && sim && sim.gameState !== 'GAME_OVER') {
-                clearInterval(gameLoopInterval);
-                gameLoopInterval = null;
-                startGameLoop();
-            }
         });
         zoomSlider.addEventListener('input', () => {
             gameScale = parseFloat(zoomSlider.value);
@@ -1543,7 +2072,7 @@
 
         // --- Advanced Tools ---
         applySelectedEffectButton.addEventListener('click', () => {
-            const p = sim && sim.players[sim.activePlayerIndex];
+            const p = sim && sim.players[cameraPlayerIndex];
             if (p && p.isAlive) {
                 p.applyEffect(effectSelect.value, performance.now(), EFFECT_DURATION);
                 showToast(`Applied ${effectSelect.options[effectSelect.selectedIndex].text}`);
@@ -1553,6 +2082,30 @@
             constraintsEnabled = enableConstraintsCheckbox.checked;
             if (sim) sim.constraintsEnabled = constraintsEnabled;
         });
+
+        function applyManualConstraintsToFighter(idx) {
+            const p = sim && sim.players[idx];
+            const entries = manualConstraints[idx];
+            if (!p || !entries) return 0;
+            // Clone extents for this fighter if still shared with sim.extents
+            if (p.extents === sim.extents) {
+                p.extents = JSON.parse(JSON.stringify(sim.extents));
+            }
+            let applied = 0;
+            for (const [partName, bounds] of Object.entries(entries)) {
+                if (!p.extents[partName]) continue;
+                if (typeof bounds.min === 'number') {
+                    p.extents[partName].limitA = bounds.min;
+                    applied++;
+                }
+                if (typeof bounds.max === 'number') {
+                    p.extents[partName].limitB = bounds.max;
+                    applied++;
+                }
+            }
+            return applied;
+        }
+
         function setManualConstraint(type) {
             const idx = parseInt(constraintPlayerSelect.value, 10);
             const partName = constraintPartSelect.value;
@@ -1564,9 +2117,20 @@
             if (!manualConstraints[idx][partName]) manualConstraints[idx][partName] = { min: null, max: null };
             manualConstraints[idx][partName][type] = Math.round(rel);
             constraintsJsonOutput.value = JSON.stringify(manualConstraints, null, 2);
+            showToast(`Set ${partName} ${type} = ${Math.round(rel)}°`);
         }
+
         setConstraintMinButton.addEventListener('click', () => setManualConstraint('min'));
         setConstraintMaxButton.addEventListener('click', () => setManualConstraint('max'));
+        applyConstraintsButton.addEventListener('click', () => {
+            const idx = parseInt(constraintPlayerSelect.value, 10);
+            const count = applyManualConstraintsToFighter(idx);
+            if (count > 0) {
+                showToast(`Applied ${count} joint limit(s) to Player ${idx + 1}`);
+            } else {
+                showToast('Set at least one Min or Max joint angle first');
+            }
+        });
         toggleProjectionLineButton.addEventListener('click', () => {
             const idx = parseInt(constraintPlayerSelect.value, 10);
             const partName = constraintPartSelect.value;
@@ -1577,8 +2141,16 @@
             }
         });
         exportConstraintsButton.addEventListener('click', () => {
-            console.log('BilesToad Manual Constraints:', JSON.stringify(manualConstraints, null, 2));
-            showToast('Constraints exported to browser console');
+            const jsonText = JSON.stringify(manualConstraints, null, 2);
+            constraintsJsonOutput.value = jsonText;
+            constraintsJsonOutput.focus();
+            constraintsJsonOutput.select();
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(jsonText).catch(() => {});
+                }
+            } catch (_) {}
+            showToast('Constraints JSON updated & ready to copy');
         });
 
         // Diagnostic hook for smoke testing
@@ -1586,13 +2158,19 @@
             getState: () => ({
                 ready: spritesReady,
                 isPaused,
+                muted: audio.muted,
+                rafActive: rafId !== null,
+                aiDifficulty,
+                cameraPlayerIndex,
+                spectatorVisible: getComputedStyle(spectatorBanner).display !== 'none',
                 gameState: sim ? sim.gameState : null,
                 playerCount: sim ? sim.players.length : 0,
                 loadedSprites: Object.values(sharedImages).filter(img => img.complete && !img.failedToLoad && img.naturalWidth > 0).length,
                 totalSprites: Object.keys(SPRITE_SOURCES).length,
                 humanPos: sim && sim.players[0] ? { x: sim.players[0].bodyData.x, y: sim.players[0].bodyData.y, angle: sim.players[0].bodyData.angle } : null,
                 exitDoor: sim ? sim.exitDoor : null
-            })
+            }),
+            getSim: () => sim
         };
 
         // --- Boot ---

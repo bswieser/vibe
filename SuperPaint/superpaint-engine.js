@@ -152,6 +152,40 @@ export function resizeBuffer(buf, newWidth, newHeight, fillColor = null) {
     return dst;
 }
 
+/**
+ * Checks whether a File-like object represents a GIF by MIME type OR .gif filename extension fallback.
+ */
+export function isGifFile(file) {
+    if (!file || typeof file !== 'object') return false;
+    if (typeof file.type === 'string' && file.type.trim().toLowerCase() === 'image/gif') {
+        return true;
+    }
+    if (typeof file.name === 'string' && /\.gif$/i.test(file.name.trim())) {
+        return true;
+    }
+    return false;
+}
+
+/**
+ * Normalizes an array of animation frame objects so every frame's imageData
+ * shares identical (targetWidth, targetHeight) dimensions.
+ */
+export function normalizeAnimationFrames(frames, targetWidth, targetHeight, fillColor = null) {
+    if (!Array.isArray(frames)) return [];
+    const nw = Math.max(1, Math.floor(targetWidth));
+    const nh = Math.max(1, Math.floor(targetHeight));
+    return frames.map((frame) => {
+        if (!frame?.imageData) return frame;
+        if (frame.imageData.width === nw && frame.imageData.height === nh) {
+            return { ...frame, imageData: cloneBuffer(frame.imageData) };
+        }
+        return {
+            ...frame,
+            imageData: resizeBuffer(frame.imageData, nw, nh, fillColor),
+        };
+    });
+}
+
 export function blitBuffer(dst, src, destX = 0, destY = 0, compositeAlpha = false) {
     const dx = Math.round(destX);
     const dy = Math.round(destY);
@@ -1658,9 +1692,13 @@ export function encodeAnimatedGIF(frames, globalPaletteHex, loopCount = 0, inclu
         outs.push(0x00);
     }
 
-    // Frames
+    // Frames — normalize any mismatched frame dimensions against the Logical Screen Descriptor
     for (const frame of frames) {
-        const img = frame.imageData;
+        const rawImg = frame.imageData;
+        const img =
+            rawImg.width === width && rawImg.height === height
+                ? rawImg
+                : resizeBuffer(rawImg, width, height);
         const useLocal = Array.isArray(frame.paletteHex) && frame.paletteHex.length > 0;
         const pal = useLocal ? normalizePalette(frame.paletteHex) : globalPal;
         const transIdx = frame.transparentColorIndex !== undefined ? frame.transparentColorIndex : -1;

@@ -1055,3 +1055,134 @@ test('Full player-vs-AI multi-turn simulation: AI refreshes moves, expands, prod
     assert.equal(aiEverProduced, true, 'AI must produce new units across turns');
     assert.ok(engine.currentDay > 1, 'Game clock advances properly');
 });
+
+test('Mutual zero-city Draw: Strategic Bomber neutralizing both final cities ends game as DRAW', () => {
+    const grid = makeGrid(10, 10, L);
+    const engine = new GameEngine({ seed: 55 });
+    engine.initializeCustomMap(grid);
+
+    const playerLastCity = engine.createCity(4, 5, PLAYER_ID, 'Last Hope');
+    const aiLastCity = engine.createCity(6, 5, AI_ID, 'Final Bastion');
+    const bomber = engine.createUnit('BOMBER', PLAYER_ID, 5, 4);
+
+    let gameOverEvent = null;
+    engine.on('gameOver', ev => { gameOverEvent = ev; });
+
+    // 3x3 blast centered on (5,5) covers x=4..6, y=4..6 -> neutralizes BOTH cities simultaneously!
+    engine.detonateBomber(bomber.id, 5, 5);
+
+    assert.equal(playerLastCity.owner, NEUTRAL_ID, 'Player final city neutralized');
+    assert.equal(aiLastCity.owner, NEUTRAL_ID, 'AI final city neutralized');
+    assert.equal(engine.gameRunning, false, 'Game stops on mutual zero-city draw');
+    assert.equal(engine.gameOver, true, 'gameOver flag set to true on draw');
+    assert.equal(engine.winner, 'DRAW', 'winner is DRAW when both sides have 0 cities');
+    assert.equal(gameOverEvent?.winner, 'DRAW', 'gameOver event emits DRAW winner');
+    assert.match(gameOverEvent?.message || '', /DRAW/i);
+    assertStateInvariants(engine);
+});
+
+test('AI fog-of-war filtering: AI ignores unexplored player cities/units when fairFog=true, targets them once explored or fairFog=false', () => {
+    const grid = makeGrid(20, 8, L);
+    const engine = new GameEngine({ seed: 88 });
+    engine.initializeCustomMap(grid);
+
+    // Ensure fairFog defaults to true
+    assert.equal(engine.aiController.fairFog, true, 'AIController.fairFog defaults to true');
+
+    engine.createCity(18, 4, AI_ID, 'AI Capital');
+    const playerCity = engine.createCity(1, 4, PLAYER_ID, 'Hidden Player Capital');
+    const playerArmy = engine.createUnit('ARMY', PLAYER_ID, 2, 4);
+
+    // Place an AI Bomber within fuel range of (1,4) and (2,4), but those tiles are NOT exploredByAI
+    const aiBomber = engine.createUnit('BOMBER', AI_ID, 12, 4);
+    assert.equal(engine.gameMap[playerCity.y][playerCity.x].exploredByAI, false);
+    assert.equal(engine.gameMap[playerArmy.y][playerArmy.x].exploredByAI, false);
+
+    // 1. With fairFog=true and unexplored player assets, AI Bomber must NOT target hidden city/army
+    const fogPlan = engine.aiController.executeTurn(engine, AI_ID);
+    const bomberCmdHidden = fogPlan.moveCommands.find(c => c.unitId === aiBomber.id);
+    assert.equal(bomberCmdHidden, undefined, 'AI Bomber must not target unexplored player cities or units');
+
+    // 2. With fairFog=false, AI Bomber immediately targets the hidden player asset
+    engine.aiController.fairFog = false;
+    const omniscientPlan = engine.aiController.executeTurn(engine, AI_ID);
+    const bomberCmdOmni = omniscientPlan.moveCommands.find(c => c.unitId === aiBomber.id);
+    assert.ok(bomberCmdOmni, 'With fairFog=false, AI targets unseen enemy assets');
+    assert.ok(
+        (bomberCmdOmni.destination.x === playerCity.x && bomberCmdOmni.destination.y === playerCity.y) ||
+        (bomberCmdOmni.destination.x === playerArmy.x && bomberCmdOmni.destination.y === playerArmy.y)
+    );
+
+    // 3. Re-enable fairFog=true and explore the player city -> AI Bomber now legitimately targets it
+    engine.aiController.fairFog = true;
+    engine.gameMap[playerCity.y][playerCity.x].exploredByAI = true;
+    const scoutedPlan = engine.aiController.executeTurn(engine, AI_ID);
+    const bomberCmdScouted = scoutedPlan.moveCommands.find(c => c.unitId === aiBomber.id);
+    assert.ok(bomberCmdScouted, 'Once exploredByAI is true, AI Bomber legitimately targets scouted city');
+    assert.deepEqual(bomberCmdScouted.destination, { x: playerCity.x, y: playerCity.y });
+    assertStateInvariants(engine);
+});
+
+test('Carrier AI airbase behavior: keeps naval standoff range, launches/refuels Fighters, and retreats when damaged', () => {
+    const grid = makeGrid(20, 12, W);
+    // Player coastal island on the left (x=1..3, y=4..6)
+    for (let y = 4; y <= 6; y++) {
+        for (let x = 1; x <= 3; x++) grid[y][x] = L;
+    }
+    // AI port island on the right (x=17..18, y=5..6)
+    grid[5][17] = L;
+    grid[5][18] = L;
+    grid[6][17] = L;
+
+    const engine = new GameEngine({ seed: 123 });
+    engine.initializeCustomMap(grid);
+
+    const pCity = engine.createCity(2, 5, PLAYER_ID, 'Player Coast');
+    const pCoastArmy = engine.createUnit('ARMY', PLAYER_ID, 3, 5);
+    const aiPort = engine.createCity(17, 5, AI_ID, 'AI Naval Base');
+    assert.equal(aiPort.isPort, true);
+
+    // Explore the ocean and player coastal front for AI
+    for (let y = 0; y < 12; y++) {
+        for (let x = 0; x < 20; x++) engine.gameMap[y][x].exploredByAI = true;
+    }
+
+    // 1. Healthy Carrier too close to enemy (distance 2 at (5,5)) evades to standoff water (>= 4 tiles away) instead of attacking
+    const carrier = engine.createUnit('CARRIER', AI_ID, 5, 5);
+    const planClose = engine.aiController.executeTurn(engine, AI_ID);
+    const closeMove = planClose.moveCommands.find(c => c.unitId === carrier.id);
+    assert.ok(closeMove, 'Carrier too close to enemy should reposition to standoff water');
+    assert.notDeepEqual(closeMove.destination, { x: pCoastArmy.x, y: pCoastArmy.y }, 'Carrier must NOT charge coastal enemy unit');
+    assert.equal(engine.gameMap[closeMove.destination.y][closeMove.destination.x].terrain, W, 'Carrier standoff destination must be water');
+    assert.ok(
+        engine.getDistance(closeMove.destination.x, closeMove.destination.y, pCoastArmy.x, pCoastArmy.y) >= 4,
+        'Carrier standoff tile must be >= 4 tiles from enemy threat'
+    );
+
+    // 2. Carrier at standoff range (8,5) carrying a ready Fighter launches it toward the explored front
+    engine.moveUnitOnDataLayer(carrier.id, 8, 5);
+    const carriedFighter = engine.createUnit('FIGHTER', AI_ID, 8, 5);
+    assert.equal(engine.embarkUnit(carriedFighter.id, carrier.id).ok, true);
+    carriedFighter.movesRemaining = carriedFighter.maxMoves; // refreshed & ready to launch
+
+    const planLaunch = engine.aiController.executeTurn(engine, AI_ID);
+    const unloadCmd = planLaunch.unloadCommands.find(c => c.transportId === carrier.id);
+    assert.ok(unloadCmd, 'Carrier at standoff range near explored front should launch carried Fighters');
+
+    // 3. Carrier with an adjacent low-fuel friendly Fighter loads/refuels it and holds station
+    engine.processTransportUnload(carrier.id);
+    carriedFighter.fuelRemaining = 4;
+    carriedFighter.movesRemaining = 10;
+    const planRefuel = engine.aiController.executeTurn(engine, AI_ID);
+    const loadCmd = planRefuel.loadCommands.find(c => c.transportId === carrier.id);
+    assert.ok(loadCmd, 'Carrier should load/refuel nearby low-fuel friendly Fighter');
+
+    // 4. Damaged Carrier retreats toward nearest friendly port city
+    carrier.currentStrength = 4;
+    carrier.crippled = true;
+    const planRetreat = engine.aiController.executeTurn(engine, AI_ID);
+    const retreatMove = planRetreat.moveCommands.find(c => c.unitId === carrier.id);
+    assert.ok(retreatMove, 'Damaged Carrier should issue retreat move');
+    assert.deepEqual(retreatMove.destination, { x: aiPort.x, y: aiPort.y }, 'Damaged Carrier retreats to nearest friendly port');
+    assertStateInvariants(engine);
+});

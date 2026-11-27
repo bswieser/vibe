@@ -4,166 +4,393 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Trebuchet Throwing Arm Blueprint</title>
-    <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
-        .wood-grain {
-            fill: #debc99;
-            stroke: #8b5a2b;
-            stroke-width: 2;
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: #f8fafc;
+            color: #1e293b;
+            padding: 28px 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
         }
+        .sheet {
+            max-width: 1040px;
+            width: 100%;
+            background: #ffffff;
+            border-radius: 14px;
+            box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+            padding: 28px;
+            border: 1px solid #e2e8f0;
+        }
+        .header-row {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 16px;
+            border-bottom: 1px solid #e2e8f0;
+            padding-bottom: 14px;
+            margin-bottom: 16px;
+        }
+        h1 {
+            font-size: 1.55rem;
+            font-weight: 800;
+            color: #0f172a;
+            letter-spacing: -0.02em;
+        }
+        .subtitle {
+            color: #475569;
+            margin-top: 6px;
+            font-size: 0.95rem;
+        }
+        .actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 14px;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            font-weight: 700;
+            text-decoration: none;
+            cursor: pointer;
+            border: 1px solid transparent;
+            transition: background-color 0.15s, color 0.15s;
+        }
+        .btn-back { background: #f1f5f9; color: #334155; border-color: #cbd5e1; }
+        .btn-back:hover { background: #e2e8f0; color: #0f172a; }
+        .btn-print { background: #2563eb; color: #ffffff; }
+        .btn-print:hover { background: #1d4ed8; }
+
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 10px;
+            margin-bottom: 22px;
+        }
+        .stat-chip {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 10px 12px;
+        }
+        .stat-label {
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: #64748b;
+            font-weight: 700;
+        }
+        .stat-val {
+            font-size: 1.05rem;
+            font-weight: 800;
+            color: #0f172a;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            margin-top: 2px;
+        }
+
+        .svg-wrap {
+            width: 100%;
+            overflow-x: auto;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            background: #fcfdff;
+            padding: 12px;
+        }
+        .svg-wrap svg {
+            width: 100%;
+            height: auto;
+            min-width: 780px;
+            display: block;
+        }
+        .wood-grain { fill: #debc99; stroke: #8b5a2b; stroke-width: 2; }
         .hardware { fill: #cbd5e1; stroke: #475569; stroke-width: 2; }
-        .heavy-hardware { fill: #94a3b8; stroke: #334155; stroke-width: 4; }
+        .heavy-hardware { fill: #94a3b8; stroke: #334155; stroke-width: 3.5; }
         .dimension-line { stroke: #ef4444; stroke-width: 2; stroke-dasharray: 4; }
         .measure-line { stroke: #1e293b; stroke-width: 2; }
         .measure-tick { stroke: #1e293b; stroke-width: 2; }
+        .lbl-mark { font-weight: 700; font-size: 16px; fill: #0f172a; }
+        .lbl-red { font-weight: 700; font-size: 15px; fill: #dc2626; }
+        .lbl-wood { font-weight: 600; font-style: italic; font-size: 14px; fill: #475569; opacity: 0.85; }
+        .lbl-hw-title { font-weight: 700; font-size: 13px; fill: #1e293b; }
+        .lbl-hw-sub { font-size: 11.5px; fill: #475569; }
+
+        .materials-box {
+            margin-top: 24px;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 16px 20px;
+            background: #f8fafc;
+        }
+        .materials-box h2 {
+            font-size: 1rem;
+            font-weight: 700;
+            color: #0f172a;
+            margin-bottom: 10px;
+        }
+        .materials-list {
+            list-style: disc;
+            margin-left: 20px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 6px 24px;
+            font-size: 0.9rem;
+            color: #334155;
+        }
+
+        .notes-box {
+            margin-top: 20px;
+            background: #eff6ff;
+            border-left: 4px solid #3b82f6;
+            padding: 16px 20px;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            color: #1e3a8a;
+        }
+        .notes-box ul {
+            list-style: disc;
+            margin-left: 20px;
+            margin-top: 8px;
+            line-height: 1.55;
+        }
+        .notes-box li + li { margin-top: 4px; }
+
+        @media print {
+            body { background: #ffffff; padding: 0; }
+            .sheet { box-shadow: none; border: none; padding: 12px; }
+            .actions { display: none !important; }
+        }
     </style>
 </head>
-<body class="bg-slate-50 p-8 flex flex-col items-center">
-
-    <div class="max-w-5xl w-full bg-white rounded-xl shadow-lg p-6 border border-slate-200">
-        <h1 class="text-2xl font-bold text-slate-800 mb-2 border-b pb-2">Throwing Arm Drill Map (Side Profile)</h1>
-        <p class="text-slate-600 mb-6">Scale: 54-inch length (4.5 ft) on a 2x4 piece of fir. Zero mark is at the blunt, heavy end.</p>
-        
-        <div class="w-full overflow-x-auto">
-            <svg viewBox="0 0 1000 450" class="w-full h-auto min-w-[800px]">
-                
-                <!-- Ruler / Measurement Axis -->
-                <line x1="80" y1="60" x2="890" y2="60" class="measure-line" />
-                
-                <!-- Zero Mark -->
-                <line x1="80" y1="50" x2="80" y2="70" class="measure-tick" />
-                <text x="80" y="40" text-anchor="middle" class="font-bold text-lg">0"</text>
-
-                <!-- 1.5" Mark (Staggered Up) -->
-                <line x1="102.5" y1="30" x2="102.5" y2="130" class="dimension-line" />
-                <text x="102.5" y="20" text-anchor="middle" class="font-bold text-lg text-red-600">1.5"</text>
-
-                <!-- 12.0" Mark -->
-                <line x1="260" y1="50" x2="260" y2="130" class="dimension-line" />
-                <text x="260" y="40" text-anchor="middle" class="font-bold text-lg text-red-600">12.0"</text>
-
-                <!-- 45.0" Mark -->
-                <line x1="755" y1="50" x2="755" y2="130" class="dimension-line" />
-                <text x="755" y="40" text-anchor="middle" class="font-bold text-lg text-red-600">45.0"</text>
-
-                <!-- 51.0" Mark (Staggered Up) -->
-                <line x1="845" y1="30" x2="845" y2="130" class="dimension-line" />
-                <text x="845" y="20" text-anchor="middle" class="font-bold text-lg text-red-600">51.0"</text>
-
-                <!-- 53.0" Mark -->
-                <line x1="875" y1="50" x2="875" y2="130" class="dimension-line" />
-                <text x="875" y="40" text-anchor="middle" class="font-bold text-lg text-red-600">53.0"</text>
-
-                <!-- 54.0" Mark (Staggered Up) -->
-                <line x1="890" y1="30" x2="890" y2="70" class="measure-tick" />
-                <text x="890" y="20" text-anchor="middle" class="font-bold text-lg">54.0"</text>
-
-
-                <!-- The Wooden Arm (2x4 side profile) -->
-                <rect x="80" y="160" width="810" height="50" rx="3" class="wood-grain" />
-                <text x="485" y="192" text-anchor="middle" class="text-slate-700 font-semibold italic opacity-60">2x4 Fir Arm (3.5" Height shown)</text>
-
-
-                <!-- HARDWARE -->
-
-                <!-- 1. CW Thick Eye Bolt (1.5") -->
-                <g transform="translate(102.5, 160)">
-                    <!-- Washer Top -->
-                    <rect x="-12" y="-4" width="24" height="4" fill="#64748b" />
-                    <!-- Bolt Shank -->
-                    <rect x="-4" y="0" width="8" height="85" class="heavy-hardware" />
-                    <!-- Washer Bottom -->
-                    <rect x="-12" y="50" width="24" height="4" fill="#64748b" />
-                    <rect x="-8" y="54" width="16" height="6" fill="#475569" /> <!-- Nut -->
-                    <!-- Eye Loop -->
-                    <circle cx="0" cy="95" r="12" fill="none" class="heavy-hardware" />
-                    <!-- Label -->
-                    <text x="0" y="130" text-anchor="middle" class="font-bold text-sm text-slate-800">Thick Loop</text>
-                    <text x="0" y="145" text-anchor="middle" class="text-xs text-slate-600">CW Hanger</text>
-                    <text x="0" y="160" text-anchor="middle" class="text-xs text-slate-500">(Wide Washers!)</text>
-                </g>
-
-                <!-- 2. U-Bolt & Axle (12.0") - Now showing 1.25" OD inset by half -->
-                <g transform="translate(260, 160)">
-                    <!-- Adhesive layer (filling the cradle underneath the pipe) -->
-                    <path d="M -11.5 0 A 11.5 11.5 0 0 0 11.5 0" fill="#fbbf24" opacity="0.9"/>
-                    
-                    <!-- Steel Pipe (1.25" OD. Radius 9.5 centered exactly on the top edge at y=0) -->
-                    <circle cx="0" cy="0" r="9.5" class="hardware" />
-                    <circle cx="0" cy="0" r="6" fill="#f8fafc" /> <!-- pipe hole -->
-                    
-                    <!-- U-Bolt legs going through wood -->
-                    <rect x="-11.5" y="0" width="4" height="50" class="hardware" />
-                    <rect x="7.5" y="0" width="4" height="50" class="hardware" />
-                    <!-- U-Bolt arch over the pipe -->
-                    <path d="M -11.5 0 A 11.5 11.5 0 0 1 11.5 0" fill="none" class="hardware" />
-                    
-                    <!-- Bottom Nuts -->
-                    <rect x="-14.5" y="50" width="10" height="5" fill="#475569" />
-                    <rect x="4.5" y="50" width="10" height="5" fill="#475569" />
-                    
-                    <!-- Label -->
-                    <text x="0" y="-35" text-anchor="middle" class="font-bold text-sm text-slate-800">1.25" OD Pipe</text>
-                    <text x="0" y="-20" text-anchor="middle" class="text-xs text-slate-500 font-semibold">(Inset 0.625")</text>
-                    <text x="0" y="100" text-anchor="middle" class="text-xs text-slate-600 font-bold">U-Bolt &</text>
-                    <text x="0" y="115" text-anchor="middle" class="text-xs text-slate-600 font-bold">Adhesive</text>
-                </g>
-
-                <!-- 3. Trigger Eye Bolt (45.0") -->
-                <g transform="translate(755, 160)">
-                    <!-- Bolt Shank -->
-                    <rect x="-3" y="0" width="6" height="85" class="hardware" />
-                    <!-- Washer/Nut -->
-                    <rect x="-8" y="50" width="16" height="3" fill="#64748b" />
-                    <rect x="-6" y="53" width="12" height="5" fill="#475569" />
-                    <!-- Eye Loop -->
-                    <circle cx="0" cy="92" r="8" fill="none" class="hardware" />
-                    <!-- Label -->
-                    <text x="0" y="125" text-anchor="middle" class="font-bold text-sm text-slate-800">Thin Loop</text>
-                    <text x="0" y="140" text-anchor="middle" class="text-xs text-slate-600">Trigger Lock</text>
-                </g>
-
-                <!-- 4. Sling Eye Bolt (51.0") -->
-                <g transform="translate(845, 160)">
-                    <!-- Bolt Shank -->
-                    <rect x="-3" y="0" width="6" height="85" class="hardware" />
-                    <!-- Washer/Nut -->
-                    <rect x="-8" y="50" width="16" height="3" fill="#64748b" />
-                    <rect x="-6" y="53" width="12" height="5" fill="#475569" />
-                    <!-- Eye Loop -->
-                    <circle cx="0" cy="92" r="8" fill="none" class="hardware" />
-                    <!-- Label -->
-                    <text x="0" y="125" text-anchor="middle" class="font-bold text-sm text-slate-800">Thin Loop</text>
-                    <text x="0" y="140" text-anchor="middle" class="text-xs text-slate-600">Fixed Sling Line</text>
-                </g>
-
-                <!-- 5. Release Finger Spike (53.0") -->
-                <g transform="translate(875, 160)">
-                    <!-- Angled Spike -->
-                    <line x1="0" y1="20" x2="15" y2="-45" class="heavy-hardware" stroke-linecap="round" />
-                    <line x1="0" y1="20" x2="-4" y2="40" class="heavy-hardware" stroke-linecap="round" stroke-dasharray="4" opacity="0.4" /> <!-- inside wood -->
-                    <!-- Angle Arc -->
-                    <path d="M 0 -20 A 20 20 0 0 1 12 -20" fill="none" stroke="#ef4444" stroke-width="1.5" />
-                    <text x="-5" y="-25" text-anchor="end" class="text-xs font-bold text-red-600">15°-20°</text>
-                    <!-- Label -->
-                    <text x="0" y="-60" text-anchor="middle" class="font-bold text-sm text-slate-800">Release Spike</text>
-                    <text x="0" y="-75" text-anchor="middle" class="text-xs text-slate-600">(Angled Forward)</text>
-                </g>
-
-            </svg>
+<body>
+    <div class="sheet">
+        <div class="header-row">
+            <div>
+                <h1>Throwing Arm Drill Map (Side Profile)</h1>
+                <p id="bpSubtitle" class="subtitle"></p>
+            </div>
+            <div class="actions">
+                <a href="index.html" class="btn btn-back">← Back to Simulator</a>
+                <button id="btnPrint" class="btn btn-print">Print Blueprint</button>
+            </div>
         </div>
-        
-        <div class="mt-8 bg-blue-50 border-l-4 border-blue-500 p-4 rounded text-sm text-blue-900 shadow-sm">
+
+        <div id="summaryGrid" class="summary-grid"></div>
+
+        <div class="svg-wrap">
+            <svg id="blueprintSvg" viewBox="0 0 1000 450" role="img" aria-label="Throwing Arm Drill Map"></svg>
+        </div>
+
+        <div class="materials-box">
+            <h2>Reconciled Materials &amp; Hardware Bill</h2>
+            <ul id="materialsList" class="materials-list"></ul>
+        </div>
+
+        <div class="notes-box">
             <strong>Key Notes for Drilling:</strong>
-            <ul class="list-disc ml-5 mt-2 space-y-1">
-                <li>Double check that the U-Bolt and axle perfectly clear the width of the A-frame so the arm swings without catching.</li>
-                <li>Make sure you place <strong>wide washers</strong> on the top and bottom of the thick Counterweight eye bolt at the 1.5" mark to prevent the nut/head from crushing into the fir grain.</li>
-                <li>The trigger bolt (at 45") and sling tie-off (at 51") sit safely behind the arc of the release ring, preventing tangles.</li>
-                <li>To safely carve the 0.625" deep cradle for the 1.25" OD pipe, make repeated shallow passes with a circular saw or hand saw, then chisel/file it round.</li>
-            </ul>
+            <ul id="notesList"></ul>
         </div>
     </div>
 
+    <script type="module">
+        import {
+            ACTIVE_PARAMS_KEY,
+            DEFAULT_PARAMS,
+            getHardwareSpecs,
+            runPrediction
+        } from './trebuchet-engine.js';
+
+        function loadActiveParams() {
+            const p = { ...DEFAULT_PARAMS };
+            const keys = ['m1', 'm2', 'L1', 'L2', 'L3', 'h', 'pinAngle'];
+
+            try {
+                const saved = localStorage.getItem(ACTIVE_PARAMS_KEY);
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    for (const k of keys) {
+                        const v = Number(parsed[k]);
+                        if (Number.isFinite(v) && v > 0) p[k] = v;
+                    }
+                }
+            } catch {}
+
+            const urlParams = new URLSearchParams(window.location.search);
+            for (const k of keys) {
+                if (urlParams.has(k)) {
+                    const v = Number(urlParams.get(k));
+                    if (Number.isFinite(v) && v > 0) p[k] = v;
+                }
+            }
+            return p;
+        }
+
+        function esc(str) {
+            return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+
+        function renderBlueprint() {
+            const params = loadActiveParams();
+            const specs = getHardwareSpecs(params);
+            const pred = runPrediction(params);
+
+            document.getElementById('bpSubtitle').textContent =
+                `Scale: ${specs.totalLengthIn.toFixed(1)}-inch length (${specs.totalLengthFt.toFixed(2)} ft) on a ${specs.beamLumberSize} piece of fir. Zero mark is at the blunt counterweight end.`;
+
+            document.getElementById('summaryGrid').innerHTML = [
+                ['Total Arm', `${specs.totalLengthFt.toFixed(2)} ft (${specs.totalLengthIn.toFixed(1)}")`],
+                ['Pivot Mark (L1)', `${specs.pivotIn.toFixed(1)}" (${params.L1} ft)`],
+                ['Long Arm (L2)', `${(params.L2 * 12).toFixed(1)}" (${params.L2} ft)`],
+                ['Pivot Height (h)', `${params.h} ft`],
+                ['Sling (L3)', `${params.L3} ft`],
+                ['Counterweight', `${params.m1} lbs`],
+                ['Projectile', `${params.m2} lbs`],
+                ['Predicted Range', `${pred.maxDist.toFixed(1)} ft`]
+            ].map(([label, val]) => `
+                <div class="stat-chip">
+                    <div class="stat-label">${esc(label)}</div>
+                    <div class="stat-val">${esc(val)}</div>
+                </div>
+            `).join('');
+
+            // Map inches [0, totalLengthIn] -> SVG x [80, 890]
+            const xStart = 80;
+            const xSpan = 810;
+            const toX = (inches) => xStart + (inches / specs.totalLengthIn) * xSpan;
+
+            const xCw = toX(specs.cwIn);
+            const xPivot = toX(specs.pivotIn);
+            const xTrigger = toX(specs.triggerIn);
+            const xSling = toX(specs.slingIn);
+            const xPin = toX(specs.pinIn);
+            const xEnd = toX(specs.totalLengthIn);
+            const beamHeightPx = specs.heavyDuty ? 62 : 50;
+
+            // Compute visual release spike angle (tilted forward from arm axis based on pinAngle)
+            const spikeRad = ((90 - Math.min(80, Math.max(10, params.pinAngle))) * Math.PI) / 180;
+            const spikeTipX = Math.sin(spikeRad) * 58;
+            const spikeTipY = -Math.cos(spikeRad) * 58;
+
+            const svg = document.getElementById('blueprintSvg');
+            svg.innerHTML = `
+                <!-- Ruler / Measurement Axis -->
+                <line x1="${xStart}" y1="60" x2="${xEnd}" y2="60" class="measure-line" />
+
+                <!-- Zero Mark -->
+                <line x1="${xStart}" y1="50" x2="${xStart}" y2="70" class="measure-tick" />
+                <text x="${xStart}" y="42" text-anchor="middle" class="lbl-mark">0"</text>
+
+                <!-- CW Mark (Staggered Up) -->
+                <line x1="${xCw.toFixed(1)}" y1="28" x2="${xCw.toFixed(1)}" y2="155" class="dimension-line" />
+                <text x="${xCw.toFixed(1)}" y="20" text-anchor="middle" class="lbl-red">${specs.cwIn.toFixed(1)}"</text>
+
+                <!-- Pivot Mark -->
+                <line x1="${xPivot.toFixed(1)}" y1="50" x2="${xPivot.toFixed(1)}" y2="145" class="dimension-line" />
+                <text x="${xPivot.toFixed(1)}" y="42" text-anchor="middle" class="lbl-red">${specs.pivotIn.toFixed(1)}"</text>
+
+                <!-- Trigger Mark -->
+                <line x1="${xTrigger.toFixed(1)}" y1="50" x2="${xTrigger.toFixed(1)}" y2="155" class="dimension-line" />
+                <text x="${xTrigger.toFixed(1)}" y="42" text-anchor="middle" class="lbl-red">${specs.triggerIn.toFixed(1)}"</text>
+
+                <!-- Sling Mark (Staggered Up) -->
+                <line x1="${xSling.toFixed(1)}" y1="28" x2="${xSling.toFixed(1)}" y2="155" class="dimension-line" />
+                <text x="${xSling.toFixed(1)}" y="20" text-anchor="middle" class="lbl-red">${specs.slingIn.toFixed(1)}"</text>
+
+                <!-- Release Pin Mark -->
+                <line x1="${xPin.toFixed(1)}" y1="50" x2="${xPin.toFixed(1)}" y2="155" class="dimension-line" />
+                <text x="${xPin.toFixed(1)}" y="42" text-anchor="middle" class="lbl-red">${specs.pinIn.toFixed(1)}"</text>
+
+                <!-- End Mark (Staggered Up) -->
+                <line x1="${xEnd}" y1="28" x2="${xEnd}" y2="70" class="measure-tick" />
+                <text x="${xEnd}" y="20" text-anchor="middle" class="lbl-mark">${specs.totalLengthIn.toFixed(1)}"</text>
+
+                <!-- Wooden Arm -->
+                <rect x="${xStart}" y="160" width="${xSpan}" height="${beamHeightPx}" rx="3" class="wood-grain" />
+                <text x="${xStart + xSpan / 2}" y="${160 + beamHeightPx / 2 + 5}" text-anchor="middle" class="lbl-wood">${specs.beamLumberSize} Fir Arm (${specs.beamHeightIn}" Height &times; ${specs.totalLengthIn.toFixed(1)}" Long)</text>
+
+                <!-- 1. Counterweight Thick Eye Bolt -->
+                <g transform="translate(${xCw.toFixed(1)}, 160)">
+                    <rect x="-12" y="-4" width="24" height="4" fill="#64748b" />
+                    <rect x="-4" y="0" width="8" height="${beamHeightPx + 35}" class="heavy-hardware" />
+                    <rect x="-12" y="${beamHeightPx}" width="24" height="4" fill="#64748b" />
+                    <rect x="-8" y="${beamHeightPx + 4}" width="16" height="6" fill="#475569" />
+                    <circle cx="0" cy="${beamHeightPx + 45}" r="12" fill="none" class="heavy-hardware" />
+                    <text x="0" y="${beamHeightPx + 78}" text-anchor="middle" class="lbl-hw-title">Thick Loop</text>
+                    <text x="0" y="${beamHeightPx + 94}" text-anchor="middle" class="lbl-hw-sub">CW (${params.m1} lbs)</text>
+                    <text x="0" y="${beamHeightPx + 109}" text-anchor="middle" class="lbl-hw-sub">(Wide Washers!)</text>
+                </g>
+
+                <!-- 2. Pivot U-Bolt & Axle Pipe -->
+                <g transform="translate(${xPivot.toFixed(1)}, 160)">
+                    <path d="M -11.5 0 A 11.5 11.5 0 0 0 11.5 0" fill="#fbbf24" opacity="0.9" />
+                    <circle cx="0" cy="0" r="9.5" class="hardware" />
+                    <circle cx="0" cy="0" r="6" fill="#f8fafc" />
+                    <rect x="-11.5" y="0" width="4" height="${beamHeightPx}" class="hardware" />
+                    <rect x="7.5" y="0" width="4" height="${beamHeightPx}" class="hardware" />
+                    <path d="M -11.5 0 A 11.5 11.5 0 0 1 11.5 0" fill="none" class="hardware" />
+                    <rect x="-14.5" y="${beamHeightPx}" width="10" height="5" fill="#475569" />
+                    <rect x="4.5" y="${beamHeightPx}" width="10" height="5" fill="#475569" />
+                    <text x="0" y="-34" text-anchor="middle" class="lbl-hw-title">${specs.axleOdIn}" OD Pipe</text>
+                    <text x="0" y="-19" text-anchor="middle" class="lbl-hw-sub">(Inset ${specs.axleInsetIn}")</text>
+                    <text x="0" y="${beamHeightPx + 38}" text-anchor="middle" class="lbl-hw-title">Pivot Axle</text>
+                    <text x="0" y="${beamHeightPx + 53}" text-anchor="middle" class="lbl-hw-sub">U-Bolt &amp; Cradle</text>
+                </g>
+
+                <!-- 3. Trigger Eye Bolt -->
+                <g transform="translate(${xTrigger.toFixed(1)}, 160)">
+                    <rect x="-3" y="0" width="6" height="${beamHeightPx + 35}" class="hardware" />
+                    <rect x="-8" y="${beamHeightPx}" width="16" height="3" fill="#64748b" />
+                    <rect x="-6" y="${beamHeightPx + 3}" width="12" height="5" fill="#475569" />
+                    <circle cx="0" cy="${beamHeightPx + 42}" r="8" fill="none" class="hardware" />
+                    <text x="0" y="${beamHeightPx + 75}" text-anchor="middle" class="lbl-hw-title">Thin Loop</text>
+                    <text x="0" y="${beamHeightPx + 90}" text-anchor="middle" class="lbl-hw-sub">Trigger Lock</text>
+                </g>
+
+                <!-- 4. Fixed Sling Tie-Off -->
+                <g transform="translate(${xSling.toFixed(1)}, 160)">
+                    <rect x="-3" y="0" width="6" height="${beamHeightPx + 35}" class="hardware" />
+                    <rect x="-8" y="${beamHeightPx}" width="16" height="3" fill="#64748b" />
+                    <rect x="-6" y="${beamHeightPx + 3}" width="12" height="5" fill="#475569" />
+                    <circle cx="0" cy="${beamHeightPx + 42}" r="8" fill="none" class="hardware" />
+                    <text x="0" y="${beamHeightPx + 75}" text-anchor="middle" class="lbl-hw-title">Sling Loop</text>
+                    <text x="0" y="${beamHeightPx + 90}" text-anchor="middle" class="lbl-hw-sub">L3 = ${params.L3} ft</text>
+                </g>
+
+                <!-- 5. Release Pin Spike -->
+                <g transform="translate(${xPin.toFixed(1)}, 160)">
+                    <line x1="0" y1="20" x2="${spikeTipX.toFixed(1)}" y2="${(20 + spikeTipY).toFixed(1)}" class="heavy-hardware" stroke-linecap="round" />
+                    <line x1="0" y1="20" x2="-4" y2="40" class="heavy-hardware" stroke-linecap="round" stroke-dasharray="4" opacity="0.4" />
+                    <text x="-8" y="-22" text-anchor="end" class="lbl-red">${params.pinAngle}° pin</text>
+                    <text x="0" y="-58" text-anchor="middle" class="lbl-hw-title">Release Spike</text>
+                    <text x="0" y="-44" text-anchor="middle" class="lbl-hw-sub">(Angled Forward)</text>
+                </g>
+            `;
+
+            document.getElementById('materialsList').innerHTML = [
+                `<strong>Throwing Beam:</strong> 1&times; ${specs.beamLumberSize} Fir Lumber (${specs.beamStockLengthFt} ft stock, cut to ${specs.totalLengthIn.toFixed(1)}")`,
+                `<strong>A-Frame &amp; Base:</strong> 4&times; 2x4 Lumber (${specs.frameStockLengthFt} ft stock for ${params.h} ft pivot height)`,
+                `<strong>Axle:</strong> 1&times; Steel Pipe (${specs.axleNominalIn} nominal / ${specs.axleOdIn}" OD, ${specs.axleLengthIn}" long)`,
+                `<strong>Counterweight:</strong> 1&times; 5-Gallon Bucket or Steel Cradle (fill to ${params.m1} lbs)`,
+                `<strong>Sling:</strong> ${specs.paracordFt} ft 550 Paracord (finished sling length ${params.L3} ft)`
+            ].map(item => `<li>${item}</li>`).join('');
+
+            document.getElementById('notesList').innerHTML = [
+                `Double check that the U-Bolt and ${specs.axleOdIn}" OD axle at <strong>${specs.pivotIn.toFixed(1)}"</strong> clear the width of the A-frame cleanly.`,
+                `Place <strong>wide fender washers</strong> on top and bottom of the Counterweight eye bolt at <strong>${specs.cwIn.toFixed(1)}"</strong> to carry the ${params.m1} lb load without crushing the fir grain.`,
+                `The trigger lock bolt (at <strong>${specs.triggerIn.toFixed(1)}"</strong>) and fixed sling eye bolt (at <strong>${specs.slingIn.toFixed(1)}"</strong>) sit safely behind the release spike (at <strong>${specs.pinIn.toFixed(1)}"</strong>, set for ${params.pinAngle}° release).`,
+                `Carve the <strong>${specs.axleInsetIn}"</strong> deep cradle for the ${specs.axleOdIn}" OD pipe with shallow kerf passes, then chisel and rasp it round before clamping the U-bolt.`
+            ].map(note => `<li>${note}</li>`).join('');
+        }
+
+        document.getElementById('btnPrint').addEventListener('click', () => window.print());
+        renderBlueprint();
+    </script>
 </body>
 </html>

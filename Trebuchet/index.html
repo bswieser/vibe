@@ -4,197 +4,580 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Trebuchet Simulator Pro</title>
-    <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        input[type=range] {
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        :root {
+            --bg-dark: #0f172a;
+            --bg-panel: #1e293b;
+            --bg-card: rgba(15, 23, 42, 0.55);
+            --bg-hud: rgba(30, 41, 59, 0.92);
+            --border: #334155;
+            --border-light: #475569;
+            --text: #e2e8f0;
+            --text-muted: #94a3b8;
+            --text-dim: #64748b;
+            --blue: #3b82f6;
+            --blue-hover: #2563eb;
+            --blue-light: #60a5fa;
+            --indigo: #6366f1;
+            --emerald: #10b981;
+            --emerald-dark: #059669;
+            --amber: #f59e0b;
+            --amber-light: #fbbf24;
+            --purple: #c084fc;
+            --red: #ef4444;
+        }
+        html, body {
+            height: 100%;
+            font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: var(--bg-dark);
+            color: var(--text);
+            overflow: hidden;
+        }
+        .hidden { display: none !important; }
+
+        .app-layout {
+            display: flex;
+            flex-direction: row;
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: 320px;
+            min-width: 280px;
+            max-width: 100%;
+            background: var(--bg-panel);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            z-index: 20;
+            flex-shrink: 0;
+            box-shadow: 4px 0 24px rgba(0, 0, 0, 0.35);
+        }
+        .sidebar-header {
+            padding: 18px 20px;
+            border-bottom: 1px solid var(--border);
+        }
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 1.45rem;
+            font-weight: 700;
+            color: #ffffff;
+            letter-spacing: -0.02em;
+        }
+        .brand svg { width: 24px; height: 24px; color: var(--blue-light); flex-shrink: 0; }
+        .subtitle {
+            color: var(--text-muted);
+            font-size: 0.75rem;
+            margin-top: 4px;
+        }
+        .sidebar-scroll {
+            flex: 1;
+            overflow-y: auto;
+            padding: 18px 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+        }
+        .sidebar-scroll::-webkit-scrollbar { width: 6px; }
+        .sidebar-scroll::-webkit-scrollbar-track { background: transparent; }
+        .sidebar-scroll::-webkit-scrollbar-thumb { background: var(--border-light); border-radius: 6px; }
+
+        .save-box {
+            background: var(--bg-card);
+            padding: 14px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+        }
+        .section-title {
+            font-size: 0.7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--text-muted);
+            margin-bottom: 10px;
+        }
+        .section-divider {
+            padding-top: 16px;
+            border-top: 1px solid var(--border);
+        }
+        .row-gap { display: flex; gap: 8px; }
+        .row-gap + .row-gap { margin-top: 8px; }
+
+        input[type="text"], select {
+            width: 100%;
+            background: #334155;
+            color: #ffffff;
+            font-size: 0.85rem;
+            border: 1px solid #475569;
+            border-radius: 6px;
+            padding: 7px 10px;
+            outline: none;
+            transition: border-color 0.15s, box-shadow 0.15s;
+        }
+        input[type="text"]::placeholder { color: #94a3b8; }
+        input[type="text"]:focus, select:focus {
+            border-color: var(--blue);
+            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            border: none;
+            border-radius: 8px;
+            font-weight: 700;
+            font-size: 0.875rem;
+            cursor: pointer;
+            text-decoration: none;
+            transition: background-color 0.15s, color 0.15s, border-color 0.15s, transform 0.1s;
+            white-space: nowrap;
+        }
+        .btn:active { transform: translateY(1px); }
+        .btn-sm { padding: 7px 12px; font-size: 0.8rem; border-radius: 6px; }
+        .btn-primary {
+            background: var(--blue);
+            color: #ffffff;
+            box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+        }
+        .btn-primary:hover { background: var(--blue-hover); }
+        .btn-secondary {
+            background: #334155;
+            color: var(--text);
+            border: 1px solid #475569;
+        }
+        .btn-secondary:hover { background: #475569; color: #ffffff; }
+        .btn-danger-ghost {
+            background: #334155;
+            color: #cbd5e1;
+            padding: 7px 10px;
+            font-size: 0.75rem;
+            border-radius: 6px;
+        }
+        .btn-danger-ghost:hover { background: #dc2626; color: #ffffff; }
+        .btn-emerald {
+            background: var(--emerald-dark);
+            color: #ffffff;
+            box-shadow: 0 4px 14px rgba(5, 150, 105, 0.35);
+        }
+        .btn-emerald:hover { background: var(--emerald); }
+        .btn-indigo {
+            width: 100%;
+            margin-top: 8px;
+            padding: 7px 10px;
+            background: rgba(99, 102, 241, 0.22);
+            color: #a5b4fc;
+            border: 1px solid rgba(99, 102, 241, 0.5);
+            font-size: 0.75rem;
+            border-radius: 6px;
+        }
+        .btn-indigo:hover { background: var(--indigo); color: #ffffff; }
+        .btn-fire { padding: 10px 26px; font-size: 0.95rem; }
+        .btn-action { padding: 10px 16px; }
+
+        .save-status {
+            font-size: 0.75rem;
+            color: #34d399;
+            margin-top: 6px;
+            min-height: 16px;
+        }
+
+        .param-group { margin-bottom: 12px; }
+        .param-group:last-child { margin-bottom: 0; }
+        .param-label {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            font-size: 0.85rem;
+            margin-bottom: 5px;
+        }
+        .param-val {
+            color: var(--blue-light);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 0.82rem;
+            font-weight: 600;
+        }
+
+        input[type="range"] {
             -webkit-appearance: none;
+            appearance: none;
             width: 100%;
             background: transparent;
+            height: 20px;
         }
-        input[type=range]::-webkit-slider-thumb {
-            -webkit-appearance: none;
-            height: 16px;
-            width: 16px;
-            border-radius: 50%;
-            background: #3b82f6;
-            cursor: pointer;
-            margin-top: -6px;
-            box-shadow: 0 0 10px rgba(59, 130, 246, 0.5);
-        }
-        input[type=range]::-webkit-slider-runnable-track {
+        input[type="range"]::-webkit-slider-runnable-track {
             width: 100%;
             height: 4px;
             cursor: pointer;
             background: #475569;
             border-radius: 2px;
         }
-        input[type=range]:focus { outline: none; }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: var(--blue);
+            cursor: pointer;
+            margin-top: -6px;
+            box-shadow: 0 0 10px rgba(59, 130, 246, 0.55);
+        }
+        input[type="range"]::-moz-range-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #475569;
+            border-radius: 2px;
+        }
+        input[type="range"]::-moz-range-thumb {
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            border: none;
+            background: var(--blue);
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(59, 130, 246, 0.55);
+        }
+        input[type="range"]:focus { outline: none; }
+
+        /* Main Stage */
+        .stage-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            background: var(--bg-dark);
+            height: 100%;
+            min-width: 0;
+        }
+        .hud-overlay {
+            position: absolute;
+            top: 16px;
+            left: 16px;
+            right: 16px;
+            z-index: 10;
+            pointer-events: none;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 12px;
+        }
+        .hud-card {
+            background: var(--bg-hud);
+            backdrop-filter: blur(8px);
+            border: 1px solid #475569;
+            padding: 14px 18px;
+            border-radius: 12px;
+            pointer-events: auto;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 20px;
+            box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
+        }
+        .metric-row {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+        .metric-divider {
+            width: 1px;
+            height: 36px;
+            background: var(--border);
+        }
+        .metric-label {
+            font-size: 0.68rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .metric-label-amber { color: var(--amber-light); font-weight: 700; }
+        .metric-value {
+            font-size: 1.5rem;
+            font-weight: 700;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            line-height: 1.25;
+            margin-top: 2px;
+        }
+        .metric-value-sm { font-size: 1.25rem; }
+        .unit { font-size: 0.8rem; color: var(--text-dim); font-weight: 500; }
+        .text-white { color: #ffffff; }
+        .text-blue { color: var(--blue-light); }
+        .text-amber { color: var(--amber); }
+        .text-emerald { color: #34d399; }
+        .text-purple { color: var(--purple); }
+
+        .pulse-dot {
+            position: relative;
+            display: inline-flex;
+            width: 8px;
+            height: 8px;
+        }
+        .pulse-dot::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            background: var(--amber-light);
+            opacity: 0.75;
+            animation: ping 1.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+        }
+        .pulse-dot::after {
+            content: "";
+            position: relative;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--amber);
+        }
+        @keyframes ping {
+            75%, 100% { transform: scale(2); opacity: 0; }
+        }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+        }
+        .status-flight { background: rgba(59, 130, 246, 0.2); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.45); }
+        .status-landed { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.45); }
+        .status-stalled { background: rgba(239, 68, 68, 0.22); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.55); }
+
+        .canvas-wrap {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+            min-height: 220px;
+        }
+        #simCanvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .bottom-bar {
+            min-height: 74px;
+            background: var(--bg-panel);
+            border-top: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 20px;
+            z-index: 10;
+            flex-shrink: 0;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .bar-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .icon { width: 18px; height: 18px; flex-shrink: 0; }
+
+        @media (max-width: 820px) {
+            html, body { overflow: auto; }
+            .app-layout { flex-direction: column; height: auto; min-height: 100vh; overflow: visible; }
+            .sidebar { width: 100%; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+            .stage-panel { min-height: 520px; }
+            .canvas-wrap { min-height: 380px; }
+        }
     </style>
 </head>
-<body class="bg-slate-900 text-slate-200 font-sans h-screen flex flex-col md:flex-row overflow-hidden">
-
-    <!-- LEFT PANEL: Controls & Local Save -->
-    <div class="w-full md:w-80 bg-slate-800 flex flex-col h-full border-r border-slate-700 shadow-xl z-20 shrink-0">
-        <div class="p-5 border-b border-slate-700">
-            <h1 class="text-2xl font-bold text-white flex items-center gap-2">
-                <svg class="w-6 h-6 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
-                Trebuchet Lab
-            </h1>
-            <p class="text-slate-400 text-xs mt-1">Live Physics Prediction Active</p>
-        </div>
-
-        <div class="flex-1 overflow-y-auto p-5 space-y-5">
-            <!-- Local Save/Load Section -->
-            <div class="bg-slate-900/50 p-4 rounded-lg border border-slate-700">
-                <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Saved Designs</h2>
-                <div class="flex gap-2 mb-2">
-                    <input type="text" id="saveName" placeholder="Design Name..." class="w-full bg-slate-700 text-white text-sm rounded px-3 py-1.5 outline-none focus:ring-1 focus:ring-blue-500">
-                    <button id="btnSave" class="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded text-sm font-bold transition-colors">Save</button>
-                </div>
-                <div class="flex gap-2 mt-1">
-                    <select id="loadSelect" class="w-full bg-slate-700 text-white text-sm rounded px-3 py-1.5 outline-none">
-                        <option value="">-- Load Saved Design --</option>
-                    </select>
-                    <button id="btnDeleteSave" title="Delete selected saved design" class="bg-slate-700 hover:bg-red-600 text-slate-300 hover:text-white px-2.5 py-1.5 rounded text-xs font-bold transition-colors">✕</button>
-                </div>
-                <p id="saveStatus" class="text-xs text-emerald-400 mt-1.5 h-4"></p>
+<body>
+    <div class="app-layout">
+        <!-- LEFT PANEL: Controls & Local Save -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <h1 class="brand">
+                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    Trebuchet Lab
+                </h1>
+                <p class="subtitle">Live Physics Prediction Active &bull; Offline Ready</p>
             </div>
 
-            <!-- Parameters -->
-            <div>
-                <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Mass & Weights</h2>
-                <div class="mb-3">
-                    <label class="flex justify-between text-sm mb-1">
-                        <span>Counterweight (M1)</span>
-                        <span class="text-blue-400 font-mono" id="lbl-m1">100 lbs</span>
-                    </label>
-                    <input type="range" id="param-m1" min="10" max="300" step="10" value="100">
+            <div class="sidebar-scroll">
+                <!-- Local Save/Load Section -->
+                <div class="save-box">
+                    <h2 class="section-title">Saved Designs</h2>
+                    <div class="row-gap">
+                        <input type="text" id="saveName" placeholder="Design Name...">
+                        <button id="btnSave" class="btn btn-sm btn-primary">Save</button>
+                    </div>
+                    <div class="row-gap">
+                        <select id="loadSelect">
+                            <option value="">-- Load Saved Design --</option>
+                        </select>
+                        <button id="btnDeleteSave" title="Delete selected saved design" class="btn btn-danger-ghost" aria-label="Delete saved design">✕</button>
+                    </div>
+                    <p id="saveStatus" class="save-status"></p>
                 </div>
+
+                <!-- Parameters: Mass -->
                 <div>
-                    <label class="flex justify-between text-sm mb-1">
-                        <span>Projectile (M2)</span>
-                        <span class="text-blue-400 font-mono" id="lbl-m2">1.0 lbs</span>
-                    </label>
-                    <input type="range" id="param-m2" min="0.1" max="10" step="0.1" value="1.0">
+                    <h2 class="section-title">Mass &amp; Weights</h2>
+                    <div class="param-group">
+                        <label class="param-label" for="param-m1">
+                            <span>Counterweight (M1)</span>
+                            <span class="param-val" id="lbl-m1">100 lbs</span>
+                        </label>
+                        <input type="range" id="param-m1" min="10" max="300" step="10" value="100">
+                    </div>
+                    <div class="param-group">
+                        <label class="param-label" for="param-m2">
+                            <span>Projectile (M2)</span>
+                            <span class="param-val" id="lbl-m2">1.0 lbs</span>
+                        </label>
+                        <input type="range" id="param-m2" min="0.1" max="10" step="0.1" value="1.0">
+                    </div>
+                </div>
+
+                <!-- Parameters: Dimensions -->
+                <div class="section-divider">
+                    <h2 class="section-title">Dimensions (Feet)</h2>
+                    <div class="param-group">
+                        <label class="param-label" for="param-h">
+                            <span>Pivot Height (h)</span>
+                            <span class="param-val" id="lbl-h">5.0 ft</span>
+                        </label>
+                        <input type="range" id="param-h" min="2" max="12" step="0.5" value="5.0">
+                        <button id="btnAutoScale" class="btn btn-indigo">Auto-Scale Ratios to Height</button>
+                    </div>
+                    <div class="param-group">
+                        <label class="param-label" for="param-L1">
+                            <span>Short Arm (L1)</span>
+                            <span class="param-val" id="lbl-L1">1.0 ft</span>
+                        </label>
+                        <input type="range" id="param-L1" min="0.5" max="5" step="0.1" value="1.0">
+                    </div>
+                    <div class="param-group">
+                        <label class="param-label" for="param-L2">
+                            <span>Long Arm (L2)</span>
+                            <span class="param-val" id="lbl-L2">3.5 ft</span>
+                        </label>
+                        <input type="range" id="param-L2" min="2" max="15" step="0.1" value="3.5">
+                    </div>
+                    <div class="param-group">
+                        <label class="param-label" for="param-L3">
+                            <span>Sling Length (L3)</span>
+                            <span class="param-val" id="lbl-L3">3.5 ft</span>
+                        </label>
+                        <input type="range" id="param-L3" min="1" max="12" step="0.1" value="3.5">
+                    </div>
+                </div>
+
+                <!-- Parameters: Mechanics -->
+                <div class="section-divider">
+                    <h2 class="section-title">Mechanics</h2>
+                    <div class="param-group">
+                        <label class="param-label" for="param-pinAngle">
+                            <span>Release Pin Angle</span>
+                            <span class="param-val" id="lbl-pinAngle">45°</span>
+                        </label>
+                        <input type="range" id="param-pinAngle" min="10" max="80" step="1" value="45">
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- RIGHT PANEL: Canvas & Output -->
+        <main class="stage-panel">
+            <div class="hud-overlay">
+                <div class="hud-card">
+                    <div id="simMetrics" class="metric-row hidden">
+                        <div>
+                            <div class="metric-label">Actual Distance</div>
+                            <div class="metric-value text-white"><span id="out-dist">0.0</span> <span class="unit">ft</span></div>
+                        </div>
+                        <div class="metric-divider"></div>
+                        <div>
+                            <div class="metric-label">Release Velocity</div>
+                            <div class="metric-value text-blue"><span id="out-vel">0.0</span> <span class="unit">ft/s</span></div>
+                        </div>
+                        <div id="simStatusWrap" class="hidden">
+                            <span id="simStatus" class="status-badge status-flight">In Flight</span>
+                        </div>
+                    </div>
+
+                    <div id="predMetrics" class="metric-row">
+                        <div>
+                            <div class="metric-label metric-label-amber">
+                                <span class="pulse-dot"></span>
+                                Live Prediction
+                            </div>
+                            <div class="metric-value text-amber"><span id="pred-dist">0.0</span> <span class="unit">ft</span></div>
+                        </div>
+                        <div class="metric-divider"></div>
+                        <div>
+                            <div class="metric-label">Est. Efficiency</div>
+                            <div class="metric-value metric-value-sm text-emerald"><span id="pred-eff">0.0</span> <span class="unit">%</span></div>
+                        </div>
+                        <div class="metric-divider"></div>
+                        <div>
+                            <div class="metric-label">Input Energy (PE)</div>
+                            <div class="metric-value metric-value-sm text-purple"><span id="pred-pe">0</span> <span class="unit">ft-lb</span></div>
+                        </div>
+                    </div>
                 </div>
             </div>
 
-            <div class="pt-4 border-t border-slate-700">
-                <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Dimensions (Feet)</h2>
-                <div class="mb-3">
-                    <label class="flex justify-between text-sm mb-1">
-                        <span>Pivot Height (h)</span>
-                        <span class="text-blue-400 font-mono" id="lbl-h">5.0 ft</span>
-                    </label>
-                    <input type="range" id="param-h" min="2" max="10" step="0.5" value="5.0">
-                    <button id="btnAutoScale" class="mt-2 w-full py-1.5 bg-indigo-600/30 text-indigo-400 hover:bg-indigo-600 hover:text-white border border-indigo-500/50 text-xs font-bold rounded transition-all">
-                        Auto-Scale Ratios to Height
+            <div class="canvas-wrap" id="canvasContainer">
+                <canvas id="simCanvas"></canvas>
+            </div>
+
+            <div class="bottom-bar">
+                <div class="bar-group">
+                    <button id="btnFire" class="btn btn-primary btn-fire">
+                        <svg class="icon" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                        FIRE
+                    </button>
+                    <button id="btnReset" class="btn btn-secondary btn-action">
+                        <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                        Reset
+                    </button>
+                    <button id="btnMute" class="btn btn-secondary btn-action" title="Toggle Sound Effects (M)" aria-pressed="false">
+                        <svg id="iconSoundOn" class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5L6 9H2v6h4l5 4V5zm4.54 3.46a5 5 0 010 7.07m2.83-9.9a9 9 0 010 12.73"/></svg>
+                        <svg id="iconSoundOff" class="icon hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5L6 9H2v6h4l5 4V5zm12 4l-6 6m0-6l6 6"/></svg>
+                        <span id="muteLabel">SFX</span>
                     </button>
                 </div>
-                <div class="mb-3">
-                    <label class="flex justify-between text-sm mb-1">
-                        <span>Short Arm (L1)</span>
-                        <span class="text-blue-400 font-mono" id="lbl-L1">1.0 ft</span>
-                    </label>
-                    <input type="range" id="param-L1" min="0.5" max="5" step="0.5" value="1.0">
-                </div>
-                <div class="mb-3">
-                    <label class="flex justify-between text-sm mb-1">
-                        <span>Long Arm (L2)</span>
-                        <span class="text-blue-400 font-mono" id="lbl-L2">3.5 ft</span>
-                    </label>
-                    <input type="range" id="param-L2" min="2" max="15" step="0.5" value="3.5">
-                </div>
-                <div>
-                    <label class="flex justify-between text-sm mb-1">
-                        <span>Sling Length (L3)</span>
-                        <span class="text-blue-400 font-mono" id="lbl-L3">3.5 ft</span>
-                    </label>
-                    <input type="range" id="param-L3" min="1" max="12" step="0.5" value="3.5">
+
+                <div class="bar-group">
+                    <a href="blueprint.html" target="_blank" rel="noopener" id="linkDrillMap" class="btn btn-secondary btn-action">
+                        Arm Drill Map ↗
+                    </a>
+                    <button id="btnBlueprint" class="btn btn-emerald btn-action">
+                        <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                        Download Blueprint
+                    </button>
                 </div>
             </div>
-
-            <div class="pt-4 border-t border-slate-700">
-                <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Mechanics</h2>
-                <div>
-                    <label class="flex justify-between text-sm mb-1">
-                        <span>Release Pin Angle</span>
-                        <span class="text-blue-400 font-mono" id="lbl-pinAngle">45°</span>
-                    </label>
-                    <input type="range" id="param-pinAngle" min="10" max="80" step="1" value="45">
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- RIGHT PANEL: Canvas & Output -->
-    <div class="flex-1 flex flex-col relative bg-[#0f172a] h-full w-full min-w-0">
-        <div class="absolute top-4 left-4 right-4 z-10 pointer-events-none flex justify-between items-start">
-            <div class="bg-slate-800/90 backdrop-blur border border-slate-600 p-4 rounded-xl pointer-events-auto flex flex-wrap gap-6 shadow-2xl">
-                <div id="simMetrics" class="flex gap-6 hidden">
-                    <div>
-                        <div class="text-xs text-slate-400 uppercase tracking-wide">Actual Distance</div>
-                        <div class="text-2xl font-bold text-white font-mono"><span id="out-dist">0.0</span> <span class="text-sm text-slate-500">ft</span></div>
-                    </div>
-                    <div class="w-px bg-slate-700"></div>
-                    <div>
-                        <div class="text-xs text-slate-400 uppercase tracking-wide">Release Velocity</div>
-                        <div class="text-2xl font-bold text-blue-400 font-mono"><span id="out-vel">0.0</span> <span class="text-sm text-slate-500">ft/s</span></div>
-                    </div>
-                </div>
-
-                <div id="predMetrics" class="flex gap-6">
-                    <div>
-                        <div class="text-[10px] text-amber-400 uppercase tracking-wide font-bold flex items-center gap-1">
-                            <span class="relative flex h-2 w-2"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span></span>
-                            Live Prediction
-                        </div>
-                        <div class="text-2xl font-bold text-amber-500 font-mono"><span id="pred-dist">0.0</span> <span class="text-sm text-amber-500/70">ft</span></div>
-                    </div>
-                    <div class="w-px bg-slate-700"></div>
-                    <div>
-                        <div class="text-[10px] text-slate-400 uppercase tracking-wide mt-1">Est. Efficiency</div>
-                        <div class="text-xl font-bold text-emerald-400 font-mono"><span id="pred-eff">0.0</span> <span class="text-sm text-slate-500">%</span></div>
-                    </div>
-                    <div class="w-px bg-slate-700"></div>
-                    <div>
-                        <div class="text-[10px] text-slate-400 uppercase tracking-wide mt-1">Input Energy (PE)</div>
-                        <div class="text-xl font-bold text-purple-400 font-mono"><span id="pred-pe">0</span> <span class="text-sm text-slate-500">ft-lb</span></div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="flex-1 relative overflow-hidden" id="canvasContainer">
-            <canvas id="simCanvas" class="absolute inset-0 w-full h-full object-cover"></canvas>
-        </div>
-
-        <div class="h-20 bg-slate-800 border-t border-slate-700 flex items-center justify-between px-6 z-10 shrink-0 gap-3">
-            <div class="flex gap-3">
-                <button id="btnFire" class="flex items-center gap-2 px-8 py-2.5 rounded-lg font-bold transition-all bg-blue-600 text-white hover:bg-blue-500 shadow-lg shadow-blue-900/50">
-                    <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                    FIRE
-                </button>
-                <button id="btnReset" class="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-slate-700 text-slate-200 hover:bg-slate-600 font-bold transition-colors">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-                    Reset
-                </button>
-            </div>
-
-            <div class="flex gap-3">
-                <a href="blueprint.html" target="_blank" id="linkDrillMap" class="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-slate-700 text-slate-200 hover:bg-slate-600 font-bold transition-all text-sm">
-                    Arm Drill Map ↗
-                </a>
-                <button id="btnBlueprint" class="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-500 font-bold shadow-lg shadow-emerald-900/50 transition-all text-sm">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                    <span class="hidden md:inline">Download Blueprint</span>
-                </button>
-            </div>
-        </div>
+        </main>
     </div>
 
     <script type="module">
         import {
+            ACTIVE_PARAMS_KEY,
             DT,
             DEFAULT_PARAMS,
             STORAGE_KEY,
@@ -205,17 +588,96 @@
             runPrediction
         } from './trebuchet-engine.js';
 
+        const MAX_TRAIL_POINTS = 1200;
+        const FIRE_BTN_HTML = '<svg class="icon" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg> FIRE';
+        const STOP_BTN_HTML = '<svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12" stroke-width="2" stroke-linecap="round"/></svg> STOP';
+
         let params = { ...DEFAULT_PARAMS };
         let lastPrediction = runPrediction(params);
         let simState = {
             ...createInitialState(params),
             running: false,
+            stalled: false,
+            statusText: '',
+            time: 0,
+            releaseTime: 0,
+            stallTimer: 0,
+            impactPlayed: false,
             trail: [],
             maxDist: 0,
             relVel: 0
         };
         let animationId = null;
         let cameraViewFt = 20;
+        let canvasW = 640;
+        let canvasH = 480;
+
+        // Subtle procedural Web Audio SFX
+        let audioCtx = null;
+        let isMuted = false;
+
+        function getAudioCtx() {
+            try {
+                if (isMuted) return null;
+                const Ctx = window.AudioContext || window.webkitAudioContext;
+                if (!Ctx) return null;
+                if (!audioCtx) audioCtx = new Ctx();
+                if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+                return audioCtx;
+            } catch {
+                return null;
+            }
+        }
+
+        function playReleaseWhoosh() {
+            try {
+                const ac = getAudioCtx();
+                if (!ac) return;
+                const now = ac.currentTime;
+                const duration = 0.22;
+                const bufferSize = Math.floor(ac.sampleRate * duration);
+                const noiseBuffer = ac.createBuffer(1, bufferSize, ac.sampleRate);
+                const data = noiseBuffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.sin((i / bufferSize) * Math.PI);
+                }
+                const src = ac.createBufferSource();
+                src.buffer = noiseBuffer;
+                const filter = ac.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(240, now);
+                filter.frequency.exponentialRampToValueAtTime(1100, now + duration * 0.7);
+                filter.Q.value = 1.6;
+                const gain = ac.createGain();
+                gain.gain.setValueAtTime(0.001, now);
+                gain.gain.linearRampToValueAtTime(0.14, now + 0.04);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+                src.connect(filter);
+                filter.connect(gain);
+                gain.connect(ac.destination);
+                src.start(now);
+                src.stop(now + duration);
+            } catch {}
+        }
+
+        function playLandingThud() {
+            try {
+                const ac = getAudioCtx();
+                if (!ac) return;
+                const now = ac.currentTime;
+                const osc = ac.createOscillator();
+                const gain = ac.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(115, now);
+                osc.frequency.exponentialRampToValueAtTime(36, now + 0.16);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+                osc.connect(gain);
+                gain.connect(ac.destination);
+                osc.start(now);
+                osc.stop(now + 0.18);
+            } catch {}
+        }
 
         const canvas = document.getElementById('simCanvas');
         const ctx = canvas.getContext('2d');
@@ -236,7 +698,50 @@
         const elPredPE = document.getElementById('pred-pe');
         const uiSimMetrics = document.getElementById('simMetrics');
         const uiPredMetrics = document.getElementById('predMetrics');
+        const uiSimStatusWrap = document.getElementById('simStatusWrap');
+        const uiSimStatus = document.getElementById('simStatus');
         const saveStatus = document.getElementById('saveStatus');
+        const linkDrillMap = document.getElementById('linkDrillMap');
+        const btnFire = document.getElementById('btnFire');
+        const btnMute = document.getElementById('btnMute');
+        const iconSoundOn = document.getElementById('iconSoundOn');
+        const iconSoundOff = document.getElementById('iconSoundOff');
+        const muteLabel = document.getElementById('muteLabel');
+
+        function setSimStatus(text, type) {
+            if (!text) {
+                uiSimStatusWrap.classList.add('hidden');
+                return;
+            }
+            uiSimStatusWrap.classList.remove('hidden');
+            uiSimStatus.textContent = text;
+            uiSimStatus.className = `status-badge status-${type}`;
+        }
+
+        function syncActiveParams() {
+            try {
+                localStorage.setItem(ACTIVE_PARAMS_KEY, JSON.stringify(params));
+            } catch {}
+            const q = new URLSearchParams();
+            sliders.forEach(key => q.set(key, String(params[key])));
+            linkDrillMap.href = `blueprint.html?${q.toString()}`;
+        }
+
+        function resizeCanvas() {
+            const rect = container.getBoundingClientRect();
+            const w = Math.max(320, Math.round(rect.width || container.clientWidth || 640));
+            const h = Math.max(240, Math.round(rect.height || container.clientHeight || 480));
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const targetW = Math.round(w * dpr);
+            const targetH = Math.round(h * dpr);
+            if (canvasW !== w || canvasH !== h || canvas.width !== targetW || canvas.height !== targetH) {
+                canvasW = w;
+                canvasH = h;
+                canvas.width = targetW;
+                canvas.height = targetH;
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+        }
 
         // LocalStorage Saved Designs
         function readSavedDesigns() {
@@ -249,7 +754,9 @@
         }
 
         function writeSavedDesigns(designs) {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(designs));
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(designs));
+            } catch {}
         }
 
         function refreshDesignsDropdown(selectedId = '') {
@@ -290,6 +797,7 @@
             if (id && designs[id]) {
                 params = { ...DEFAULT_PARAMS, ...designs[id].params };
                 updateSlidersFromParams();
+                syncActiveParams();
                 resetSimulation();
                 predictAndDraw();
                 showSaveMessage(`Loaded "${designs[id].name}"`);
@@ -318,10 +826,19 @@
         }
 
         function resetSimulation() {
-            if (animationId) cancelAnimationFrame(animationId);
+            if (animationId) {
+                cancelAnimationFrame(animationId);
+                animationId = null;
+            }
             simState = {
                 ...createInitialState(params),
                 running: false,
+                stalled: false,
+                statusText: '',
+                time: 0,
+                releaseTime: 0,
+                stallTimer: 0,
+                impactPlayed: false,
                 trail: [],
                 maxDist: 0,
                 relVel: 0
@@ -329,51 +846,85 @@
             cameraViewFt = params.h + params.L2 + params.L3 + 5;
             elOutDist.textContent = '0.0';
             elOutVel.textContent = '0.0';
+            setSimStatus('', 'flight');
             uiSimMetrics.classList.add('hidden');
             uiPredMetrics.classList.remove('hidden');
-            document.getElementById('btnFire').innerHTML = '<svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg> FIRE';
+            btnFire.innerHTML = FIRE_BTN_HTML;
             drawCanvas();
         }
 
         function gameLoop() {
             if (!simState.running) return;
-            for (let s = 0; s < 10; s++) {
+            const frameStartX = simState.pouch.x;
+            const frameStartY = simState.pouch.y;
+            const substeps = 10;
+
+            for (let s = 0; s < substeps; s++) {
                 const wasReleased = simState.released;
                 const nextState = physicsStep(simState, params, DT);
                 simState.theta = nextState.theta;
                 simState.omega = nextState.omega;
                 simState.pouch = nextState.pouch;
                 simState.released = nextState.released;
+                simState.time += DT;
 
                 if (!wasReleased && simState.released) {
+                    simState.releaseTime = simState.time;
                     simState.relVel = Math.sqrt(simState.pouch.vx ** 2 + simState.pouch.vy ** 2);
                     elOutVel.textContent = simState.relVel.toFixed(1);
+                    setSimStatus('In Flight', 'flight');
+                    playReleaseWhoosh();
                 }
+
                 if (s === 0 && simState.released) {
                     simState.trail.push({ x: simState.pouch.x, y: simState.pouch.y });
-                    if (simState.trail.length > 200) simState.trail.shift();
+                    if (simState.trail.length > MAX_TRAIL_POINTS) simState.trail.shift();
                 }
-                if (simState.released && simState.pouch.y > 0) {
+
+                if (simState.released) {
                     simState.maxDist = Math.max(simState.maxDist, simState.pouch.x);
                     elOutDist.textContent = simState.maxDist.toFixed(1);
+
+                    if (!simState.impactPlayed && simState.pouch.y <= 0 && simState.time > simState.releaseTime + 0.05) {
+                        simState.impactPlayed = true;
+                        playLandingThud();
+                    }
                 }
             }
 
-            drawCanvas();
-
-            if (simState.released && simState.pouch.y <= 0 && simState.pouch.vx === 0) {
-                simState.running = false;
-                document.getElementById('btnFire').innerHTML = '<svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg> FIRE';
+            const moved = Math.hypot(simState.pouch.x - frameStartX, simState.pouch.y - frameStartY);
+            if (simState.time > 0.6 && moved < 0.015) {
+                simState.stallTimer += substeps * DT;
             } else {
+                simState.stallTimer = 0;
+            }
+
+            const landedCleanly = simState.released && simState.pouch.y <= 0 && simState.pouch.vx === 0;
+            const failedRelease = !simState.released && (simState.time > 6.0 || (simState.stallTimer > 1.2 && simState.time > 1.5));
+            const timedOut = simState.time > 20.0 || (simState.released && simState.stallTimer > 1.5 && simState.pouch.y <= 0.05);
+
+            if (landedCleanly) {
+                simState.running = false;
+                simState.statusText = 'Landed';
+                setSimStatus('Landed', 'landed');
+                btnFire.innerHTML = FIRE_BTN_HTML;
+                drawCanvas();
+            } else if (failedRelease || timedOut) {
+                simState.running = false;
+                simState.stalled = true;
+                simState.statusText = 'No Release / Stalled';
+                setSimStatus('No Release / Stalled', 'stalled');
+                btnFire.innerHTML = FIRE_BTN_HTML;
+                drawCanvas();
+            } else {
+                drawCanvas();
                 animationId = requestAnimationFrame(gameLoop);
             }
         }
 
         function drawCanvas() {
-            canvas.width = container.clientWidth || 640;
-            canvas.height = container.clientHeight || 480;
-            const w = canvas.width;
-            const h = canvas.height;
+            const w = canvasW;
+            const h = canvasH;
             ctx.clearRect(0, 0, w, h);
 
             let targetViewFt = Math.max(params.h + params.L2 + 5, simState.maxDist + 15, params.L2 * 2);
@@ -389,19 +940,28 @@
             const offsetY = h - 50;
             const toScreen = (x, y) => ({ x: offsetX + x * pixelsPerFt, y: offsetY - y * pixelsPerFt });
 
+            // Distance grid
             ctx.strokeStyle = '#1e293b';
             ctx.lineWidth = 1;
-            for (let i = 0; i < cameraViewFt + 50; i += 10) {
+            const stepFt = cameraViewFt > 140 ? 25 : 10;
+            ctx.font = '11px ui-monospace, monospace';
+            for (let i = 0; i < cameraViewFt + 50; i += stepFt) {
                 const sx = toScreen(i, 0).x;
-                ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, h); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, offsetY); ctx.stroke();
+                if (i > 0 && sx < w - 20) {
+                    ctx.fillStyle = '#475569';
+                    ctx.fillText(`${i} ft`, sx + 4, offsetY + 18);
+                }
             }
 
+            // Ground
             ctx.fillStyle = '#0f172a';
             ctx.fillRect(0, offsetY, w, h - offsetY);
             ctx.strokeStyle = '#334155';
             ctx.lineWidth = 2;
             ctx.beginPath(); ctx.moveTo(0, offsetY); ctx.lineTo(w, offsetY); ctx.stroke();
 
+            // Landing flag
             if (simState.released && simState.pouch.y <= 0 && simState.pouch.vx === 0) {
                 const landSc = toScreen(simState.maxDist, 0);
                 ctx.fillStyle = 'rgba(16, 185, 129, 0.2)';
@@ -413,17 +973,21 @@
                 ctx.lineTo(landSc.x, landSc.y - 30);
                 ctx.stroke();
                 ctx.fillStyle = '#10b981';
-                ctx.fillText(`${simState.maxDist.toFixed(1)} ft`, landSc.x + 5, landSc.y - 35);
+                ctx.font = 'bold 12px ui-monospace, monospace';
+                ctx.fillText(`${simState.maxDist.toFixed(1)} ft`, landSc.x + 6, landSc.y - 34);
             }
 
+            // A-Frame
             const pivot = toScreen(0, params.h);
             ctx.strokeStyle = '#64748b';
             ctx.lineWidth = 8;
+            ctx.lineCap = 'round';
             ctx.beginPath();
             ctx.moveTo(pivot.x, pivot.y); ctx.lineTo(pivot.x - 30, offsetY);
             ctx.moveTo(pivot.x, pivot.y); ctx.lineTo(pivot.x + 30, offsetY);
             ctx.stroke();
 
+            // Throwing Arm
             const armX = params.L2 * Math.cos(simState.theta);
             const armY = params.h + params.L2 * Math.sin(simState.theta);
             const cwX = -params.L1 * Math.cos(simState.theta);
@@ -436,15 +1000,18 @@
             ctx.lineCap = 'round';
             ctx.beginPath(); ctx.moveTo(sCw.x, sCw.y); ctx.lineTo(sArm.x, sArm.y); ctx.stroke();
 
+            // Counterweight
             ctx.fillStyle = '#ef4444';
             ctx.beginPath(); ctx.arc(sCw.x, sCw.y, 18, 0, Math.PI * 2); ctx.fill();
             ctx.lineWidth = 2; ctx.strokeStyle = '#991b1b'; ctx.stroke();
 
+            // Pivot Axle
             ctx.fillStyle = '#0f172a';
             ctx.beginPath(); ctx.arc(pivot.x, pivot.y, 6, 0, Math.PI * 2); ctx.fill();
 
+            // Flight Trail
             if (simState.trail.length > 0) {
-                ctx.strokeStyle = 'rgba(56, 189, 248, 0.6)';
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
                 ctx.lineWidth = 3;
                 ctx.beginPath();
                 const sStart = toScreen(simState.trail[0].x, simState.trail[0].y);
@@ -456,6 +1023,7 @@
                 ctx.stroke();
             }
 
+            // Sling & Projectile
             const sPouch = toScreen(simState.pouch.x, simState.pouch.y);
             if (!simState.released) {
                 ctx.strokeStyle = '#94a3b8';
@@ -467,7 +1035,28 @@
 
             ctx.fillStyle = '#38bdf8';
             ctx.beginPath(); ctx.arc(sPouch.x, sPouch.y, 8, 0, Math.PI * 2); ctx.fill();
-            ctx.strokeStyle = '#0284c7'; ctx.stroke();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#0284c7';
+            ctx.stroke();
+
+            // Stall Notice Banner on Canvas
+            if (simState.stalled) {
+                const msg = 'No Release / Stalled — Adjust counterweight, arm ratio, or pin angle';
+                ctx.font = 'bold 13px ui-sans-serif, system-ui, sans-serif';
+                const textW = ctx.measureText(msg).width;
+                const boxW = textW + 28;
+                const boxX = Math.max(16, (w - boxW) / 2);
+                const boxY = Math.max(96, h - 104);
+                ctx.fillStyle = 'rgba(127, 29, 29, 0.9)';
+                ctx.strokeStyle = '#ef4444';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.roundRect(boxX, boxY, boxW, 34, 8);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#fecaca';
+                ctx.fillText(msg, boxX + 14, boxY + 21);
+            }
         }
 
         function predictAndDraw() {
@@ -475,17 +1064,24 @@
             drawCanvas();
         }
 
+        function formatParamLabel(key, val) {
+            if (key === 'pinAngle') return `${val}°`;
+            if (key.startsWith('m')) return `${val} lbs`;
+            return `${val} ft`;
+        }
+
         function updateSlidersFromParams() {
             sliders.forEach(key => {
                 inputs[key].value = params[key];
-                labels[key].textContent = params[key] + (key === 'pinAngle' ? '°' : (key.startsWith('m') ? ' lbs' : ' ft'));
+                labels[key].textContent = formatParamLabel(key, params[key]);
             });
         }
 
         sliders.forEach(key => {
             inputs[key].addEventListener('input', (e) => {
                 params[key] = parseFloat(e.target.value);
-                labels[key].textContent = e.target.value + (key === 'pinAngle' ? '°' : (key.startsWith('m') ? ' lbs' : ' ft'));
+                labels[key].textContent = formatParamLabel(key, params[key]);
+                syncActiveParams();
                 resetSimulation();
                 predictAndDraw();
             });
@@ -494,6 +1090,7 @@
         document.getElementById('btnAutoScale').addEventListener('click', () => {
             params = autoScaleParams(params);
             updateSlidersFromParams();
+            syncActiveParams();
             resetSimulation();
             predictAndDraw();
         });
@@ -503,21 +1100,56 @@
             predictAndDraw();
         });
 
-        document.getElementById('btnFire').addEventListener('click', () => {
+        btnFire.addEventListener('click', () => {
             if (simState.running) {
                 simState.running = false;
-                document.getElementById('btnFire').innerHTML = '<svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg> FIRE';
+                if (animationId) {
+                    cancelAnimationFrame(animationId);
+                    animationId = null;
+                }
+                btnFire.innerHTML = FIRE_BTN_HTML;
             } else {
+                getAudioCtx();
                 resetSimulation();
                 simState.running = true;
                 uiPredMetrics.classList.add('hidden');
                 uiSimMetrics.classList.remove('hidden');
-                document.getElementById('btnFire').innerHTML = '<svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> STOP';
+                setSimStatus('Swinging', 'flight');
+                btnFire.innerHTML = STOP_BTN_HTML;
                 animationId = requestAnimationFrame(gameLoop);
             }
         });
 
-        window.addEventListener('resize', drawCanvas);
+        function toggleMute() {
+            isMuted = !isMuted;
+            btnMute.setAttribute('aria-pressed', String(isMuted));
+            iconSoundOn.classList.toggle('hidden', isMuted);
+            iconSoundOff.classList.toggle('hidden', !isMuted);
+            muteLabel.textContent = isMuted ? 'Muted' : 'SFX';
+        }
+
+        btnMute.addEventListener('click', toggleMute);
+        window.addEventListener('keydown', (e) => {
+            const tag = document.activeElement?.tagName;
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+            if (e.key === 'm' || e.key === 'M') {
+                toggleMute();
+            }
+        });
+
+        linkDrillMap.addEventListener('click', syncActiveParams);
+
+        if (typeof ResizeObserver !== 'undefined') {
+            const ro = new ResizeObserver(() => {
+                resizeCanvas();
+                drawCanvas();
+            });
+            ro.observe(container);
+        }
+        window.addEventListener('resize', () => {
+            resizeCanvas();
+            drawCanvas();
+        });
 
         document.getElementById('btnBlueprint').addEventListener('click', () => {
             const content = generateBlueprintText(params, lastPrediction);
@@ -531,6 +1163,9 @@
         });
 
         refreshDesignsDropdown();
+        updateSlidersFromParams();
+        syncActiveParams();
+        resizeCanvas();
         resetSimulation();
         predictAndDraw();
     </script>

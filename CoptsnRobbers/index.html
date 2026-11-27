@@ -82,11 +82,55 @@
             gap: 10px;
             align-items: center;
         }
+        .canvas-wrapper {
+            position: relative;
+            width: 560px;
+            max-width: 100%;
+        }
         canvas {
             display: block;
             background-color: #000;
             border: 2px solid #444;
             image-rendering: pixelated;
+        }
+        #canvasOverlay {
+            display: none;
+            position: absolute;
+            inset: 2px;
+            background: rgba(0, 0, 0, 0.82);
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
+            padding: 24px;
+            text-align: center;
+            z-index: 20;
+        }
+        #overlayTitle {
+            margin: 0;
+            font-size: 1.8rem;
+            letter-spacing: 0.08em;
+            color: #FFD700;
+            text-transform: uppercase;
+        }
+        #overlayMessage {
+            margin: 0;
+            font-size: 0.92rem;
+            color: #e2e8f0;
+            max-width: 440px;
+            line-height: 1.5;
+        }
+        .overlay-actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .btn-next {
+            background-color: #2f855a;
+            border-color: #68d391;
+            font-size: 0.9rem;
+            padding: 10px 18px;
         }
         .controls-bar {
             width: 560px;
@@ -167,7 +211,17 @@
 
     <div id="gameContainer">
         <div class="main-col">
-            <canvas id="gameCanvas" width="560" height="384"></canvas>
+            <div class="canvas-wrapper">
+                <canvas id="gameCanvas" width="560" height="384"></canvas>
+                <div id="canvasOverlay" role="dialog" aria-live="polite">
+                    <h2 id="overlayTitle">Victory!</h2>
+                    <p id="overlayMessage"></p>
+                    <div class="overlay-actions">
+                        <button id="nextLevelBtn" class="btn-action btn-next" type="button" style="display:none;">Next Level &rarr;</button>
+                        <button id="overlayRestartBtn" class="btn-action" type="button">Play Again</button>
+                    </div>
+                </div>
+            </div>
             <div class="controls-bar">
                 <span><span class="kbd">Arrows</span> / <span class="kbd">WASD</span> Move</span>
                 <span><span class="kbd">Space</span> Pick Up / Drop / Open Coffin</span>
@@ -228,6 +282,41 @@
         const restartBtn = document.getElementById('restartBtn');
         const pauseBtn = document.getElementById('pauseBtn');
         const muteBtn = document.getElementById('muteBtn');
+        const canvasOverlay = document.getElementById('canvasOverlay');
+        const overlayTitle = document.getElementById('overlayTitle');
+        const overlayMessage = document.getElementById('overlayMessage');
+        const nextLevelBtn = document.getElementById('nextLevelBtn');
+        const overlayRestartBtn = document.getElementById('overlayRestartBtn');
+
+        const PLAYTEST_STORAGE_KEY = 'copts_playtest_map';
+        let customPlaytestLevel = null;
+
+        function loadPlaytestConfigIfRequested() {
+            try {
+                const params = new URLSearchParams(window.location.search);
+                if (params.get('playtest') !== '1') return false;
+                const raw = localStorage.getItem(PLAYTEST_STORAGE_KEY);
+                if (!raw) return false;
+                const parsed = JSON.parse(raw);
+                if (!parsed || !Array.isArray(parsed.templates) || !Array.isArray(parsed.mapState) || parsed.mapState.length === 0) {
+                    return false;
+                }
+                customPlaytestLevel = {
+                    name: parsed.name || 'Custom Playtest Map',
+                    spawnRoom: parsed.spawnRoom,
+                    templates: parsed.templates,
+                    mapState: parsed.mapState
+                };
+                const opt = document.createElement('option');
+                opt.value = 'playtest';
+                opt.textContent = `Playtest: ${customPlaytestLevel.name}`;
+                levelSelect.appendChild(opt);
+                levelSelect.value = 'playtest';
+                return true;
+            } catch {
+                return false;
+            }
+        }
 
         const keys = {};
         let state = null;
@@ -302,6 +391,28 @@
             }
         }
 
+        function updateOverlay() {
+            if (!state || (!state.hasWon && !state.isGameOver)) {
+                canvasOverlay.style.display = 'none';
+                return;
+            }
+            if (state.hasWon) {
+                const canAdvance = !state.isCustom && (state.levelId === 1 || state.levelId === 2);
+                overlayTitle.textContent = canAdvance ? 'LEVEL COMPLETE!' : 'VICTORY!';
+                overlayTitle.style.color = '#FFD700';
+                overlayMessage.textContent = state.message || 'You escaped!';
+                nextLevelBtn.style.display = canAdvance ? 'inline-flex' : 'none';
+                overlayRestartBtn.textContent = canAdvance ? 'Replay Level' : 'Play Again';
+            } else {
+                overlayTitle.textContent = 'GAME OVER';
+                overlayTitle.style.color = '#FF4500';
+                overlayMessage.textContent = state.message || 'A Mummy caught you!';
+                nextLevelBtn.style.display = 'none';
+                overlayRestartBtn.textContent = 'Play Again';
+            }
+            canvasOverlay.style.display = 'flex';
+        }
+
         function updateUI() {
             if (!state) return;
             messageEl.textContent = state.message;
@@ -310,9 +421,12 @@
             inventoryEl.textContent = state.player.inventory || 'Empty';
             inventoryEl.style.color = state.player.inventory ? '#FFD700' : '#aaa';
 
-            if (state.levelId === 3) {
+            const showVault = state.vaultRoomId !== null && state.levelId !== 3;
+            if (!showVault) {
                 vaultStarsContainer.style.display = 'none';
                 adventureObjContainer.style.display = 'block';
+                const goalSpan = adventureObjContainer.querySelector('.highlight');
+                if (goalSpan) goalSpan.textContent = `Vase \u2192 Room ${state.goalRoomId ?? 1}`;
             } else {
                 vaultStarsContainer.style.display = 'block';
                 adventureObjContainer.style.display = 'none';
@@ -322,11 +436,17 @@
             currentRoomIdEl.textContent = String(state.currentRoomId);
             const rmState = state.mapState.find(m => m.id === state.currentRoomId);
             currentRoomIdEl.style.color = rmState ? (rmState.color || '#fff') : '#fff';
+
+            updateOverlay();
         }
 
         function setupLevel() {
-            const lvlId = parseInt(levelSelect.value, 10) || 1;
-            state = createGameState(lvlId);
+            if (levelSelect.value === 'playtest' && customPlaytestLevel) {
+                state = createGameState(customPlaytestLevel);
+            } else {
+                const lvlId = parseInt(levelSelect.value, 10) || 1;
+                state = createGameState(lvlId);
+            }
             isPaused = false;
             pauseBtn.textContent = 'Pause (P)';
             updateUI();
@@ -700,6 +820,9 @@
         document.addEventListener('keyup', e => {
             keys[e.key.toLowerCase()] = false;
         });
+        window.addEventListener('blur', () => {
+            for (const k in keys) keys[k] = false;
+        });
 
         levelSelect.addEventListener('change', () => {
             setupLevel();
@@ -708,6 +831,17 @@
         restartBtn.addEventListener('click', () => {
             setupLevel();
             restartBtn.blur();
+        });
+        overlayRestartBtn.addEventListener('click', () => {
+            setupLevel();
+            overlayRestartBtn.blur();
+        });
+        nextLevelBtn.addEventListener('click', () => {
+            if (state && !state.isCustom && (state.levelId === 1 || state.levelId === 2)) {
+                levelSelect.value = String(state.levelId + 1);
+                setupLevel();
+            }
+            nextLevelBtn.blur();
         });
         pauseBtn.addEventListener('click', () => {
             isPaused = !isPaused;
@@ -725,9 +859,11 @@
             getState: () => state,
             setLevel: lvl => { levelSelect.value = String(lvl); setupLevel(); },
             move: (dx, dy) => { const r = movePlayer(state, dx, dy, performance.now()); updateUI(); return r; },
-            action: () => { const r = performAction(state); updateUI(); return r; }
+            action: () => { const r = performAction(state); updateUI(); return r; },
+            syncUI: () => updateUI()
         };
 
+        loadPlaytestConfigIfRequested();
         setupLevel();
         requestAnimationFrame(gameLoop);
     </script>

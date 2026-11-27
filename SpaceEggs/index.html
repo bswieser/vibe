@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Space Eggs</title>
-    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
     <style>
         body {
             background-color: #000;
@@ -14,7 +13,7 @@
             min-height: 100vh;
             margin: 0;
             flex-direction: column;
-            font-family: 'Press Start 2P', monospace;
+            font-family: 'Courier New', Consolas, 'Lucida Console', monospace;
             color: #fff;
             overflow: hidden;
             user-select: none;
@@ -42,14 +41,19 @@
             justify-content: space-between;
             align-items: center;
             margin-bottom: 10px;
-            padding: 5px 0;
+            padding: 5px 2px;
             box-sizing: border-box;
         }
         #game-stats {
             display: flex;
             justify-content: space-between;
             flex-grow: 1;
-            font-size: 0.85em;
+            font-size: 16px;
+            font-weight: bold;
+            letter-spacing: 0.5px;
+        }
+        #game-stats .high-stat {
+            color: #ffd700;
         }
         #bottom-bar {
             width: 600px;
@@ -57,9 +61,9 @@
             justify-content: space-between;
             align-items: center;
             margin-top: 10px;
-            padding: 5px 0;
+            padding: 5px 2px;
             box-sizing: border-box;
-            font-size: 0.65em;
+            font-size: 13px;
             color: #9f9;
         }
         #sound-toggle {
@@ -83,45 +87,65 @@
             background-color: #0f0;
         }
         #sound-toggle input[type="checkbox"]:checked::before {
-            content: '✔';
-            font-size: 11px;
+            content: '✓';
+            font-size: 12px;
+            font-weight: bold;
             color: #000;
             position: absolute;
-            top: 1px;
+            top: -1px;
             left: 2px;
         }
         .overlay-screen {
             position: absolute;
             inset: 2px;
-            background-color: rgba(0, 0, 0, 0.85);
+            background-color: rgba(0, 0, 0, 0.86);
             color: #fff;
-            font-size: 1.6em;
+            font-size: 28px;
+            font-weight: bold;
             display: none;
             flex-direction: column;
             justify-content: center;
             align-items: center;
             text-align: center;
             z-index: 100;
-            padding: 16px;
+            padding: 18px;
             box-sizing: border-box;
         }
         .overlay-screen p {
-            margin: 12px 0;
+            margin: 10px 0;
+        }
+        .overlay-screen .title-heading {
+            font-size: 36px;
+            color: #0f0;
+            letter-spacing: 4px;
+            text-shadow: 0 0 12px rgba(0, 255, 0, 0.5);
+        }
+        .overlay-screen .subtitle {
+            font-size: 14px;
+            font-weight: normal;
+            color: #cfc;
+        }
+        .overlay-screen .high-line {
+            font-size: 16px;
+            color: #ffd700;
         }
         .overlay-screen .restart-message {
-            font-size: 0.55em;
+            font-size: 14px;
+            font-weight: normal;
             color: #aaa;
         }
         .button {
-            font-family: 'Press Start 2P', monospace;
+            font-family: 'Courier New', Consolas, 'Lucida Console', monospace;
+            font-weight: bold;
             background-color: #0f0;
             color: #000;
             border: none;
-            padding: 10px 20px;
-            margin-top: 16px;
+            padding: 10px 22px;
+            margin-top: 14px;
             cursor: pointer;
             border-radius: 5px;
-            font-size: 0.6em;
+            font-size: 16px;
+            letter-spacing: 1px;
             box-shadow: 0 0 10px #0f0, inset 0 0 5px #fff;
             transition: background-color 0.2s, box-shadow 0.2s;
         }
@@ -158,6 +182,7 @@
     <div id="game-info-container">
         <div id="game-stats">
             <div>Score: <span id="score">0</span></div>
+            <div class="high-stat">High: <span id="high-score">0</span></div>
             <div>Wave: <span id="wave">1</span></div>
             <div>Ships: <span id="ships">3</span></div>
         </div>
@@ -167,9 +192,18 @@
         <div id="canvas-stage">
             <canvas id="gameCanvas" width="600" height="400"></canvas>
 
+            <div id="start-screen" class="overlay-screen" style="display: flex;">
+                <p class="title-heading">SPACE EGGS</p>
+                <p class="subtitle">Hatch Eggs (+5) &bull; Blast Spiders (+15) &bull; Clear Waves (+50)</p>
+                <p class="high-line">High Score: <span id="start-high-score">0</span></p>
+                <button class="button" id="start-button">START GAME</button>
+                <p class="restart-message">Press SPACE, ENTER or Click Start</p>
+            </div>
+
             <div id="game-over-screen" class="overlay-screen">
                 <p>GAME OVER</p>
-                <p id="final-score"></p>
+                <p id="final-score" style="font-size: 20px;"></p>
+                <p id="high-score-gameover" class="high-line"></p>
                 <p class="restart-message">Press ENTER or Tap Restart</p>
                 <button class="button" id="restart-button-gameover">Restart</button>
             </div>
@@ -211,14 +245,23 @@
             resetGame
         } from './spaceeggs-engine.js';
 
+        const FIXED_DT_MS = 1000 / 60;
+        const MAX_FRAME_DT_MS = 100;
+        const HIGH_SCORE_KEY = 'spaceeggs_high_score';
+
         const canvas = document.getElementById('gameCanvas');
         const ctx = canvas.getContext('2d');
 
         const scoreDisplay = document.getElementById('score');
+        const highScoreDisplay = document.getElementById('high-score');
+        const startHighScoreDisplay = document.getElementById('start-high-score');
         const waveDisplay = document.getElementById('wave');
         const shipsDisplay = document.getElementById('ships');
+        const startScreen = document.getElementById('start-screen');
+        const startButton = document.getElementById('start-button');
         const gameOverScreen = document.getElementById('game-over-screen');
         const finalScoreDisplay = document.getElementById('final-score');
+        const highScoreGameOverDisplay = document.getElementById('high-score-gameover');
         const restartButtonGameOver = document.getElementById('restart-button-gameover');
         const winScreen = document.getElementById('win-screen');
         const nextWaveButton = document.getElementById('next-wave-button');
@@ -229,6 +272,24 @@
         const touchLeftButton = document.getElementById('touch-left');
         const touchRightButton = document.getElementById('touch-right');
         const touchFireButton = document.getElementById('touch-fire');
+
+        function loadHighScore() {
+            try {
+                const raw = localStorage.getItem(HIGH_SCORE_KEY);
+                const parsed = Number.parseInt(raw || '0', 10);
+                return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+            } catch {
+                return 0;
+            }
+        }
+
+        function saveHighScore(val) {
+            try {
+                localStorage.setItem(HIGH_SCORE_KEY, String(val));
+            } catch {
+                // Storage unavailable
+            }
+        }
 
         // --- Self-Contained Web Audio Retro Synth ---
         class RetroAudio {
@@ -252,42 +313,50 @@
             }
             tone(type, startFreq, endFreq, duration, gainVal, delay = 0) {
                 if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
-                const t0 = this.ctx.currentTime + delay;
-                const osc = this.ctx.createOscillator();
-                const gain = this.ctx.createGain();
-                osc.type = type;
-                osc.frequency.setValueAtTime(startFreq, t0);
-                if (endFreq !== startFreq) {
-                    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t0 + duration);
+                try {
+                    const t0 = this.ctx.currentTime + delay;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(startFreq, t0);
+                    if (endFreq !== startFreq) {
+                        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t0 + duration);
+                    }
+                    gain.gain.setValueAtTime(gainVal, t0);
+                    gain.gain.exponentialRampToValueAtTime(0.0008, t0 + duration);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(t0);
+                    osc.stop(t0 + duration + 0.01);
+                } catch {
+                    // Ignore audio scheduling errors
                 }
-                gain.gain.setValueAtTime(gainVal, t0);
-                gain.gain.exponentialRampToValueAtTime(0.0008, t0 + duration);
-                osc.connect(gain);
-                gain.connect(this.ctx.destination);
-                osc.start(t0);
-                osc.stop(t0 + duration + 0.01);
             }
             noise(duration, gainVal, filterFreq = 900) {
                 if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
-                const sampleRate = this.ctx.sampleRate;
-                const length = Math.max(1, Math.floor(sampleRate * duration));
-                const buffer = this.ctx.createBuffer(1, length, sampleRate);
-                const data = buffer.getChannelData(0);
-                for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
-                const src = this.ctx.createBufferSource();
-                src.buffer = buffer;
-                const filter = this.ctx.createBiquadFilter();
-                filter.type = 'lowpass';
-                filter.frequency.value = filterFreq;
-                const gain = this.ctx.createGain();
-                const t0 = this.ctx.currentTime;
-                gain.gain.setValueAtTime(gainVal, t0);
-                gain.gain.exponentialRampToValueAtTime(0.0008, t0 + duration);
-                src.connect(filter);
-                filter.connect(gain);
-                gain.connect(this.ctx.destination);
-                src.start(t0);
-                src.stop(t0 + duration + 0.01);
+                try {
+                    const sampleRate = this.ctx.sampleRate;
+                    const length = Math.max(1, Math.floor(sampleRate * duration));
+                    const buffer = this.ctx.createBuffer(1, length, sampleRate);
+                    const data = buffer.getChannelData(0);
+                    for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+                    const src = this.ctx.createBufferSource();
+                    src.buffer = buffer;
+                    const filter = this.ctx.createBiquadFilter();
+                    filter.type = 'lowpass';
+                    filter.frequency.value = filterFreq;
+                    const gain = this.ctx.createGain();
+                    const t0 = this.ctx.currentTime;
+                    gain.gain.setValueAtTime(gainVal, t0);
+                    gain.gain.exponentialRampToValueAtTime(0.0008, t0 + duration);
+                    src.connect(filter);
+                    filter.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    src.start(t0);
+                    src.stop(t0 + duration + 0.01);
+                } catch {
+                    // Ignore audio scheduling errors
+                }
             }
             playEvent(ev) {
                 switch (ev) {
@@ -332,14 +401,41 @@
         let touchLeftActive = false;
         let touchRightActive = false;
         let touchFireActive = false;
+        let started = false;
+        let highScore = loadHighScore();
+        let newHighAchieved = false;
+
+        function clearAllInputs() {
+            for (const key of Object.keys(keysPressed)) {
+                keysPressed[key] = false;
+            }
+            touchLeftActive = false;
+            touchRightActive = false;
+            touchFireActive = false;
+        }
+
+        function startGame() {
+            audio.unlock();
+            if (!started) {
+                started = true;
+                syncUI();
+            }
+        }
 
         // --- Input Listeners ---
+        window.addEventListener('blur', clearAllInputs);
+
         soundCheckbox.addEventListener('change', (e) => {
             audio.enabled = e.target.checked;
             if (audio.enabled) audio.unlock();
         });
 
         document.body.addEventListener('pointerdown', () => audio.unlock(), { once: true });
+
+        startButton.addEventListener('click', startGame);
+        startScreen.addEventListener('click', (e) => {
+            if (e.target === startScreen) startGame();
+        });
 
         document.addEventListener('keydown', (e) => {
             audio.unlock();
@@ -348,11 +444,19 @@
             }
             keysPressed[e.code] = true;
 
+            if (!started) {
+                if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
+                    startGame();
+                }
+                return;
+            }
+
             if (e.code === 'KeyP' && !e.repeat) {
                 togglePause(state);
                 syncUI();
             } else if (e.code === 'Enter' && !e.repeat) {
                 if (state.phase === 'game_over') {
+                    newHighAchieved = false;
                     resetGame(state);
                     syncUI();
                 } else if (state.phase === 'wave_won') {
@@ -369,6 +473,7 @@
         restartButtonGameOver.addEventListener('click', () => {
             audio.unlock();
             if (state.phase === 'game_over') {
+                newHighAchieved = false;
                 resetGame(state);
                 syncUI();
             }
@@ -388,7 +493,7 @@
         if (isTouchDevice()) {
             touchControlsDiv.style.display = 'flex';
             const bindTouch = (btn, setter) => {
-                btn.addEventListener('touchstart', (e) => { e.preventDefault(); audio.unlock(); setter(true); }, { passive: false });
+                btn.addEventListener('touchstart', (e) => { e.preventDefault(); audio.unlock(); startGame(); setter(true); }, { passive: false });
                 btn.addEventListener('touchend', (e) => { e.preventDefault(); setter(false); }, { passive: false });
                 btn.addEventListener('touchcancel', (e) => { e.preventDefault(); setter(false); }, { passive: false });
             };
@@ -399,14 +504,28 @@
 
         // --- HUD & Overlays ---
         function syncUI() {
+            if (state.score > highScore) {
+                highScore = state.score;
+                newHighAchieved = true;
+                saveHighScore(highScore);
+            }
+
             scoreDisplay.textContent = String(state.score);
+            highScoreDisplay.textContent = String(highScore);
+            startHighScoreDisplay.textContent = String(highScore);
             waveDisplay.textContent = String(state.wave);
             shipsDisplay.textContent = String(state.ships);
-            gameOverScreen.style.display = state.phase === 'game_over' ? 'flex' : 'none';
-            winScreen.style.display = state.phase === 'wave_won' ? 'flex' : 'none';
-            pauseScreen.style.display = state.phase === 'paused' ? 'flex' : 'none';
+
+            startScreen.style.display = !started ? 'flex' : 'none';
+            gameOverScreen.style.display = started && state.phase === 'game_over' ? 'flex' : 'none';
+            winScreen.style.display = started && state.phase === 'wave_won' ? 'flex' : 'none';
+            pauseScreen.style.display = started && state.phase === 'paused' ? 'flex' : 'none';
+
             if (state.phase === 'game_over') {
-                finalScoreDisplay.textContent = `Final Score: ${state.score}`;
+                finalScoreDisplay.textContent = `Final Score: ${state.score} (Wave ${state.wave})`;
+                highScoreGameOverDisplay.textContent = newHighAchieved
+                    ? `NEW HIGH SCORE: ${highScore}!`
+                    : `High Score: ${highScore}`;
             }
         }
 
@@ -515,26 +634,59 @@
             for (const ex of state.explosions) drawExplosion(ex, now);
         }
 
-        function gameLoop(now) {
-            const input = {
-                left: Boolean(keysPressed['ArrowLeft'] || keysPressed['KeyA'] || touchLeftActive),
-                right: Boolean(keysPressed['ArrowRight'] || keysPressed['KeyD'] || touchRightActive),
-                fire: Boolean(keysPressed['Space'] || touchFireActive)
-            };
+        // 60Hz fixed-timestep accumulator so stepGame() runs identically on 60/120/144Hz monitors
+        let lastFrameTime = null;
+        let accumulator = 0;
+        let simTime = 0;
 
-            const events = stepGame(state, input, now);
-            for (const ev of events) audio.playEvent(ev);
-            audio.maybeHeartbeat(now, state);
+        function gameLoop(timestamp) {
+            const now = typeof timestamp === 'number' ? timestamp : performance.now();
+            if (lastFrameTime === null) {
+                lastFrameTime = now;
+            }
+            const rawDt = Math.max(0, now - lastFrameTime);
+            lastFrameTime = now;
 
-            syncUI();
-            render(now);
+            const shouldTick = started && (state.phase === 'playing' || state.explosions.length > 0);
+            if (shouldTick && state.phase !== 'paused') {
+                accumulator += Math.min(rawDt, MAX_FRAME_DT_MS);
+                let stepped = false;
+
+                while (accumulator >= FIXED_DT_MS) {
+                    simTime += FIXED_DT_MS;
+                    const input = {
+                        left: Boolean(keysPressed['ArrowLeft'] || keysPressed['KeyA'] || touchLeftActive),
+                        right: Boolean(keysPressed['ArrowRight'] || keysPressed['KeyD'] || touchRightActive),
+                        fire: Boolean(keysPressed['Space'] || touchFireActive)
+                    };
+
+                    const events = stepGame(state, input, simTime);
+                    for (const ev of events) audio.playEvent(ev);
+                    audio.maybeHeartbeat(simTime, state);
+
+                    accumulator -= FIXED_DT_MS;
+                    stepped = true;
+                }
+
+                if (stepped) {
+                    syncUI();
+                }
+            } else {
+                accumulator = 0;
+            }
+
+            render(simTime);
             requestAnimationFrame(gameLoop);
         }
 
         // Test & debug inspection hook
         window.__SPACE_EGGS__ = {
             getState: () => state,
-            reset: () => { resetGame(state); syncUI(); },
+            isStarted: () => started,
+            start: startGame,
+            getHighScore: () => highScore,
+            getKeysPressed: () => ({ ...keysPressed }),
+            reset: () => { newHighAchieved = false; resetGame(state); syncUI(); },
             proceedToNextWave: () => { proceedToNextWave(state); syncUI(); },
             togglePause: () => { togglePause(state); syncUI(); }
         };

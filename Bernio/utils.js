@@ -4,10 +4,43 @@ import {
     rectsIntersect,
     lineIntersectsRect,
     rgbToHex,
-    formatSVGMarkup
+    formatSVGMarkup,
+    parseTransformMatrix,
+    formatTransformWithTranslation,
+    updateTransformTranslation
 } from './bernio-engine.js';
 
-export { generateId, rectsIntersect, lineIntersectsRect, rgbToHex };
+export {
+    generateId,
+    rectsIntersect,
+    lineIntersectsRect,
+    rgbToHex,
+    parseTransformMatrix,
+    formatTransformWithTranslation,
+    updateTransformTranslation
+};
+
+/**
+ * Returns the cumulative 2D affine matrix of an SVG element relative to svgCanvasElement.
+ * Accurately includes parent group transforms (scale, rotation, translation).
+ */
+export function getElementWorldMatrix(el, svgCanvasElement) {
+    if (!el || !svgCanvasElement) return svgCanvasElement?.createSVGMatrix?.() || null;
+    let ctm = typeof el.getCTM === 'function' ? el.getCTM() : null;
+    if (!ctm) {
+        const t = el.transform?.baseVal?.consolidate();
+        ctm = t ? t.matrix : svgCanvasElement.createSVGMatrix();
+    }
+    const rootCtm = typeof svgCanvasElement.getCTM === 'function' ? svgCanvasElement.getCTM() : null;
+    if (rootCtm) {
+        try {
+            ctm = rootCtm.inverse().multiply(ctm);
+        } catch {
+            // Keep ctm if non-invertible
+        }
+    }
+    return ctm;
+}
 
 export function getSvgCoordinates(evt, svgCanvasElement) {
     const CTM = svgCanvasElement.getScreenCTM();

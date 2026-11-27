@@ -4,14 +4,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Space Paranoids — Vector Tank Battle</title>
-    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
     <style>
+        * { box-sizing: border-box; }
         body {
             margin: 0;
             overflow: hidden;
             background-color: #000;
             color: #0f0;
-            font-family: 'Press Start 2P', monospace;
+            font-family: 'Courier New', 'Lucida Console', Consolas, Monaco, monospace;
+            font-weight: 700;
+            letter-spacing: 0.04em;
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -27,6 +29,7 @@
             border: 2px solid #0ff;
             box-shadow: 0 0 22px rgba(0, 255, 255, 0.55);
             background: #000;
+            overflow: hidden;
         }
         canvas#game-canvas {
             display: block;
@@ -52,23 +55,42 @@
             position: absolute;
             top: 10px;
             left: 10px;
-            font-size: 12px;
+            font-size: 13px;
             color: #0f0;
             text-shadow: 0 0 5px #0f0;
-            line-height: 1.7;
+            line-height: 1.5;
             z-index: 11;
+            background: rgba(0, 12, 0, 0.55);
+            padding: 6px 10px;
+            border: 1px solid rgba(0, 255, 0, 0.35);
+            border-radius: 4px;
         }
-        #audio-btn {
+        .hud-accent {
+            color: #0ff;
+            text-shadow: 0 0 5px #0ff;
+        }
+        .hud-gold {
+            color: #ffe066;
+            text-shadow: 0 0 5px rgba(255, 224, 102, 0.65);
+        }
+        .hud-buttons {
             margin-top: 6px;
-            font-family: 'Press Start 2P', monospace;
-            font-size: 10px;
-            background: rgba(0, 20, 0, 0.8);
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .hud-btn {
+            font-family: inherit;
+            font-weight: 700;
+            font-size: 11px;
+            background: rgba(0, 20, 0, 0.85);
             color: #0f0;
             border: 1px solid #0f0;
-            padding: 4px 8px;
+            padding: 3px 8px;
             cursor: pointer;
+            border-radius: 3px;
         }
-        #audio-btn:hover {
+        .hud-btn:hover {
             background: #0f0;
             color: #000;
         }
@@ -77,7 +99,7 @@
             top: 50%;
             left: 50%;
             transform: translate(-50%, -50%);
-            font-size: 20px;
+            font-size: 22px;
             color: #0ff;
             pointer-events: none;
             text-shadow: 0 0 6px #0ff;
@@ -86,49 +108,84 @@
         }
         #controls-info {
             position: absolute;
-            bottom: 10px;
+            bottom: 8px;
             width: 100%;
             text-align: center;
-            font-size: 10px;
+            font-size: 11px;
             color: #0ff;
             text-shadow: 0 0 4px #000;
             z-index: 11;
             pointer-events: none;
+            padding: 0 8px;
         }
-        #message-box {
+        .overlay-modal {
             position: absolute;
             top: 50%;
             left: 50%;
             transform: translate(-50%, -50%);
-            background-color: rgba(0, 0, 0, 0.9);
-            color: #ff0000;
-            padding: 25px;
-            border: 2px solid #ff0000;
-            border-radius: 10px;
-            font-size: 18px;
-            line-height: 1.6;
+            background-color: rgba(0, 6, 12, 0.92);
+            color: #0ff;
+            padding: 22px 28px;
+            border: 2px solid #0ff;
+            border-radius: 8px;
+            box-shadow: 0 0 24px rgba(0, 255, 255, 0.35);
             text-align: center;
             display: none;
             z-index: 100;
             flex-direction: column;
             align-items: center;
+            gap: 10px;
+            min-width: 310px;
+            max-width: 90%;
         }
-        #restart-button {
-            font-family: 'Press Start 2P', monospace;
+        .overlay-modal h1,
+        .overlay-modal h2 {
+            margin: 0;
+            font-size: 22px;
+            letter-spacing: 0.1em;
+            text-shadow: 0 0 10px currentColor;
+        }
+        .overlay-modal p {
+            margin: 0;
+            font-size: 12px;
+            line-height: 1.55;
+            color: #b8ffea;
+        }
+        .overlay-stats {
+            font-size: 12px;
+            color: #ffe066;
+            line-height: 1.6;
+        }
+        .action-btn {
+            font-family: inherit;
+            font-weight: 700;
             background-color: #0f0;
             color: #000;
             border: 2px solid #0f0;
             padding: 10px 20px;
             font-size: 14px;
-            margin-top: 20px;
+            margin-top: 6px;
             cursor: pointer;
             border-radius: 5px;
             box-shadow: 0 0 10px #0f0;
-            display: none;
         }
-        #restart-button:hover {
+        .action-btn:hover {
             background-color: #000;
             color: #0f0;
+        }
+        #message-box {
+            color: #ff0000;
+            border-color: #ff0000;
+            box-shadow: 0 0 24px rgba(255, 0, 0, 0.35);
+            font-size: 18px;
+        }
+        #restart-button {
+            display: none;
+        }
+        #pause-overlay {
+            color: #ffe066;
+            border-color: #ffe066;
+            box-shadow: 0 0 22px rgba(255, 224, 102, 0.35);
         }
         .player-hit-flash {
             position: absolute;
@@ -144,21 +201,41 @@
     <div id="game-container">
         <canvas id="game-canvas"></canvas>
         <div id="hud">
+            <span class="hud-accent">Score: <span id="score-value">0</span></span> | <span class="hud-gold">Best: <span id="best-score-value">0</span></span><br>
+            Time: <span id="time-value">00:00</span> | Best: <span id="best-time-value">--:--</span><br>
             Turret Elevation: <span id="turret-elevation-value">0</span>&deg;<br>
-            Enemies Left: <span id="enemies-left-value">6</span><br>
-            Tank Integrity: <span id="player-health-value">100</span>%<br>
-            <button id="audio-btn" type="button">Audio: ON</button>
+            Enemies Left: <span id="enemies-left-value">6</span> | Integrity: <span id="player-health-value">100</span>%<br>
+            <div class="hud-buttons">
+                <button id="audio-btn" class="hud-btn" type="button" title="Toggle Audio (M)">Audio: ON</button>
+                <button id="pause-btn" class="hud-btn" type="button" title="Pause / Resume (P)">Pause (P)</button>
+            </div>
         </div>
         <div id="reticle">&gt;&lt;</div>
         <div id="minimap-container">
             <canvas id="minimap-canvas"></canvas>
         </div>
-        <div id="message-box">
-            <span id="message-text">Game Over!</span>
-            <button id="restart-button" type="button">Restart Game</button>
+
+        <div id="start-overlay" class="overlay-modal" style="display: flex;">
+            <h1>SPACE PARANOIDS</h1>
+            <p>Neutralize all 6 patrolling Recognizers in the Grid.<br>Damaged Recognizers shift crimson &rarr; orange &rarr; critical.</p>
+            <p class="overlay-stats">W/S or &uarr;/&darr; Drive &bull; A/D or &larr;/&rarr; Turn &bull; Q/E Aim &bull; SPACE Fire</p>
+            <button id="start-button" class="action-btn" type="button">Launch Tank (Space / Enter)</button>
         </div>
+
+        <div id="pause-overlay" class="overlay-modal">
+            <h2>SYSTEM PAUSED</h2>
+            <p>Press P or click below to resume combat.</p>
+            <button id="resume-button" class="action-btn" type="button">Resume (P)</button>
+        </div>
+
+        <div id="message-box" class="overlay-modal">
+            <span id="message-text">Game Over!</span>
+            <div id="message-stats" class="overlay-stats"></div>
+            <button id="restart-button" class="action-btn" type="button">Restart Game (Enter)</button>
+        </div>
+
         <div id="controls-info">
-            W/S or ↑/↓: Move | A/D or ←/→: Turn | Q/E: Turret Elev. | SPACE: Fire
+            W/S or &uarr;/&darr;: Move | A/D or &larr;/&rarr;: Turn | Q/E: Elev. | SPACE: Fire | P: Pause | M: Mute
         </div>
         <div id="player-hit-flash-overlay" class="player-hit-flash"></div>
     </div>
@@ -169,10 +246,43 @@
             MAZE_LAYOUT,
             createInitialState,
             resetGame,
+            startGame,
+            togglePause,
+            setPaused,
             stepGame,
             getCameraBasis,
             getCameraPosition
         } from './spaceparanoids-engine.js';
+
+        const RECORDS_STORAGE_KEY = 'spaceparanoids_records_v1';
+
+        function loadRecords() {
+            try {
+                const raw = localStorage.getItem(RECORDS_STORAGE_KEY);
+                if (!raw) return { bestScore: 0, bestTimeSec: null };
+                const parsed = JSON.parse(raw);
+                return {
+                    bestScore: Number.isFinite(parsed.bestScore) ? Math.max(0, Math.floor(parsed.bestScore)) : 0,
+                    bestTimeSec: Number.isFinite(parsed.bestTimeSec) && parsed.bestTimeSec > 0 ? parsed.bestTimeSec : null
+                };
+            } catch {
+                return { bestScore: 0, bestTimeSec: null };
+            }
+        }
+
+        function saveRecords(rec) {
+            try {
+                localStorage.setItem(RECORDS_STORAGE_KEY, JSON.stringify(rec));
+            } catch {}
+        }
+
+        function formatTime(sec) {
+            if (!Number.isFinite(sec) || sec < 0) return '--:--';
+            const total = Math.floor(sec);
+            const mins = Math.floor(total / 60);
+            const secs = total % 60;
+            return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }
 
         // --- DOM References ---
         const gameContainer = document.getElementById('game-container');
@@ -181,11 +291,21 @@
         const minimapCanvas = document.getElementById('minimap-canvas');
         const minimapCtx = minimapCanvas.getContext('2d');
 
+        const scoreDisplay = document.getElementById('score-value');
+        const bestScoreDisplay = document.getElementById('best-score-value');
+        const timeDisplay = document.getElementById('time-value');
+        const bestTimeDisplay = document.getElementById('best-time-value');
         const turretElevationDisplay = document.getElementById('turret-elevation-value');
         const enemiesLeftDisplay = document.getElementById('enemies-left-value');
         const playerHealthDisplay = document.getElementById('player-health-value');
+        const startOverlay = document.getElementById('start-overlay');
+        const startButton = document.getElementById('start-button');
+        const pauseOverlay = document.getElementById('pause-overlay');
+        const resumeButton = document.getElementById('resume-button');
+        const pauseBtn = document.getElementById('pause-btn');
         const messageBox = document.getElementById('message-box');
         const messageText = document.getElementById('message-text');
+        const messageStats = document.getElementById('message-stats');
         const restartButton = document.getElementById('restart-button');
         const playerHitFlashOverlay = document.getElementById('player-hit-flash-overlay');
         const reticle = document.getElementById('reticle');
@@ -206,70 +326,122 @@
                     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
                 } catch {}
             }
-            beep(type, f1, f2, dur, vol) {
+            beep(type, f1, f2, dur, vol, delay = 0) {
                 if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
-                const t0 = this.ctx.currentTime;
-                const osc = this.ctx.createOscillator();
-                const g = this.ctx.createGain();
-                osc.type = type;
-                osc.frequency.setValueAtTime(f1, t0);
-                if (f2 !== f1) osc.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t0 + dur);
-                g.gain.setValueAtTime(vol, t0);
-                g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
-                osc.connect(g);
-                g.connect(this.ctx.destination);
-                osc.start(t0);
-                osc.stop(t0 + dur + 0.01);
+                try {
+                    const t0 = this.ctx.currentTime + delay;
+                    const osc = this.ctx.createOscillator();
+                    const g = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(f1, t0);
+                    if (f2 !== f1) osc.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t0 + dur);
+                    g.gain.setValueAtTime(vol, t0);
+                    g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+                    osc.connect(g);
+                    g.connect(this.ctx.destination);
+                    osc.start(t0);
+                    osc.stop(t0 + dur + 0.01);
+                } catch {}
             }
             noise(dur, vol, cutoff = 800) {
                 if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
-                const sr = this.ctx.sampleRate;
-                const buf = this.ctx.createBuffer(1, Math.max(1, Math.floor(sr * dur)), sr);
-                const ch = buf.getChannelData(0);
-                for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
-                const src = this.ctx.createBufferSource();
-                src.buffer = buf;
-                const flt = this.ctx.createBiquadFilter();
-                flt.type = 'lowpass';
-                flt.frequency.value = cutoff;
-                const g = this.ctx.createGain();
-                const t0 = this.ctx.currentTime;
-                g.gain.setValueAtTime(vol, t0);
-                g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
-                src.connect(flt);
-                flt.connect(g);
-                g.connect(this.ctx.destination);
-                src.start(t0);
-                src.stop(t0 + dur + 0.01);
+                try {
+                    const sr = this.ctx.sampleRate;
+                    const buf = this.ctx.createBuffer(1, Math.max(1, Math.floor(sr * dur)), sr);
+                    const ch = buf.getChannelData(0);
+                    for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+                    const src = this.ctx.createBufferSource();
+                    src.buffer = buf;
+                    const flt = this.ctx.createBiquadFilter();
+                    flt.type = 'lowpass';
+                    flt.frequency.value = cutoff;
+                    const g = this.ctx.createGain();
+                    const t0 = this.ctx.currentTime;
+                    g.gain.setValueAtTime(vol, t0);
+                    g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+                    src.connect(flt);
+                    flt.connect(g);
+                    g.connect(this.ctx.destination);
+                    src.start(t0);
+                    src.stop(t0 + dur + 0.01);
+                } catch {}
             }
             play(ev) {
-                switch (ev) {
-                    case 'player_fire': this.beep('sawtooth', 520, 140, 0.12, 0.1); break;
-                    case 'enemy_fire': this.beep('square', 280, 180, 0.14, 0.06); break;
-                    case 'wall_hit': this.beep('triangle', 920, 320, 0.06, 0.05); break;
-                    case 'enemy_hit': this.beep('sawtooth', 760, 260, 0.1, 0.1); break;
-                    case 'enemy_destroyed':
-                        this.noise(0.45, 0.22, 650);
-                        this.beep('sawtooth', 180, 35, 0.4, 0.12);
-                        break;
-                    case 'player_hit':
-                        this.noise(0.18, 0.2, 500);
-                        this.beep('square', 110, 55, 0.16, 0.14);
-                        break;
-                    case 'win':
-                        this.beep('triangle', 440, 880, 0.35, 0.12);
-                        break;
-                    case 'game_over':
-                        this.beep('sawtooth', 220, 55, 0.5, 0.15);
-                        break;
-                }
+                try {
+                    switch (ev) {
+                        case 'start':
+                            this.beep('triangle', 330, 660, 0.12, 0.09, 0);
+                            this.beep('triangle', 660, 880, 0.14, 0.09, 0.1);
+                            break;
+                        case 'pause':
+                            this.beep('square', 440, 330, 0.08, 0.06);
+                            break;
+                        case 'player_fire': this.beep('sawtooth', 520, 140, 0.12, 0.1); break;
+                        case 'enemy_fire': this.beep('square', 280, 180, 0.14, 0.06); break;
+                        case 'wall_hit': this.beep('triangle', 920, 320, 0.06, 0.05); break;
+                        case 'enemy_hit': this.beep('sawtooth', 760, 260, 0.1, 0.1); break;
+                        case 'enemy_destroyed':
+                            this.noise(0.45, 0.22, 650);
+                            this.beep('sawtooth', 180, 35, 0.4, 0.12);
+                            break;
+                        case 'player_hit':
+                            this.noise(0.18, 0.2, 500);
+                            this.beep('square', 110, 55, 0.16, 0.14);
+                            break;
+                        case 'win':
+                            this.beep('triangle', 440, 660, 0.16, 0.12, 0);
+                            this.beep('triangle', 660, 880, 0.26, 0.12, 0.15);
+                            break;
+                        case 'game_over':
+                            this.beep('sawtooth', 220, 55, 0.5, 0.15);
+                            break;
+                    }
+                } catch {}
             }
         }
 
         const audio = new VectorAudio();
-        const state = createInitialState(MAZE_LAYOUT);
+        const records = loadRecords();
+        const state = createInitialState(MAZE_LAYOUT, { initialPhase: 'ready' });
         const keys = {};
         let fireQueued = false;
+
+        function clearKeys() {
+            for (const k of Object.keys(keys)) keys[k] = false;
+            fireQueued = false;
+        }
+
+        function toggleAudio() {
+            audio.enabled = !audio.enabled;
+            audioBtn.textContent = `Audio: ${audio.enabled ? 'ON' : 'OFF'}`;
+            if (audio.enabled) audio.unlock();
+        }
+
+        function handleStart() {
+            audio.unlock();
+            if (startGame(state)) {
+                clearKeys();
+                audio.play('start');
+                syncHUD(performance.now());
+            }
+        }
+
+        function handleTogglePause() {
+            if (state.phase !== 'playing' && state.phase !== 'paused') return;
+            audio.unlock();
+            clearKeys();
+            togglePause(state);
+            audio.play('pause');
+            syncHUD(performance.now());
+        }
+
+        function handleRestart() {
+            audio.unlock();
+            clearKeys();
+            resetGame(state, MAZE_LAYOUT, { initialPhase: 'playing' });
+            audio.play('start');
+            syncHUD(performance.now());
+        }
 
         // --- Precomputed Static Wireframe Edges ---
         const BOX_EDGE_INDICES = [
@@ -384,6 +556,27 @@
             return `${r}, ${g}, ${b}`;
         }
 
+        function getRecognizerVisualStyle(enemy, now) {
+            // Brief white-cyan hit flash immediately on taking damage
+            if (now - enemy.lastHitTime < CONFIG.ENEMY_HIT_FLASH_MS) {
+                return { rgb: '255, 255, 255', lineWidth: 3.1, alpha: 1.0, minimapColor: '#ffffff' };
+            }
+            if (enemy.health >= 3) {
+                // 3 HP: Neon crimson
+                return { rgb: '255, 36, 56', lineWidth: 2.2, alpha: 1.0, minimapColor: '#ff2438' };
+            }
+            if (enemy.health === 2) {
+                // 2 HP: Bright orange
+                return { rgb: '255, 148, 24', lineWidth: 2.4, alpha: 1.0, minimapColor: '#ff9418' };
+            }
+            // 1 HP: Critical flickering magenta / yellow
+            const flashMagenta = Math.floor(now / 90) % 2 === 0;
+            const pulseAlpha = 0.82 + 0.18 * Math.abs(Math.sin(now * 0.02));
+            return flashMagenta
+                ? { rgb: '255, 40, 220', lineWidth: 2.6, alpha: pulseAlpha, minimapColor: '#ff28dc' }
+                : { rgb: '255, 235, 30', lineWidth: 2.6, alpha: pulseAlpha, minimapColor: '#ffeb1e' };
+        }
+
         function renderScene(now) {
             const w = canvas.width;
             const h = canvas.height;
@@ -407,9 +600,10 @@
                 drawSegment3D(a, b, camPos, basis, focal, halfW, halfH, '32, 96, 255', 1.8, 1.0);
             }
 
-            // 3. Red Recognizer enemies
+            // 3. Recognizer enemies with HP-based damage feedback + hit flash
             for (const enemy of state.enemies) {
                 if (!enemy.isAlive) continue;
+                const style = getRecognizerVisualStyle(enemy, now);
                 const c = Math.cos(enemy.yaw);
                 const s = Math.sin(enemy.yaw);
                 for (const [la, lb] of RECOGNIZER_LOCAL_EDGES) {
@@ -423,7 +617,7 @@
                         y: enemy.y + lb.y,
                         z: enemy.z - lb.x * s + lb.z * c
                     };
-                    drawSegment3D(wa, wb, camPos, basis, focal, halfW, halfH, '255, 36, 36', 2.2, 1.0);
+                    drawSegment3D(wa, wb, camPos, basis, focal, halfW, halfH, style.rgb, style.lineWidth, style.alpha);
                 }
             }
 
@@ -432,7 +626,6 @@
                 const spd = Math.hypot(p.vx, p.vy, p.vz) || 1;
                 const fz = { x: p.vx / spd, y: p.vy / spd, z: p.vz / spd };
                 const upRef = Math.abs(fz.y) > 0.95 ? { x: 1, y: 0, z: 0 } : { x: 0, y: 1, z: 0 };
-                // right = upRef x fz
                 let rx = upRef.y * fz.z - upRef.z * fz.y;
                 let ry = upRef.z * fz.x - upRef.x * fz.z;
                 let rz = upRef.x * fz.y - upRef.y * fz.x;
@@ -493,7 +686,7 @@
             }
         }
 
-        function drawMinimap() {
+        function drawMinimap(now) {
             const w = minimapCanvas.width;
             const h = minimapCanvas.height;
             const numRows = state.layout.length;
@@ -531,19 +724,39 @@
             minimapCtx.arc(px, pz, Math.max(2.5, cellW / 3), 0, Math.PI * 2);
             minimapCtx.fill();
 
-            // Alive enemies
-            minimapCtx.fillStyle = '#ff2222';
+            // Alive enemies (colored by damage state)
             for (const enemy of state.enemies) {
                 if (!enemy.isAlive) continue;
+                const style = getRecognizerVisualStyle(enemy, now);
+                minimapCtx.fillStyle = style.minimapColor;
                 const ex = (enemy.x / CONFIG.CELL_SIZE + numCols / 2) * cellW;
                 const ez = (enemy.z / CONFIG.CELL_SIZE + numRows / 2) * cellH;
                 minimapCtx.beginPath();
-                minimapCtx.arc(ex, ez, Math.max(2.2, cellW / 4), 0, Math.PI * 2);
+                minimapCtx.arc(ex, ez, Math.max(2.3, cellW / 4), 0, Math.PI * 2);
                 minimapCtx.fill();
             }
         }
 
+        function updateRecordsIfNeeded(justWon) {
+            let changed = false;
+            if (state.score > records.bestScore) {
+                records.bestScore = state.score;
+                changed = true;
+            }
+            if (justWon && state.elapsedSec > 0) {
+                if (records.bestTimeSec === null || state.elapsedSec < records.bestTimeSec) {
+                    records.bestTimeSec = Number(state.elapsedSec.toFixed(2));
+                    changed = true;
+                }
+            }
+            if (changed) saveRecords(records);
+        }
+
         function syncHUD(now) {
+            scoreDisplay.textContent = String(state.score);
+            bestScoreDisplay.textContent = String(Math.max(records.bestScore, state.score));
+            timeDisplay.textContent = formatTime(state.elapsedSec);
+            bestTimeDisplay.textContent = formatTime(records.bestTimeSec);
             turretElevationDisplay.textContent = state.player.turretElevation.toFixed(0);
             enemiesLeftDisplay.textContent = String(state.enemiesLeft);
             playerHealthDisplay.textContent = Math.max(0, state.player.health).toFixed(0);
@@ -551,18 +764,26 @@
 
             playerHitFlashOverlay.style.display = now - state.lastHitFlashAt < 110 ? 'block' : 'none';
 
+            startOverlay.style.display = state.phase === 'ready' ? 'flex' : 'none';
+            pauseOverlay.style.display = state.phase === 'paused' ? 'flex' : 'none';
+            pauseBtn.textContent = state.phase === 'paused' ? 'Resume (P)' : 'Pause (P)';
+
             if (state.phase === 'won') {
                 messageText.textContent = 'All Recognizers Neutralized! YOU WIN!';
+                messageStats.textContent = `Score: ${state.score} | Time: ${formatTime(state.elapsedSec)} | Best: ${records.bestScore}`;
                 messageBox.style.color = '#00ff00';
                 messageBox.style.borderColor = '#00ff00';
+                messageBox.style.boxShadow = '0 0 24px rgba(0, 255, 0, 0.35)';
                 restartButton.style.borderColor = '#00ff00';
                 restartButton.style.boxShadow = '0 0 10px #00ff00';
                 messageBox.style.display = 'flex';
                 restartButton.style.display = 'block';
             } else if (state.phase === 'game_over') {
                 messageText.textContent = 'Tank Integrity Critical! GAME OVER';
+                messageStats.textContent = `Score: ${state.score} | Time: ${formatTime(state.elapsedSec)} | Best: ${records.bestScore}`;
                 messageBox.style.color = '#ff0000';
                 messageBox.style.borderColor = '#ff0000';
+                messageBox.style.boxShadow = '0 0 24px rgba(255, 0, 0, 0.35)';
                 restartButton.style.borderColor = '#ff0000';
                 restartButton.style.boxShadow = '0 0 10px #ff0000';
                 messageBox.style.display = 'flex';
@@ -574,11 +795,11 @@
         }
 
         // --- Events ---
-        audioBtn.addEventListener('click', () => {
-            audio.enabled = !audio.enabled;
-            audioBtn.textContent = `Audio: ${audio.enabled ? 'ON' : 'OFF'}`;
-            if (audio.enabled) audio.unlock();
-        });
+        audioBtn.addEventListener('click', toggleAudio);
+        pauseBtn.addEventListener('click', handleTogglePause);
+        startButton.addEventListener('click', handleStart);
+        resumeButton.addEventListener('click', handleTogglePause);
+        restartButton.addEventListener('click', handleRestart);
 
         document.addEventListener('keydown', (e) => {
             audio.unlock();
@@ -586,13 +807,34 @@
             if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
                 e.preventDefault();
             }
+
+            if (k === 'm' && !e.repeat) {
+                toggleAudio();
+                return;
+            }
+
+            if (state.phase === 'ready') {
+                if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
+                    handleStart();
+                }
+                return;
+            }
+
+            if (k === 'p' && !e.repeat && (state.phase === 'playing' || state.phase === 'paused')) {
+                handleTogglePause();
+                return;
+            }
+
+            if ((state.phase === 'won' || state.phase === 'game_over') && e.code === 'Enter' && !e.repeat) {
+                handleRestart();
+                return;
+            }
+
+            if (state.phase !== 'playing') return;
+
             keys[k] = true;
             if (e.code === 'Space' && !e.repeat) {
                 fireQueued = true;
-            }
-            if (e.code === 'Enter' && state.phase !== 'playing' && !e.repeat) {
-                resetGame(state, MAZE_LAYOUT);
-                syncHUD(performance.now());
             }
         });
 
@@ -600,10 +842,9 @@
             keys[e.key.toLowerCase()] = false;
         });
 
-        restartButton.addEventListener('click', () => {
-            audio.unlock();
-            resetGame(state, MAZE_LAYOUT);
-            syncHUD(performance.now());
+        window.addEventListener('blur', clearKeys);
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) clearKeys();
         });
 
         window.addEventListener('resize', resizeCanvases);
@@ -614,30 +855,43 @@
             const dt = lastTime ? Math.min(0.1, (now - lastTime) / 1000) : 1 / 60;
             lastTime = now;
 
-            const input = {
-                forward: Boolean(keys['w'] || keys['arrowup']),
-                backward: Boolean(keys['s'] || keys['arrowdown']),
-                turnLeft: Boolean(keys['a'] || keys['arrowleft']),
-                turnRight: Boolean(keys['d'] || keys['arrowright']),
-                elevUp: Boolean(keys['q']),
-                elevDown: Boolean(keys['e']),
-                fire: fireQueued
-            };
-            fireQueued = false;
+            if (state.phase === 'playing') {
+                const input = {
+                    forward: Boolean(keys['w'] || keys['arrowup']),
+                    backward: Boolean(keys['s'] || keys['arrowdown']),
+                    turnLeft: Boolean(keys['a'] || keys['arrowleft']),
+                    turnRight: Boolean(keys['d'] || keys['arrowright']),
+                    elevUp: Boolean(keys['q']),
+                    elevDown: Boolean(keys['e']),
+                    fire: fireQueued
+                };
+                fireQueued = false;
 
-            const events = stepGame(state, input, dt, now);
-            for (const ev of events) audio.play(ev);
+                const events = stepGame(state, input, dt, now);
+                let wonNow = false;
+                for (const ev of events) {
+                    audio.play(ev);
+                    if (ev === 'win') wonNow = true;
+                }
+                updateRecordsIfNeeded(wonNow);
+            } else {
+                fireQueued = false;
+            }
 
             syncHUD(now);
             renderScene(now);
-            drawMinimap();
+            drawMinimap(now);
 
             requestAnimationFrame(animate);
         }
 
         window.__SPACE_PARANOIDS__ = {
             getState: () => state,
-            restart: () => { resetGame(state, MAZE_LAYOUT); syncHUD(performance.now()); }
+            start: handleStart,
+            togglePause: handleTogglePause,
+            setPaused: (paused) => { setPaused(state, paused); clearKeys(); syncHUD(performance.now()); },
+            restart: handleRestart,
+            getAudioEnabled: () => audio.enabled
         };
 
         resizeCanvases();

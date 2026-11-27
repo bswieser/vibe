@@ -6,6 +6,7 @@ import {
     shortestAngleDiff,
     determineTurnDirection,
     windCardinalFromRadians,
+    toroidalDelta,
     BroadsidesEngine,
     Projectile
 } from '../broadsides-engine.js';
@@ -69,9 +70,9 @@ describe('BroadsidesEngine sailing physics & safety', () => {
         assert.ok(Number.isFinite(engine.playerShip.y), 'Y must stay finite at 0 sail health');
     });
 
-    it('adjusts and clamps player sail settings between 0 and 5', () => {
+    it('adjusts and clamps player sail settings between 0 and 5 (defaulting to 1)', () => {
         const engine = new BroadsidesEngine({ seed: 1 });
-        assert.equal(engine.playerShip.currentSailSetting, 0);
+        assert.equal(engine.playerShip.currentSailSetting, 1);
         engine.adjustPlayerSail(-2);
         assert.equal(engine.playerShip.currentSailSetting, 0);
         engine.adjustPlayerSail(3);
@@ -154,12 +155,106 @@ describe('BroadsidesEngine combat, collisions & AI', () => {
         engine.aiShip.hullHealth = 100;
 
         engine.step(16.67);
-        assert.equal(engine.stats.aiShots, 6, 'AI should fire broadside across North 0/2PI seam');
+        assert.equal(engine.stats.aiShots, 3, 'AI should fire aligned starboard broadside across North 0/2PI seam');
+        assert.ok(engine.aiShip.starboardReloadTimer > 0, 'Starboard battery should enter reload');
+        assert.equal(engine.aiShip.portReloadTimer, 0, 'Unfired port battery should remain loaded');
 
         // Critically damaged AI within flee range should go full sail (5)
         engine.aiShip.hullHealth = 20;
         engine.step(16.67);
         assert.equal(engine.aiShip.currentSailSetting, 5);
+    });
+
+    it('tracks independent port and starboard reload timers cleanly', () => {
+        const engine = new BroadsidesEngine({ seed: 55 });
+
+        // Fire port only -> 3 projectiles, starboard still ready!
+        assert.equal(engine.firePlayerBroadside('port'), true);
+        assert.equal(engine.projectiles.length, 3);
+        assert.ok(engine.playerShip.portReloadTimer > 0);
+        assert.equal(engine.playerShip.starboardReloadTimer, 0);
+        assert.equal(engine.firePlayerBroadside('port'), false, 'Port should be reloading');
+
+        // Starboard can still fire immediately
+        assert.equal(engine.firePlayerBroadside('starboard'), true);
+        assert.equal(engine.projectiles.length, 6);
+        assert.ok(engine.playerShip.starboardReloadTimer > 0);
+
+        // Wait half reload, ensure still locked; wait full reload -> both ready again
+        engine.step(1500, { clamp: false });
+        assert.equal(engine.firePlayerBroadside('port'), false);
+        assert.equal(engine.firePlayerBroadside('starboard'), false);
+
+        engine.step(1600, { clamp: false });
+        assert.equal(engine.playerShip.portReloadTimer, 0);
+        assert.equal(engine.playerShip.starboardReloadTimer, 0);
+        // Backwards-compatible ship.fire() with no args defaults to 'both' (6 projectiles)
+        const bothVolley = engine.playerShip.fire();
+        assert.equal(bothVolley.length, 6);
+    });
+
+    it('uses toroidal shortest delta for AI targeting and wraps projectiles cleanly within lifeFrames', () => {
+        const d = toroidalDelta(770, 300, 30, 300, 800, 600);
+        assert.equal(d.dx, 60, 'Shortest horizontal wrap delta from 770 to 30 on width 800 is +60');
+        assert.equal(d.dy, 0);
+
+        const engine = new BroadsidesEngine({ seed: 88 });
+        // Place player near West edge (x=30) and AI near East edge (x=770), 60px apart across seam
+        // Facing North (0), AI starboard broadside (+PI/2) points East across the wrapped seam right at player!
+        engine.playerShip.x = 30;
+        engine.playerShip.y = 300;
+        engine.aiShip.x = 770;
+        engine.aiShip.y = 300;
+        engine.aiShip.angle = 0;
+
+        engine.step(16.67);
+        assert.equal(engine.stats.aiShots, 3, 'AI should target and fire across wrapped ocean edge');
+
+        // Projectile wraps across right boundary and expires after lifeFrames
+        const p = new Projectile({
+            x: 798,
+            y: 300,
+            angle: Math.PI / 2, // East
+            speed: 6,
+            owner: 'player',
+            damage: 10,
+            sailDamage: 15,
+            lifeFrames: 10
+        });
+        p.update(1, 800, 600);
+        assert.ok(p.x >= 0 && p.x < 10, `Projectile should wrap cleanly past x=800, got ${p.x}`);
+        for (let i = 0; i < 10; i++) p.update(1, 800, 600);
+        assert.ok(p.lifeFrames <= 0, 'Wrapped projectile must still expire by lifeFrames');
+    });
+
+    it('grants dismasted ships emergency jury-rig mobility and eventual jury-rig sail patch', () => {
+        const engine = new BroadsidesEngine({ seed: 33, windDirection: 0, windSpeed: 5 });
+        const ship = engine.playerShip;
+        ship.sailHealth = 0;
+        ship.currentSailSetting = 5;
+        ship.angle = 0;
+        ship.speed = 0;
+
+        const maxSpd = ship.calculateEffectiveMaxSpeed(engine.wind);
+        assert.ok(maxSpd > 0, `Dismasted ship with sails raised must retain jury-rig speed, got ${maxSpd}`);
+        assert.ok(Math.abs(maxSpd - 2.5 * 0.12) < 1e-6, `Expected 0.12x jury-rig speed, got ${maxSpd}`);
+
+        const startY = ship.y;
+        for (let i = 0; i < 20; i++) engine.step(16.67);
+        assert.ok(ship.y < startY, 'Dismasted ship must still make forward headway under jury-rig');
+
+        // Advancing past juryRigRepairMs restores emergency canvas so battles cannot soft-lock
+        engine.step(engine.config.juryRigRepairMs, { clamp: false });
+        assert.ok(ship.sailHealth >= engine.config.juryRigRestoredSailHealth, 'Jury-rig repair should restore emergency sails');
+    });
+
+    it('scales AI reload time by difficulty (easy / normal / admiral)', () => {
+        const easy = new BroadsidesEngine({ seed: 1, difficulty: 'easy' });
+        const normal = new BroadsidesEngine({ seed: 1, difficulty: 'normal' });
+        const admiral = new BroadsidesEngine({ seed: 1, difficulty: 'admiral' });
+
+        assert.ok(easy.aiShip.cannons.reloadTimeMs > normal.aiShip.cannons.reloadTimeMs);
+        assert.ok(admiral.aiShip.cannons.reloadTimeMs < normal.aiShip.cannons.reloadTimeMs);
     });
 
     it('produces deterministic trajectories under identical seeds', () => {

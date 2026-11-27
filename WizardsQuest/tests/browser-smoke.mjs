@@ -83,9 +83,75 @@ await runBrowserSmoke('/WizardsQuest/index.html', async ({ cdp }) => {
         6000
     );
 
-    // 4. Verify Victory modal renders cleanly on 3rd treasure recovery
+    // 4. Verify Batch Transfer selector, Save/Load round-trip, and Mute toggle (M)
+    const uxCheck = await cdp.eval(`(() => {
+        const eng = window.__WQ_ENGINE__;
+        const ui = window.__WQ_UI__;
+        if (eng.phase === 8 && eng.currentPlayerIdx === 0) {
+            eng.players[0].menAvailable = 0;
+            eng.setOwner('1,1', 0, 6);
+            eng.setOwner('1,2', 0, 1);
+            ui.renderAll();
+        }
+        const hasTransferMax = Boolean(document.getElementById('btn-transfer-max'));
+        if (hasTransferMax) {
+            document.getElementById('btn-transfer-max').click();
+            document.getElementById('poly-1,1').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            document.getElementById('poly-1,2').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        }
+        const afterBatch = { src: eng.territoryState['1,1'].count, dst: eng.territoryState['1,2'].count };
+
+        // Test Save & Load
+        document.getElementById('btn-save-game').click();
+        const savedRaw = localStorage.getItem('wizardsquest_save_v1');
+        eng.turnCount = 99;
+        document.getElementById('btn-load-game').click();
+        const restoredTurn = eng.turnCount;
+
+        // Test Mute toggle via 'M' key
+        const muteBefore = window.__WQ_SFX__.muted;
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true }));
+        const muteAfter = window.__WQ_SFX__.muted;
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true }));
+
+        return { hasTransferMax, afterBatch, hasSaved: Boolean(savedRaw), restoredTurn, muteBefore, muteAfter };
+    })()`);
+
+    assert.equal(uxCheck.hasTransferMax, true, 'Expected batch transfer Max button');
+    assert.equal(uxCheck.afterBatch.src, 1, 'Batch Max transfer should leave 1 unit behind');
+    assert.equal(uxCheck.afterBatch.dst, 6, 'Batch Max transfer should move 5 units to destination');
+    assert.equal(uxCheck.hasSaved, true, 'Save button should persist wizardsquest_save_v1');
+    assert.ok(uxCheck.restoredTurn < 99, 'Load button should restore saved turnCount');
+    assert.equal(uxCheck.muteBefore, false, 'SFX should start unmuted');
+    assert.equal(uxCheck.muteAfter, true, 'Pressing M should toggle SFX mute');
+
+    // 5. Verify Hotseat privacy handoff triggers during SETUP_TREASURE for 2 Human players
+    const privacyCheck = await cdp.eval(`(() => {
+        const ui = window.__WQ_UI__;
+        const eng = window.__WQ_ENGINE__;
+        eng.startGame([
+            { name: 'Alice', type: 'human', color: '#3498db' },
+            { name: 'Bob', type: 'human', color: '#e74c3c' }
+        ]);
+        // Fast-forward up to SETUP_TREASURE
+        while (eng.phase < 3) eng.performAutoSetupStep();
+        ui.renderAll();
+        const visibleBeforeReady = !document.getElementById('privacy-overlay').classList.contains('hidden');
+        const msg = document.getElementById('privacy-message').textContent;
+        document.getElementById('btn-privacy-ready').click();
+        const hiddenAfterReady = document.getElementById('privacy-overlay').classList.contains('hidden');
+        return { visibleBeforeReady, msg, hiddenAfterReady };
+    })()`);
+
+    assert.equal(privacyCheck.visibleBeforeReady, true, 'Hotseat privacy modal should appear during SETUP_TREASURE');
+    assert.ok(privacyCheck.msg.includes('Pass to Alice'), 'Privacy modal should name the active human player');
+    assert.equal(privacyCheck.hiddenAfterReady, true, 'Clicking Ready should dismiss privacy modal');
+
+    // 6. Verify Victory modal renders cleanly on 3rd treasure recovery
     const winCheck = await cdp.eval(`(() => {
         const eng = window.__WQ_ENGINE__;
+        eng.autoFinishSetup();
+        eng.runAllAutoPhases();
         eng.players[0].treasuresFound = 3;
         eng.checkWinCondition();
         window.__WQ_UI__.renderAll();

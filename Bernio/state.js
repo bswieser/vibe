@@ -46,6 +46,7 @@ export let redoStack = [];
 
 export let initialGroupGlobalBBox = null;
 export let initialGroupTransformMatrix = null;
+export let singleDragInitialMatrix = null;
 
 export function setCurrentToolState(tool) { currentTool = tool; }
 export function setSelectedElementsState(elements) { selectedElements = elements; }
@@ -77,6 +78,7 @@ export function setInspectorStartHeight(val) { inspectorStartHeight = val; }
 export function setCurrentZoom(zoom) { currentZoom = zoom; }
 export function setInitialGroupGlobalBBox(bbox) { initialGroupGlobalBBox = bbox; }
 export function setInitialGroupTransformMatrix(matrix) { initialGroupTransformMatrix = matrix; }
+export function setSingleDragInitialMatrix(matrix) { singleDragInitialMatrix = matrix; }
 
 export function setNextStyle(style, value) {
     const key = STYLE_KEY_MAP[style] || style;

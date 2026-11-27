@@ -120,9 +120,28 @@ export function getDueDateStatus(dateString, dateSettings = DEFAULT_DATE_SETTING
 }
 
 /**
- * Returns a fresh deep copy of the starter projects.
+ * Formats a local Date as YYYY-MM-DD, optionally shifted by offsetDays.
+ * @param {number} [offsetDays]
+ * @param {Date} [referenceDate]
+ * @returns {string}
  */
-export function createDefaultProjects() {
+export function getRelativeDateISO(offsetDays = 0, referenceDate = new Date()) {
+    const dt = new Date(
+        referenceDate.getFullYear(),
+        referenceDate.getMonth(),
+        referenceDate.getDate() + Math.trunc(offsetDays)
+    );
+    const yyyy = String(dt.getFullYear()).padStart(4, '0');
+    const mm = String(dt.getMonth() + 1).padStart(2, '0');
+    const dd = String(dt.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+}
+
+/**
+ * Returns a fresh deep copy of the starter projects.
+ * @param {Date} [referenceDate]
+ */
+export function createDefaultProjects(referenceDate = new Date()) {
     return [
         {
             id: 'proj-1',
@@ -134,7 +153,7 @@ export function createDefaultProjects() {
                     id: 'lane-1',
                     title: 'Backlog',
                     cards: [
-                        { id: 'card-1', title: 'User authentication', description: 'Implement JWT based auth.', dueDate: '2026-05-15' },
+                        { id: 'card-1', title: 'User authentication', description: 'Implement JWT based auth.', dueDate: getRelativeDateISO(5, referenceDate) },
                         { id: 'card-2', title: 'Payment Gateway', description: 'Stripe integration for subscriptions.', dueDate: '' }
                     ]
                 },
@@ -157,8 +176,8 @@ export function createDefaultProjects() {
     ];
 }
 
-export function createInitialState() {
-    const projects = createDefaultProjects();
+export function createInitialState(referenceDate = new Date()) {
+    const projects = createDefaultProjects(referenceDate);
     return {
         projects,
         currentProjectId: projects[0].id
@@ -222,6 +241,40 @@ export function serializeState(state) {
         projects: state.projects,
         currentProjectId: state.currentProjectId
     });
+}
+
+/**
+ * Produces a formatted JSON backup string suitable for file download.
+ */
+export function exportBackupJson(state) {
+    return JSON.stringify({
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        currentProjectId: state.currentProjectId,
+        projects: state.projects
+    }, null, 2);
+}
+
+/**
+ * Validates and normalizes an imported JSON backup string.
+ * Rejects malformed JSON or payloads missing a non-empty projects array.
+ * @param {string} jsonString
+ * @returns {{ ok: true, state: object } | { ok: false, error: string }}
+ */
+export function parseBackupJson(jsonString) {
+    if (typeof jsonString !== 'string' || !jsonString.trim()) {
+        return { ok: false, error: 'Backup file is empty.' };
+    }
+    let parsed;
+    try {
+        parsed = JSON.parse(jsonString);
+    } catch {
+        return { ok: false, error: 'Invalid JSON syntax in backup file.' };
+    }
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.projects) || parsed.projects.length === 0) {
+        return { ok: false, error: 'Backup JSON must contain a non-empty "projects" array.' };
+    }
+    return { ok: true, state: normalizeState(parsed) };
 }
 
 export function deserializeState(jsonString) {
@@ -345,6 +398,44 @@ export function deleteLane(state, laneId) {
         if (nextLanes.length === proj.lanes.length) return proj;
         return { ...proj, lanes: nextLanes };
     });
+}
+
+/**
+ * Reorders a lane within the current project to targetIndex (clamped to valid bounds).
+ */
+export function reorderLane(state, laneId, targetIndex) {
+    if (!Number.isFinite(targetIndex)) return state;
+    return mapCurrentProject(state, proj => {
+        const fromIdx = proj.lanes.findIndex(l => l.id === laneId);
+        if (fromIdx === -1) return proj;
+        const toIdx = Math.max(0, Math.min(proj.lanes.length - 1, Math.trunc(targetIndex)));
+        if (toIdx === fromIdx) return proj;
+        const lanes = [...proj.lanes];
+        const [moved] = lanes.splice(fromIdx, 1);
+        lanes.splice(toIdx, 0, moved);
+        return { ...proj, lanes };
+    });
+}
+
+/**
+ * Evaluates whether a card matches the active search query and due-soon/overdue filter.
+ */
+export function cardMatchesFilter(card, filter = {}, dateSettings = DEFAULT_DATE_SETTINGS, referenceDate = new Date()) {
+    const query = typeof filter?.query === 'string' ? filter.query.trim().toLowerCase() : '';
+    if (query) {
+        const title = (card?.title || '').toLowerCase();
+        const desc = (card?.description || '').toLowerCase();
+        if (!title.includes(query) && !desc.includes(query)) {
+            return false;
+        }
+    }
+    if (filter?.dueSoonOnly) {
+        const { status } = getDueDateStatus(card?.dueDate, dateSettings, referenceDate);
+        if (status !== 'danger' && status !== 'warning') {
+            return false;
+        }
+    }
+    return true;
 }
 
 export function addCard(state, laneId, title, options = {}) {

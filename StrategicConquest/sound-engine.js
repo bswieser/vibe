@@ -393,10 +393,14 @@ export class SoundEngine {
         });
     }
 
-    playGameOver(isVictory) {
+    playGameOver(result) {
         if (!this.unlock()) return;
         const t0 = this.ctx.currentTime;
-        const notes = isVictory ? [523.25, 659.25, 783.99, 1046.5] : [392.0, 349.23, 311.13, 261.63];
+        const notes = result === 'draw'
+            ? [440.0, 392.0, 440.0]
+            : result
+                ? [523.25, 659.25, 783.99, 1046.5]
+                : [392.0, 349.23, 311.13, 261.63];
         notes.forEach((freq, idx) => {
             const osc = this.ctx.createOscillator();
             osc.type = 'triangle';

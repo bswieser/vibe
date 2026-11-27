@@ -59,8 +59,39 @@
             border: 1px solid rgba(255, 255, 255, 0.25);
         }
 
-        #top-controls button:hover {
+        #top-controls button:hover:not(:disabled) {
             background: rgba(255, 255, 255, 0.2);
+        }
+
+        #top-controls button.muted-btn {
+            background: rgba(192, 57, 43, 0.45);
+            border-color: rgba(255, 118, 117, 0.55);
+        }
+
+        .transfer-bar {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            margin-top: 6px;
+        }
+
+        .transfer-bar-label {
+            font-size: 0.78rem;
+            color: #bdc3c7;
+            white-space: nowrap;
+        }
+
+        .transfer-bar button {
+            margin-top: 0;
+            padding: 4px 6px;
+            font-size: 0.76rem;
+        }
+
+        .transfer-hint {
+            font-size: 0.72rem;
+            color: #95a5a6;
+            margin-top: 3px;
+            text-align: center;
         }
 
         #game-layout {
@@ -447,6 +478,16 @@
         <div id="setup-error"></div>
         <button id="btn-start-game" class="action-btn">Start Classic Setup</button>
         <button id="btn-quick-start" class="secondary-btn">Quick Start (Auto-Setup to Turn 1)</button>
+        <button id="btn-resume-save" class="secondary-btn" style="display:none;">Resume Saved Game</button>
+    </div>
+</div>
+
+<!-- HOTSEAT PRIVACY HANDOFF MODAL -->
+<div id="privacy-overlay" class="modal-overlay hidden" style="background: rgba(10, 16, 24, 0.97);">
+    <div class="modal-box">
+        <h2 style="color:#f1c40f; margin-top:0;">Secret Treasure Placement</h2>
+        <p id="privacy-message" style="font-size:1rem; line-height:1.45; margin-bottom:18px;"></p>
+        <button id="btn-privacy-ready" class="action-btn">Ready to Place Secret Treasures</button>
     </div>
 </div>
 
@@ -463,6 +504,9 @@
     <span id="phase-label">Phase: Player Setup</span>
     <div id="top-controls">
         <span id="turn-badge" style="font-size:0.85rem; opacity:0.9;">Turn 1</span>
+        <button id="btn-save-game" type="button" title="Save game to browser storage">Save</button>
+        <button id="btn-load-game" type="button" title="Load saved game from browser storage">Load</button>
+        <button id="btn-mute-sfx" type="button" title="Toggle Sound Effects (M)">SFX: On</button>
         <button id="btn-new-game" type="button">New Game</button>
     </div>
 </div>
@@ -545,12 +589,171 @@ import {
 } from './wizardsquest-engine.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const SAVE_STORAGE_KEY = 'wizardsquest_save_v1';
 const PLAYER_DEFAULTS = [
     { name: 'Blue Wizard', color: '#3498db', defaultType: 'human' },
     { name: 'Red Warlord', color: '#e74c3c', defaultType: 'ai' },
     { name: 'Green Ranger', color: '#2ecc71', defaultType: 'none' },
     { name: 'Yellow King', color: '#f1c40f', defaultType: 'none' }
 ];
+
+const SFX = {
+    ctx: null,
+    muted: false,
+
+    ensureContext() {
+        if (this.muted) return null;
+        try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return null;
+            if (!this.ctx) this.ctx = new AudioCtx();
+            if (this.ctx.state === 'suspended') {
+                this.ctx.resume().catch(() => {});
+            }
+            return this.ctx;
+        } catch {
+            return null;
+        }
+    },
+
+    toggleMute() {
+        this.muted = !this.muted;
+        return this.muted;
+    },
+
+    playTone(freq, startOffset, duration, { type = 'sine', gain = 0.1, endFreq = null } = {}) {
+        try {
+            const ctx = this.ensureContext();
+            if (!ctx) return;
+            const now = ctx.currentTime + startOffset;
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, now);
+            if (endFreq !== null) {
+                osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+            }
+            g.gain.setValueAtTime(0.0001, now);
+            g.gain.linearRampToValueAtTime(gain, now + Math.min(0.02, duration * 0.25));
+            g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+            osc.connect(g);
+            g.connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + duration + 0.02);
+        } catch {
+            // Audio unavailable or blocked
+        }
+    },
+
+    playNoise(startOffset, duration, { gain = 0.08, filterFreq = 1200, filterType = 'bandpass' } = {}) {
+        try {
+            const ctx = this.ensureContext();
+            if (!ctx) return;
+            const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * duration));
+            const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < sampleCount; i++) {
+                data[i] = Math.random() * 2 - 1;
+            }
+            const src = ctx.createBufferSource();
+            src.buffer = buffer;
+            const filter = ctx.createBiquadFilter();
+            filter.type = filterType;
+            filter.frequency.value = filterFreq;
+            const g = ctx.createGain();
+            const now = ctx.currentTime + startOffset;
+            g.gain.setValueAtTime(gain, now);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+            src.connect(filter);
+            filter.connect(g);
+            g.connect(ctx.destination);
+            src.start(now);
+            src.stop(now + duration + 0.02);
+        } catch {
+            // Audio unavailable or blocked
+        }
+    },
+
+    playClick() {
+        this.playTone(520, 0, 0.06, { type: 'triangle', gain: 0.05, endFreq: 380 });
+    },
+
+    playBattle() {
+        try {
+            // Dice rattle + metallic blade clash
+            this.playNoise(0, 0.07, { gain: 0.07, filterFreq: 1800, filterType: 'bandpass' });
+            this.playTone(320, 0.02, 0.09, { type: 'sawtooth', gain: 0.07, endFreq: 140 });
+            this.playNoise(0.07, 0.11, { gain: 0.09, filterFreq: 2400, filterType: 'highpass' });
+            this.playTone(680, 0.07, 0.12, { type: 'triangle', gain: 0.07, endFreq: 240 });
+        } catch {}
+    },
+
+    playCapture() {
+        try {
+            const notes = [523.25, 659.25, 783.99];
+            notes.forEach((n, idx) => {
+                this.playTone(n, idx * 0.08, 0.18, { type: 'triangle', gain: 0.09 });
+            });
+        } catch {}
+    },
+
+    playOrcRaid() {
+        try {
+            // War drum double thump
+            this.playTone(115, 0, 0.18, { type: 'sine', gain: 0.16, endFreq: 42 });
+            this.playNoise(0, 0.06, { gain: 0.05, filterFreq: 320, filterType: 'lowpass' });
+            this.playTone(98, 0.16, 0.22, { type: 'sine', gain: 0.14, endFreq: 38 });
+        } catch {}
+    },
+
+    playDragonRoar() {
+        try {
+            // Low growling sweep + fiery breath
+            this.playTone(240, 0, 0.42, { type: 'sawtooth', gain: 0.09, endFreq: 58 });
+            this.playTone(170, 0.04, 0.38, { type: 'triangle', gain: 0.08, endFreq: 46 });
+            this.playNoise(0.02, 0.36, { gain: 0.08, filterFreq: 680, filterType: 'lowpass' });
+        } catch {}
+    },
+
+    playWizardChime() {
+        try {
+            const notes = [659.25, 987.77, 1318.5, 1661.22];
+            notes.forEach((n, idx) => {
+                this.playTone(n, idx * 0.06, 0.28, { type: 'sine', gain: 0.07 });
+            });
+        } catch {}
+    },
+
+    playTreasure() {
+        try {
+            const sparkle = [783.99, 987.77, 1174.66, 1567.98, 1975.53];
+            sparkle.forEach((n, idx) => {
+                this.playTone(n, idx * 0.055, 0.26, { type: 'sine', gain: 0.085 });
+                this.playTone(n * 1.5, idx * 0.055 + 0.02, 0.14, { type: 'triangle', gain: 0.03 });
+            });
+        } catch {}
+    },
+
+    playVictory() {
+        try {
+            const melody = [523.25, 659.25, 783.99, 1046.5];
+            melody.forEach((n, idx) => {
+                this.playTone(n, idx * 0.11, idx === 3 ? 0.5 : 0.2, { type: 'triangle', gain: 0.11 });
+            });
+            this.playTone(523.25, 0.33, 0.5, { type: 'sine', gain: 0.07 });
+            this.playTone(783.99, 0.33, 0.5, { type: 'sine', gain: 0.07 });
+        } catch {}
+    },
+
+    playDefeat() {
+        try {
+            const notes = [293.66, 261.63, 233.08, 196.0];
+            notes.forEach((n, idx) => {
+                this.playTone(n, idx * 0.14, idx === 3 ? 0.55 : 0.22, { type: 'sawtooth', gain: 0.075 });
+            });
+        } catch {}
+    }
+};
 
 const UI = {
     engine: new WizardsQuestEngine(),
@@ -560,11 +763,17 @@ const UI = {
     hoveredId: null,
     timerId: null,
     autoStepDelayMs: 320,
+    transferMode: '1', // '1' | 'half' | 'max'
+    lastTreasureHiderId: null,
+    privacyPendingForPlayerId: null,
+    saveFeedbackTimer: null,
 
     init() {
         this.buildSetupModal();
         this.bindStaticControls();
         this.renderMapBase();
+        this.updateSaveControls();
+        this.updateMuteButton();
         this.renderAll();
     },
 
@@ -572,6 +781,111 @@ const UI = {
         if (this.timerId !== null) {
             clearTimeout(this.timerId);
             this.timerId = null;
+        }
+    },
+
+    isHotseatGame() {
+        return this.engine.players.filter(pl => pl.type === 'human').length >= 2;
+    },
+
+    hasSavedGame() {
+        try {
+            return Boolean(window.localStorage.getItem(SAVE_STORAGE_KEY));
+        } catch {
+            return false;
+        }
+    },
+
+    updateSaveControls() {
+        const hasSave = this.hasSavedGame();
+        const saveBtn = document.getElementById('btn-save-game');
+        const loadBtn = document.getElementById('btn-load-game');
+        const resumeBtn = document.getElementById('btn-resume-save');
+        if (saveBtn) saveBtn.disabled = this.engine.phase === PHASE.SETUP_PLAYERS;
+        if (loadBtn) loadBtn.disabled = !hasSave;
+        if (resumeBtn) resumeBtn.style.display = hasSave ? 'block' : 'none';
+    },
+
+    updateMuteButton() {
+        const btn = document.getElementById('btn-mute-sfx');
+        if (!btn) return;
+        btn.textContent = SFX.muted ? 'SFX: Off' : 'SFX: On';
+        btn.classList.toggle('muted-btn', SFX.muted);
+    },
+
+    saveGame() {
+        if (this.engine.phase === PHASE.SETUP_PLAYERS) return false;
+        try {
+            const payload = JSON.stringify(this.engine.serializeState());
+            window.localStorage.setItem(SAVE_STORAGE_KEY, payload);
+            this.engine.log('Game saved to browser storage.', 'setup');
+            const saveBtn = document.getElementById('btn-save-game');
+            if (saveBtn) {
+                saveBtn.textContent = 'Saved!';
+                if (this.saveFeedbackTimer) clearTimeout(this.saveFeedbackTimer);
+                this.saveFeedbackTimer = setTimeout(() => {
+                    saveBtn.textContent = 'Save';
+                    this.saveFeedbackTimer = null;
+                }, 1200);
+            }
+            SFX.playClick();
+            this.updateSaveControls();
+            this.renderLog();
+            return true;
+        } catch {
+            this.engine.log('Unable to save game (storage unavailable).');
+            this.renderLog();
+            return false;
+        }
+    },
+
+    loadGame() {
+        try {
+            const raw = window.localStorage.getItem(SAVE_STORAGE_KEY);
+            if (!raw) return false;
+            const res = this.engine.loadState(raw);
+            if (!res.ok) {
+                this.engine.log(`Failed to load saved game: ${res.error}`);
+                this.renderLog();
+                return false;
+            }
+            this.clearPendingTimer();
+            this.lastTreasureHiderId = null;
+            this.privacyPendingForPlayerId = null;
+            document.getElementById('modal-overlay').classList.add('hidden');
+            document.getElementById('privacy-overlay').classList.add('hidden');
+            document.getElementById('gameover-overlay').classList.add('hidden');
+            this.engine.log('Saved game loaded.', 'setup');
+            SFX.playWizardChime();
+            this.renderAll();
+            this.scheduleAutoTurnIfNeeded();
+            return true;
+        } catch {
+            return false;
+        }
+    },
+
+    syncPrivacyOverlay() {
+        const overlay = document.getElementById('privacy-overlay');
+        if (!overlay) return;
+        const eng = this.engine;
+        if (eng.phase !== PHASE.SETUP_TREASURE || !this.isHotseatGame()) {
+            this.lastTreasureHiderId = null;
+            this.privacyPendingForPlayerId = null;
+            overlay.classList.add('hidden');
+            return;
+        }
+        const hider = eng.getCurrentPlayer();
+        if (hider && hider.type === 'human' && hider.treasuresToHide.length > 0 && this.lastTreasureHiderId !== hider.id) {
+            this.privacyPendingForPlayerId = hider.id;
+            document.getElementById('privacy-message').textContent =
+                `Pass to ${hider.name} — Click Ready to Place Secret Treasures`;
+            document.getElementById('btn-privacy-ready').textContent =
+                `Ready — ${hider.name}`;
+            overlay.classList.remove('hidden');
+        } else {
+            this.privacyPendingForPlayerId = null;
+            overlay.classList.add('hidden');
         }
     },
 
@@ -599,8 +913,32 @@ const UI = {
     bindStaticControls() {
         document.getElementById('btn-start-game').addEventListener('click', () => this.startFromModal(false));
         document.getElementById('btn-quick-start').addEventListener('click', () => this.startFromModal(true));
+        document.getElementById('btn-resume-save').addEventListener('click', () => this.loadGame());
+        document.getElementById('btn-save-game').addEventListener('click', () => this.saveGame());
+        document.getElementById('btn-load-game').addEventListener('click', () => this.loadGame());
+        document.getElementById('btn-mute-sfx').addEventListener('click', () => {
+            SFX.toggleMute();
+            this.updateMuteButton();
+        });
+        document.getElementById('btn-privacy-ready').addEventListener('click', () => {
+            this.lastTreasureHiderId = this.privacyPendingForPlayerId;
+            this.privacyPendingForPlayerId = null;
+            document.getElementById('privacy-overlay').classList.add('hidden');
+            SFX.playClick();
+            this.renderAll();
+        });
         document.getElementById('btn-new-game').addEventListener('click', () => this.openSetupModal());
         document.getElementById('btn-play-again').addEventListener('click', () => this.openSetupModal());
+
+        document.addEventListener('keydown', (e) => {
+            const tag = e.target && e.target.tagName;
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+            if (e.ctrlKey || e.metaKey || e.altKey) return;
+            if (e.key === 'm' || e.key === 'M') {
+                SFX.toggleMute();
+                this.updateMuteButton();
+            }
+        });
 
         document.getElementById('input-img-opacity').addEventListener('input', e => {
             document.getElementById('map-image').style.opacity = e.target.value;
@@ -638,13 +976,19 @@ const UI = {
 
     openSetupModal() {
         this.clearPendingTimer();
+        this.lastTreasureHiderId = null;
+        this.privacyPendingForPlayerId = null;
+        document.getElementById('privacy-overlay').classList.add('hidden');
         document.getElementById('gameover-overlay').classList.add('hidden');
         document.getElementById('modal-overlay').classList.remove('hidden');
         document.getElementById('setup-error').textContent = '';
+        this.updateSaveControls();
     },
 
     startFromModal(quickSetup = false) {
         this.clearPendingTimer();
+        this.lastTreasureHiderId = null;
+        this.privacyPendingForPlayerId = null;
         const configs = PLAYER_DEFAULTS.map((def, i) => ({
             name: document.getElementById(`p-name-${i}`).value,
             type: document.getElementById(`p-type-${i}`).value,
@@ -657,12 +1001,14 @@ const UI = {
         }
         document.getElementById('setup-error').textContent = '';
         document.getElementById('modal-overlay').classList.add('hidden');
+        document.getElementById('privacy-overlay').classList.add('hidden');
         document.getElementById('gameover-overlay').classList.add('hidden');
 
         if (quickSetup) {
             this.engine.autoFinishSetup();
             this.engine.runAllAutoPhases();
         }
+        SFX.playClick();
         this.renderAll();
         this.scheduleAutoTurnIfNeeded();
     },
@@ -720,7 +1066,7 @@ const UI = {
                 p.setAttribute('fill', region.color);
                 p.id = `poly-${terr.id}`;
                 p.dataset.id = terr.id;
-                p.addEventListener('click', () => this.onTerritoryClick(terr.id));
+                p.addEventListener('click', (e) => this.onTerritoryClick(terr.id, e));
                 p.addEventListener('mouseenter', () => {
                     this.hoveredId = terr.id;
                     this.renderSelectionInfo();
@@ -733,7 +1079,7 @@ const UI = {
             p.setAttribute('class', 'territory castle');
             p.id = `poly-${castle.id}`;
             p.dataset.id = castle.id;
-            p.addEventListener('click', () => this.onTerritoryClick(castle.id));
+            p.addEventListener('click', (e) => this.onTerritoryClick(castle.id, e));
             p.addEventListener('mouseenter', () => {
                 this.hoveredId = castle.id;
                 this.renderSelectionInfo();
@@ -750,7 +1096,8 @@ const UI = {
         container.appendChild(svg);
     },
 
-    onTerritoryClick(id) {
+    onTerritoryClick(id, event = null) {
+        if (this.privacyPendingForPlayerId !== null) return;
         const actor = this.engine.getCurrentPlayer();
         if (this.engine.phase === PHASE.ORC_PHASE || this.engine.phase === PHASE.DRAGON_PHASE || this.engine.phase === PHASE.WIZARD_PHASE) {
             this.engine.inspectedId = id;
@@ -762,7 +1109,27 @@ const UI = {
             this.renderSelectionInfo();
             return;
         }
-        this.engine.handleTerritoryClick(id);
+        const prevPhase = this.engine.phase;
+        const transferAmount = (event && event.shiftKey) ? 'max' : this.transferMode;
+        const res = this.engine.handleTerritoryClick(id, { transferAmount });
+        if (res && res.ok) {
+            if (res.action === 'battle') {
+                SFX.playBattle();
+                if (res.battle && res.battle.captured) SFX.playCapture();
+                if (res.battle && res.battle.recoveredTreasures > 0) SFX.playTreasure();
+            } else if (res.action === 'capture_empty') {
+                SFX.playCapture();
+                if (res.recoveredTreasures > 0) SFX.playTreasure();
+            } else if (res.action === 'place_hero' || res.action === 'place_sorcerer') {
+                SFX.playWizardChime();
+            } else if (res.action !== 'inspect') {
+                SFX.playClick();
+            }
+        }
+        if (prevPhase !== PHASE.GAME_OVER && this.engine.phase === PHASE.GAME_OVER) {
+            if (this.engine.winner && this.engine.winner.player) SFX.playVictory();
+            else SFX.playDefeat();
+        }
         this.renderAll();
         this.scheduleAutoTurnIfNeeded();
     },
@@ -776,7 +1143,15 @@ const UI = {
         if (phase === PHASE.ORC_PHASE || phase === PHASE.DRAGON_PHASE || phase === PHASE.WIZARD_PHASE) {
             this.timerId = setTimeout(() => {
                 this.timerId = null;
-                this.engine.stepAutoPhase();
+                const prevPhase = this.engine.phase;
+                const ran = this.engine.stepAutoPhase();
+                if (ran === PHASE.ORC_PHASE) SFX.playOrcRaid();
+                else if (ran === PHASE.DRAGON_PHASE) SFX.playDragonRoar();
+                else if (ran === PHASE.WIZARD_PHASE) SFX.playWizardChime();
+                if (prevPhase !== PHASE.GAME_OVER && this.engine.phase === PHASE.GAME_OVER) {
+                    if (this.engine.winner && this.engine.winner.player) SFX.playVictory();
+                    else SFX.playDefeat();
+                }
                 this.renderAll();
                 this.scheduleAutoTurnIfNeeded();
             }, this.autoStepDelayMs);
@@ -788,7 +1163,21 @@ const UI = {
         if (actor && actor.type === 'ai') {
             this.timerId = setTimeout(() => {
                 this.timerId = null;
+                const prevPhase = this.engine.phase;
+                const prevBattle = this.engine.lastBattle;
+                const prevTreasures = actor.treasuresFound;
                 this.engine.runAIStep();
+                if (this.engine.lastBattle && this.engine.lastBattle !== prevBattle) {
+                    SFX.playBattle();
+                    if (this.engine.lastBattle.captured) SFX.playCapture();
+                }
+                if (actor.treasuresFound > prevTreasures) {
+                    SFX.playTreasure();
+                }
+                if (prevPhase !== PHASE.GAME_OVER && this.engine.phase === PHASE.GAME_OVER) {
+                    if (this.engine.winner && this.engine.winner.player) SFX.playVictory();
+                    else SFX.playDefeat();
+                }
                 this.renderAll();
                 this.scheduleAutoTurnIfNeeded();
             }, Math.max(80, Math.floor(this.autoStepDelayMs * 0.55)));
@@ -1037,8 +1426,12 @@ const UI = {
                     ? `Selected ${eng.selectedSource}: click a highlighted adjacent territory to move or attack.`
                     : 'Select one of your territories with 2+ men to move/attack, or End Turn.';
             }
-        } else if (eng.phase === PHASE.GAME_OVER && eng.winner) {
-            txtEl.textContent = `${eng.winner.player.name} wins! ${eng.winner.reason}`;
+        } else if (eng.phase === PHASE.GAME_OVER) {
+            if (eng.winner && eng.winner.player) {
+                txtEl.textContent = `${eng.winner.player.name} wins! ${eng.winner.reason}`;
+            } else {
+                txtEl.textContent = 'All kingdoms have fallen to the Orcs and Dragon!';
+            }
         } else {
             txtEl.textContent = 'Resolving world phase...';
         }
@@ -1051,8 +1444,11 @@ const UI = {
             btn.textContent = 'Auto-Complete Setup → Turn 1';
             btn.addEventListener('click', () => {
                 this.clearPendingTimer();
+                this.lastTreasureHiderId = null;
+                this.privacyPendingForPlayerId = null;
                 this.engine.autoFinishSetup();
                 this.engine.runAllAutoPhases();
+                SFX.playClick();
                 this.renderAll();
                 this.scheduleAutoTurnIfNeeded();
             });
@@ -1072,6 +1468,7 @@ const UI = {
                 if (eng.placementMode === 'hero') heroBtn.classList.add('active-mode');
                 heroBtn.addEventListener('click', () => {
                     this.engine.setPlacementMode('hero');
+                    SFX.playClick();
                     this.renderAll();
                 });
 
@@ -1082,6 +1479,7 @@ const UI = {
                 if (eng.placementMode === 'sorcerer') sorcBtn.classList.add('active-mode');
                 sorcBtn.addEventListener('click', () => {
                     this.engine.setPlacementMode('sorcerer');
+                    SFX.playClick();
                     this.renderAll();
                 });
 
@@ -1089,12 +1487,45 @@ const UI = {
                 row.appendChild(sorcBtn);
                 btnWrap.appendChild(row);
             } else {
+                const transferBar = document.createElement('div');
+                transferBar.className = 'transfer-bar';
+                const lbl = document.createElement('span');
+                lbl.className = 'transfer-bar-label';
+                lbl.textContent = 'Transfer:';
+                transferBar.appendChild(lbl);
+
+                const modes = [
+                    { key: '1', label: '1', id: 'btn-transfer-1' },
+                    { key: 'half', label: 'Half', id: 'btn-transfer-half' },
+                    { key: 'max', label: 'Max', id: 'btn-transfer-max' }
+                ];
+                for (const m of modes) {
+                    const mBtn = document.createElement('button');
+                    mBtn.type = 'button';
+                    mBtn.id = m.id;
+                    mBtn.className = 'secondary-btn' + (this.transferMode === m.key ? ' active-mode' : '');
+                    mBtn.textContent = m.label;
+                    mBtn.addEventListener('click', () => {
+                        this.transferMode = m.key;
+                        SFX.playClick();
+                        this.renderHUD();
+                    });
+                    transferBar.appendChild(mBtn);
+                }
+                btnWrap.appendChild(transferBar);
+
+                const hint = document.createElement('div');
+                hint.className = 'transfer-hint';
+                hint.textContent = 'Tip: Shift+Click moves Max (leaves 1 behind)';
+                btnWrap.appendChild(hint);
+
                 const endBtn = document.createElement('button');
                 endBtn.id = 'btn-end-turn';
                 endBtn.className = 'action-btn';
                 endBtn.textContent = 'End Turn';
                 endBtn.addEventListener('click', () => {
                     this.engine.endPlayerTurn();
+                    SFX.playClick();
                     this.renderAll();
                     this.scheduleAutoTurnIfNeeded();
                 });
@@ -1104,13 +1535,21 @@ const UI = {
 
         // Game Over Modal
         const goOverlay = document.getElementById('gameover-overlay');
-        if (eng.phase === PHASE.GAME_OVER && eng.winner) {
-            document.getElementById('gameover-title').textContent = `${eng.winner.player.name} Wins!`;
-            document.getElementById('gameover-reason').textContent = eng.winner.reason;
+        if (eng.phase === PHASE.GAME_OVER) {
+            if (eng.winner && eng.winner.player) {
+                document.getElementById('gameover-title').textContent = `${eng.winner.player.name} Wins!`;
+                document.getElementById('gameover-reason').textContent = eng.winner.reason;
+            } else {
+                document.getElementById('gameover-title').textContent = 'Realm Fallen!';
+                document.getElementById('gameover-reason').textContent = 'All kingdoms have fallen to the Orcs and Dragon!';
+            }
             goOverlay.classList.remove('hidden');
         } else {
             goOverlay.classList.add('hidden');
         }
+
+        this.syncPrivacyOverlay();
+        this.updateSaveControls();
     },
 
     renderSelectionInfo() {
@@ -1170,6 +1609,7 @@ const UI = {
 
 window.__WQ_ENGINE__ = UI.engine;
 window.__WQ_UI__ = UI;
+window.__WQ_SFX__ = SFX;
 document.addEventListener('DOMContentLoaded', () => UI.init());
 </script>
 </body>

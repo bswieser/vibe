@@ -11,16 +11,21 @@ import {
     addLane,
     updateLaneTitle,
     deleteLane,
+    reorderLane,
     addCard,
     updateCard,
     deleteCard,
     moveCard,
     findCard,
+    cardMatchesFilter,
     parseLocalDate,
+    getRelativeDateISO,
     formatDate,
     getDueDateStatus,
     serializeState,
     deserializeState,
+    exportBackupJson,
+    parseBackupJson,
     KanbanStore
 } from '../kanban-engine.js';
 
@@ -183,5 +188,82 @@ describe('Kanban Engine - Due Dates & Persistence', () => {
         const reloaded = new KanbanStore(mockStorage, STORAGE_KEY);
         assert.equal(findCard(reloaded.state, 'card-p1')?.card.title, 'Persisted card');
         assert.equal(typeof serializeState(reloaded.state), 'string');
+    });
+
+    it('reorders lanes immutably with bounds clamping and ignores unknown lane IDs', () => {
+        const s0 = createInitialState();
+        assert.deepEqual(getCurrentProject(s0).lanes.map(l => l.id), ['lane-1', 'lane-2', 'lane-3']);
+
+        const s1 = reorderLane(s0, 'lane-1', 2);
+        assert.deepEqual(getCurrentProject(s1).lanes.map(l => l.id), ['lane-2', 'lane-3', 'lane-1']);
+        // Original state unchanged
+        assert.deepEqual(getCurrentProject(s0).lanes.map(l => l.id), ['lane-1', 'lane-2', 'lane-3']);
+
+        // Clamps out-of-range indices
+        const s2 = reorderLane(s1, 'lane-1', -5);
+        assert.deepEqual(getCurrentProject(s2).lanes.map(l => l.id), ['lane-1', 'lane-2', 'lane-3']);
+
+        const s3 = reorderLane(s2, 'lane-1', 99);
+        assert.deepEqual(getCurrentProject(s3).lanes.map(l => l.id), ['lane-2', 'lane-3', 'lane-1']);
+
+        // No-op when moving to current index or missing lane
+        assert.strictEqual(reorderLane(s3, 'lane-2', 0), s3);
+        assert.strictEqual(reorderLane(s3, 'lane-missing', 1), s3);
+    });
+
+    it('assigns a dynamic future relative due date (+5 days) to the starter card', () => {
+        const ref = new Date(2027, 2, 10); // March 10, 2027
+        assert.equal(getRelativeDateISO(5, ref), '2027-03-15');
+        assert.equal(getRelativeDateISO(-2, ref), '2027-03-08');
+
+        const state = createInitialState(ref);
+        const starterCard = getCurrentProject(state).lanes[0].cards[0];
+        assert.equal(starterCard.dueDate, '2027-03-15');
+        const status = getDueDateStatus(starterCard.dueDate, getCurrentProject(state).dateSettings, ref);
+        assert.equal(status.diffDays, 5);
+        assert.equal(status.status, 'warning');
+    });
+
+    it('exports and validates/normalizes imported JSON backups safely', () => {
+        let state = createInitialState();
+        state = createProject(state, { id: 'proj-2', title: 'Mobile App' });
+        state = addCard(state, getCurrentProject(state).lanes[0].id, 'Offline sync', { id: 'card-sync' });
+
+        const exported = exportBackupJson(state);
+        const parsed = parseBackupJson(exported);
+        assert.equal(parsed.ok, true);
+        assert.equal(parsed.state.projects.length, 2);
+        assert.equal(parsed.state.currentProjectId, 'proj-2');
+        assert.equal(findCard(parsed.state, 'card-sync')?.card.title, 'Offline sync');
+
+        // Normalizes partial/messy backup structures
+        const partial = parseBackupJson(JSON.stringify({
+            currentProjectId: 'missing-id',
+            projects: [{ title: 'Recovered', lanes: [{ title: 'Tasks', cards: [{ title: 'Fix bug' }] }] }]
+        }));
+        assert.equal(partial.ok, true);
+        assert.equal(partial.state.projects[0].title, 'Recovered');
+        assert.equal(partial.state.currentProjectId, partial.state.projects[0].id);
+        assert.equal(partial.state.projects[0].lanes[0].cards[0].title, 'Fix bug');
+
+        // Rejects empty, malformed, or non-kanban JSON
+        assert.equal(parseBackupJson('').ok, false);
+        assert.equal(parseBackupJson('{bad').ok, false);
+        assert.equal(parseBackupJson(JSON.stringify({ projects: [] })).ok, false);
+        assert.equal(parseBackupJson(JSON.stringify({ hello: 'world' })).ok, false);
+    });
+
+    it('filters cards by search text and due-soon/overdue urgency', () => {
+        const ref = new Date(2027, 2, 10);
+        const settings = { warningThreshold: 7, dangerThreshold: 0 };
+        const overdueCard = { title: 'Auth API', description: 'Fix JWT token', dueDate: '2027-03-09' };
+        const soonCard = { title: 'UI Polish', description: 'Add badges', dueDate: '2027-03-14' };
+        const farCard = { title: 'Docs', description: 'Write guide', dueDate: '2027-05-01' };
+
+        assert.equal(cardMatchesFilter(overdueCard, { query: 'jwt' }, settings, ref), true);
+        assert.equal(cardMatchesFilter(soonCard, { query: 'jwt' }, settings, ref), false);
+        assert.equal(cardMatchesFilter(overdueCard, { dueSoonOnly: true }, settings, ref), true);
+        assert.equal(cardMatchesFilter(soonCard, { dueSoonOnly: true }, settings, ref), true);
+        assert.equal(cardMatchesFilter(farCard, { dueSoonOnly: true }, settings, ref), false);
     });
 });

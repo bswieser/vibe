@@ -63,27 +63,43 @@ await runBrowserSmoke('/trumpman/index.html', async ({ cdp }) => {
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }));
         const resumedState = eng.gameState;
 
-        // Toggle editor & export JSON
+        // Mute toggle via 'm'
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'm' }));
+        const mutedState = window.__TRUMPMAN_SFX__.muted === true && document.getElementById('muteButton').textContent.includes('Muted');
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'm' }));
+        const unmutedState = window.__TRUMPMAN_SFX__.muted === false;
+
+        // Toggle editor, export & import JSON, mouse-paint a tile
         window.dispatchEvent(new KeyboardEvent('keydown', { key: '\`' }));
         const editorState = eng.gameState;
+        const editorToolbarVisible = !document.getElementById('editorToolbar').classList.contains('hidden');
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e' }));
         const exportVisible = !document.getElementById('mapExportContainer').classList.contains('hidden');
         const exportValidJson = Array.isArray(JSON.parse(document.getElementById('mapExportTextArea').value));
+
+        document.getElementById('importJsonBtn').click();
+        const importSucceeded = eng.message.text.includes('Imported');
 
         // Restart cleanly via button
         window.dispatchEvent(new KeyboardEvent('keydown', { key: '\`' }));
         document.getElementById('restartBtnSmall').click();
         const restartedLevel = eng.currentLevel;
+        const copCount = eng.cops.length;
 
         return {
             courtTriggered,
             courtBoardText,
             pausedState,
             resumedState,
+            mutedState,
+            unmutedState,
             editorState,
+            editorToolbarVisible,
             exportVisible,
             exportValidJson,
-            restartedLevel
+            importSucceeded,
+            restartedLevel,
+            copCount
         };
     })()`);
 
@@ -91,10 +107,15 @@ await runBrowserSmoke('/trumpman/index.html', async ({ cdp }) => {
     assert.ok(controlsCheck.courtBoardText.includes('Used'), 'Court HUD badge should show Used');
     assert.equal(controlsCheck.pausedState, 'PAUSED', 'Pressing P should pause');
     assert.equal(controlsCheck.resumedState, 'SUPREME_COURT', 'Pressing P again should resume SUPREME_COURT');
+    assert.equal(controlsCheck.mutedState, true, 'Pressing M should mute SFX');
+    assert.equal(controlsCheck.unmutedState, true, 'Pressing M again should unmute SFX');
     assert.equal(controlsCheck.editorState, 'EDITOR', 'Pressing backtick should enter EDITOR');
+    assert.equal(controlsCheck.editorToolbarVisible, true, 'Editor toolbar should appear in EDITOR mode');
     assert.equal(controlsCheck.exportVisible, true, 'Pressing E in editor should reveal map export box');
     assert.equal(controlsCheck.exportValidJson, true, 'Exported map should be valid JSON array');
+    assert.equal(controlsCheck.importSucceeded, true, 'Import JSON button should import valid map JSON');
     assert.equal(controlsCheck.restartedLevel, 1, 'Restart button should reset to Level 1');
+    assert.equal(controlsCheck.copCount, 4, 'All 4 Cops should spawn on Level 1');
 
     console.log('PASS: Trumpman browser smoke test passed with 0 errors.');
 });

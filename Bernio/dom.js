@@ -8,10 +8,10 @@ export let svgCanvasContainer, svgCanvas, selectionRectElement, tempDrawShapeEle
     textToolBtn, rectToolBtn, circleToolBtn, ovalToolBtn, lineToolBtn,
     lineColorCtrl, fillColorCtrl, lineStyleCtrl, arrowStyleCtrl, groupElementsBtn,
     ungroupElementsBtn, joinToolBtn, unjoinToolBtn, bringForwardBtn, sendBackwardBtn,
-    undoBtn, redoBtn, alignLeftBtn, alignCenterHorizontalBtn, alignRightBtn,
+    undoBtn, redoBtn, duplicateBtn, copyBtn, pasteBtn, alignLeftBtn, alignCenterHorizontalBtn, alignRightBtn,
     alignTopBtn, alignMiddleVerticalBtn, alignBottomBtn, distributeHorizontalBtn,
-    distributeVerticalBtn, alignInCircleBtn, deleteBtn, applySvgChangesBtn, exportSVGBtn,
-    exportJSONBtn, importSVGFileBtn, importJSONFileBtn, diagramExamplesSelect,
+    distributeVerticalBtn, alignInCircleBtn, clearCanvasBtn, deleteBtn, applySvgChangesBtn, exportSVGBtn,
+    exportPNGBtn, exportJSONBtn, importSVGFileBtn, importJSONFileBtn, autosaveStatus, diagramExamplesSelect,
     confirmationModal, modalMessage, modalConfirmBtn, modalCancelBtn;
 
 function getElementOrLog(id, name) {
@@ -60,6 +60,9 @@ export function initDomElements() {
     sendBackwardBtn = getElementOrLog('sendBackward', 'Send Backward Button');
     undoBtn = getElementOrLog('undoAction', 'Undo Button');
     redoBtn = getElementOrLog('redoAction', 'Redo Button');
+    duplicateBtn = getElementOrLog('duplicateSelected', 'Duplicate Selected Button');
+    copyBtn = getElementOrLog('copySelected', 'Copy Selected Button');
+    pasteBtn = getElementOrLog('pasteClipboard', 'Paste Clipboard Button');
     alignLeftBtn = getElementOrLog('alignLeft', 'Align Left Button');
     alignCenterHorizontalBtn = getElementOrLog('alignCenterHorizontal', 'Align Center Horizontal Button');
     alignRightBtn = getElementOrLog('alignRight', 'Align Right Button');
@@ -69,12 +72,15 @@ export function initDomElements() {
     distributeHorizontalBtn = getElementOrLog('distributeHorizontal', 'Distribute Horizontal Button');
     distributeVerticalBtn = getElementOrLog('distributeVertical', 'Distribute Vertical Button');
     alignInCircleBtn = getElementOrLog('alignInCircle', 'Align in Circle Button');
+    clearCanvasBtn = getElementOrLog('clearCanvas', 'Clear Canvas Button');
     deleteBtn = getElementOrLog('deleteSelected', 'Delete Button');
     applySvgChangesBtn = getElementOrLog('applySvgChanges', 'Apply SVG Changes Button');
     exportSVGBtn = getElementOrLog('exportSVG', 'Export SVG Button');
+    exportPNGBtn = getElementOrLog('exportPNG', 'Export PNG Button');
     exportJSONBtn = getElementOrLog('exportJSON', 'Export JSON Button');
     importSVGFileBtn = getElementOrLog('importSVGFile', 'Import SVG File Button');
     importJSONFileBtn = getElementOrLog('importJSONFile', 'Import JSON File Button');
+    autosaveStatus = getElementOrLog('autosaveStatus', 'Autosave Status');
     diagramExamplesSelect = getElementOrLog('diagramExamples', 'Diagram Examples Select');
     confirmationModal = getElementOrLog('confirmationModal', 'Confirmation Modal');
     modalMessage = getElementOrLog('modalMessage', 'Modal Message Element');

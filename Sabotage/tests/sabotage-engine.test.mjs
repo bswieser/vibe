@@ -150,7 +150,7 @@ test('Bomb hitting ground triggers mushroom cloud and game over without double-r
     assert.equal(engine.gameOverAnimationFrames, framesAfterFirst - 10, 'Second bomb must not reset animation countdown');
 });
 
-test('Wave completes only after spawnQueue and active airborne threats clear, then advances wave', () => {
+test('Wave completes only after spawnQueue and active airborne threats clear, awarding completed wave * 10 bonus', () => {
     const engine = new SabotageEngine({ rng: fixedRng(0.5) });
     engine.spawnQueue = [];
     engine.helicopters = [];
@@ -165,22 +165,46 @@ test('Wave completes only after spawnQueue and active airborne threats clear, th
     for (let i = 0; i < WAVE_NOTICE_FRAMES; i++) engine.step();
     assert.equal(engine.waveNoticeActive, false);
     assert.equal(engine.wave, 2);
-    assert.equal(engine.score, 20, 'Wave 2 completion awards wave * 10 bonus');
+    assert.equal(engine.score, 10, 'Wave 1 completion must award +10 (completed wave * 10)');
     assert.ok(engine.spawnQueue.length > 0, 'Wave 2 spawns should be queued');
+
+    // Clear Wave 2 as well -> +20 bonus (total 30)
+    engine.spawnQueue = [];
+    engine.helicopters = [];
+    engine.planes = [];
+    engine.paratroopers = [];
+    engine.bombs = [];
+    engine.step();
+    assert.equal(engine.waveNoticeActive, true);
+    for (let i = 0; i < WAVE_NOTICE_FRAMES; i++) engine.step();
+    assert.equal(engine.wave, 3);
+    assert.equal(engine.score, 30, 'Wave 2 completion must award +20 (total 30)');
 });
 
-test('Shooting a landed paratrooper awards points and decrements landedCounts', () => {
+test('Landed paratroopers stay unshootable (classic Sabotage rule), while airborne troopers remain shootable', () => {
     const engine = new SabotageEngine({ rng: fixedRng(0.5) });
     engine.spawnQueue = [{ type: 'helicopter', framesLeft: 9999 }];
-    const pt = new Paratrooper(200, GROUND_SURFACE_Y - 15, fixedRng(0.5));
-    pt.drift = 0;
-    engine.paratroopers = [pt];
+    const landed = new Paratrooper(200, GROUND_SURFACE_Y - 15, fixedRng(0.5));
+    landed.drift = 0;
+    engine.paratroopers = [landed];
     engine.step();
+    assert.equal(landed.state, 'landed_running');
     assert.equal(engine.landedCounts.left, 1);
 
-    engine.bullets = [new Bullet(pt.x, pt.y + 7, -Math.PI / 2)];
+    // Bullet overlapping landed paratrooper must NOT kill them or decrement landedCounts
+    engine.bullets = [new Bullet(landed.x, landed.y + 7, -Math.PI / 2)];
     engine.step();
-    assert.equal(engine.landedCounts.left, 0);
+    assert.equal(landed.active, true, 'Landed paratrooper must stay alive');
+    assert.equal(engine.landedCounts.left, 1, 'landedCounts must not be decremented');
+    assert.equal(engine.score, 0, 'Shooting a landed paratrooper must award 0 points');
+
+    // Airborne paratrooper is still shootable for PARATROOPER_SCORE
+    const airborne = new Paratrooper(300, 200, fixedRng(0.5));
+    airborne.drift = 0;
+    engine.paratroopers.push(airborne);
+    engine.bullets = [new Bullet(300, 207, -Math.PI / 2)];
+    engine.step();
+    assert.equal(airborne.state, 'shot_dead');
     assert.equal(engine.score, PARATROOPER_SCORE);
 });
 

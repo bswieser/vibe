@@ -76,20 +76,61 @@ export function aabbOverlap(r1, r2) {
 }
 
 /**
+ * Computes subtle per-wave formation & aggression variety (Wave 1 preserves classic baseline).
+ */
+export function getWaveProfile(wave = 1) {
+    const w = Math.max(1, Math.floor(wave));
+    const tier = w - 1;
+    const formations = ['classic', 'staggered', 'chevron', 'wide_arc'];
+    const formation = formations[tier % formations.length];
+
+    return {
+        wave: w,
+        formation,
+        blockSpeed: getWaveBlockSpeed(w),
+        bobRange: Math.min(8, Number((CONFIG.EGG_BOB_RANGE + tier * 0.75).toFixed(3))),
+        bobSpeed: Math.min(0.45, Number((CONFIG.EGG_BOB_SPEED + tier * 0.03).toFixed(3))),
+        eggDropChance: Math.min(
+            0.0035,
+            Number((CONFIG.EGG_DROP_CHANCE * (1 + tier * 0.2)).toFixed(6))
+        ),
+        spiderDiveScale: Math.min(1.55, Number((1 + tier * 0.075).toFixed(4))),
+        spiderTurdDropChance: Math.min(
+            0.045,
+            Number((CONFIG.SPIDER_TURD_DROP_CHANCE * (1 + tier * 0.12)).toFixed(5))
+        )
+    };
+}
+
+/**
  * Generates a fresh wave of eggs relative to eggBlock origin.
  */
-export function createEggs(rng = Math.random) {
+export function createEggs(rng = Math.random, wave = 1) {
+    const profile = getWaveProfile(wave);
     const eggs = [];
     for (let i = 0; i < CONFIG.EGG_COUNT; i++) {
         const row = Math.floor(i / CONFIG.EGGS_PER_ROW);
         const col = i % CONFIG.EGGS_PER_ROW;
+
+        let relX = col * CONFIG.EGG_ROW_SPACING_X;
+        let relY = row * CONFIG.EGG_ROW_SPACING_Y;
+
+        if (profile.formation === 'staggered') {
+            relX += row % 2 === 1 ? 22 : 0;
+        } else if (profile.formation === 'chevron') {
+            relY += Math.abs(col - 2) * 7;
+        } else if (profile.formation === 'wide_arc') {
+            relX = col * (CONFIG.EGG_ROW_SPACING_X + 8);
+            relY += (2 - Math.abs(col - 2)) * 6;
+        }
+
         eggs.push({
             id: nextEntityId++,
-            x: col * CONFIG.EGG_ROW_SPACING_X,
-            y: row * CONFIG.EGG_ROW_SPACING_Y,
+            x: relX,
+            y: relY,
             width: CONFIG.EGG_WIDTH,
             height: CONFIG.EGG_HEIGHT,
-            bobOffset: rng() * CONFIG.EGG_BOB_RANGE * 2 - CONFIG.EGG_BOB_RANGE,
+            bobOffset: rng() * profile.bobRange * 2 - profile.bobRange,
             bobDirection: rng() < 0.5 ? 1 : -1
         });
     }
@@ -122,13 +163,15 @@ export function computeEggBlockBottomY(eggs, eggBlock) {
 }
 
 /**
- * Creates dive velocity components for a spider.
+ * Creates dive velocity components for a spider, scaled subtly by wave aggression.
  */
-export function createSpiderDiveVelocity(rng = Math.random) {
-    const dy = CONFIG.SPIDER_DIVE_BOMB_BASE_SPEED * (0.8 + rng() * 0.4);
+export function createSpiderDiveVelocity(rng = Math.random, wave = 1) {
+    const scale = getWaveProfile(wave).spiderDiveScale;
+    const dy = CONFIG.SPIDER_DIVE_BOMB_BASE_SPEED * (0.8 + rng() * 0.4) * scale;
     let dx =
         (rng() < 0.5 ? -1 : 1) *
-        (CONFIG.SPIDER_SPEED_MIN + rng() * (CONFIG.SPIDER_DIVE_BOMB_BASE_SPEED - CONFIG.SPIDER_SPEED_MIN));
+        (CONFIG.SPIDER_SPEED_MIN + rng() * (CONFIG.SPIDER_DIVE_BOMB_BASE_SPEED - CONFIG.SPIDER_SPEED_MIN)) *
+        scale;
     if (Math.abs(dx) > dy) {
         dx = Math.sign(dx) * dy * (0.6 + rng() * 0.3);
     }
@@ -148,13 +191,15 @@ export function getWaveBlockSpeed(wave) {
  */
 export function createInitialState(options = {}) {
     const rng = options.rng || Math.random;
-    const eggs = createEggs(rng);
+    const profile = getWaveProfile(1);
+    const eggs = createEggs(rng, 1);
     const eggBlock = {
         x: CONFIG.EGG_START_X,
         y: CONFIG.EGG_START_Y_OFFSET,
-        speed: getWaveBlockSpeed(1),
+        speed: profile.blockSpeed,
         direction: 1,
         dropDistance: CONFIG.EGG_BLOCK_DROP_DISTANCE,
+        formation: profile.formation,
         nextDropY: 0
     };
     eggBlock.nextDropY = computeEggBlockBottomY(eggs, eggBlock);
@@ -222,11 +267,13 @@ export function proceedToNextWave(state, rng = Math.random) {
     state.spiderTurds = [];
     state.spiders = [];
 
+    const profile = getWaveProfile(state.wave);
     state.eggBlock.x = CONFIG.EGG_START_X;
     state.eggBlock.y = CONFIG.EGG_START_Y_OFFSET;
     state.eggBlock.direction = 1;
-    state.eggBlock.speed = getWaveBlockSpeed(state.wave);
-    state.eggs = createEggs(rng);
+    state.eggBlock.speed = profile.blockSpeed;
+    state.eggBlock.formation = profile.formation;
+    state.eggs = createEggs(rng, state.wave);
     state.eggBlock.nextDropY = computeEggBlockBottomY(state.eggs, state.eggBlock);
     return true;
 }
@@ -325,6 +372,8 @@ export function stepGame(state, input = {}, now = 0, rng = Math.random) {
         }
     }
 
+    const waveProfile = getWaveProfile(state.wave);
+
     // 3. Egg block & egg update
     if (state.eggs.length > 0) {
         state.eggBlock.x += state.eggBlock.speed * state.eggBlock.direction;
@@ -363,12 +412,12 @@ export function stepGame(state, input = {}, now = 0, rng = Math.random) {
         }
 
         for (const egg of state.eggs) {
-            egg.bobOffset += egg.bobDirection * CONFIG.EGG_BOB_SPEED;
-            if (egg.bobOffset > CONFIG.EGG_BOB_RANGE || egg.bobOffset < -CONFIG.EGG_BOB_RANGE) {
+            egg.bobOffset += egg.bobDirection * waveProfile.bobSpeed;
+            if (egg.bobOffset > waveProfile.bobRange || egg.bobOffset < -waveProfile.bobRange) {
                 egg.bobDirection *= -1;
-                egg.bobOffset = Math.max(-CONFIG.EGG_BOB_RANGE, Math.min(CONFIG.EGG_BOB_RANGE, egg.bobOffset));
+                egg.bobOffset = Math.max(-waveProfile.bobRange, Math.min(waveProfile.bobRange, egg.bobOffset));
             }
-            if (rng() < CONFIG.EGG_DROP_CHANCE) {
+            if (rng() < waveProfile.eggDropChance) {
                 state.eggDroppings.push({
                     x: state.eggBlock.x + egg.x + egg.width / 2 - CONFIG.LITTLE_EGG_WIDTH / 2,
                     y: state.eggBlock.y + egg.y + egg.bobOffset + egg.height,
@@ -398,7 +447,7 @@ export function stepGame(state, input = {}, now = 0, rng = Math.random) {
                     spider.dx *= -1;
                     spider.x = Math.max(0, Math.min(CONFIG.CANVAS_WIDTH - spider.width, spider.x));
                 }
-                if (rng() < CONFIG.SPIDER_TURD_DROP_CHANCE) {
+                if (rng() < waveProfile.spiderTurdDropChance) {
                     state.spiderTurds.push({
                         x: spider.x + spider.width / 2 - CONFIG.TURD_WIDTH / 2,
                         y: spider.y + spider.height,
@@ -432,7 +481,7 @@ export function stepGame(state, input = {}, now = 0, rng = Math.random) {
 
             case 'waiting_at_top':
                 if (now >= spider.diveAt) {
-                    const vel = createSpiderDiveVelocity(rng);
+                    const vel = createSpiderDiveVelocity(rng, state.wave);
                     spider.status = 'diving';
                     spider.dx = vel.dx;
                     spider.dy = vel.dy;
@@ -462,7 +511,7 @@ export function stepGame(state, input = {}, now = 0, rng = Math.random) {
                     state.eggs.splice(j, 1);
                     state.score += CONFIG.EGG_HATCH_POINTS;
 
-                    const vel = createSpiderDiveVelocity(rng);
+                    const vel = createSpiderDiveVelocity(rng, state.wave);
                     state.spiders.push({
                         id: nextEntityId++,
                         x: eggRect.x,

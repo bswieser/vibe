@@ -128,7 +128,7 @@
     max-width: 660px;
     line-height: 1.45;
   }
-  #mapExportContainer { width: 95%; max-width: 620px; }
+  #mapExportContainer { width: 95%; max-width: 660px; }
   #mapExportTextArea {
     width: 100%;
     height: 110px;
@@ -140,6 +140,45 @@
     font-size: 12px;
     padding: 6px;
   }
+  #editorToolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    max-width: 660px;
+    background-color: #1f2633;
+    border: 1px solid #3d4b63;
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .editor-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+  }
+  .tile-btn {
+    background-color: #2d3748;
+    color: #e2e8f0;
+    padding: 5px 9px;
+    font-size: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+  }
+  .tile-btn.active {
+    background-color: #d69e2e;
+    color: #111;
+    border-color: #fff;
+  }
+  #editorValidationStatus {
+    font-size: 12px;
+    font-weight: bold;
+    padding: 4px 10px;
+    border-radius: 4px;
+  }
+  #editorValidationStatus.valid { color: #98fb98; background: rgba(46, 125, 50, 0.25); }
+  #editorValidationStatus.invalid { color: #ff8a80; background: rgba(198, 40, 40, 0.28); }
+  canvas.editor-cursor { cursor: crosshair; }
 </style>
 </head>
 <body>
@@ -165,21 +204,43 @@
     <input type="range" id="speedSlider" min="0.5" max="3.0" value="2.0" step="0.1">
     <button id="courtButton" type="button">⚖️ Supreme Court [J]</button>
     <button id="pauseButton" type="button">Pause [P]</button>
+    <button id="muteButton" type="button">🔊 SFX [M]</button>
     <button id="editorButton" type="button">Editor [`]</button>
     <button id="restartBtnSmall" type="button">Restart [R]</button>
   </div>
 
+  <div id="editorToolbar" class="hidden">
+    <div class="editor-row" id="tilePalette">
+      <button type="button" class="tile-btn active" data-tile="0">0 Cash</button>
+      <button type="button" class="tile-btn" data-tile="1">1 Wall</button>
+      <button type="button" class="tile-btn" data-tile="2">2 🍔 Burger</button>
+      <button type="button" class="tile-btn" data-tile="3">3 Player (T)</button>
+      <button type="button" class="tile-btn" data-tile="4">4 Jail</button>
+      <button type="button" class="tile-btn" data-tile="5">5 Cop (C)</button>
+      <button type="button" class="tile-btn" data-tile="6">6 Door</button>
+      <button type="button" class="tile-btn" data-tile="7">7 Path</button>
+    </div>
+    <div class="editor-row">
+      <button id="exportJsonBtn" type="button">Export JSON [E]</button>
+      <button id="importJsonBtn" type="button">Import JSON</button>
+      <button id="saveCustomBtn" type="button">Save Custom</button>
+      <button id="loadCustomBtn" type="button">Load Custom</button>
+      <span id="editorValidationStatus" class="valid">✓ Map valid</span>
+    </div>
+  </div>
+
   <div id="instructions">
     Move: <strong>Arrow Keys</strong> or <strong>WASD</strong> &nbsp;|&nbsp;
-    <strong>J</strong> or <strong>Space</strong>: Supreme Court Intervention (1/level) &nbsp;|&nbsp;
+    <strong>J</strong> or <strong>Space</strong>: Supreme Court (1/level) &nbsp;|&nbsp;
     <strong>P</strong>: Pause &nbsp;|&nbsp;
+    <strong>M</strong>: Mute SFX &nbsp;|&nbsp;
     <strong>R</strong>: Restart &nbsp;|&nbsp;
-    <strong>`</strong>: Level Editor (0–7 paint, Space cash bag, E export, Ctrl+Arrows resize)
+    <strong>`</strong>: Level Editor (Click/Drag or 0–7 paint, E export, JSON Import, Save/Load, Ctrl+Arrows resize)
   </div>
 
   <div id="mapExportContainer" class="hidden">
-    <p style="margin:4px 0;">Current Map Data (JSON):</p>
-    <textarea id="mapExportTextArea" readonly></textarea>
+    <p style="margin:4px 0;">Map JSON (Edit or paste 2D grid array and click <strong>Import JSON</strong>):</p>
+    <textarea id="mapExportTextArea" placeholder="[[1,1,1,1,1], ...]"></textarea>
   </div>
 
   <button id="restartButton" class="hidden" type="button">Play Again [R]</button>
@@ -198,6 +259,160 @@ import {
 } from './trumpman-engine.js';
 
 const STORAGE_KEY = 'trumpman_high_score_v1';
+const CUSTOM_MAP_KEY = 'trumpman_custom_map_v1';
+
+// Self-contained procedural Web Audio API retro arcade SFX synthesizer (headless-safe)
+class TrumpmanSFX {
+    constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.cashToggle = false;
+    }
+
+    _ensureContext() {
+        if (this.muted) return null;
+        try {
+            if (!this.ctx) {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return null;
+                this.ctx = new AudioCtx();
+            }
+            if (this.ctx.state === 'suspended') {
+                const p = this.ctx.resume();
+                if (p && typeof p.catch === 'function') p.catch(() => {});
+            }
+            return this.ctx;
+        } catch {
+            return null;
+        }
+    }
+
+    unlock() {
+        this._ensureContext();
+    }
+
+    toggleMute() {
+        this.muted = !this.muted;
+        return this.muted;
+    }
+
+    play(eventName, detail = {}) {
+        if (this.muted) return;
+        try {
+            const ac = this._ensureContext();
+            if (!ac) return;
+            const now = ac.currentTime;
+
+            if (eventName === 'cash_pickup') {
+                this.cashToggle = !this.cashToggle;
+                const osc = ac.createOscillator();
+                const gain = ac.createGain();
+                osc.type = 'triangle';
+                const f0 = this.cashToggle ? 540 : 660;
+                osc.frequency.setValueAtTime(f0, now);
+                osc.frequency.exponentialRampToValueAtTime(f0 * 1.35, now + 0.055);
+                gain.gain.setValueAtTime(0.09, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+                osc.connect(gain);
+                gain.connect(ac.destination);
+                osc.start(now);
+                osc.stop(now + 0.07);
+            } else if (eventName === 'burger_powerup') {
+                const notes = [330, 440, 554.37, 659.25, 880];
+                notes.forEach((freq, i) => {
+                    const osc = ac.createOscillator();
+                    const gain = ac.createGain();
+                    const t = now + i * 0.05;
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(freq, t);
+                    gain.gain.setValueAtTime(0.11, t);
+                    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+                    osc.connect(gain);
+                    gain.connect(ac.destination);
+                    osc.start(t);
+                    osc.stop(t + 0.095);
+                });
+            } else if (eventName === 'cop_eaten') {
+                const osc = ac.createOscillator();
+                const gain = ac.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(240, now);
+                osc.frequency.exponentialRampToValueAtTime(980, now + 0.16);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+                osc.connect(gain);
+                gain.connect(ac.destination);
+                osc.start(now);
+                osc.stop(now + 0.19);
+            } else if (eventName === 'tax_collector_spawn') {
+                const osc = ac.createOscillator();
+                const gain = ac.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(520, now);
+                osc.frequency.linearRampToValueAtTime(840, now + 0.18);
+                osc.frequency.linearRampToValueAtTime(520, now + 0.36);
+                osc.frequency.linearRampToValueAtTime(840, now + 0.54);
+                gain.gain.setValueAtTime(0.11, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+                osc.connect(gain);
+                gain.connect(ac.destination);
+                osc.start(now);
+                osc.stop(now + 0.62);
+            } else if (eventName === 'supreme_court_gavel') {
+                const knocks = detail.phase === 'strike' ? [0] : [0, 0.15];
+                knocks.forEach(offset => {
+                    const osc = ac.createOscillator();
+                    const gain = ac.createGain();
+                    const t = now + offset;
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(210, t);
+                    osc.frequency.exponentialRampToValueAtTime(58, t + 0.11);
+                    gain.gain.setValueAtTime(0.24, t);
+                    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+                    osc.connect(gain);
+                    gain.connect(ac.destination);
+                    osc.start(t);
+                    osc.stop(t + 0.14);
+                });
+            } else if (eventName === 'death') {
+                const notes = [520, 440, 370, 294, 220, 146];
+                notes.forEach((freq, i) => {
+                    const osc = ac.createOscillator();
+                    const gain = ac.createGain();
+                    const t = now + i * 0.08;
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(freq, t);
+                    osc.frequency.exponentialRampToValueAtTime(freq * 0.82, t + 0.075);
+                    gain.gain.setValueAtTime(0.14, t);
+                    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
+                    osc.connect(gain);
+                    gain.connect(ac.destination);
+                    osc.start(t);
+                    osc.stop(t + 0.09);
+                });
+            } else if (eventName === 'level_clear') {
+                const notes = [392, 523.25, 659.25, 783.99, 1046.5];
+                notes.forEach((freq, i) => {
+                    const osc = ac.createOscillator();
+                    const gain = ac.createGain();
+                    const t = now + i * 0.09;
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(freq, t);
+                    gain.gain.setValueAtTime(0.12, t);
+                    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+                    osc.connect(gain);
+                    gain.connect(ac.destination);
+                    osc.start(t);
+                    osc.stop(t + 0.17);
+                });
+            }
+        } catch {
+            // Safely ignore audio restrictions in headless/locked browsers
+        }
+    }
+}
+
+const sfx = new TrumpmanSFX();
 
 const COLORS = {
     trumpman: '#FFD700',
@@ -239,16 +454,37 @@ const speedSlider = document.getElementById('speedSlider');
 const speedValue = document.getElementById('speedValue');
 const courtButton = document.getElementById('courtButton');
 const pauseButton = document.getElementById('pauseButton');
+const muteButton = document.getElementById('muteButton');
 const editorButton = document.getElementById('editorButton');
 const restartBtnSmall = document.getElementById('restartBtnSmall');
 const restartButton = document.getElementById('restartButton');
+const editorToolbar = document.getElementById('editorToolbar');
+const tilePalette = document.getElementById('tilePalette');
+const exportJsonBtn = document.getElementById('exportJsonBtn');
+const importJsonBtn = document.getElementById('importJsonBtn');
+const saveCustomBtn = document.getElementById('saveCustomBtn');
+const loadCustomBtn = document.getElementById('loadCustomBtn');
+const editorValidationStatus = document.getElementById('editorValidationStatus');
 const mapExportContainer = document.getElementById('mapExportContainer');
 const mapExportTextArea = document.getElementById('mapExportTextArea');
 
-const engine = new TrumpmanEngine({ highScore: loadSavedHighScore() });
+const engine = new TrumpmanEngine({
+    highScore: loadSavedHighScore(),
+    onEvent: (eventName, detail) => sfx.play(eventName, detail)
+});
 let lastSavedHigh = engine.highScore;
 let lastFrameTime = 0;
 let rafId = null;
+let editorBrushTile = TILE.CASH_BAG;
+let isMousePainting = false;
+
+function setEditorBrush(tileId) {
+    if (!Number.isInteger(tileId) || tileId < 0 || tileId > 7) return;
+    editorBrushTile = tileId;
+    for (const btn of tilePalette.querySelectorAll('.tile-btn')) {
+        btn.classList.toggle('active', Number(btn.dataset.tile) === tileId);
+    }
+}
 
 function syncCanvasSize() {
     const w = engine.getCanvasWidth();
@@ -266,7 +502,22 @@ function syncHUD() {
 
     courtButton.disabled = engine.supremeCourtUsed || engine.gameState !== GAME_STATE.PLAYING;
     pauseButton.textContent = engine.gameState === GAME_STATE.PAUSED ? 'Resume [P]' : 'Pause [P]';
+    muteButton.textContent = sfx.muted ? '🔇 Muted [M]' : '🔊 SFX [M]';
     editorButton.textContent = engine.gameState === GAME_STATE.EDITOR ? 'Exit Editor [`]' : 'Editor [`]';
+
+    const inEditor = engine.gameState === GAME_STATE.EDITOR;
+    editorToolbar.classList.toggle('hidden', !inEditor);
+    canvas.classList.toggle('editor-cursor', inEditor);
+    if (inEditor) {
+        const check = engine.validateMap();
+        editorValidationStatus.className = check.valid ? 'valid' : 'invalid';
+        editorValidationStatus.textContent = check.valid
+            ? '✓ Map valid (Player Spawn & Jail Door)'
+            : `⚠ ${check.warnings.join(' | ')}`;
+    } else {
+        isMousePainting = false;
+        mapExportContainer.classList.add('hidden');
+    }
 
     if (engine.message.text) {
         messageBoard.textContent = engine.message.text;
@@ -277,9 +528,6 @@ function syncHUD() {
     }
 
     restartButton.classList.toggle('hidden', engine.gameState !== GAME_STATE.GAME_OVER);
-    if (engine.gameState !== GAME_STATE.EDITOR) {
-        mapExportContainer.classList.add('hidden');
-    }
 
     if (engine.highScore > lastSavedHigh) {
         lastSavedHigh = engine.highScore;
@@ -529,9 +777,100 @@ function startLoopOnce() {
     }
 }
 
+function isEditableTarget(target) {
+    if (!target) return false;
+    const tag = target.tagName;
+    return tag === 'TEXTAREA' || tag === 'INPUT' || target.isContentEditable;
+}
+
+function exportEditorJson() {
+    const out = engine.handleEditorAction({ type: 'export' });
+    if (out?.json) {
+        mapExportTextArea.value = out.json;
+        mapExportContainer.classList.remove('hidden');
+    }
+    syncHUD();
+    draw();
+}
+
+function importEditorJson() {
+    if (engine.gameState !== GAME_STATE.EDITOR) return;
+    if (mapExportContainer.classList.contains('hidden') && !mapExportTextArea.value.trim()) {
+        mapExportTextArea.value = JSON.stringify(engine.gameMap, null, 2);
+        mapExportContainer.classList.remove('hidden');
+        engine.setMessage('Paste 2D map JSON below, then click Import JSON again.', 3000);
+        syncHUD();
+        mapExportTextArea.focus();
+        return;
+    }
+    mapExportContainer.classList.remove('hidden');
+    engine.handleEditorAction({ type: 'import', json: mapExportTextArea.value });
+    syncHUD();
+    draw();
+}
+
+function saveCustomMapToStorage() {
+    if (engine.gameState !== GAME_STATE.EDITOR) return;
+    try {
+        localStorage.setItem(CUSTOM_MAP_KEY, JSON.stringify(engine.gameMap));
+        engine.setMessage('Custom level saved to browser storage!', 2500);
+    } catch {
+        engine.setMessage('Could not save custom level to localStorage.', 2500);
+    }
+    syncHUD();
+}
+
+function loadCustomMapFromStorage() {
+    if (engine.gameState !== GAME_STATE.EDITOR) return;
+    try {
+        const raw = localStorage.getItem(CUSTOM_MAP_KEY);
+        if (!raw) {
+            engine.setMessage('No saved custom level found in storage.', 2500);
+            syncHUD();
+            return;
+        }
+        const res = engine.handleEditorAction({ type: 'import', json: raw });
+        if (res?.ok) {
+            mapExportTextArea.value = JSON.stringify(engine.gameMap, null, 2);
+            engine.setMessage('Loaded saved custom level!', 2500);
+        }
+    } catch {
+        engine.setMessage('Could not load custom level from localStorage.', 2500);
+    }
+    syncHUD();
+    draw();
+}
+
+function paintCanvasAtMouseEvent(e) {
+    if (engine.gameState !== GAME_STATE.EDITOR) return;
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const col = Math.floor(((e.clientX - rect.left) * scaleX) / TILE_SIZE);
+    const row = Math.floor(((e.clientY - rect.top) * scaleY) / TILE_SIZE);
+    const res = engine.handleEditorAction({ type: 'paintAt', x: col, y: row, tile: editorBrushTile });
+    if (res) {
+        syncHUD();
+        draw();
+    }
+}
+
 function handleKeyDown(e) {
     const key = e.key;
     const lower = key.toLowerCase();
+
+    if (isEditableTarget(e.target)) {
+        if (key === 'Escape') e.target.blur();
+        return;
+    }
+
+    sfx.unlock();
+
+    if (lower === 'm') {
+        sfx.toggleMute();
+        syncHUD();
+        return;
+    }
 
     if (key === '`') {
         engine.toggleEditor();
@@ -550,14 +889,19 @@ function handleKeyDown(e) {
         else if (key === 'ArrowRight') { engine.handleEditorAction({ type: 'move', dx: 1, dy: 0 }); e.preventDefault(); }
         else if (key === 'ArrowUp') { engine.handleEditorAction({ type: 'move', dx: 0, dy: -1 }); e.preventDefault(); }
         else if (key === 'ArrowDown') { engine.handleEditorAction({ type: 'move', dx: 0, dy: 1 }); e.preventDefault(); }
-        else if (key >= '0' && key <= '7') { engine.handleEditorAction({ type: 'paint', tile: parseInt(key, 10) }); }
-        else if (key === ' ') { engine.handleEditorAction({ type: 'paint', tile: TILE.CASH_BAG }); e.preventDefault(); }
+        else if (key >= '0' && key <= '7') {
+            const t = parseInt(key, 10);
+            setEditorBrush(t);
+            engine.handleEditorAction({ type: 'paint', tile: t });
+        }
+        else if (key === ' ') {
+            setEditorBrush(TILE.CASH_BAG);
+            engine.handleEditorAction({ type: 'paint', tile: TILE.CASH_BAG });
+            e.preventDefault();
+        }
         else if (lower === 'e') {
-            const out = engine.handleEditorAction({ type: 'export' });
-            if (out?.json) {
-                mapExportTextArea.value = out.json;
-                mapExportContainer.classList.remove('hidden');
-            }
+            exportEditorJson();
+            return;
         }
         syncHUD();
         draw();
@@ -597,12 +941,18 @@ speedSlider.addEventListener('input', e => {
     speedValue.textContent = engine.gameSpeedMultiplier.toFixed(1);
 });
 courtButton.addEventListener('click', () => {
+    sfx.unlock();
     engine.triggerSupremeCourt();
     syncHUD();
     canvas.focus();
 });
 pauseButton.addEventListener('click', () => {
     engine.togglePause();
+    syncHUD();
+    canvas.focus();
+});
+muteButton.addEventListener('click', () => {
+    sfx.toggleMute();
     syncHUD();
     canvas.focus();
 });
@@ -613,18 +963,49 @@ editorButton.addEventListener('click', () => {
     canvas.focus();
 });
 restartBtnSmall.addEventListener('click', () => {
+    sfx.unlock();
     engine.startNewGame();
     syncHUD();
     canvas.focus();
 });
 restartButton.addEventListener('click', () => {
+    sfx.unlock();
     engine.startNewGame();
     syncHUD();
     canvas.focus();
 });
+
+tilePalette.addEventListener('click', e => {
+    const btn = e.target.closest('.tile-btn');
+    if (!btn) return;
+    setEditorBrush(Number(btn.dataset.tile));
+    canvas.focus();
+});
+exportJsonBtn.addEventListener('click', exportEditorJson);
+importJsonBtn.addEventListener('click', importEditorJson);
+saveCustomBtn.addEventListener('click', saveCustomMapToStorage);
+loadCustomBtn.addEventListener('click', loadCustomMapFromStorage);
+
+canvas.addEventListener('mousedown', e => {
+    if (engine.gameState !== GAME_STATE.EDITOR || e.button !== 0) return;
+    isMousePainting = true;
+    paintCanvasAtMouseEvent(e);
+});
+canvas.addEventListener('mousemove', e => {
+    if (!isMousePainting || engine.gameState !== GAME_STATE.EDITOR) return;
+    paintCanvasAtMouseEvent(e);
+});
+window.addEventListener('mouseup', () => {
+    isMousePainting = false;
+});
+canvas.addEventListener('mouseleave', () => {
+    isMousePainting = false;
+});
+
 window.addEventListener('keydown', handleKeyDown);
 
 window.__TRUMPMAN_ENGINE__ = engine;
+window.__TRUMPMAN_SFX__ = sfx;
 window.__TRUMPMAN_SYNC__ = () => { syncHUD(); draw(); };
 
 engine.startNewGame();
