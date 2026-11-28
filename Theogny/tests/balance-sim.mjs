@@ -5,6 +5,7 @@ function runSuite(label, makeOpts, count = 24) {
     const avgLands = {};
     const avgRegions = {};
     const victoryTypes = {};
+    let totalWrath = 0;
 
     for (let i = 0; i < count; i++) {
         const g = new TheognyGame(makeOpts(100 + i * 37));
@@ -12,6 +13,7 @@ function runSuite(label, makeOpts, count = 24) {
         while (!g.gameOver && guard++ < 450) {
             g.runAITurn(g.getCurrentFaction().id, { autoEndTurn: true });
         }
+        totalWrath += g.wrathTriggers || 0;
         const winner = g.getFaction(g.winnerId)?.name || 'NONE';
         wins[winner] = (wins[winner] || 0) + 1;
         victoryTypes[g.victoryType || 'NONE'] = (victoryTypes[g.victoryType || 'NONE'] || 0) + 1;
@@ -28,25 +30,26 @@ function runSuite(label, makeOpts, count = 24) {
 
     console.log(`\n=== ${label} (${count} seeds) ===`);
     console.log('  Wins:', wins);
-    console.log('  Victory Types:', victoryTypes);
+    console.log('  Victory Types:', victoryTypes, `| Avg Wrath Triggers: ${(totalWrath / count).toFixed(2)}`);
     console.log('  Avg Final Connected Lands:', avgLands);
     console.log('  Avg Final Controlled Regions:', avgRegions);
 }
 
-runSuite('1. Classic 4P (Historical, No Draft)', seed => ({
-    seed, playerCount: 4, allAI: true, balancedMode: false, openingDraft: false, maxTurns: 40
+runSuite('1. Classic 4P (Historical, No Wrath)', seed => ({
+    seed, playerCount: 4, allAI: true, balancedMode: false, openingDraft: false, wrathOfGods: false, maxTurns: 40
 }));
 
-runSuite('2. Classic 4P (Balanced + Opening Draft)', seed => ({
-    seed, playerCount: 4, allAI: true, balancedMode: true, openingDraft: true, maxTurns: 40
+runSuite('2. Classic 4P (Balanced + Draft + WRATH OF THE GODS)', seed => ({
+    seed, playerCount: 4, allAI: true, balancedMode: true, openingDraft: true, wrathOfGods: true, maxTurns: 40
 }));
 
-runSuite('3. Spread 4P Athens/Sparta/Delphi/Olympia (Balanced + Opening Draft)', seed => ({
+runSuite('3. Spread 4P Athens/Sparta/Delphi/Olympia (Balanced + Draft + WRATH OF THE GODS)', seed => ({
     seed,
     factions: ['ATHENS', 'SPARTA', 'DELPHI', 'OLYMPIA'].map((c, i) => ({
         ...FACTION_PRESETS[i], capital: c, name: c[0] + c.slice(1).toLowerCase(), isAI: true
     })),
     balancedMode: true,
     openingDraft: true,
+    wrathOfGods: true,
     maxTurns: 40
 }));

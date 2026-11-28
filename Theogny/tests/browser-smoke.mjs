@@ -187,6 +187,7 @@ await runBrowserSmoke('/Theogny/index.html', async ({ cdp }) => {
         document.querySelector('[data-srole="sparta"]').dispatchEvent(new Event('change'));
         document.getElementById('setupBalanced').checked = true;
         document.getElementById('setupDraft').checked = true;
+        document.getElementById('setupWrath').checked = true;
         document.getElementById('btnStartCampaign').click();
 
         const startedInDraft = app.game.phase === 'DRAFT' && document.getElementById('draftBanner').style.display === 'flex';
@@ -201,6 +202,7 @@ await runBrowserSmoke('/Theogny/index.html', async ({ cdp }) => {
             p2Capital: app.game.factions[1].capitalName,
             p2IsHuman: app.game.factions[1].isAI === false,
             balancedMode: app.game.balancedMode === true,
+            wrathOfGods: app.game.wrathOfGods === true,
             startedInDraft,
             draftableCount,
             phaseAfterAutoDraft: app.game.phase,
@@ -214,6 +216,7 @@ await runBrowserSmoke('/Theogny/index.html', async ({ cdp }) => {
     assert.equal(customStart.p2Capital, 'OLYMPIA');
     assert.equal(customStart.p2IsHuman, true, 'Should support multiple Human players cleanly');
     assert.equal(customStart.balancedMode, true, 'Balanced Rules option should apply cleanly');
+    assert.equal(customStart.wrathOfGods, true, 'Wrath of the Gods option should apply cleanly');
     assert.equal(customStart.startedInDraft, true, 'Opening Draft option should start in DRAFT phase with banner');
     assert.ok(customStart.draftableCount > 0, 'Should highlight adjacent draftable land hexes');
     assert.equal(customStart.phaseAfterAutoDraft, 'PLAY', 'Auto-Draft should transition cleanly into Round 1 PLAY');

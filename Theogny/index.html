@@ -621,6 +621,9 @@
                 <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-left:10px;" title="Wizard's Quest style Opening Draft: each player stakes 6 connected hexes around their Capital before Round 1">
                     <input type="checkbox" id="setupDraft"> Opening Draft (6 hexes)
                 </label>
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-left:10px;" title="Spaceward Ho!-style anti-snowball: if one polis grows overwhelmingly dominant, Olympus punishes their hubris with revolts, thunderbolts &amp; Nemesis!">
+                    <input type="checkbox" id="setupWrath"> Wrath of the Gods
+                </label>
                 <label style="display:flex;align-items:center;gap:6px;margin-left:10px;">
                     Turn Limit:
                     <input type="number" id="setupMaxTurns" value="40" min="0" max="100" style="width:64px;">
@@ -1873,7 +1876,7 @@ function renderSetupModal() {
     });
 }
 
-function applySetupPreset(count, { allAI = false, humanCount = 1, capitals = null, balanced = null } = {}) {
+function applySetupPreset(count, { allAI = false, humanCount = 1, capitals = null, balanced = null, wrath = null } = {}) {
     setupConfig = FACTION_PRESETS.map((p, i) => ({
         ...p,
         capital: (capitals && capitals[i]) ? capitals[i] : p.capital,
@@ -1883,6 +1886,10 @@ function applySetupPreset(count, { allAI = false, humanCount = 1, capitals = nul
     if (balanced !== null) {
         const bEl = document.getElementById('setupBalanced');
         if (bEl) bEl.checked = Boolean(balanced);
+    }
+    if (wrath !== null) {
+        const wEl = document.getElementById('setupWrath');
+        if (wEl) wEl.checked = Boolean(wrath);
     }
     renderSetupModal();
 }
@@ -1921,9 +1928,10 @@ function launchFromSetup() {
     const fog = document.getElementById('setupFog').checked;
     const balancedMode = document.getElementById('setupBalanced').checked;
     const openingDraft = document.getElementById('setupDraft').checked;
+    const wrathOfGods = document.getElementById('setupWrath').checked;
     const maxTurns = Number(document.getElementById('setupMaxTurns').value) || 0;
     const seed = Math.floor(Date.now() % 100000);
-    game.reset({ seed, factions: selected, fogOfWar: fog, balancedMode, openingDraft, maxTurns });
+    game.reset({ seed, factions: selected, fogOfWar: fog, balancedMode, openingDraft, wrathOfGods, maxTurns });
     ui.selectedHexId = null;
     ui.selectedStackId = null;
     ui.reachable = new Map();
@@ -2149,10 +2157,10 @@ document.getElementById('btnLoad').addEventListener('click', () => {
 
 document.getElementById('btnNewGame').addEventListener('click', () => { renderSetupModal(); document.getElementById('setupModal').classList.add('open'); });
 document.getElementById('btnCloseSetup').addEventListener('click', () => document.getElementById('setupModal').classList.remove('open'));
-document.getElementById('presetBalanced').addEventListener('click', () => applySetupPreset(4, { capitals: BALANCED_CAPITALS, balanced: true }));
-document.getElementById('preset4P').addEventListener('click', () => applySetupPreset(4, { balanced: false }));
+document.getElementById('presetBalanced').addEventListener('click', () => applySetupPreset(4, { capitals: BALANCED_CAPITALS, balanced: true, wrath: true }));
+document.getElementById('preset4P').addEventListener('click', () => applySetupPreset(4, { balanced: false, wrath: false }));
 document.getElementById('preset2P').addEventListener('click', () => applySetupPreset(2));
-document.getElementById('presetHotseat').addEventListener('click', () => applySetupPreset(4, { humanCount: 2, capitals: BALANCED_CAPITALS, balanced: true }));
+document.getElementById('presetHotseat').addEventListener('click', () => applySetupPreset(4, { humanCount: 2, capitals: BALANCED_CAPITALS, balanced: true, wrath: true }));
 document.getElementById('preset6P').addEventListener('click', () => applySetupPreset(6, { capitals: BALANCED_CAPITALS }));
 document.getElementById('presetWatchAI').addEventListener('click', () => applySetupPreset(4, { allAI: true, capitals: BALANCED_CAPITALS }));
 document.getElementById('presetRandomCaps').addEventListener('click', randomizeSetupCapitals);

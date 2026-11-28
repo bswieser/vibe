@@ -265,3 +265,37 @@ test('Opening Territory Draft stakes 6 contiguous hexes per faction then transit
         assert.equal(game.calculateFactionIncome(f.id).territoryIncome, 2, '6 connected hexes = +2 Pts/turn');
     }
 });
+
+test('optional Wrath of the Gods punishes an overwhelming runaway leader and respects wrathOfGods: false', () => {
+    // 1) Disabled: never triggers even with huge city disparity
+    const offGame = new TheognyGame({ seed: 1001, playerCount: 4, wrathOfGods: false });
+    offGame.round = 8;
+    const neutralsOff = Object.values(offGame.cities).filter(c => !c.ownerId).slice(0, 6);
+    for (const c of neutralsOff) c.ownerId = 'sparta';
+    assert.equal(offGame._checkWrathOfTheGods(), false);
+    assert.equal(offGame.wrathTriggers, 0);
+
+    // 2) Enabled: triggers Wrath of the Gods on runaway Sparta (7 cities vs 1 each)
+    const onGame = new TheognyGame({ seed: 1001, playerCount: 4, wrathOfGods: true });
+    onGame.round = 8;
+    const sparta = onGame.getFaction('sparta');
+    sparta.points = 60;
+    const neutralsOn = Object.values(onGame.cities).filter(c => !c.ownerId).slice(0, 6);
+    for (const c of neutralsOn) c.ownerId = 'sparta';
+    const beforeCities = onGame.getOwnedCities('sparta').length;
+
+    const triggered = onGame._checkWrathOfTheGods();
+    assert.equal(triggered, true, 'Wrath of the Gods must strike overwhelming runaway leader');
+    assert.equal(onGame.wrathTriggers, 1);
+    assert.equal(onGame.getOwnedCities('sparta').length, beforeCities - 1, 'A frontier city should revolt back to neutral rebels');
+    assert.ok(sparta.points < 60, 'Runaway leader treasury should be drained');
+    assert.ok(['nemesis', 'zeus', 'hades', 'thanatos'].includes(onGame.activeGod?.id), 'A wrathful Presiding God should manifest');
+    assert.ok(onGame.log.some(l => l.text.includes('WRATH OF THE GODS')));
+
+    // Save/Load preserves wrathOfGods & wrathTriggers
+    const saved = onGame.serializeState();
+    const restored = new TheognyGame({ seed: 1, playerCount: 2 });
+    restored.loadState(saved);
+    assert.equal(restored.wrathOfGods, true);
+    assert.equal(restored.wrathTriggers, 1);
+});

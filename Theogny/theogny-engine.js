@@ -158,6 +158,9 @@ export class TheognyGame {
 
         this.fogOfWar = options.fogOfWar ?? true;
         this.balancedMode = Boolean(options.balancedMode ?? false);
+        this.wrathOfGods = Boolean(options.wrathOfGods ?? false);
+        this.wrathCooldown = 0;
+        this.wrathTriggers = 0;
         this.openingDraft = Boolean(options.openingDraft ?? false);
         this.draftTokensPerPlayer = Math.max(0, options.draftTokens ?? 6);
         this.maxTurns = options.maxTurns ?? DEFAULT_MAX_TURNS;
@@ -256,8 +259,43 @@ export class TheognyGame {
             [otherRelics[i], otherRelics[j]] = [otherRelics[j], otherRelics[i]];
         }
         const chosenRelics = ['golden_fleece', ...otherRelics.slice(0, 5)];
-        for (let i = 0; i < chosenRelics.length && i < shuffledNeutrals.length; i++) {
-            this.cities[shuffledNeutrals[i].hexId].hiddenRelicId = chosenRelics[i];
+        if (this.balancedMode && shuffledNeutrals.length >= 6) {
+            // Balanced Rules: place Golden Fleece in a contested central city (furthest min-dist fairness)
+            // and spread the remaining 5 Relics evenly across North, Central, and South Greece!
+            const capCoords = this.factions.map(f => this.cities[f.capitalHexId]);
+            const byContested = shuffledNeutrals.slice().sort((a, b) => {
+                const distsA = capCoords.map(c => hexDistance(a.col, a.row, c.col, c.row)).sort((x, y) => x - y);
+                const distsB = capCoords.map(c => hexDistance(b.col, b.row, c.col, c.row)).sort((x, y) => x - y);
+                // Prefer cities equidistant between the closest two factions (low spread, moderate distance)
+                const scoreA = (distsA[1] - distsA[0]) + Math.abs(distsA[0] - 9) * 0.5;
+                const scoreB = (distsB[1] - distsB[0]) + Math.abs(distsB[0] - 9) * 0.5;
+                return scoreA - scoreB;
+            });
+            const topPool = byContested.slice(0, Math.min(6, byContested.length));
+            const fleeceCity = topPool[Math.floor(this.rng() * topPool.length)];
+            this.cities[fleeceCity.hexId].hiddenRelicId = 'golden_fleece';
+            const remaining = shuffledNeutrals.filter(c => c.hexId !== fleeceCity.hexId);
+            // Sort remaining by latitude (row) and pick evenly spaced bands (North / Central / South)
+            const north = remaining.filter(c => c.row <= 16);
+            const mid = remaining.filter(c => c.row > 16 && c.row <= 26);
+            const south = remaining.filter(c => c.row > 26);
+            const picks = [];
+            for (const band of [north, mid, south, north, mid, south]) {
+                if (picks.length >= 5) break;
+                const next = band.find(c => !picks.includes(c));
+                if (next) picks.push(next);
+            }
+            for (const c of remaining) {
+                if (picks.length >= 5) break;
+                if (!picks.includes(c)) picks.push(c);
+            }
+            for (let i = 0; i < picks.length; i++) {
+                this.cities[picks[i].hexId].hiddenRelicId = otherRelics[i];
+            }
+        } else {
+            for (let i = 0; i < chosenRelics.length && i < shuffledNeutrals.length; i++) {
+                this.cities[shuffledNeutrals[i].hexId].hiddenRelicId = chosenRelics[i];
+            }
         }
 
         // Spawn starting armies for each faction at their Home Capital
@@ -1601,6 +1639,11 @@ export class TheognyGame {
             }
         }
 
+        // Optional Spaceward Ho!-style anti-snowball: Wrath of the Gods humbles overwhelming runaways!
+        if (this.wrathOfGods && this._checkWrathOfTheGods()) {
+            return;
+        }
+
         // If no God is currently on the board, 55% chance a new God manifests (strictly 1 God at a time!)
         if (!this.activeGod && this.rng() < 0.55) {
             const godIds = Object.keys(GOD_DEFS);
@@ -1615,6 +1658,112 @@ export class TheognyGame {
             }
             this.summonGod(chosenGod, targetHex, null, 2 + (this.rng() < 0.4 ? 1 : 0), false);
         }
+    }
+
+    /**
+     * Optional Spaceward Ho!-inspired rubber-band calamity: if one polis grows overwhelmingly
+     * dominant over all rivals, Mount Olympus punishes their Hubris with Nemesis, frontier
+     * city revolt, thunderbolts on their armies, and a heroic rally for the trailing underdog.
+     */
+    _checkWrathOfTheGods() {
+        if (!this.wrathOfGods || this.round < 5) return false;
+        if (this.wrathCooldown > 0) {
+            this.wrathCooldown--;
+            return false;
+        }
+        const alive = this.factions.filter(f => f.alive);
+        if (alive.length < 2) return false;
+
+        const ranked = alive.map(f => {
+            const cities = this.getOwnedCities(f.id);
+            const regions = this.getControlledRegions(f.id).length;
+            const lands = this.getConnectedTerritory(f.id).connected.size;
+            const relicScore = this.getRelicVictoryScore(f.id);
+            const power = cities.length * 12 + regions * 6 + lands * 0.35 + relicScore * 14;
+            return { f, cities, regions, lands, relicScore, power };
+        }).sort((a, b) => b.power - a.power);
+
+        const leader = ranked[0];
+        const runnerUp = ranked[1];
+        const underdog = ranked[ranked.length - 1];
+
+        const cityLead = leader.cities.length - runnerUp.cities.length;
+        const overwhelming = leader.cities.length >= 5 && (
+            cityLead >= 3 || leader.power >= runnerUp.power * 1.5
+        );
+        if (!overwhelming) return false;
+
+        this.wrathCooldown = 2;
+        this.wrathTriggers++;
+
+        const f = leader.f;
+        this._adjustPiety(f, -3);
+        const drained = Math.min(f.points, Math.max(15, Math.round(f.points * 0.5)));
+        f.points -= drained;
+
+        // 1. Frontier city cataclysm: farthest conquered city defects to a fortified rebel/rival garrison!
+        const capCity = this.getCity(f.capitalHexId);
+        const nonCapCities = leader.cities.filter(c => c.hexId !== f.capitalHexId);
+        let revoltCity = null;
+        if (nonCapCities.length > 0 && capCity) {
+            nonCapCities.sort((a, b) =>
+                hexDistance(b.col, b.row, capCity.col, capCity.row) - hexDistance(a.col, a.row, capCity.col, capCity.row)
+            );
+            revoltCity = nonCapCities[0];
+            revoltCity.ownerId = null;
+            revoltCity.buildings = { walls: true };
+            revoltCity.garrison = { hoplite: 5, horse: 0, archer: 3, boat: 0, wagon: 0, hero: 0, oracle: 0 };
+            for (const st of this.getStacksAtHex(revoltCity.hexId, f.id)) {
+                const loss = Math.max(2, Math.ceil(totalCombatUnits(st.units) * 0.6));
+                this._inflictDirectStackLosses(st, loss);
+                if (totalAllUnits(st.units) > 0 && capCity) st.hexId = capCity.hexId;
+            }
+            // Release leader-claimed territory within radius 5 of the revolting city
+            for (const [hidStr, owner] of Object.entries(this.territory)) {
+                if (owner !== f.id) continue;
+                const tc = hexIdToCoord(Number(hidStr));
+                if (hexDistance(tc.col, tc.row, revoltCity.col, revoltCity.row) <= 5) {
+                    delete this.territory[hidStr];
+                }
+            }
+        }
+
+        // 2. Divine tempest smites the Hegemon's top 2 field stacks (Heroes & Aegis survive)
+        const leaderStacks = this.stacks
+            .filter(s => s.ownerId === f.id && totalCombatUnits(s.units) > 0 && !s.relics.includes('aegis_of_athena'))
+            .sort((a, b) => totalCombatUnits(b.units) - totalCombatUnits(a.units));
+        let smitten = 0;
+        for (const targetStk of leaderStacks.slice(0, 2)) {
+            const dmg = Math.max(2, Math.ceil(totalCombatUnits(targetStk.units) * 0.45));
+            this._inflictDirectStackLosses(targetStk, dmg);
+            smitten += dmg;
+        }
+        this._cleanupEmptyStacks();
+
+        // 3. Manifest a wrathful Presiding God on the revolting city (or leader capital)
+        const wrathGods = ['nemesis', 'zeus', 'hades', 'thanatos'];
+        const chosenGod = wrathGods[Math.floor(this.rng() * wrathGods.length)];
+        const strikeHex = revoltCity ? revoltCity.hexId : f.capitalHexId;
+        this.summonGod(chosenGod, strikeHex, null, 2, true);
+
+        // 4. Olympian Coalition Rally: bless all trailing living rivals so they can push the Hegemon back!
+        const ralliedNames = [];
+        for (const entry of ranked.slice(1)) {
+            if (entry.cities.length > 0) {
+                entry.f.points += 12;
+                this._addUnitsToHex(entry.f.id, entry.f.capitalHexId, { hoplite: 2, horse: 1 });
+                ralliedNames.push(entry.f.name);
+            }
+        }
+        const rallyNote = ralliedNames.length ? ` ${ralliedNames.join(', ')} rally with Olympus's blessing!` : '';
+
+        const revoltText = revoltCity ? `${revoltCity.name} revolts in rebellion, ` : '';
+        this._addLog(
+            `⚡ WRATH OF THE GODS! ${GOD_DEFS[chosenGod].name} punishes ${f.name}'s hubris — ${revoltText}-${drained} Pts${smitten > 0 ? `, -${smitten} troops smitten` : ''}!${rallyNote}`,
+            'god'
+        );
+        this._emit('god_manifest', { godId: chosenGod, hexId: strikeHex, wrath: true });
+        return true;
     }
 
     endTurn() {
@@ -1904,6 +2053,9 @@ export class TheognyGame {
             seed: this.seed,
             fogOfWar: this.fogOfWar,
             balancedMode: this.balancedMode,
+            wrathOfGods: this.wrathOfGods,
+            wrathCooldown: this.wrathCooldown,
+            wrathTriggers: this.wrathTriggers,
             openingDraft: this.openingDraft,
             draftTokensPerPlayer: this.draftTokensPerPlayer,
             phase: this.phase,
@@ -1938,6 +2090,9 @@ export class TheognyGame {
         this.rng = createSeededRng(this.seed + (data.round || 1) * 97);
         this.fogOfWar = Boolean(data.fogOfWar);
         this.balancedMode = Boolean(data.balancedMode);
+        this.wrathOfGods = Boolean(data.wrathOfGods);
+        this.wrathCooldown = data.wrathCooldown ?? 0;
+        this.wrathTriggers = data.wrathTriggers ?? 0;
         this.openingDraft = Boolean(data.openingDraft);
         this.draftTokensPerPlayer = data.draftTokensPerPlayer ?? 6;
         this.phase = data.phase || 'PLAY';
