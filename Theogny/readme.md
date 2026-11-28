@@ -14,3 +14,6 @@ Open **http://127.0.0.1:8080/Theogny/** (or click **Theogny** in `vibe.htm`).
 - **Test A* Pathfinding**: Click a starting hex, choose **Land**, **Land (No Mountains)**, **Sea**, or **Divine Flight**, then **`Shift+Click`** any destination hex to compute and draw the optimal hex route across Greece.
 - **Visual Toggles**: Switch between **Color** and **Classic Mac B&W** tile sets, toggle the **Hex Grid**, **City Labels**, **25 Region Tints**, and **Unit/God/Flag Pieces**.
 - **Place Authentic Sprites**: Pick **Zeus**, **Boat**, **Wagon**, or **Flag 1–10** in the right sidebar and click hexes to preview the original 2004 sprites directly on the map (`Esc` cancels placement).
+
+## Full Game Rules Manual
+See **[manual.md](manual.md)** for the complete reconstructed rules of play (*Wizard's Quest* × *Strategic Conquest* hybrid: Hoplites, Horse, Archers, Boats, Wagons, Heroes/Oracles, City Point allocation, Mythic Relics including the Golden Fleece, all 18 Gods' appearances & petitions, and Delegations).

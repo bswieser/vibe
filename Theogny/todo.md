@@ -1,15 +1,9 @@
 # Theogny — TODO & Game Spec Checklist
 
-- **Status**: `Work-in-Progress / Incomplete` *(Hex map system & renderer operational; awaiting full game rules spec)*
+- **Status**: `Work-in-Progress / Incomplete` *(Hex map system & renderer operational; reconstructed game rules manual ready at [manual.md](manual.md) for review)*
 - **Type**: Game (Ancient Greece Mythological Strategy)
-- **Requirements / Design Spec Needed?**: **YES — Full Game Design Spec Pending**
-  > The Ancient Greece hex map engine (`theogny-map.js`), authentic 2004/2016 masked GIF sprites, Color + Classic Mac B&W renderer, hex picking, 25 regions, 23 cities, and Land/Sea A* pathfinding are now operational in HTML5/JS.
-  > Once the original **Theogny** game spec is provided, use it to define and implement:
-  > 1. **Factions, Players & Victory Conditions**: How city-states / regions are controlled, starting setups, Human vs. AI players, and win/loss conditions.
-  > 2. **Turn Loop & Economy**: Turn structure, territory/city production, resource types, and unit recruitment (`Boat`, `Wagon`, `Hero`, `Oracle`, armies).
-  > 3. **Gods & Pantheon Mechanics (`18 Gods`)**: How Zeus, Athena, Poseidon, Ares, Aesculapius, Hades, etc. interact with players, blessings, favors, wrath, and divine interventions.
-  > 4. **Diplomacy & Delegations** *(hinted in `Theogny.r` `MENU 1000` & `DITL 131–132`)*: Sending delegations between cities with messages, and handling arrivals (`accept alliance`, `accept surrender`, `hold them hostage`, `kill them`, `release them`).
-  > 5. **Combat, Movement & Fog of War**: Movement points per turn, land/naval combat resolution, sieges, Hero/Oracle special abilities, and sound effects.
+- **Requirements / Design Spec Needed?**: **Draft Ready (`manual.md`) — Awaiting Approval / Tuning**
+  > A complete reconstructed rules manual ([manual.md](manual.md)) has been drafted combining your recalled *Wizard's Quest* × *Strategic Conquest* mechanics (Hoplites, Horse, Archers, Boats, Wagons, Flagged Cities & Point allocation, Mythic Relics like the Golden Fleece, and the 18 Gods' appearances & petitions) with authentic details recovered from Classic Mac `Theogny.r` (Hero/Oracle leaders & Delegation diplomacy). Review/edit `manual.md`, then green-light building `theogny-engine.js`!
 
 ## Operational Foundation (Done)
 - [x] Extracted all `63 × 49` (`3,087`) hex tiles, 23 named city-states, 25 historical regions, and 18 Gods from `Greece.java` into zero-DOM `theogny-map.js`.
