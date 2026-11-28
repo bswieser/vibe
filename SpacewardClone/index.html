@@ -260,6 +260,8 @@
         <div class="brand">
             <h1>Spaceward Ho!</h1>
             <div class="status-pill">
+                <span style="color:var(--accent);font-weight:700;" id="hudRules" title="Active Spaceward Ho! Rule Set">v5.0</span>
+                <span>|</span>
                 <span>Yr <strong class="gold" id="hudYear">2000</strong></span>
                 <span>|</span>
                 <span>Savings: <strong id="hudSavings">$16,500</strong></span>
@@ -285,6 +287,7 @@
                 <option value="70">4x</option>
             </select>
             <button id="btnPaths" class="active" title="Show Fleet Flight Paths">Paths</button>
+            <button id="btnShipStyle" class="active" title="Switch between Star Trek Vector Starships and Classic Diamonds">Ships: Vector</button>
             <button id="btnMute" title="Toggle Sound (M)">SFX: On</button>
             <button id="btnSave" title="Save Galaxy to Browser">Save</button>
             <button id="btnLoad" title="Load Saved Galaxy">Load</button>
@@ -323,8 +326,11 @@
                     </div>
                     <div id="selStarFleetsWrap" style="display:none;margin-top:6px;">
                         <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:var(--muted);">
-                            <span>Stationed Fleets (Tab cycles • Drag map to launch)</span>
-                            <button id="btnReplayStarBattle" style="padding:1px 6px;font-size:10px;display:none;">Battle</button>
+                            <span>Stationed Fleets (Drag through stars for multi-hop!)</span>
+                            <span class="row" style="gap:3px;">
+                                <button id="btnGroupAll" style="padding:1px 6px;font-size:10px;display:none;" title="Select all mobile fleets here as a Combined Battle Group (v5.0)">Group All</button>
+                                <button id="btnReplayStarBattle" style="padding:1px 6px;font-size:10px;display:none;">Battle</button>
+                            </span>
                         </div>
                         <div class="fleet-list" id="stationedFleetList"></div>
                     </div>
@@ -533,6 +539,14 @@
         </div>
         <div class="modal-body">
             <div class="slider-row"><span>Your Name</span><input type="text" id="cfgHumanName" value="Captain" style="grid-column:span 2;"></div>
+            <div class="row">
+                <label style="flex:1;">Rule Set:
+                    <select id="cfgRules" style="width:100%;margin-top:3px;">
+                        <option value="5.0" selected>v5.0 Enhanced (Reusable Colony, Tanker, Dreadnought, Groups, Bio/Decoy)</option>
+                        <option value="3.0">v3.0 Classic (Consumed Colony Ship, 4 Classic Hulls)</option>
+                    </select>
+                </label>
+            </div>
             <div class="slider-row"><span>AI Opponents</span><input type="range" id="cfgAiCount" min="1" max="7" value="3"><strong id="cfgAiCountVal">3 AIs</strong></div>
             <div class="row">
                 <label>Galaxy Size:
@@ -601,6 +615,7 @@ import {
     CANVAS_WIDTH,
     CANVAS_HEIGHT,
     RANGE_UNIT_PX,
+    SPEED_UNIT_PX,
     TECH_TYPES,
     CANNED_MESSAGES,
     computeHabitability,
@@ -682,19 +697,23 @@ const ui = {
     camY: 0,
     selectedStarId: null,
     selectedFleetId: null,
+    groupFleetIds: new Set(), // Combined Fleet Group selection (v5.0)
     hoveredStarId: null,
     showPaths: true,
+    shipIconStyle: 'vector', // 'vector' (Star Trek silhouettes) | 'classic' (diamonds)
     budgetLogScale: false,
     starSortKey: 'income',
     starSortAsc: false,
     graphMetric: 'income',
     autoPlay: false,
     autoTimer: null,
-    // Mouse interaction
+    // Mouse interaction & Multi-Planet Hop Dragging
     mouseDown: false,
     isPanning: false,
     panMoved: false,
     dragFleetId: null,
+    dragGroupIds: [],
+    dragWaypoints: [], // Intermediate star IDs swept over during drag!
     dragStartScreenX: 0,
     dragStartScreenY: 0,
     dragCamX: 0,
@@ -823,6 +842,163 @@ function drawHat(c, x, y, r, hatStyle, color, isAllied) {
     c.restore();
 }
 
+// --- Star Trek-Style Vector Starship Renderer (Orbit & In-Transit Flight Lines) ---
+function drawVectorShip(c, x, y, angle, faction, hullClass, color, scale = 1) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(angle);
+    const hullScale = hullClass === 'Dreadnought' ? 1.42 : (hullClass === 'Scout' ? 0.85 : (hullClass === 'Colony' ? 1.08 : 1.0));
+    c.scale(scale * hullScale, scale * hullScale);
+
+    const isDecoy = hullClass === 'Decoy';
+    const isBio = hullClass === 'Biological';
+    c.fillStyle = isBio ? '#62f5a0' : color;
+    c.strokeStyle = hullClass === 'Dreadnought' ? '#ffd166' : '#eaf4ff';
+    c.lineWidth = hullClass === 'Dreadnought' ? 1.5 : 1.05;
+    if (isDecoy) {
+        c.globalAlpha = 0.72;
+        c.setLineDash([2.5, 2]);
+    }
+
+    if (isBio) {
+        // Organic Living Bioship silhouette (curving carapace + tendrils)
+        c.beginPath();
+        c.moveTo(9, 0);
+        c.quadraticCurveTo(3, -6, -6, -4);
+        c.lineTo(-9, -6.5);
+        c.quadraticCurveTo(-5, 0, -9, 6.5);
+        c.lineTo(-6, 4);
+        c.quadraticCurveTo(3, 6, 9, 0);
+        c.closePath();
+        c.fill(); c.stroke();
+        c.fillStyle = '#d8ffe8';
+        c.beginPath(); c.arc(2.5, 0, 2, 0, Math.PI * 2); c.fill();
+    } else if (faction === 'Federation' || !faction) {
+        // Classic Enterprise: Primary Saucer + Secondary Hull + Twin Warp Nacelles
+        c.fillRect(-8.5, -5.8, 7, 1.8);
+        c.fillRect(-8.5, 4.0, 7, 1.8);
+        c.strokeStyle = '#9be2ff';
+        c.beginPath(); c.moveTo(-4, -4); c.lineTo(-1, -1.2); c.moveTo(-4, 4); c.lineTo(-1, 1.2); c.stroke();
+        c.strokeStyle = hullClass === 'Dreadnought' ? '#ffd166' : '#eaf4ff';
+        // Engineering spine
+        c.beginPath(); c.moveTo(-5.5, -1.6); c.lineTo(1, -1.2); c.lineTo(1, 1.2); c.lineTo(-5.5, 1.6); c.closePath(); c.fill(); c.stroke();
+        // Saucer section
+        c.beginPath(); c.arc(4.2, 0, 4.3, 0, Math.PI * 2); c.fill(); c.stroke();
+        c.fillStyle = '#e6f7ff';
+        c.beginPath(); c.arc(4.8, 0, 1.4, 0, Math.PI * 2); c.fill();
+    } else if (faction === 'Klingon') {
+        // Bird-of-Prey: Forward-swept raptor wings + long neck + command pod
+        c.beginPath();
+        c.moveTo(9, 0);
+        c.lineTo(5, -1.6);
+        c.lineTo(-1.5, -1.6);
+        c.lineTo(-4, -8);
+        c.lineTo(-7.5, -6.5);
+        c.lineTo(-5.5, 0);
+        c.lineTo(-7.5, 6.5);
+        c.lineTo(-4, 8);
+        c.lineTo(-1.5, 1.6);
+        c.lineTo(5, 1.6);
+        c.closePath();
+        c.fill(); c.stroke();
+    } else if (faction === 'Romulan') {
+        // Warbird: Swept double-wing raptor beak
+        c.beginPath();
+        c.moveTo(9, 0);
+        c.lineTo(3, -3.2);
+        c.lineTo(-2, -7.5);
+        c.lineTo(-7.5, -5.5);
+        c.lineTo(-3.5, -1.8);
+        c.lineTo(-6.5, 0);
+        c.lineTo(-3.5, 1.8);
+        c.lineTo(-7.5, 5.5);
+        c.lineTo(-2, 7.5);
+        c.lineTo(3, 3.2);
+        c.closePath();
+        c.fill(); c.stroke();
+    } else if (faction === 'Borg') {
+        // Borg Cube + glowing green core
+        c.fillRect(-5.2, -5.2, 10.4, 10.4);
+        c.strokeRect(-5.2, -5.2, 10.4, 10.4);
+        c.strokeStyle = '#5cff9d';
+        c.lineWidth = 0.9;
+        c.beginPath();
+        c.moveTo(-5.2, 0); c.lineTo(5.2, 0);
+        c.moveTo(0, -5.2); c.lineTo(0, 5.2);
+        c.stroke();
+    } else if (faction === 'Gorn') {
+        // 4-Point Tactical Cruiser
+        c.beginPath();
+        c.moveTo(9, 0); c.lineTo(2, -2.4); c.lineTo(0, -7.5); c.lineTo(-2.5, -2.4);
+        c.lineTo(-7.5, 0); c.lineTo(-2.5, 2.4); c.lineTo(0, 7.5); c.lineTo(2, 2.4);
+        c.closePath();
+        c.fill(); c.stroke();
+    } else if (faction === 'Cardassian') {
+        // Galor-class swept teardrop with dorsal crest
+        c.beginPath();
+        c.moveTo(9, 0); c.lineTo(4, -5.2); c.lineTo(-1, -6.2); c.lineTo(-8, -1.6);
+        c.lineTo(-8, 1.6); c.lineTo(-1, 6.2); c.lineTo(4, 5.2);
+        c.closePath();
+        c.fill(); c.stroke();
+    } else if (faction === 'Ferengi') {
+        // D'Kora Marauder crescent horseshoe
+        c.beginPath();
+        c.arc(2, 0, 6.2, -Math.PI * 0.65, Math.PI * 0.65);
+        c.lineTo(-6.5, 2.2); c.lineTo(-6.5, -2.2);
+        c.closePath();
+        c.fill(); c.stroke();
+    } else {
+        // Dominion Scarab / Bug forward-pronged warship
+        c.beginPath();
+        c.moveTo(8.5, -2.5); c.lineTo(3, -1.2); c.lineTo(8.5, 2.5);
+        c.lineTo(1, 5.5); c.lineTo(-7.5, 3); c.lineTo(-5.5, 0); c.lineTo(-7.5, -3); c.lineTo(1, -5.5);
+        c.closePath();
+        c.fill(); c.stroke();
+    }
+
+    // Hull-class badges/attachments
+    c.setLineDash([]);
+    if (hullClass === 'Tanker') {
+        // Twin gold fuel tanks mounted on flanks
+        c.fillStyle = '#ffd166';
+        c.fillRect(-3.5, -6.8, 5, 2.2);
+        c.fillRect(-3.5, 4.6, 5, 2.2);
+    } else if (hullClass === 'Colony') {
+        // Bright emerald habitat dome
+        c.fillStyle = '#5cff9d';
+        c.beginPath(); c.arc(0, 0, 2.5, 0, Math.PI * 2); c.fill();
+    } else if (hullClass === 'Dreadnought') {
+        // Dreadnought gold twin chevron crest
+        c.strokeStyle = '#ffd166';
+        c.lineWidth = 1.2;
+        c.beginPath(); c.arc(0, 0, 8.2, -0.7, 0.7); c.stroke();
+    }
+    c.restore();
+}
+
+function drawReadoutPill(x, y, text, borderColor = '#5cff9d', textColor = '#eef5ff') {
+    ctx.save();
+    ctx.font = 'bold 11px Consolas, "Courier New", monospace';
+    const padX = 7;
+    const tw = ctx.measureText(text).width;
+    const pw = tw + padX * 2;
+    const ph = 20;
+    const rx = x - pw / 2;
+    const ry = y - ph / 2;
+    ctx.fillStyle = 'rgba(4, 10, 24, 0.92)';
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(rx, ry, pw, ph, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = textColor;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y + 0.5);
+    ctx.restore();
+}
+
 function drawStarSprite(star, human) {
     const r = 15;
     const intel = (ui.autoPlay || game.gameOver || !human) ? {
@@ -928,21 +1104,51 @@ function drawStarSprite(star, human) {
         }
     }
 
-    // 6. Stationed Fleet Diamonds (Upper-Right = Human, Upper-Left = Allies/Visible Rivals)
+    // 6. Stationed Fleets in Orbit (Star Trek Vector Starships OR Classic Diamonds)
     if (human) {
         const myMobile = game.getStationedFleets(star.id, human.id).filter(f => game.getDesign(f.designId)?.hullClass !== 'Satellite');
         if (myMobile.length > 0) {
             const totalShips = myMobile.reduce((a, f) => a + f.count, 0);
-            const fx = star.x + r + 4, fy = star.y - r + 1;
-            ctx.save();
-            ctx.fillStyle = '#4fc3f7';
-            ctx.strokeStyle = '#ffffff';
-            ctx.lineWidth = 1.2;
-            ctx.beginPath(); ctx.moveTo(fx, fy - 6); ctx.lineTo(fx + 6, fy); ctx.lineTo(fx, fy + 6); ctx.lineTo(fx - 6, fy); ctx.closePath();
-            ctx.fill(); ctx.stroke();
-            ctx.fillStyle = '#fff'; ctx.font = 'bold 9.5px Consolas, monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-            ctx.fillText(`${totalShips}`, fx + 7, fy);
-            ctx.restore();
+            if (ui.shipIconStyle === 'vector') {
+                // Group distinct hull classes in orbit around the right orbital arc
+                const byHull = [];
+                for (const f of myMobile) {
+                    const h = game.getDesign(f.designId)?.hullClass || 'Fighter';
+                    if (!byHull.includes(h)) byHull.push(h);
+                }
+                const shown = byHull.slice(0, 3);
+                const orbitR = r + 13;
+                shown.forEach((hull, idx) => {
+                    const ang = -0.68 + idx * 0.58;
+                    const sx = star.x + Math.cos(ang) * orbitR;
+                    const sy = star.y + Math.sin(ang) * orbitR;
+                    drawVectorShip(ctx, sx, sy, ang + Math.PI / 2, human.faction, hull, human.color, 0.85);
+                });
+                // Ship count badge near top-right orbit
+                const bx = star.x + r + 15, by = star.y - r - 2;
+                ctx.save();
+                ctx.fillStyle = 'rgba(7, 17, 38, 0.88)';
+                ctx.strokeStyle = human.color;
+                ctx.lineWidth = 1;
+                const txt = `${totalShips}`;
+                ctx.font = 'bold 9.5px Consolas, monospace';
+                const tw = Math.max(14, ctx.measureText(txt).width + 6);
+                ctx.beginPath(); ctx.roundRect(bx - 2, by - 7, tw, 13, 4); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText(txt, bx - 2 + tw / 2, by);
+                ctx.restore();
+            } else {
+                const fx = star.x + r + 4, fy = star.y - r + 1;
+                ctx.save();
+                ctx.fillStyle = '#4fc3f7';
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 1.2;
+                ctx.beginPath(); ctx.moveTo(fx, fy - 6); ctx.lineTo(fx + 6, fy); ctx.lineTo(fx, fy + 6); ctx.lineTo(fx - 6, fy); ctx.closePath();
+                ctx.fill(); ctx.stroke();
+                ctx.fillStyle = '#fff'; ctx.font = 'bold 9.5px Consolas, monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+                ctx.fillText(`${totalShips}`, fx + 7, fy);
+                ctx.restore();
+            }
         }
         const otherMobile = game.getStationedFleets(star.id).filter(f =>
             f.ownerId !== human.id && game.getDesign(f.designId)?.hullClass !== 'Satellite' &&
@@ -950,17 +1156,30 @@ function drawStarSprite(star, human) {
         );
         if (otherMobile.length > 0) {
             const totalO = otherMobile.reduce((a, f) => a + f.count, 0);
-            const fx = star.x - r - 4, fy = star.y - r + 1;
             const oPlayer = game.getPlayer(otherMobile[0].ownerId);
-            ctx.save();
-            ctx.fillStyle = oPlayer?.color || '#ff6b7a';
-            ctx.strokeStyle = '#fff';
-            ctx.lineWidth = 1;
-            ctx.beginPath(); ctx.moveTo(fx, fy - 5); ctx.lineTo(fx + 5, fy); ctx.lineTo(fx, fy + 5); ctx.lineTo(fx - 5, fy); ctx.closePath();
-            ctx.fill(); ctx.stroke();
-            ctx.fillStyle = '#ffd166'; ctx.font = 'bold 9px Consolas, monospace'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-            ctx.fillText(`${totalO}`, fx - 6, fy);
-            ctx.restore();
+            const oHull = game.getDesign(otherMobile[0].designId)?.hullClass || 'Fighter';
+            if (ui.shipIconStyle === 'vector') {
+                const orbitR = r + 13;
+                const ang = Math.PI + 0.55;
+                const sx = star.x + Math.cos(ang) * orbitR;
+                const sy = star.y + Math.sin(ang) * orbitR;
+                drawVectorShip(ctx, sx, sy, ang + Math.PI / 2, oPlayer?.faction, oHull, oPlayer?.color || '#ff6b7a', 0.82);
+                ctx.save();
+                ctx.fillStyle = '#ffd166'; ctx.font = 'bold 9.5px Consolas, monospace'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+                ctx.fillText(`${totalO}`, sx - 8, sy - 6);
+                ctx.restore();
+            } else {
+                const fx = star.x - r - 4, fy = star.y - r + 1;
+                ctx.save();
+                ctx.fillStyle = oPlayer?.color || '#ff6b7a';
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 1;
+                ctx.beginPath(); ctx.moveTo(fx, fy - 5); ctx.lineTo(fx + 5, fy); ctx.lineTo(fx, fy + 5); ctx.lineTo(fx - 5, fy); ctx.closePath();
+                ctx.fill(); ctx.stroke();
+                ctx.fillStyle = '#ffd166'; ctx.font = 'bold 9px Consolas, monospace'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+                ctx.fillText(`${totalO}`, fx - 6, fy);
+                ctx.restore();
+            }
         }
     }
 
@@ -1017,58 +1236,201 @@ function render() {
 
     const human = game.getHumanPlayer();
 
-    // 2. Active / Queued Fleet Flight Paths
+    // 2. Active / Queued Fleet Flight Paths + Multi-Hop Waypoints + In-Transit Vector Starships
     if (ui.showPaths) {
         for (const f of game.fleets) {
             if (f.count <= 0 || !f.destinationStarId) continue;
             if (!ui.autoPlay && !game.gameOver && human && f.ownerId !== human.id && !game.areAllied(human.id, f.ownerId)) continue;
             const dest = game.getStar(f.destinationStarId);
             if (!dest) continue;
-            const sx = f.currentStarId ? game.getStar(f.currentStarId).x : f.x;
-            const sy = f.currentStarId ? game.getStar(f.currentStarId).y : f.y;
+            const origStar = f.currentStarId ? game.getStar(f.currentStarId) : (f.originStarId ? game.getStar(f.originStarId) : null);
+            const sx = f.currentStarId ? origStar.x : f.x;
+            const sy = f.currentStarId ? origStar.y : f.y;
             const p = game.getPlayer(f.ownerId);
+            const des = game.getDesign(f.designId);
+            const col = p?.color || '#4fc3f7';
+
             ctx.save();
-            ctx.strokeStyle = f.currentStarId ? (p?.color || '#5cff9d') : 'rgba(92, 225, 255, 0.72)';
-            ctx.lineWidth = f.currentStarId ? 1.8 : 1.4;
-            ctx.setLineDash(f.currentStarId ? [5, 3] : [3, 4]);
+            // Already-flown wake line (subtle solid trail from origin to current position)
+            if (!f.currentStarId && origStar) {
+                ctx.strokeStyle = 'rgba(92, 225, 255, 0.25)';
+                ctx.lineWidth = 1.4;
+                ctx.beginPath(); ctx.moveTo(origStar.x, origStar.y); ctx.lineTo(f.x, f.y); ctx.stroke();
+            }
+
+            // Active remaining leg
+            ctx.strokeStyle = f.currentStarId ? col : 'rgba(92, 225, 255, 0.8)';
+            ctx.lineWidth = f.currentStarId ? 1.8 : 1.6;
+            ctx.setLineDash(f.currentStarId ? [5, 3] : [4, 4]);
             ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(dest.x, dest.y); ctx.stroke();
+
+            // Queued multi-hop follow-up legs (dest -> wp[0] -> wp[1] ...)
+            if (Array.isArray(f.waypoints) && f.waypoints.length > 0) {
+                let prev = dest;
+                ctx.strokeStyle = 'rgba(255, 209, 102, 0.72)';
+                ctx.lineWidth = 1.5;
+                ctx.setLineDash([4, 4]);
+                for (const wpId of f.waypoints) {
+                    const nxt = game.getStar(wpId);
+                    if (!nxt) break;
+                    ctx.beginPath(); ctx.moveTo(prev.x, prev.y); ctx.lineTo(nxt.x, nxt.y); ctx.stroke();
+                    // Waypoint marker ring on intermediate hop
+                    ctx.setLineDash([]);
+                    ctx.strokeStyle = '#ffd166';
+                    ctx.beginPath(); ctx.arc(prev.x, prev.y, 19, 0, Math.PI * 2); ctx.stroke();
+                    ctx.strokeStyle = 'rgba(255, 209, 102, 0.72)';
+                    ctx.setLineDash([4, 4]);
+                    prev = nxt;
+                }
+            }
             ctx.setLineDash([]);
-            // In-transit ship dot
+
+            // Draw oriented Vector Starship (or Diamond) right on the flight line!
+            const ang = Math.atan2(dest.y - sy, dest.x - sx);
             if (!f.currentStarId) {
-                ctx.fillStyle = p?.color || '#4fc3f7';
-                ctx.beginPath(); ctx.arc(f.x, f.y, 4, 0, Math.PI * 2); ctx.fill();
+                // Glowing ion engine trail behind in-transit ship
+                const grad = ctx.createLinearGradient(f.x, f.y, f.x - Math.cos(ang) * 20, f.y - Math.sin(ang) * 20);
+                grad.addColorStop(0, col);
+                grad.addColorStop(1, 'rgba(79, 195, 247, 0)');
+                ctx.strokeStyle = grad;
+                ctx.lineWidth = 3;
+                ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(f.x - Math.cos(ang) * 18, f.y - Math.sin(ang) * 18); ctx.stroke();
+
+                if (ui.shipIconStyle === 'vector') {
+                    drawVectorShip(ctx, f.x, f.y, ang, p?.faction, des?.hullClass || 'Fighter', col, 1.05);
+                } else {
+                    ctx.fillStyle = col; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2;
+                    ctx.beginPath(); ctx.moveTo(f.x, f.y - 6); ctx.lineTo(f.x + 6, f.y); ctx.lineTo(f.x, f.y + 6); ctx.lineTo(f.x - 6, f.y); ctx.closePath();
+                    ctx.fill(); ctx.stroke();
+                }
+                // Compact ETA & fleet count badge next to the in-transit ship
+                const badge = `${f.count > 1 ? `${f.count}× ` : ''}${f.turnsRemaining}t`;
+                ctx.font = 'bold 9.5px Consolas, monospace';
+                const tw = ctx.measureText(badge).width + 8;
+                const bx = f.x, by = f.y - 16;
+                ctx.fillStyle = 'rgba(4, 10, 24, 0.88)';
+                ctx.strokeStyle = col;
+                ctx.lineWidth = 1;
+                ctx.beginPath(); ctx.roundRect(bx - tw / 2, by - 7, tw, 13, 4); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = '#eaf4ff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText(badge, bx, by);
+            } else {
+                // Queued departure: small preview ghost vector ship near origin along launch vector
+                const qx = sx + Math.cos(ang) * 26;
+                const qy = sy + Math.sin(ang) * 26;
+                if (ui.shipIconStyle === 'vector') {
+                    ctx.globalAlpha = 0.85;
+                    drawVectorShip(ctx, qx, qy, ang, p?.faction, des?.hullClass || 'Fighter', col, 0.78);
+                    ctx.globalAlpha = 1;
+                }
             }
             ctx.restore();
         }
     }
 
-    // 3. Drag-to-Move Range Ring & Single / Double-Headed Vector Arrow
+    // 3. Drag-to-Move Multi-Planet Hop Preview, Dynamic Range Ring & Live Range/Fuel/ETA Pill
+    const dragPills = [];
     if (ui.dragFleetId) {
         const f = game.getFleet(ui.dragFleetId);
         const orig = f && game.getStar(f.currentStarId);
-        if (f && orig) {
-            const rangePx = f.fuel * RANGE_UNIT_PX;
+        const des = f && game.getDesign(f.designId);
+        if (f && orig && des) {
+            const grpOpts = getActiveDragGroupOptions(f);
+            const activeFleet = grpOpts.limitingFleet || f;
+            const activeDesign = game.getDesign(activeFleet.designId) || des;
+            const effSpeed = grpOpts.groupSpeed || Math.max(1, des.speed);
+
+            // Evaluate locked intermediate waypoints so we know remaining fuel at last locked anchor
+            const lockedEval = ui.dragWaypoints.length > 0
+                ? game.evaluateMultiHopRoute(activeFleet.id, ui.dragWaypoints, { groupSpeed: grpOpts.groupSpeed, groupHasTanker: grpOpts.groupHasTanker })
+                : null;
+            const lastAnchorId = ui.dragWaypoints.length > 0 ? ui.dragWaypoints[ui.dragWaypoints.length - 1] : orig.id;
+            const lastAnchor = game.getStar(lastAnchorId) || orig;
+            const anchorFuel = lockedEval && lockedEval.legs.length > 0
+                ? lockedEval.legs[lockedEval.legs.length - 1].fuelAfter
+                : activeFleet.fuel;
+            const rangePx = anchorFuel * RANGE_UNIT_PX;
+
+            // Range ring + half-range (Round-Trip) ring centered on the current hop anchor!
             ctx.save();
-            ctx.strokeStyle = 'rgba(255, 209, 102, 0.45)';
-            ctx.lineWidth = 1.5;
-            ctx.beginPath(); ctx.arc(orig.x, orig.y, rangePx, 0, Math.PI * 2); ctx.stroke();
-            ctx.strokeStyle = 'rgba(92, 255, 157, 0.28)';
+            ctx.strokeStyle = 'rgba(255, 209, 102, 0.48)';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath(); ctx.arc(lastAnchor.x, lastAnchor.y, rangePx, 0, Math.PI * 2); ctx.stroke();
+            ctx.strokeStyle = 'rgba(92, 255, 157, 0.30)';
             ctx.setLineDash([4, 4]);
-            ctx.beginPath(); ctx.arc(orig.x, orig.y, rangePx / 2, 0, Math.PI * 2); ctx.stroke();
+            ctx.beginPath(); ctx.arc(lastAnchor.x, lastAnchor.y, rangePx / 2, 0, Math.PI * 2); ctx.stroke();
             ctx.setLineDash([]);
             ctx.restore();
 
-            const targetStar = game.findStarAt(ui.dragCurWorldX, ui.dragCurWorldY, 26);
-            if (targetStar && targetStar.id !== orig.id) {
-                const ev = game.evaluateMoveOrder(f.id, targetStar.id);
-                if (ev.valid) {
-                    drawArrowLine(orig.x, orig.y, targetStar.x, targetStar.y, ev.roundTrip ? '#5cff9d' : '#ffd166', ev.roundTrip, false);
-                } else {
-                    drawArrowLine(orig.x, orig.y, targetStar.x, targetStar.y, '#ff6b7a', false, true);
+            // Draw all locked multi-hop legs first
+            if (lockedEval) {
+                for (let i = 0; i < lockedEval.legs.length; i++) {
+                    const leg = lockedEval.legs[i];
+                    const sa = game.getStar(leg.fromId), sb = game.getStar(leg.toId);
+                    if (!sa || !sb) continue;
+                    const legCol = !leg.valid ? '#ff6b7a' : (leg.roundTrip ? '#5cff9d' : '#ffd166');
+                    drawArrowLine(sa.x, sa.y, sb.x, sb.y, legCol, leg.roundTrip, !leg.valid);
+                    if (leg.refuelsAtDest) {
+                        dragPills.push([sb.x, sb.y - 40, '⛽ Refuel', '#5cff9d', '#5cff9d']);
+                    }
+                    // Waypoint hop number halo
+                    ctx.save();
+                    ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2;
+                    ctx.beginPath(); ctx.arc(sb.x, sb.y, 20, 0, Math.PI * 2); ctx.stroke();
+                    ctx.restore();
                 }
+            }
+
+            // Active leg from lastAnchor to hovered star or free cursor
+            const hoverStar = game.findStarAt(ui.dragCurWorldX, ui.dragCurWorldY, 26);
+            const hoveringNewStar = hoverStar && hoverStar.id !== lastAnchor.id && hoverStar.id !== orig.id && !ui.dragWaypoints.includes(hoverStar.id);
+            const grpTag = grpOpts.count > 1 ? `Group(${grpOpts.count}) • ` : '';
+
+            if (hoveringNewStar) {
+                const fullChain = [...ui.dragWaypoints, hoverStar.id];
+                const ev = game.evaluateMultiHopRoute(activeFleet.id, fullChain, { groupSpeed: grpOpts.groupSpeed, groupHasTanker: grpOpts.groupHasTanker });
+                const curLeg = ev.legs[ev.legs.length - 1];
+                const legCol = !curLeg.valid ? '#ff6b7a' : (curLeg.roundTrip ? '#5cff9d' : '#ffd166');
+                drawArrowLine(lastAnchor.x, lastAnchor.y, hoverStar.x, hoverStar.y, legCol, curLeg.roundTrip, !curLeg.valid);
+
+                const midX = (lastAnchor.x + hoverStar.x) / 2;
+                const midY = (lastAnchor.y + hoverStar.y) / 2 - 14;
+                const hopPrefix = fullChain.length > 1 ? `${fullChain.length} Hops • ` : '';
+                const statusTxt = !curLeg.valid
+                    ? `OUT OF RANGE (${curLeg.distUnits.toFixed(1)} > ${curLeg.fuelBefore.toFixed(1)})`
+                    : `${grpTag}${hopPrefix}${curLeg.distUnits.toFixed(1)}/${curLeg.fuelBefore.toFixed(1)} Fuel • ${ev.totalEta}t • ${curLeg.refuelsAtDest ? '⛽ Refuel' : (curLeg.roundTrip ? 'Round-Trip' : 'ONE-WAY')}`;
+                dragPills.push([midX, midY, statusTxt, legCol, !curLeg.valid ? '#ff8a96' : '#eef5ff']);
+            } else if (hoverStar && hoverStar.id === orig.id && ui.dragWaypoints.length === 0) {
+                dragPills.push([orig.x, orig.y - 40, 'Drop here to cancel order ("Whoa!")', '#ffd166', '#ffd166']);
             } else {
-                const dist = Math.hypot(ui.dragCurWorldX - orig.x, ui.dragCurWorldY - orig.y);
-                drawArrowLine(orig.x, orig.y, ui.dragCurWorldX, ui.dragCurWorldY, dist <= rangePx ? '#5cff9d' : '#8899aa', dist * 2 <= rangePx, dist > rangePx);
+                const distPx = Math.hypot(ui.dragCurWorldX - lastAnchor.x, ui.dragCurWorldY - lastAnchor.y);
+                if (distPx > 18) {
+                    const distUnits = distPx / RANGE_UNIT_PX;
+                    const inRange = distUnits <= anchorFuel + 0.001;
+                    const isRT = distUnits * 2 <= anchorFuel + 0.001;
+                    const etaLeg = Math.max(1, Math.ceil(distPx / (effSpeed * SPEED_UNIT_PX)));
+                    const totalEta = (lockedEval ? lockedEval.totalEta : 0) + etaLeg;
+                    const col = !inRange ? '#ff6b7a' : (isRT ? '#5cff9d' : '#ffd166');
+                    drawArrowLine(lastAnchor.x, lastAnchor.y, ui.dragCurWorldX, ui.dragCurWorldY, col, inRange && isRT, !inRange);
+                    // Preview vector ship riding along the active drag vector
+                    if (ui.shipIconStyle === 'vector') {
+                        const ang = Math.atan2(ui.dragCurWorldY - lastAnchor.y, ui.dragCurWorldX - lastAnchor.x);
+                        drawVectorShip(ctx, lastAnchor.x + Math.cos(ang) * Math.min(distPx * 0.35, 34), lastAnchor.y + Math.sin(ang) * Math.min(distPx * 0.35, 34), ang, human?.faction, activeDesign.hullClass, human?.color || '#4fc3f7', 0.88);
+                    }
+                    const midX = (lastAnchor.x + ui.dragCurWorldX) / 2;
+                    const midY = (lastAnchor.y + ui.dragCurWorldY) / 2 - 14;
+                    const hopPrefix = ui.dragWaypoints.length > 0 ? `${ui.dragWaypoints.length + 1} Hops • ` : '';
+                    const txt = !inRange
+                        ? `OUT OF RANGE (${distUnits.toFixed(1)} / ${anchorFuel.toFixed(1)} Fuel)`
+                        : `${grpTag}${hopPrefix}${distUnits.toFixed(1)} / ${anchorFuel.toFixed(1)} Fuel • ${totalEta}t • ${isRT ? 'Round-Trip' : 'ONE-WAY'}`;
+                    dragPills.push([midX, midY, txt, col, !inRange ? '#ff8a96' : '#eef5ff']);
+                } else if (lockedEval && lockedEval.legs.length > 0) {
+                    // Cursor resting on the last locked waypoint star: show full chain summary!
+                    const lastLeg = lockedEval.legs[lockedEval.legs.length - 1];
+                    const col = lastLeg.roundTrip ? '#5cff9d' : '#ffd166';
+                    const txt = `${grpTag}${lockedEval.legs.length} Hop${lockedEval.legs.length > 1 ? 's' : ''} • ${lockedEval.totalDist.toFixed(1)}u • ${lockedEval.totalEta}t • ${lastLeg.refuelsAtDest ? '⛽ Refuel' : (lastLeg.roundTrip ? 'Round-Trip' : 'ONE-WAY')}`;
+                    dragPills.push([lastAnchor.x, lastAnchor.y - 40, txt, col, '#eef5ff']);
+                }
             }
         }
     }
@@ -1076,6 +1438,11 @@ function render() {
     // 4. All Stars
     for (const star of game.stars) {
         drawStarSprite(star, human);
+    }
+
+    // 5. Drag Readout Pills always on top of stars & hats
+    for (const args of dragPills) {
+        drawReadoutPill(...args);
     }
 
     ctx.restore();
@@ -1124,6 +1491,7 @@ function refreshAllUI() {
     if (!p) return;
 
     const totalNet = game.getOwnedStars(p.id).reduce((s, c) => s + c.income, 0) + (p.shipSavings < 0 ? Math.floor(p.shipSavings * 0.15) : 0);
+    document.getElementById('hudRules').textContent = `v${game.rulesVersion}`;
     document.getElementById('hudYear').textContent = game.year;
     const savEl = document.getElementById('hudSavings');
     savEl.textContent = `${p.shipSavings < 0 ? '-' : ''}$${Math.abs(Math.round(p.shipSavings)).toLocaleString()}`;
@@ -1224,9 +1592,21 @@ function renderSelectedStarCard(p) {
 
     // Stationed Fleets at this star
     const myFleets = game.getStationedFleets(star.id, p.id);
+    const myMobile = myFleets.filter(f => game.getDesign(f.designId)?.hullClass !== 'Satellite');
     const starBattle = game.battles.find(b => b.starId === star.id);
+    const btnGroupAll = document.getElementById('btnGroupAll');
     btnBattle.style.display = starBattle ? 'inline-block' : 'none';
     btnBattle.onclick = () => starBattle && openBattleReplay(starBattle.id);
+
+    // Prune stale group IDs from other stars
+    for (const gid of [...ui.groupFleetIds]) {
+        if (!myMobile.some(f => f.id === gid)) ui.groupFleetIds.delete(gid);
+    }
+    const allowGroup = game.rulesVersion === '5.0' && myMobile.length > 1;
+    btnGroupAll.style.display = allowGroup ? 'inline-block' : 'none';
+    const allGrouped = allowGroup && myMobile.every(f => ui.groupFleetIds.has(f.id));
+    btnGroupAll.textContent = allGrouped ? 'Ungroup' : `Group All (${myMobile.length})`;
+    btnGroupAll.classList.toggle('active', allGrouped);
 
     if (myFleets.length > 0 || starBattle) {
         fleetsWrap.style.display = 'block';
@@ -1235,26 +1615,40 @@ function renderSelectedStarCard(p) {
         for (const f of myFleets) {
             const d = game.getDesign(f.designId);
             if (!d) continue;
+            const isMobile = d.hullClass !== 'Satellite';
             const dest = f.destinationStarId ? game.getStar(f.destinationStarId) : null;
+            const routeNames = dest ? [dest.name, ...(f.waypoints || []).map(id => game.getStar(id)?.name).filter(Boolean)].join(' → ') : '';
+            const isGrouped = ui.groupFleetIds.has(f.id);
+            const refuelNote = (d.hullClass === 'Colony' && f.fuel <= 0.01 && game.rulesVersion === '5.0') ? ' • ⛽ Refuels next turn' : '';
             const row = document.createElement('div');
-            row.className = `fleet-item${ui.selectedFleetId === f.id ? ' selected' : ''}${dest ? ' queued' : ''}${f.scrapping ? ' scrapping' : ''}`;
+            row.className = `fleet-item${ui.selectedFleetId === f.id || isGrouped ? ' selected' : ''}${dest ? ' queued' : ''}${f.scrapping ? ' scrapping' : ''}`;
             row.innerHTML = `
-                <div>
-                    <div>${f.count}× ${d.name} (${d.weapons}/${d.shields})</div>
-                    <div style="font-size:10px;color:var(--muted);">${d.hullClass} • Fuel ${f.fuel.toFixed(1)}/${d.range} • Spd ${d.speed}${dest ? ` → ${dest.name} (${f.turnsRemaining}t)` : ''}</div>
+                <div style="display:flex;align-items:center;gap:6px;">
+                    ${allowGroup && isMobile ? `<input type="checkbox" data-grp="${f.id}" ${isGrouped ? 'checked' : ''} title="Include in Combined Fleet Group (v5.0)">` : ''}
+                    <div>
+                        <div>${f.count}× ${d.name} (${d.weapons}/${d.shields})</div>
+                        <div style="font-size:10px;color:var(--muted);">${d.hullClass} • Fuel ${f.fuel.toFixed(1)}/${d.range} • Spd ${d.speed}${refuelNote}${dest ? ` → ${routeNames} (${f.turnsRemaining}t)` : ''}</div>
+                    </div>
                 </div>
                 <div class="fleet-actions">
-                    ${f.count > 1 && d.hullClass !== 'Satellite' ? `<button data-split="${f.id}" title="Split half">½</button>` : ''}
+                    ${f.count > 1 && isMobile ? `<button data-split="${f.id}" title="Split half">½</button>` : ''}
                     <button data-scrap="${f.id}" title="Mark/Unmark Scrap">♻</button>
                 </div>
             `;
             row.addEventListener('click', (e) => {
-                if (e.target.closest('button')) return;
+                if (e.target.closest('button') || e.target.matches('input[type="checkbox"]')) return;
                 ui.selectedFleetId = f.id;
                 refreshAllUI();
             });
             flList.appendChild(row);
         }
+        flList.querySelectorAll('[data-grp]').forEach(cb => {
+            cb.addEventListener('change', () => {
+                if (cb.checked) ui.groupFleetIds.add(cb.dataset.grp);
+                else ui.groupFleetIds.delete(cb.dataset.grp);
+                refreshAllUI();
+            });
+        });
         flList.querySelectorAll('[data-split]').forEach(btn => {
             btn.addEventListener('click', () => {
                 const fl = game.getFleet(btn.dataset.split);
@@ -1379,6 +1773,26 @@ function openShipyardModal() {
     const sel = document.getElementById('shipyardStarSelect');
     sel.innerHTML = owned.map(s => `<option value="${s.id}" ${s.id === ui.selectedStarId ? 'selected' : ''}>${s.name}</option>`).join('');
     document.getElementById('shipyardMsg').textContent = '';
+
+    // Populate hull classes based on active rule set (v3.0 vs v5.0 + Radical unlocks)
+    const hullLabels = {
+        Fighter: 'Fighter (Full Tech)',
+        Scout: 'Scout (+2 Range, -1 W/S)',
+        Colony: game.rulesVersion === '5.0' ? 'Colony Ship (Reusable — Refuels in Orbit)' : 'Colony Ship (Consumed on Landing)',
+        Satellite: game.rulesVersion === '5.0' ? 'Satellite (Range 0 • 14 HP v5.0)' : 'Satellite (Range 0 • 7 HP v3.0)',
+        Tanker: 'Tanker (Mobile Refuel +2 Range)',
+        Dreadnought: 'Dreadnought (25× Firepower & HP!)',
+        Biological: 'Biological (0 Fe • Self-Refuel • Radical)',
+        Decoy: 'Decoy (¼ Cost Dummy • Radical)'
+    };
+    const hullSel = document.getElementById('desHull');
+    const prevHull = hullSel.value;
+    const avail = game.getAvailableHulls(p.id);
+    // Keep Fighter first for convenient default
+    const ordered = ['Fighter', 'Scout', 'Colony', 'Satellite', 'Tanker', 'Dreadnought', 'Biological', 'Decoy'].filter(h => avail.includes(h));
+    hullSel.innerHTML = ordered.map(h => `<option value="${h}">${hullLabels[h] || h}</option>`).join('');
+    if (ordered.includes(prevHull)) hullSel.value = prevHull;
+
     syncShipDesignerLimits();
     renderShipyardExisting(p);
     openModal('shipyardModal');
@@ -1416,7 +1830,7 @@ function updateDesignerCostPreview() {
     ['Range', 'Speed', 'Weapons', 'Shields', 'Mini'].forEach(k => {
         document.getElementById(`des${k}Val`).textContent = document.getElementById(`des${k}`).value;
     });
-    const c = calculateDesignCosts(hull, stats);
+    const c = calculateDesignCosts(hull, stats, game.rulesVersion);
     document.getElementById('desCostBox').innerHTML =
         `Unit Cost: <strong style="color:var(--neon);">$${c.moneyCost.toLocaleString()}</strong> &bull; <strong style="color:var(--gold);">${c.metalCost.toLocaleString()} Fe</strong><br>` +
         `1-Time Prototype Fee: <strong>$${c.protoFee.toLocaleString()}</strong> (Total first unit: $${(c.moneyCost + c.protoFee).toLocaleString()})`;
@@ -1676,8 +2090,22 @@ function showVictoryModal() {
     openModal('victoryModal');
 }
 
+function getActiveDragGroupOptions(primaryFleet) {
+    if (game.rulesVersion === '5.0' && ui.dragGroupIds.length > 1) {
+        const fleets = ui.dragGroupIds.map(id => game.getFleet(id)).filter(Boolean);
+        if (fleets.length > 1) {
+            const minSpeed = Math.min(...fleets.map(fl => Math.max(1, game.getDesign(fl.designId)?.speed || 1)));
+            const groupHasTanker = fleets.some(fl => game.getDesign(fl.designId)?.hullClass === 'Tanker');
+            const limitingFleet = fleets.reduce((best, fl) => (fl.fuel < best.fuel ? fl : best), fleets[0]);
+            return { count: fleets.length, groupSpeed: minSpeed, groupHasTanker, limitingFleet };
+        }
+    }
+    return { count: 1, groupSpeed: null, groupHasTanker: false, limitingFleet: primaryFleet };
+}
+
 // --- Selection, Turn & Auto Play ---
 function selectStar(starId) {
+    if (ui.selectedStarId !== starId) ui.groupFleetIds.clear();
     ui.selectedStarId = starId;
     const p = game.getHumanPlayer();
     const myFleets = p ? game.getStationedFleets(starId, p.id).filter(f => game.getDesign(f.designId)?.hullClass !== 'Satellite') : [];
@@ -1736,6 +2164,21 @@ document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener(
 document.getElementById('btnEndTurn').addEventListener('click', endTurnAndRefresh);
 document.getElementById('btnAutoPlay').addEventListener('click', () => setAutoPlay(!ui.autoPlay));
 document.getElementById('btnPaths').addEventListener('click', (e) => { ui.showPaths = !ui.showPaths; e.currentTarget.classList.toggle('active', ui.showPaths); render(); });
+document.getElementById('btnShipStyle').addEventListener('click', (e) => {
+    ui.shipIconStyle = ui.shipIconStyle === 'vector' ? 'classic' : 'vector';
+    e.currentTarget.textContent = ui.shipIconStyle === 'vector' ? 'Ships: Vector' : 'Ships: Classic';
+    e.currentTarget.classList.toggle('active', ui.shipIconStyle === 'vector');
+    render();
+});
+document.getElementById('btnGroupAll').addEventListener('click', () => {
+    const p = game.getHumanPlayer();
+    if (!p || !ui.selectedStarId || game.rulesVersion !== '5.0') return;
+    const myMobile = game.getStationedFleets(ui.selectedStarId, p.id).filter(f => game.getDesign(f.designId)?.hullClass !== 'Satellite');
+    const allGrouped = myMobile.length > 0 && myMobile.every(f => ui.groupFleetIds.has(f.id));
+    ui.groupFleetIds.clear();
+    if (!allGrouped) myMobile.forEach(f => ui.groupFleetIds.add(f.id));
+    refreshAllUI();
+});
 document.getElementById('btnMute').addEventListener('click', (e) => {
     sfx.muted = !sfx.muted;
     e.currentTarget.textContent = sfx.muted ? 'SFX: Off' : 'SFX: On';
@@ -1852,10 +2295,12 @@ document.getElementById('cfgAiCount').addEventListener('input', (e) => {
 });
 document.getElementById('btnLaunchGalaxy').addEventListener('click', () => {
     stopAutoPlay();
+    ui.groupFleetIds.clear();
     const allAI = document.getElementById('cfgAllAI').checked;
     game.reset({
         seed: Math.floor(Date.now() % 100000),
         humanName: document.getElementById('cfgHumanName').value,
+        rulesVersion: document.getElementById('cfgRules').value,
         aiCount: Number(document.getElementById('cfgAiCount').value),
         galaxySize: document.getElementById('cfgSize').value,
         mapStyle: document.getElementById('cfgStyle').value,
@@ -1896,15 +2341,21 @@ viewport.addEventListener('mousedown', (e) => {
         const mobileHere = game.getStationedFleets(star.id, p.id).filter(f => game.getDesign(f.designId)?.hullClass !== 'Satellite');
         if (mobileHere.length > 0) {
             const pick = mobileHere.find(f => f.id === ui.selectedFleetId) || mobileHere[0];
+            if (ui.selectedStarId !== star.id) ui.groupFleetIds.clear();
             ui.selectedStarId = star.id;
             ui.selectedFleetId = pick.id;
             ui.dragFleetId = pick.id;
+            ui.dragWaypoints = [];
+            const groupedHere = mobileHere.filter(f => ui.groupFleetIds.has(f.id)).map(f => f.id);
+            ui.dragGroupIds = (game.rulesVersion === '5.0' && groupedHere.length > 1) ? groupedHere : [pick.id];
             ui.isPanning = false;
             refreshAllUI();
             return;
         }
     }
     ui.dragFleetId = null;
+    ui.dragGroupIds = [];
+    ui.dragWaypoints = [];
     ui.isPanning = true;
     viewport.classList.add('dragging');
 });
@@ -1918,6 +2369,33 @@ window.addEventListener('mousemove', (e) => {
         if (Math.hypot(e.clientX - ui.dragStartScreenX, e.clientY - ui.dragStartScreenY) > 6) ui.panMoved = true;
         ui.dragCurWorldX = wp.x;
         ui.dragCurWorldY = wp.y;
+
+        // Multi-Planet Hop Detection: sweep cursor over stars to chain waypoints or backtrack to pop!
+        const fl = game.getFleet(ui.dragFleetId);
+        if (fl && fl.currentStarId && ui.panMoved) {
+            const swept = game.findStarAt(wp.x, wp.y, 21);
+            if (swept) {
+                const origId = fl.currentStarId;
+                const prevAnchorId = ui.dragWaypoints.length >= 2
+                    ? ui.dragWaypoints[ui.dragWaypoints.length - 2]
+                    : (ui.dragWaypoints.length === 1 ? origId : null);
+                const lastAnchorId = ui.dragWaypoints.length > 0 ? ui.dragWaypoints[ui.dragWaypoints.length - 1] : origId;
+
+                if (swept.id === origId && ui.dragWaypoints.length > 0) {
+                    ui.dragWaypoints = [];
+                } else if (prevAnchorId && swept.id === prevAnchorId) {
+                    ui.dragWaypoints.pop();
+                } else if (swept.id !== lastAnchorId && swept.id !== origId && !ui.dragWaypoints.includes(swept.id) && ui.dragWaypoints.length < 6) {
+                    const grpOpts = getActiveDragGroupOptions(fl);
+                    const candidate = [...ui.dragWaypoints, swept.id];
+                    const check = game.evaluateMultiHopRoute(grpOpts.limitingFleet.id, candidate, {
+                        groupSpeed: grpOpts.groupSpeed,
+                        groupHasTanker: grpOpts.groupHasTanker
+                    });
+                    if (check.valid) ui.dragWaypoints.push(swept.id);
+                }
+            }
+        }
         render();
         return;
     }
@@ -1954,15 +2432,36 @@ window.addEventListener('mouseup', (e) => {
 
     if (ui.dragFleetId) {
         const fid = ui.dragFleetId;
+        const grpIds = [...ui.dragGroupIds];
+        const wps = [...ui.dragWaypoints];
         ui.dragFleetId = null;
+        ui.dragGroupIds = [];
+        ui.dragWaypoints = [];
         if (ui.panMoved) {
             const target = game.findStarAt(wp.x, wp.y, 26);
             const fl = game.getFleet(fid);
-            if (target && fl) {
-                const res = game.orderFleetMove(game.getHumanPlayer().id, fid, target.id);
-                if (!res.ok) hoverHud.textContent = res.reason;
-                else if (res.cancelled) hoverHud.textContent = 'Fleet move order cancelled ("Whoa!").';
-                else hoverHud.textContent = `Course set to ${target.name} (ETA ${res.eta}t${res.roundTrip ? ', Round-Trip' : ', One-Way!'}).`;
+            if (fl) {
+                let route = [...wps];
+                if (target) {
+                    if (target.id === fl.currentStarId && route.length === 0) {
+                        route = [target.id]; // Cancel order
+                    } else if (target.id !== fl.currentStarId && route[route.length - 1] !== target.id) {
+                        route.push(target.id);
+                    }
+                }
+                if (route.length > 0) {
+                    const pid = game.getHumanPlayer().id;
+                    const res = (game.rulesVersion === '5.0' && grpIds.length > 1)
+                        ? game.orderGroupRoute(pid, grpIds, route)
+                        : game.orderFleetRoute(pid, fid, route);
+                    if (!res.ok) hoverHud.textContent = res.reason;
+                    else if (res.cancelled) hoverHud.textContent = 'Fleet move order cancelled ("Whoa!").';
+                    else {
+                        const names = route.map(id => game.getStar(id)?.name).filter(Boolean).join(' → ');
+                        const grpTxt = grpIds.length > 1 ? `Combined Group (${grpIds.length} fleets, Spd ${res.groupSpeed}) ` : '';
+                        hoverHud.textContent = `${grpTxt}Course set: ${names} (${res.hops} hop${res.hops > 1 ? 's' : ''}, ETA ${res.eta}t${res.roundTrip ? ', Round-Trip' : ', One-Way!'}).`;
+                    }
+                }
             }
         }
         refreshAllUI();
@@ -2053,7 +2552,8 @@ window.__spacewardApp = {
     closeAllModals,
     refreshAllUI,
     fitGalaxy,
-    centerOnHome
+    centerOnHome,
+    centerOnWorld
 };
 
 resizeCanvas();

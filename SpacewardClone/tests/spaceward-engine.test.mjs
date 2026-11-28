@@ -8,7 +8,9 @@ import {
     computeHabitability,
     computePlanetIncome,
     calculateDesignCosts,
-    computeWeaponDamage
+    computeWeaponDamage,
+    getHullHitPoints,
+    getHullFireMultiplier
 } from '../spaceward-engine.js';
 
 test('galaxy generation supports 1..7 AI opponents, all 4 topologies & sizes, and Fog of War homeworlds', () => {
@@ -202,4 +204,133 @@ test('full 4-empire AI-vs-AI Auto-Play simulation expands, researches, fights & 
     assert.ok(maxTech > 8, `Expected AI empires to advance tech (max sum ${maxTech})`);
     assert.ok(g.history.length >= 10, 'History graph snapshots should be recorded each turn');
     assert.ok(g.fleets.length > 0 || g.gameOver);
+});
+
+test('Rule Set 3.0 vs 5.0: Reusable vs Consumed Colony Ships, 2x Satellite HP, Hull unlocks & Save/Load', () => {
+    // v3.0 Classic: Colony Ship is consumed on landing, Satellite = 7 HP, only 4 classic hulls
+    const g3 = new SpacewardGame({ seed: 801, galaxySize: 'Small', aiCount: 1, rulesVersion: '3.0' });
+    const p3 = g3.getHumanPlayer();
+    assert.equal(g3.rulesVersion, '3.0');
+    assert.deepEqual(g3.getAvailableHulls(p3.id), ['Colony', 'Satellite', 'Scout', 'Fighter']);
+    assert.equal(getHullHitPoints('Satellite', '3.0'), 7);
+    assert.equal(getHullHitPoints('Satellite', '5.0'), 14);
+    assert.equal(getHullHitPoints('Dreadnought', '5.0'), 400);
+    assert.equal(getHullFireMultiplier('Dreadnought'), 25);
+
+    const target3 = g3.stars.find(s => !s.ownerId);
+    const colDes3 = g3.shipDesigns.find(d => d.ownerId === p3.id && d.hullClass === 'Colony');
+    const colFlt3 = g3._spawnFleet(p3, colDes3, 1, target3);
+    g3.endTurn();
+    assert.equal(target3.ownerId, p3.id, 'v3.0 Colony Ship must colonize star');
+    assert.equal(colFlt3.count, 0, 'v3.0 Colony Ship must be consumed on landing');
+
+    // v5.0 Enhanced: Colony Ship stays in orbit with fuel=0 and refuels next turn!
+    const g5 = new SpacewardGame({ seed: 801, galaxySize: 'Small', aiCount: 1, rulesVersion: '5.0' });
+    const p5 = g5.getHumanPlayer();
+    assert.equal(g5.rulesVersion, '5.0');
+    assert.ok(g5.getAvailableHulls(p5.id).includes('Tanker'));
+    assert.ok(g5.getAvailableHulls(p5.id).includes('Dreadnought'));
+    const target5 = g5.stars.find(s => !s.ownerId);
+    const colDes5 = g5.shipDesigns.find(d => d.ownerId === p5.id && d.hullClass === 'Colony');
+    const colFlt5 = g5._spawnFleet(p5, colDes5, 1, target5);
+    g5.endTurn();
+    assert.equal(target5.ownerId, p5.id, 'v5.0 Colony Ship must colonize star');
+    assert.equal(colFlt5.count, 1, 'v5.0 Colony Ship must survive colonization');
+    assert.equal(colFlt5.fuel, 0, 'v5.0 Colony Ship must drain fuel to 0 after landing');
+
+    // Next turn refueling restores full fuel over the newly founded colony
+    g5.endTurn();
+    assert.equal(colFlt5.fuel, colDes5.range, 'v5.0 Colony Ship must refuel to full range next turn');
+
+    // Verify rulesVersion serializes cleanly
+    const raw = g3.serializeState();
+    const copy = new SpacewardGame({ seed: 1, rulesVersion: '5.0' });
+    copy.loadState(raw);
+    assert.equal(copy.rulesVersion, '3.0');
+});
+
+test('v5.0 Tanker mobile refueling, Dreadnought 25x supremacy, Biological 0 Fe & Decoy costs', () => {
+    const g = new SpacewardGame({ seed: 802, galaxySize: 'Small', aiCount: 1, rulesVersion: '5.0' });
+    const p1 = g.players[0];
+    const p2 = g.players[1];
+    p1.techLevels = { range: 5, speed: 4, weapons: 5, shields: 5, mini: 1, radical: 1 };
+    p2.techLevels = { range: 5, speed: 4, weapons: 5, shields: 5, mini: 1, radical: 0 };
+
+    // Tanker stationed at an unowned star refuels a marooned Fighter!
+    const unowned = g.stars.find(s => !s.ownerId);
+    const ftrDes = g.shipDesigns.find(d => d.ownerId === p1.id && d.hullClass === 'Fighter');
+    const tankDes = g.shipDesigns.find(d => d.ownerId === p1.id && d.hullClass === 'Tanker');
+    assert.ok(tankDes, 'v5.0 should include starter Exxon Tanker design');
+    const ftrFlt = g._spawnFleet(p1, ftrDes, 2, unowned);
+    ftrFlt.fuel = 0.2;
+    assert.equal(g.hasRefuelAtStar(p1.id, unowned.id), false);
+    g._spawnFleet(p1, tankDes, 1, unowned);
+    assert.equal(g.hasRefuelAtStar(p1.id, unowned.id), true, 'Friendly Tanker must provide refuel at unowned star');
+    g.endTurn();
+    assert.equal(ftrFlt.fuel, ftrDes.range, 'Stranded Fighter must be refueled by Tanker');
+
+    // Dreadnought (25x HP & 25x firepower) crushes 8 equal-tech Fighters cleanly
+    const arena = g.stars.find(s => !s.ownerId && s.id !== unowned.id);
+    const dnDes = g.createShipDesign(p1.id, { name: 'Yamato', hullClass: 'Dreadnought', range: 4, speed: 3, weapons: 5, shields: 5, mini: 0 });
+    const p2FtrDes = g.createShipDesign(p2.id, { name: 'Swarm', hullClass: 'Fighter', range: 4, speed: 3, weapons: 5, shields: 5, mini: 0 });
+    const dnFlt = g._spawnFleet(p1, dnDes, 1, arena);
+    const swarmFlt = g._spawnFleet(p2, p2FtrDes, 8, arena);
+    g._resolveStarCombat(arena.id);
+    assert.equal(dnFlt.count, 1, 'Dreadnought must survive 8 equal-tech Fighters');
+    assert.equal(swarmFlt.count, 0, 'Dreadnought 25x firepower must destroy equal-tech Fighter pack');
+
+    // Biological (0 Fe, self-refuel) & Decoy (1/4 cost) unlocked via Radical Tech
+    p1.unlockedHulls.push('Biological', 'Decoy');
+    assert.ok(g.getAvailableHulls(p1.id).includes('Biological'));
+    assert.ok(g.getAvailableHulls(p1.id).includes('Decoy'));
+    const bioDes = g.createShipDesign(p1.id, { name: 'Leviathan', hullClass: 'Biological', range: 5, speed: 4, weapons: 4, shields: 4, mini: 0 });
+    const decDes = g.createShipDesign(p1.id, { name: 'Holo', hullClass: 'Decoy', range: 5, speed: 4, weapons: 1, shields: 1, mini: 0 });
+    const refFtr = calculateDesignCosts('Fighter', { range: 5, speed: 4, weapons: 1, shields: 1, mini: 0 }, '5.0');
+    assert.equal(bioDes.metalCost, 0, 'Biological hull must require 0 Fe metal');
+    assert.ok(decDes.moneyCost < refFtr.moneyCost * 0.4, 'Decoy must be drastically cheaper than real hull');
+});
+
+test('Multi-Planet Hop routing & v5.0 Combined Fleet Group synchronized launch with Tanker pit-stop', () => {
+    const g = new SpacewardGame({ seed: 803, galaxySize: 'Small', aiCount: 1, rulesVersion: '5.0' });
+    const p1 = g.getHumanPlayer();
+    const sA = g.getStar(p1.homeStarId);
+    // Pick two stars and place them cleanly 2.0 range units apart in a chain A -> B -> C
+    const others = g.stars.filter(s => s.id !== sA.id && !s.ownerId);
+    const sB = others[0];
+    const sC = others[1];
+    sB.x = Math.min(g.width - 100, sA.x + 130);
+    sB.y = sA.y;
+    sC.x = Math.min(g.width - 100, sB.x + 130);
+    sC.y = sB.y;
+    sB.ownerId = null;
+    sC.ownerId = null;
+
+    // Fast Fighter (Range 2.2, Speed 4) + Slow Tanker (Range 4, Speed 2)
+    p1.techLevels = { range: 4, speed: 4, weapons: 2, shields: 2, mini: 0, radical: 0 };
+    const fastFtr = g.createShipDesign(p1.id, { name: 'Dart', hullClass: 'Fighter', range: 2, speed: 4, weapons: 2, shields: 2, mini: 0 });
+    const slowTank = g.createShipDesign(p1.id, { name: 'Oiler', hullClass: 'Tanker', range: 4, speed: 2, weapons: 1, shields: 1, mini: 0 });
+    const f1 = g._spawnFleet(p1, fastFtr, 3, sA);
+    const f2 = g._spawnFleet(p1, slowTank, 1, sA);
+
+    // Alone, the Range-2 Fighter CANNOT do A -> B -> C (1.91 + 1.91 > 2.0 fuel at unowned B)
+    const soloCheck = g.evaluateMultiHopRoute(f1.id, [sB.id, sC.id]);
+    assert.equal(soloCheck.valid, false, 'Solo Range-2 Fighter should run out of fuel on 2nd hop from unowned star');
+
+    // As a v5.0 Combined Group WITH the Tanker, both legs are valid & synchronized at Speed 2!
+    const grpRes = g.orderGroupRoute(p1.id, [f1.id, f2.id], [sB.id, sC.id]);
+    assert.equal(grpRes.ok, true, `Combined group with Tanker should succeed: ${grpRes.reason}`);
+    assert.equal(grpRes.groupSpeed, 2, 'Group must synchronize to slowest ship speed');
+    assert.equal(grpRes.groupHasTanker, true);
+    assert.equal(f1.destinationStarId, sB.id);
+    assert.deepEqual(f1.waypoints, [sC.id]);
+    assert.equal(f2.destinationStarId, sB.id);
+    assert.deepEqual(f2.waypoints, [sC.id]);
+    assert.equal(f1.turnsRemaining, f2.turnsRemaining, 'Group ships must arrive on exact same turn');
+
+    // Advance turns until both arrive at sC via sB!
+    for (let i = 0; i < 6 && (f1.currentStarId !== sC.id || f2.currentStarId !== sC.id); i++) {
+        g.endTurn();
+    }
+    assert.equal(f1.currentStarId, sC.id, 'Fighter must complete full 2-hop chain to sC');
+    assert.equal(f2.currentStarId, sC.id, 'Tanker must arrive alongside Fighter at sC');
 });

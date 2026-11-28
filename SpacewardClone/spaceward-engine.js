@@ -16,7 +16,9 @@ export const SPEED_UNIT_PX = 68;
 export const COLONY_BASE_UPKEEP = 7500;
 
 export const TECH_TYPES = Object.freeze(['range', 'speed', 'weapons', 'shields', 'mini', 'radical']);
-export const HULL_CLASSES = Object.freeze(['Colony', 'Satellite', 'Scout', 'Fighter']);
+export const CLASSIC_HULL_CLASSES = Object.freeze(['Colony', 'Satellite', 'Scout', 'Fighter']);
+export const HULL_CLASSES = Object.freeze(['Colony', 'Satellite', 'Scout', 'Fighter', 'Tanker', 'Dreadnought', 'Biological', 'Decoy']);
+export const RULE_SETS = Object.freeze(['3.0', '5.0']);
 export const GALAXY_SIZES = Object.freeze({ Small: 20, Medium: 36, Large: 56, Huge: 80 });
 export const MAP_STYLES = Object.freeze(['Ring', 'Spiral', 'Cluster', 'Random']);
 
@@ -85,17 +87,27 @@ export function computePlanetIncome(population, temperature, gravity) {
     return gross - COLONY_BASE_UPKEEP;
 }
 
-export function getHullHitPoints(hullClass) {
+export function getHullHitPoints(hullClass, rulesVersion = '5.0') {
     switch (hullClass) {
-        case 'Fighter':   return 16;
-        case 'Scout':     return 10;
-        case 'Colony':    return 8;
-        case 'Satellite': return 7;
-        default:          return 10;
+        case 'Dreadnought': return 400; // 25x Fighter HP (Spaceward Ho! v4/v5)
+        case 'Fighter':     return 16;
+        case 'Biological':  return 14;
+        case 'Tanker':      return 14;
+        case 'Scout':       return 10;
+        case 'Colony':      return 8;
+        case 'Satellite':   return rulesVersion === '5.0' ? 14 : 7; // 2x stronger in v4/v5!
+        case 'Decoy':       return 5;
+        default:            return 10;
     }
 }
 
-export function calculateDesignCosts(hullClass, stats) {
+export function getHullFireMultiplier(hullClass) {
+    if (hullClass === 'Dreadnought') return 25; // Fires 25x per round in v4/v5!
+    if (hullClass === 'Tanker' || hullClass === 'Colony' || hullClass === 'Decoy') return 0.4;
+    return 1;
+}
+
+export function calculateDesignCosts(hullClass, stats, rulesVersion = '5.0') {
     const r = Math.max(0, Number(stats.range || 0));
     const sp = Math.max(0, Number(stats.speed || 0));
     const w = Math.max(1, Number(stats.weapons || 1));
@@ -108,16 +120,41 @@ export function calculateDesignCosts(hullClass, stats) {
     if (hullClass === 'Colony') {
         baseMoney = 9500 + r * 650 + sp * 750;
         baseMetal = 1600 + r * 110 + sp * 110;
-        // Colonists cannot be miniaturized -> minimal metal savings from Mini
         const metalCost = Math.max(900, Math.round(baseMetal * Math.pow(0.98, mini)));
         const moneyCost = Math.round(baseMoney * Math.pow(1.06, mini));
         const protoFee = Math.round(moneyCost * (0.25 + mini * 0.12));
         return { moneyCost, metalCost, protoFee };
     }
 
-    if (hullClass === 'Satellite') {
-        baseMoney = 1200 + w * 480 + sh * 460 + (w * w + sh * sh) * 28;
-        baseMetal = 120 + w * 55 + sh * 50;
+    if (hullClass === 'Biological') {
+        // Organic non-metal warship (0 Fe! Money only!)
+        baseMoney = 6800 + r * 950 + sp * 1050 + w * 1400 + sh * 1350 + (w * w + sh * sh) * 85;
+        const moneyCost = Math.round(baseMoney);
+        const protoFee = Math.round(moneyCost * 0.35);
+        return { moneyCost, metalCost: 0, protoFee };
+    }
+
+    if (hullClass === 'Decoy') {
+        // Ultra-cheap Radical Tech dummy hull
+        baseMoney = 480 + r * 95 + sp * 110;
+        baseMetal = 45 + r * 12 + sp * 12;
+        const metalCost = Math.max(15, Math.round(baseMetal * Math.pow(0.86, mini)));
+        const moneyCost = Math.round(baseMoney * Math.pow(1.10, mini));
+        const protoFee = Math.round(moneyCost * 0.30);
+        return { moneyCost, metalCost, protoFee };
+    }
+
+    if (hullClass === 'Tanker') {
+        baseMoney = 5200 + r * 680 + sp * 560 + sh * 420;
+        baseMetal = 680 + r * 95 + sp * 70 + sh * 55;
+    } else if (hullClass === 'Dreadnought') {
+        // 25x combat power super-capital ship (~19x cost for economy of scale)
+        baseMoney = (2800 + r * 420 + sp * 520 + w * 650 + sh * 620 + (w * w + sh * sh) * 42) * 18;
+        baseMetal = (320 + r * 60 + sp * 75 + w * 95 + sh * 90) * 18;
+    } else if (hullClass === 'Satellite') {
+        const satMult = rulesVersion === '5.0' ? 1.8 : 1.0;
+        baseMoney = (1200 + w * 480 + sh * 460 + (w * w + sh * sh) * 28) * satMult;
+        baseMetal = (120 + w * 55 + sh * 50) * satMult;
     } else if (hullClass === 'Scout') {
         baseMoney = 1800 + Math.max(0, r - 2) * 320 + sp * 420 + w * 380 + sh * 360;
         baseMetal = 180 + Math.max(0, r - 2) * 45 + sp * 55 + w * 45 + sh * 45;
@@ -167,6 +204,7 @@ export class SpacewardGame {
         this.galaxySize = options.galaxySize && GALAXY_SIZES[options.galaxySize] ? options.galaxySize : 'Medium';
         this.starCount = options.starCount ?? GALAXY_SIZES[this.galaxySize];
         this.mapStyle = MAP_STYLES.includes(options.mapStyle) ? options.mapStyle : 'Spiral';
+        this.rulesVersion = RULE_SETS.includes(options.rulesVersion) ? options.rulesVersion : '5.0';
         this.aiCount = clamp(options.aiCount ?? 3, 1, 7);
         this.aiSkill = options.aiSkill ?? 'Normal'; // 'Dumb' | 'Normal' | 'Smart'
         this.humanSkill = options.humanSkill ?? 'Normal'; // 'Novice' | 'Normal' | 'Expert'
@@ -200,7 +238,7 @@ export class SpacewardGame {
         this._seedStartingDesignsAndFleets();
         this._recordHistorySnapshot();
 
-        this._addEvent('news', `Welcome to Spaceward Ho! Year ${this.year} — Conquer the ${this.galaxySize} ${this.mapStyle} galaxy (${this.starCount} stars, ${this.players.length} empires).`, null, null);
+        this._addEvent('news', `Welcome to Spaceward Ho! (v${this.rulesVersion} Rules) Year ${this.year} — Conquer the ${this.galaxySize} ${this.mapStyle} galaxy (${this.starCount} stars, ${this.players.length} empires).`, null, null);
         return this;
     }
 
@@ -251,6 +289,7 @@ export class SpacewardGame {
                 likedPlayers: [],
                 relations: {}, // playerId -> -100..+100
                 betrayedBy: [],
+                unlockedHulls: [], // v5.0 Radical Tech unlocks: 'Biological', 'Decoy'
                 explored: {}, // starId -> { year, ownerId, temperature, gravity, metal, population, battleScar }
                 autoPlay: false
             };
@@ -477,6 +516,11 @@ export class SpacewardGame {
             this.createShipDesign(p.id, {
                 name: 'Aegis Sat', hullClass: 'Satellite', range: 0, speed: 0, weapons: 2, shields: 2, mini: 0
             }, true);
+            if (this.rulesVersion === '5.0') {
+                this.createShipDesign(p.id, {
+                    name: 'Exxon', hullClass: 'Tanker', range: 4, speed: 2, weapons: 1, shields: 1, mini: 0
+                }, true);
+            }
 
             // Spawn starter exploration & defense ships
             const home = this.getStar(p.homeStarId);
@@ -531,10 +575,33 @@ export class SpacewardGame {
         for (const f of this.getPlayerFleets(playerId)) {
             const d = this.getDesign(f.designId);
             if (!d) continue;
-            const unitVal = d.hullClass === 'Colony' ? 2 : (d.weapons + d.shields + d.speed * 0.5 + d.range * 0.25);
+            const mult = getHullFireMultiplier(d.hullClass);
+            const unitVal = d.hullClass === 'Colony' ? 2 : (d.weapons + d.shields + d.speed * 0.5 + d.range * 0.25) * mult;
             power += unitVal * f.count;
         }
         return Math.round(power);
+    }
+
+    getAvailableHulls(playerId) {
+        if (this.rulesVersion === '3.0') return [...CLASSIC_HULL_CLASSES];
+        const p = this.getPlayer(playerId);
+        const list = ['Colony', 'Satellite', 'Scout', 'Fighter', 'Tanker', 'Dreadnought'];
+        if (p?.unlockedHulls?.includes('Biological')) list.push('Biological');
+        if (p?.unlockedHulls?.includes('Decoy')) list.push('Decoy');
+        return list;
+    }
+
+    hasRefuelAtStar(playerId, starId) {
+        const star = this.getStar(starId);
+        if (!star) return false;
+        if (star.ownerId === playerId || this.areAllied(playerId, star.ownerId)) return true;
+        if (this.rulesVersion === '5.0') {
+            return this.getStationedFleets(starId).some(f =>
+                (f.ownerId === playerId || this.areAllied(playerId, f.ownerId)) &&
+                this.getDesign(f.designId)?.hullClass === 'Tanker'
+            );
+        }
+        return false;
     }
 
     _recordExploration(player, star) {
@@ -678,20 +745,32 @@ export class SpacewardGame {
         if (hullClass === 'Colony') {
             return { range: tr, speed: tsp, weapons: 1, shields: 1, mini: tm };
         }
+        if (hullClass === 'Tanker') {
+            return { range: tr + 2, speed: tsp, weapons: 1, shields: Math.max(1, tsh - 1), mini: tm };
+        }
+        if (hullClass === 'Biological') {
+            return { range: tr + 1, speed: tsp, weapons: Math.max(1, tw - 1), shields: Math.max(1, tsh - 1), mini: 0 };
+        }
+        if (hullClass === 'Decoy') {
+            return { range: tr + 1, speed: tsp, weapons: 1, shields: 1, mini: tm };
+        }
         return { range: tr, speed: tsp, weapons: tw, shields: tsh, mini: tm };
     }
 
     createShipDesign(playerId, spec, isStarter = false) {
         const p = this.getPlayer(playerId);
         if (!p || !HULL_CLASSES.includes(spec.hullClass)) return null;
+        if (!isStarter && !this.getAvailableHulls(playerId).includes(spec.hullClass)) return null;
         const maxS = this.getMaxAllowedStats(playerId, spec.hullClass);
         const range = spec.hullClass === 'Satellite' ? 0 : clamp(Math.round(spec.range ?? maxS.range), 1, maxS.range);
         const speed = spec.hullClass === 'Satellite' ? 0 : clamp(Math.round(spec.speed ?? maxS.speed), 1, maxS.speed);
-        const weapons = spec.hullClass === 'Colony' ? 1 : clamp(Math.round(spec.weapons ?? maxS.weapons), 1, maxS.weapons);
-        const shields = spec.hullClass === 'Colony' ? 1 : clamp(Math.round(spec.shields ?? maxS.shields), 1, maxS.shields);
-        const mini = clamp(Math.round(spec.mini ?? 0), 0, maxS.mini);
+        const weapons = (spec.hullClass === 'Colony' || spec.hullClass === 'Tanker' || spec.hullClass === 'Decoy')
+            ? 1 : clamp(Math.round(spec.weapons ?? maxS.weapons), 1, maxS.weapons);
+        const shields = (spec.hullClass === 'Colony' || spec.hullClass === 'Decoy')
+            ? 1 : clamp(Math.round(spec.shields ?? maxS.shields), 1, maxS.shields);
+        const mini = spec.hullClass === 'Biological' ? 0 : clamp(Math.round(spec.mini ?? 0), 0, maxS.mini);
 
-        const costs = calculateDesignCosts(spec.hullClass, { range, speed, weapons, shields, mini });
+        const costs = calculateDesignCosts(spec.hullClass, { range, speed, weapons, shields, mini }, this.rulesVersion);
         const design = {
             id: `des_${this.nextDesignId++}`,
             ownerId: playerId,
@@ -768,6 +847,8 @@ export class SpacewardGame {
             currentStarId: star.id,
             originStarId: star.id,
             destinationStarId: null,
+            waypoints: [], // Multi-planet hop queue!
+            groupSpeed: null,
             turnsRemaining: 0,
             totalTurns: 0,
             fuel: design.range,
@@ -827,7 +908,7 @@ export class SpacewardGame {
         return { ok: true, scrapping: d.scrapping };
     }
 
-    // --- Fleet Movement Orders, Fuel & Refueling ---
+    // --- Fleet Movement Orders, Multi-Planet Hops, Combined Groups & Refueling ---
     getStarDistanceUnits(starA, starB) {
         return Math.hypot(starB.x - starA.x, starB.y - starA.y) / RANGE_UNIT_PX;
     }
@@ -847,30 +928,126 @@ export class SpacewardGame {
         if (distUnits > f.fuel + 0.001) {
             return { valid: false, distUnits, fuel: f.fuel, reason: `Out of range (${distUnits.toFixed(1)} > ${f.fuel.toFixed(1)} fuel).` };
         }
-        const destFriendly = dest.ownerId === f.ownerId || this.areAllied(f.ownerId, dest.ownerId);
-        const roundTrip = destFriendly || (distUnits * 2 <= f.fuel + 0.001);
+        const destRefuels = design.hullClass === 'Biological' || this.hasRefuelAtStar(f.ownerId, dest.id);
+        const roundTrip = destRefuels || (distUnits * 2 <= f.fuel + 0.001);
         const eta = Math.max(1, Math.ceil((Math.hypot(dest.x - origin.x, dest.y - origin.y)) / (Math.max(1, design.speed) * SPEED_UNIT_PX)));
-        return { valid: true, distUnits, fuel: f.fuel, roundTrip, eta };
+        return { valid: true, distUnits, fuel: f.fuel, roundTrip, destRefuels, eta };
     }
 
-    orderFleetMove(playerId, fleetId, targetStarId) {
+    /**
+     * Evaluates a multi-planet hop chain `[starB, starC, ...]` starting from a stationed fleet.
+     * Automatically accounts for refueling at owned colonies, allied colonies, Biological hulls,
+     * or stars with a friendly/group Tanker (v5.0).
+     */
+    evaluateMultiHopRoute(fleetId, waypointStarIds, { groupSpeed = null, groupHasTanker = false } = {}) {
+        const f = this.getFleet(fleetId);
+        if (!f || !f.currentStarId || !Array.isArray(waypointStarIds) || waypointStarIds.length === 0) {
+            return { valid: false, legs: [], totalDist: 0, totalEta: 0, reason: 'No waypoints.' };
+        }
+        const design = this.getDesign(f.designId);
+        if (!design || design.hullClass === 'Satellite' || design.range <= 0) {
+            return { valid: false, legs: [], totalDist: 0, totalEta: 0, reason: 'Immobile hull.' };
+        }
+        const effSpeed = Math.max(1, groupSpeed ? Math.min(design.speed, groupSpeed) : design.speed);
+        let curId = f.currentStarId;
+        let simFuel = f.fuel;
+        let totalDist = 0;
+        let totalEta = 0;
+        let allValid = true;
+        let failReason = '';
+        const legs = [];
+
+        for (const nextId of waypointStarIds) {
+            if (!nextId || nextId === curId) continue;
+            const a = this.getStar(curId), b = this.getStar(nextId);
+            if (!a || !b) { allValid = false; failReason = 'Invalid star.'; break; }
+            const distUnits = this.getStarDistanceUnits(a, b);
+            const legValid = distUnits <= simFuel + 0.001;
+            const eta = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (effSpeed * SPEED_UNIT_PX)));
+            const refuelsAtDest = design.hullClass === 'Biological' || groupHasTanker || this.hasRefuelAtStar(f.ownerId, nextId);
+            const roundTrip = refuelsAtDest || (distUnits * 2 <= simFuel + 0.001);
+            const fuelBefore = simFuel;
+            simFuel = legValid ? (refuelsAtDest ? design.range : Math.max(0, Number((simFuel - distUnits).toFixed(2)))) : 0;
+            if (!legValid && allValid) {
+                allValid = false;
+                failReason = `Leg to ${b.name} out of range (${distUnits.toFixed(1)} > ${fuelBefore.toFixed(1)} fuel).`;
+            }
+            legs.push({ fromId: curId, toId: nextId, distUnits, eta, fuelBefore, fuelAfter: simFuel, refuelsAtDest, roundTrip, valid: legValid });
+            totalDist += distUnits;
+            totalEta += eta;
+            curId = nextId;
+        }
+        const lastLeg = legs[legs.length - 1];
+        return {
+            valid: allValid && legs.length > 0,
+            legs,
+            totalDist,
+            totalEta,
+            roundTripFinal: lastLeg ? lastLeg.roundTrip : false,
+            reason: failReason
+        };
+    }
+
+    orderFleetRoute(playerId, fleetId, waypointStarIds, { groupSpeed = null, groupHasTanker = false } = {}) {
         const f = this.getFleet(fleetId);
         if (!f || f.ownerId !== playerId || !f.currentStarId) return { ok: false, reason: 'Fleet is in transit or not yours.' };
-        if (targetStarId === f.currentStarId || targetStarId === null) {
-            // Cancel queued order ("Whoa!")
+        const clean = (waypointStarIds || []).filter(Boolean);
+        if (clean.length === 0 || (clean.length === 1 && clean[0] === f.currentStarId)) {
             f.destinationStarId = null;
+            f.waypoints = [];
+            f.groupSpeed = null;
             if (this.getPlayer(playerId)?.isHuman) this._emitAudio('cancel');
             return { ok: true, cancelled: true };
         }
-        const check = this.evaluateMoveOrder(fleetId, targetStarId);
-        if (!check.valid) return { ok: false, reason: check.reason };
+        const evalRes = this.evaluateMultiHopRoute(fleetId, clean, { groupSpeed, groupHasTanker });
+        if (!evalRes.valid) return { ok: false, reason: evalRes.reason };
+
         f.scrapping = false;
-        f.destinationStarId = targetStarId;
+        f.destinationStarId = evalRes.legs[0].toId;
+        f.waypoints = evalRes.legs.slice(1).map(l => l.toId);
         f.originStarId = f.currentStarId;
-        f.totalTurns = check.eta;
-        f.turnsRemaining = check.eta;
+        f.groupSpeed = groupSpeed || null;
+        f.totalTurns = evalRes.legs[0].eta;
+        f.turnsRemaining = evalRes.legs[0].eta;
         if (this.getPlayer(playerId)?.isHuman) this._emitAudio('launch');
-        return { ok: true, eta: check.eta, roundTrip: check.roundTrip };
+        return { ok: true, hops: evalRes.legs.length, eta: evalRes.totalEta, roundTrip: evalRes.roundTripFinal };
+    }
+
+    orderFleetMove(playerId, fleetId, targetStarId) {
+        if (targetStarId === null) return this.orderFleetRoute(playerId, fleetId, []);
+        return this.orderFleetRoute(playerId, fleetId, [targetStarId]);
+    }
+
+    /**
+     * Combined Fleet Group Launch (Spaceward Ho! v5.0): dispatches multiple mixed-class fleets
+     * stationed at the same star along one synchronized multi-hop route at the group's shared speed.
+     */
+    orderGroupRoute(playerId, fleetIds, waypointStarIds) {
+        const fleets = fleetIds.map(id => this.getFleet(id)).filter(f =>
+            f && f.ownerId === playerId && f.currentStarId && this.getDesign(f.designId)?.hullClass !== 'Satellite'
+        );
+        if (!fleets.length) return { ok: false, reason: 'No mobile fleets selected in group.' };
+        const originId = fleets[0].currentStarId;
+        if (!fleets.every(f => f.currentStarId === originId)) return { ok: false, reason: 'All group fleets must be at the same star.' };
+
+        const clean = (waypointStarIds || []).filter(Boolean);
+        if (clean.length === 0 || (clean.length === 1 && clean[0] === originId)) {
+            for (const f of fleets) this.orderFleetRoute(playerId, f.id, []);
+            return { ok: true, cancelled: true, count: fleets.length };
+        }
+
+        const minSpeed = Math.min(...fleets.map(f => Math.max(1, this.getDesign(f.designId)?.speed || 1)));
+        const groupHasTanker = this.rulesVersion === '5.0' && fleets.some(f => this.getDesign(f.designId)?.hullClass === 'Tanker');
+
+        for (const f of fleets) {
+            const check = this.evaluateMultiHopRoute(f.id, clean, { groupSpeed: minSpeed, groupHasTanker });
+            if (!check.valid) return { ok: false, reason: `${this.getDesign(f.designId)?.name}: ${check.reason}` };
+        }
+        let lastRes = null;
+        for (const f of fleets) {
+            lastRes = this.orderFleetRoute(playerId, f.id, clean, { groupSpeed: minSpeed, groupHasTanker });
+        }
+        return { ok: true, count: fleets.length, groupSpeed: minSpeed, groupHasTanker, ...(lastRes || {}) };
     }
 
     // --- Diplomacy, Messages & Gifts ---
@@ -970,7 +1147,8 @@ export class SpacewardGame {
                 f.fuel = Math.max(0, Number((f.fuel - distUnits).toFixed(2)));
                 f.originStarId = f.currentStarId;
                 f.currentStarId = null;
-                f.totalTurns = Math.max(1, Math.ceil(Math.hypot(dest.x - orig.x, dest.y - orig.y) / (Math.max(1, design.speed) * SPEED_UNIT_PX)));
+                const effSpeed = Math.max(1, f.groupSpeed ? Math.min(design.speed, f.groupSpeed) : design.speed);
+                f.totalTurns = Math.max(1, Math.ceil(Math.hypot(dest.x - orig.x, dest.y - orig.y) / (effSpeed * SPEED_UNIT_PX)));
                 f.turnsRemaining = f.totalTurns;
             }
             if (!f.currentStarId && f.destinationStarId) {
@@ -1013,6 +1191,9 @@ export class SpacewardGame {
         }
 
         // 5. Colonize unowned stars where surviving Colony Ships arrived
+        //    - Rule Set 3.0: Colony Ship is consumed on landing (f.count--)
+        //    - Rule Set 5.0: Colony Ship is REUSABLE — drains fuel to 0 and refuels at the new colony!
+        const justColonizedByFleet = new Set();
         for (const f of this.fleets.slice()) {
             if (f.count <= 0 || !f.currentStarId) continue;
             const design = this.getDesign(f.designId);
@@ -1027,28 +1208,60 @@ export class SpacewardGame {
                 star.localSplit = computeHabitability(72, star.gravity) > 0
                     ? { mining: 30, terraforming: 70 }
                     : { mining: 100, terraforming: 0 };
-                f.count--;
+                if (this.rulesVersion === '3.0') {
+                    f.count--;
+                } else {
+                    // v5.0 Reusable Colony Ship: uses its fuel to settle the colony; refuels on the NEXT turn!
+                    f.fuel = 0;
+                    f.waypoints = [];
+                    f.destinationStarId = null;
+                    justColonizedByFleet.add(f.id);
+                }
                 this._recordExploration(owner, star);
                 owner.budgetAllocation.planets[star.id] = 20;
                 this._normalizeGlobalBudget(owner);
                 if (owner.isHuman) {
-                    this._addEvent('colony', `You have colonized ${star.name}!`, star.id, owner.id);
+                    const v5Note = this.rulesVersion === '5.0' ? ' (Colony Ship will refuel in orbit next turn!)' : '';
+                    this._addEvent('colony', `You have colonized ${star.name}!${v5Note}`, star.id, owner.id);
                     this._emitAudio('colonize');
                 }
             }
         }
         this.fleets = this.fleets.filter(f => f.count > 0);
 
-        // 6. Auto-refuel fleets at owned or allied colonies & merge idle identical non-Scout fleets
+        // 6. Auto-refuel fleets at owned/allied colonies, Tanker-supported stars (v5.0), or Biological self-refuel
+        //    AND queue next leg for Multi-Planet Hop waypoints!
         for (const f of this.fleets) {
             if (!f.currentStarId || f.count <= 0) continue;
             const star = this.getStar(f.currentStarId);
             const design = this.getDesign(f.designId);
-            if (star && design && (star.ownerId === f.ownerId || this.areAllied(f.ownerId, star.ownerId))) {
-                f.fuel = design.range;
+            if (star && design && !justColonizedByFleet.has(f.id)) {
+                if (design.hullClass === 'Biological' || this.hasRefuelAtStar(f.ownerId, star.id)) {
+                    f.fuel = design.range;
+                }
             }
             const owner = this.getPlayer(f.ownerId);
             if (owner && star) this._recordExploration(owner, star);
+
+            // Auto-continue Multi-Planet Hop queue if fleet arrived and has remaining waypoints!
+            if (arrivingStars.has(f.currentStarId) && !f.destinationStarId && Array.isArray(f.waypoints) && f.waypoints.length > 0) {
+                const nextId = f.waypoints[0];
+                const evalNext = this.evaluateMoveOrder(f.id, nextId);
+                if (evalNext.valid) {
+                    f.waypoints.shift();
+                    f.destinationStarId = nextId;
+                    f.originStarId = f.currentStarId;
+                    const effSpeed = Math.max(1, f.groupSpeed ? Math.min(design.speed, f.groupSpeed) : design.speed);
+                    const nextStar = this.getStar(nextId);
+                    f.totalTurns = Math.max(1, Math.ceil(Math.hypot(nextStar.x - star.x, nextStar.y - star.y) / (effSpeed * SPEED_UNIT_PX)));
+                    f.turnsRemaining = f.totalTurns;
+                } else {
+                    f.waypoints = [];
+                    f.groupSpeed = null;
+                }
+            } else if (!f.destinationStarId && (!f.waypoints || f.waypoints.length === 0)) {
+                f.groupSpeed = null;
+            }
         }
 
         // 7. Economic Resolution: Income, Savings/Debt Interest, Diminishing-Returns Terraforming/Mining/Tech
@@ -1264,6 +1477,25 @@ export class SpacewardGame {
     }
 
     _triggerRadicalBreakthrough(p) {
+        // In v5.0, Radical Tech can unlock Biological (0 Fe) and Decoy hulls!
+        if (this.rulesVersion === '5.0') {
+            if (!p.unlockedHulls.includes('Biological') && this.rng() < 0.45) {
+                p.unlockedHulls.push('Biological');
+                if (p.isHuman) {
+                    this._addEvent('tech', `RADICAL BREAKTHROUGH! Unlocked BIOLOGICAL STARSHIPS (0 Metal cost, self-refueling organic hull)!`, p.homeStarId, p.id);
+                    this._emitAudio('tech');
+                }
+                return;
+            }
+            if (!p.unlockedHulls.includes('Decoy') && this.rng() < 0.45) {
+                p.unlockedHulls.push('Decoy');
+                if (p.isHuman) {
+                    this._addEvent('tech', `RADICAL BREAKTHROUGH! Unlocked DECOY HULLS (ultra-cheap scouts & bluff ships)!`, p.homeStarId, p.id);
+                    this._emitAudio('tech');
+                }
+                return;
+            }
+        }
         const roll = Math.floor(this.rng() * 5);
         if (roll === 0) {
             const pick = ['weapons', 'shields', 'range', 'speed'][Math.floor(this.rng() * 4)];
@@ -1332,7 +1564,8 @@ export class SpacewardGame {
                 shields: d.shields,
                 speed: d.hullClass === 'Satellite' ? 0.5 : (d.speed + initBonus),
                 metalCost: d.metalCost,
-                hpPerShip: getHullHitPoints(d.hullClass),
+                hpPerShip: getHullHitPoints(d.hullClass, this.rulesVersion),
+                fireMult: getHullFireMultiplier(d.hullClass),
                 initialCount: f.count,
                 count: f.count,
                 damageOnLead: 0,
@@ -1345,7 +1578,7 @@ export class SpacewardGame {
         const replayRounds = [];
         let totalDestroyedMetal = 0;
 
-        const targetPriority = { Colony: 0, Fighter: 1, Scout: 2, Satellite: 3 };
+        const targetPriority = { Colony: 0, Tanker: 1, Dreadnought: 2, Fighter: 3, Biological: 4, Scout: 5, Decoy: 6, Satellite: 7 };
 
         const hasHostileShips = () => {
             const alive = groups.filter(g => g.count > 0);
@@ -1371,7 +1604,7 @@ export class SpacewardGame {
                 enemies.sort((a, b) => (targetPriority[a.hullClass] - targetPriority[b.hullClass]) || (b.weapons - a.weapons));
                 const target = enemies[0];
 
-                const dmgPerShip = computeWeaponDamage(atk.weapons, target.shields);
+                const dmgPerShip = computeWeaponDamage(atk.weapons, target.shields) * (atk.fireMult || 1);
                 const totalDmg = dmgPerShip * atk.count * (0.85 + this.rng() * 0.30);
                 target.damageOnLead += totalDmg;
                 const killed = Math.min(target.count, Math.floor(target.damageOnLead / target.hpPerShip));
@@ -1421,7 +1654,7 @@ export class SpacewardGame {
                     if (!liveAtks.length) break;
                     let roundPopDmg = 0;
                     for (const a of liveAtks) {
-                        const mult = a.hullClass === 'Scout' ? 28 : 95;
+                        const mult = a.hullClass === 'Dreadnought' ? 2375 : (a.hullClass === 'Scout' || a.hullClass === 'Decoy' || a.hullClass === 'Tanker' ? 28 : 95);
                         roundPopDmg += a.fleet.count * a.weapons * mult;
                     }
                     const killedPop = Math.min(star.population, Math.max(15, Math.round(roundPopDmg)));
@@ -1738,10 +1971,18 @@ export class SpacewardGame {
                 break;
             }
         }
-        // Build Fighters on frontier shipyard!
+        // Build Warships on frontier shipyard (Dreadnought or Biological when v5.0 conditions fit, else Fighters!)
         const frontierYard = enemyStars.length > 0
             ? activeOwned.slice().sort((a, b) => Math.hypot(a.x - enemyStars[0].x, a.y - enemyStars[0].y) - Math.hypot(b.x - enemyStars[0].x, b.y - enemyStars[0].y))[0]
             : shipyard;
+        if (this.rulesVersion === '5.0' && p.unlockedHulls.includes('Biological') && p.reserveMetal < 1500 && p.shipSavings > 24000) {
+            const bioDes = ensureBestDesign('Biological');
+            if (bioDes) this.buildShips(p.id, frontierYard.id, bioDes.id, 1);
+        }
+        if (this.rulesVersion === '5.0' && p.shipSavings > 220000 && p.reserveMetal > 18000 && this.rng() < 0.3) {
+            const dreadDes = ensureBestDesign('Dreadnought');
+            if (dreadDes) this.buildShips(p.id, frontierYard.id, dreadDes.id, 1);
+        }
         let buildGuard = 0;
         while (buildGuard++ < 6 && p.shipSavings >= ftrDes.moneyCost + (ftrDes.builtCount === 0 ? ftrDes.protoFee : 0) && p.reserveMetal >= ftrDes.metalCost) {
             const res = this.buildShips(p.id, frontierYard.id, ftrDes.id, 1);
@@ -1783,8 +2024,8 @@ export class SpacewardGame {
                     this.orderFleetMove(p.id, f.id, cands[0].id);
                     targetedUnexplored.add(cands[0].id);
                 }
-            } else if (d.hullClass === 'Fighter') {
-                const strikeThreshold = p.skill === 'Dumb' ? 2 : 3;
+            } else if (d.hullClass === 'Fighter' || d.hullClass === 'Dreadnought' || d.hullClass === 'Biological') {
+                const strikeThreshold = d.hullClass === 'Dreadnought' ? 1 : (p.skill === 'Dumb' ? 2 : 3);
                 if (f.count < strikeThreshold && activeOwned.some(s => s.id === f.currentStarId)) continue;
                 // Attack nearest known enemy colony in range!
                 const enemyTargets = this.stars.filter(s =>
@@ -1820,6 +2061,7 @@ export class SpacewardGame {
             galaxySize: this.galaxySize,
             starCount: this.starCount,
             mapStyle: this.mapStyle,
+            rulesVersion: this.rulesVersion,
             aiCount: this.aiCount,
             aiSkill: this.aiSkill,
             humanSkill: this.humanSkill,
@@ -1859,6 +2101,7 @@ export class SpacewardGame {
             galaxySize: data.galaxySize ?? 'Medium',
             starCount: data.starCount ?? data.stars.length,
             mapStyle: data.mapStyle ?? 'Spiral',
+            rulesVersion: data.rulesVersion ?? '5.0',
             aiCount: data.aiCount ?? Math.max(1, data.players.length - 1),
             aiSkill: data.aiSkill ?? 'Normal',
             humanSkill: data.humanSkill ?? 'Normal',

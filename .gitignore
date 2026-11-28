@@ -1,6 +1,10 @@
 # Local archive folders for obsolete/superseded versions during project cleanup
 turf/
 
+# Per-project automated test screenshots & visual test results
+**/tests/screenshots/
+**/tests/results/
+
 # Local deployment credentials (never commit passwords)
 .deploy.env
 .env
