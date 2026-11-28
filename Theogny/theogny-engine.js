@@ -158,9 +158,14 @@ export class TheognyGame {
 
         this.fogOfWar = options.fogOfWar ?? true;
         this.balancedMode = Boolean(options.balancedMode ?? false);
+        this.openingDraft = Boolean(options.openingDraft ?? false);
+        this.draftTokensPerPlayer = Math.max(0, options.draftTokens ?? 6);
         this.maxTurns = options.maxTurns ?? DEFAULT_MAX_TURNS;
         this.round = 1;
         this.currentFactionIndex = 0;
+        this.phase = (this.openingDraft && this.draftTokensPerPlayer > 0) ? 'DRAFT' : 'PLAY';
+        this.draftRemaining = {};
+        this.territory = {}; // hexId -> factionId for claimed countryside land hexes
         this.gameOver = false;
         this.winnerId = null;
         this.victoryType = null; // 'MYTHIC_RELICS' | 'HEGEMONY' | 'CONQUEST' | 'TURN_LIMIT'
@@ -258,6 +263,7 @@ export class TheognyGame {
         // Spawn starting armies for each faction at their Home Capital
         this.stacks = [];
         for (const f of this.factions) {
+            this.draftRemaining[f.id] = this.phase === 'DRAFT' ? this.draftTokensPerPlayer : 0;
             const cap = this.cities[f.capitalHexId];
             this._createStack(f.id, f.capitalHexId, {
                 hoplite: 4, horse: 1, archer: 2, hero: 1
@@ -277,7 +283,11 @@ export class TheognyGame {
             this.summonGod('zeus', delphi.hexId, null, 2, true);
         }
 
-        this._addLog(`Round 1 begins! Recover ${MYTHIC_RELIC_TARGET} Mythic Relics to your Capital or control ${HEGEMONY_CITY_TARGET} City-States to win.`);
+        if (this.phase === 'DRAFT') {
+            this._addLog(`Opening Territory Draft! Each polis stakes ${this.draftTokensPerPlayer} connected hexes around its Capital before Round 1 begins.`, 'info');
+        } else {
+            this._addLog(`Round 1 begins! Recover ${MYTHIC_RELIC_TARGET} Mythic Relics to your Capital or control ${HEGEMONY_CITY_TARGET} City-States to win.`);
+        }
         this._refreshFactionStacks(this.getCurrentFaction().id);
     }
 
@@ -321,28 +331,186 @@ export class TheognyGame {
         return Object.values(this.cities).filter(c => c.ownerId === factionId);
     }
 
+    // --- Connected Territory & Regional Control (Zero Double-Counting!) ---
+    _claimTerritoryHex(factionId, hexId) {
+        if (!factionId || !hexId) return false;
+        const { col, row } = hexIdToCoord(hexId);
+        const raw = getRawTileType(col, row);
+        const base = getBaseTerrainType(raw);
+        if (base !== K_PLAIN && base !== K_TREE && base !== K_MOUNTAIN) return false;
+        this.territory[hexId] = factionId;
+        return true;
+    }
+
+    /**
+     * Single unified BFS starting from ALL owned City-States of `factionId`.
+     * Every owned city serves as a production basis for territories adjacent/connected to it,
+     * and the unified Set guarantees overlapping city neighborhoods are NEVER double-counted.
+     */
+    getConnectedTerritory(factionId) {
+        const connected = new Set();
+        const disconnected = new Set();
+        const ownedCities = this.getOwnedCities(factionId);
+        const citySet = new Set(ownedCities.map(c => c.hexId));
+        const visited = new Set(citySet);
+        const queue = ownedCities.map(c => c.hexId);
+
+        while (queue.length > 0) {
+            const curId = queue.shift();
+            const { col, row } = hexIdToCoord(curId);
+            for (const nb of getHexNeighbors(col, row)) {
+                if (visited.has(nb.hexId)) continue;
+                if (this.territory[nb.hexId] === factionId || citySet.has(nb.hexId)) {
+                    visited.add(nb.hexId);
+                    if (!citySet.has(nb.hexId)) {
+                        connected.add(nb.hexId);
+                    }
+                    queue.push(nb.hexId);
+                }
+            }
+        }
+
+        for (const [hexStr, owner] of Object.entries(this.territory)) {
+            if (owner === factionId) {
+                const hid = Number(hexStr);
+                if (!connected.has(hid)) disconnected.add(hid);
+            }
+        }
+        return { connected, disconnected, totalClaimed: connected.size + disconnected.size };
+    }
+
+    getRegionThreshold(regionIndex) {
+        if (regionIndex < 0 || regionIndex >= REGIONS.length) return 1;
+        return Math.min(12, Math.max(1, Math.ceil(REGIONS[regionIndex].length * 0.25)));
+    }
+
+    getRegionProgress(factionId, regionIndex) {
+        const regionCities = Object.values(this.cities).filter(c => c.regionIndex === regionIndex);
+        const ownedCities = regionCities.filter(c => c.ownerId === factionId).length;
+        const neededHexes = this.getRegionThreshold(regionIndex);
+        const { connected } = this.getConnectedTerritory(factionId);
+        let connectedHexes = 0;
+        let claimedHexes = 0;
+        for (const hid of REGIONS[regionIndex]) {
+            if (this.territory[hid] === factionId) {
+                claimedHexes++;
+                if (connected.has(hid)) connectedHexes++;
+            }
+        }
+        let controlled = false;
+        if (regionCities.length > 0) {
+            controlled = ownedCities === regionCities.length && connectedHexes >= neededHexes;
+        } else {
+            const hexSet = new Set(REGIONS[regionIndex]);
+            const garrisoned = this.stacks.some(s => s.ownerId === factionId && hexSet.has(s.hexId));
+            controlled = connectedHexes >= neededHexes || (claimedHexes >= neededHexes && garrisoned);
+        }
+        return { ownedCities, totalCities: regionCities.length, connectedHexes, claimedHexes, neededHexes, controlled };
+    }
+
     getControlledRegions(factionId) {
-        const f = this.getFaction(factionId);
         const controlled = [];
+        const { connected } = this.getConnectedTerritory(factionId);
         for (let r = 0; r < REGION_NAMES.length; r++) {
             const regionCities = Object.values(this.cities).filter(c => c.regionIndex === r);
-            if (regionCities.length > 0) {
-                // Every faction must conquer territory: never grant a free region for a 1-city Home Capital
-                if (regionCities.length === 1 && f && regionCities[0].hexId === f.capitalHexId) {
-                    continue;
+            const needed = this.getRegionThreshold(r);
+            let connInRgn = 0;
+            let claimedInRgn = 0;
+            for (const hid of REGIONS[r]) {
+                if (this.territory[hid] === factionId) {
+                    claimedInRgn++;
+                    if (connected.has(hid)) connInRgn++;
                 }
-                if (regionCities.every(c => c.ownerId === factionId)) {
+            }
+            if (regionCities.length > 0) {
+                if (regionCities.every(c => c.ownerId === factionId) && connInRgn >= needed) {
                     controlled.push(r);
                 }
             } else {
-                // Island / city-less region: controlled if faction has a stack standing on any hex of that region
                 const hexSet = new Set(REGIONS[r]);
-                if (this.stacks.some(s => s.ownerId === factionId && hexSet.has(s.hexId))) {
+                const garrisoned = this.stacks.some(s => s.ownerId === factionId && hexSet.has(s.hexId));
+                if (connInRgn >= needed || (claimedInRgn >= needed && garrisoned)) {
                     controlled.push(r);
                 }
             }
         }
         return controlled;
+    }
+
+    // --- Optional Wizard's Quest Opening Territory Draft ---
+    getDraftableHexes(factionId) {
+        const out = new Set();
+        if (this.phase !== 'DRAFT' || (this.draftRemaining[factionId] || 0) <= 0) return out;
+        const seeds = this.getOwnedCities(factionId).map(c => c.hexId);
+        for (const [hidStr, owner] of Object.entries(this.territory)) {
+            if (owner === factionId) seeds.push(Number(hidStr));
+        }
+        for (const sid of seeds) {
+            const { col, row } = hexIdToCoord(sid);
+            for (const nb of getHexNeighbors(col, row)) {
+                if (nb.baseType !== K_PLAIN && nb.baseType !== K_TREE && nb.baseType !== K_MOUNTAIN) continue;
+                if (this.territory[nb.hexId]) continue; // Must be unclaimed
+                out.add(nb.hexId);
+            }
+        }
+        return out;
+    }
+
+    draftTerritoryHex(factionId, hexId) {
+        if (this.gameOver || this.phase !== 'DRAFT') return { ok: false, reason: 'Not in Opening Draft phase.' };
+        if (this.getCurrentFaction().id !== factionId) return { ok: false, reason: 'Not this faction\'s draft turn.' };
+        if ((this.draftRemaining[factionId] || 0) <= 0) return { ok: false, reason: 'No draft tokens remaining.' };
+        const draftable = this.getDraftableHexes(factionId);
+        if (!draftable.has(hexId)) return { ok: false, reason: 'Pick an unclaimed land hex connected to your territory.' };
+
+        this._claimTerritoryHex(factionId, hexId);
+        this.draftRemaining[factionId] -= 1;
+        const f = this.getFaction(factionId);
+        const { col, row } = hexIdToCoord(hexId);
+        this._revealAround(f, col, row, 2);
+        this._emit('move', { hexId, draft: true });
+        this._advanceDraftTurn();
+        return { ok: true, hexId, remaining: this.draftRemaining[factionId], phase: this.phase };
+    }
+
+    _advanceDraftTurn() {
+        const n = this.factions.length;
+        for (let step = 1; step <= n; step++) {
+            const idx = (this.currentFactionIndex + step) % n;
+            const cand = this.factions[idx];
+            if (cand.alive && (this.draftRemaining[cand.id] || 0) > 0 && this.getDraftableHexes(cand.id).size > 0) {
+                this.currentFactionIndex = idx;
+                return;
+            }
+        }
+        // All factions finished drafting! Start Round 1 Play Phase!
+        this.phase = 'PLAY';
+        this.currentFactionIndex = 0;
+        this._refreshFactionStacks(this.getCurrentFaction().id);
+        this._addLog(`Opening Territory Draft complete! Round 1 begins — claim lands, unite regions & seek the Relics!`, 'capture');
+    }
+
+    autoDraftStepForFaction(factionId) {
+        const draftable = Array.from(this.getDraftableHexes(factionId));
+        if (!draftable.length) {
+            this.draftRemaining[factionId] = 0;
+            this._advanceDraftTurn();
+            return { ok: false, reason: 'No draftable hexes.' };
+        }
+        const f = this.getFaction(factionId);
+        const cap = this.getCity(f.capitalHexId);
+        const capRgn = cap ? cap.regionIndex : -1;
+        // Prefer Plains > Forest > Mountain inside home region to unlock Regional Bonus & fast roads
+        draftable.sort((a, b) => {
+            const ca = hexIdToCoord(a), cb = hexIdToCoord(b);
+            const ia = getHexInfo(ca.col, ca.row), ib = getHexInfo(cb.col, cb.row);
+            const score = (info) =>
+                (info.regionIndex === capRgn ? 20 : 0) +
+                (info.baseType === K_PLAIN ? 10 : (info.baseType === K_TREE ? 5 : 1)) -
+                hexDistance(info.col, info.row, cap.col, cap.row) * 1.5;
+            return score(ib) - score(ia);
+        });
+        return this.draftTerritoryHex(factionId, draftable[0]);
     }
 
     getRelicVictoryScore(factionId) {
@@ -741,7 +909,9 @@ export class TheognyGame {
 
     calculateFactionIncome(factionId) {
         const f = this.getFaction(factionId);
-        if (!f || !f.alive) return { gross: 0, upkeep: 0, net: 0, cityCount: 0, regionCount: 0 };
+        if (!f || !f.alive) {
+            return { gross: 0, upkeep: 0, net: 0, cityCount: 0, regionCount: 0, connectedHexes: 0, disconnectedHexes: 0, territoryIncome: 0 };
+        }
         const owned = this.getOwnedCities(factionId);
         let gross = 0;
         for (const c of owned) {
@@ -753,6 +923,11 @@ export class TheognyGame {
             }
             gross += cityInc;
         }
+        // Connected countryside production (unified BFS across all owned cities — zero double-counting!)
+        const { connected, disconnected } = this.getConnectedTerritory(factionId);
+        const territoryIncome = Math.floor(connected.size / 3);
+        gross += territoryIncome;
+
         const regions = this.getControlledRegions(factionId);
         for (const rIdx of regions) {
             if (this.balancedMode) {
@@ -776,7 +951,16 @@ export class TheognyGame {
             if (s.ownerId === factionId) combatCount += totalCombatUnits(s.units) + totalCombatUnits(s.carriedUnits);
         }
         const upkeep = combatCount > 15 ? Math.floor((combatCount - 15) / 3) : 0;
-        return { gross, upkeep, net: Math.max(1, gross - upkeep), cityCount: owned.length, regionCount: regions.length };
+        return {
+            gross,
+            upkeep,
+            net: Math.max(1, gross - upkeep),
+            cityCount: owned.length,
+            regionCount: regions.length,
+            connectedHexes: connected.size,
+            disconnectedHexes: disconnected.size,
+            territoryIncome
+        };
     }
 
     // --- Stack Movement, Splitting, Embarking & Oracle Divination ---
@@ -851,6 +1035,7 @@ export class TheognyGame {
                     dist.set(nb.hexId, nextCost);
                     reachable.set(nb.hexId, {
                         cost: nextCost,
+                        prev: cur.hexId,
                         isAttack: Boolean(enemyHere || hostileCity),
                         isEmbark: Boolean(friendlyBoat),
                         isDisembark: Boolean(canDisembark)
@@ -865,8 +1050,22 @@ export class TheognyGame {
         return reachable;
     }
 
+    _claimPathHexes(factionId, startHexId, targetHexId, reachable, includeTarget = true) {
+        const chain = [];
+        let cur = targetHexId;
+        let guard = 0;
+        while (cur && cur !== startHexId && guard++ < 40) {
+            if (cur !== targetHexId || includeTarget) chain.push(cur);
+            cur = reachable.get(cur)?.prev;
+        }
+        for (const hid of chain) {
+            this._claimTerritoryHex(factionId, hid);
+        }
+    }
+
     moveOrAttackStack(stackId, targetHexId) {
         if (this.gameOver) return { ok: false, reason: 'Game is over.' };
+        if (this.phase === 'DRAFT') return { ok: false, reason: 'Finish Opening Territory Draft first.' };
         const stack = this.getStack(stackId);
         if (!stack) return { ok: false, reason: 'Stack not found.' };
         if (stack.ownerId !== this.getCurrentFaction().id) return { ok: false, reason: 'Not this faction\'s turn.' };
@@ -881,6 +1080,7 @@ export class TheognyGame {
             return { ok: false, reason: 'Aphrodite\'s Enchanted Ground forbids combat on this hex!' };
         }
 
+        const startHexId = stack.hexId;
         const owner = this.getFaction(stack.ownerId);
         const targetCoord = hexIdToCoord(targetHexId);
         const targetInfo = getHexInfo(targetCoord.col, targetCoord.row);
@@ -916,8 +1116,11 @@ export class TheognyGame {
             const enemyStacks = this.stacks.filter(s => s.hexId === targetHexId && s.ownerId !== stack.ownerId && !this.areAllied(s.ownerId, stack.ownerId));
             const city = this.getCity(targetHexId);
             if (enemyStacks.length > 0 || (city && city.ownerId !== stack.ownerId && !this.areAllied(city.ownerId, stack.ownerId))) {
-                return this._resolveAssault(landed, targetHexId);
+                const res = this._resolveAssault(landed, targetHexId);
+                if (res.won) this._claimTerritoryHex(stack.ownerId, targetHexId);
+                return res;
             }
+            this._claimTerritoryHex(stack.ownerId, targetHexId);
             this._checkCityAndRelicArrival(landed, targetHexId);
             this._emit('move', { hexId: targetHexId });
             return { ok: true, action: 'disembark', stackId: landed.id };
@@ -925,12 +1128,17 @@ export class TheognyGame {
 
         // 3. Hostile Battle / City Siege
         if (entry.isAttack) {
+            const isNavalAtk = (stack.units.boat || 0) > 0;
+            if (!isNavalAtk) this._claimPathHexes(stack.ownerId, startHexId, targetHexId, reachable, false);
             stack.mpLeft = Math.max(0, stack.mpLeft - entry.cost);
-            return this._resolveAssault(stack, targetHexId);
+            const res = this._resolveAssault(stack, targetHexId);
+            if (!isNavalAtk && res.won) this._claimTerritoryHex(stack.ownerId, targetHexId);
+            return res;
         }
 
         // 4. Peaceful Movement / Friendly Merge
         const isNaval = (stack.units.boat || 0) > 0;
+        if (!isNaval) this._claimPathHexes(stack.ownerId, startHexId, targetHexId, reachable, true);
         const friendlySame = this.stacks.find(s =>
             s.id !== stack.id && s.ownerId === stack.ownerId && s.hexId === targetHexId && ((s.units.boat || 0) > 0) === isNaval
         );
@@ -1467,6 +1675,9 @@ export class TheognyGame {
             const stackCount = this.stacks.filter(s => s.ownerId === f.id).length;
             if (cityCount === 0 && stackCount === 0) {
                 f.alive = false;
+                for (const [hid, owner] of Object.entries(this.territory)) {
+                    if (owner === f.id) delete this.territory[hid];
+                }
                 this._addLog(`☠️ ${f.name} has been eliminated from Greece!`, 'capture');
             }
         }
@@ -1535,6 +1746,10 @@ export class TheognyGame {
      */
     runAITurn(factionId = this.getCurrentFaction().id, { autoEndTurn = true } = {}) {
         if (this.gameOver) return;
+        if (this.phase === 'DRAFT') {
+            this.autoDraftStepForFaction(factionId);
+            return;
+        }
         const f = this.getFaction(factionId);
         if (!f || !f.alive) {
             if (autoEndTurn) this.endTurn();
@@ -1685,6 +1900,11 @@ export class TheognyGame {
             seed: this.seed,
             fogOfWar: this.fogOfWar,
             balancedMode: this.balancedMode,
+            openingDraft: this.openingDraft,
+            draftTokensPerPlayer: this.draftTokensPerPlayer,
+            phase: this.phase,
+            draftRemaining: this.draftRemaining,
+            territory: this.territory,
             maxTurns: this.maxTurns,
             round: this.round,
             currentFactionIndex: this.currentFactionIndex,
@@ -1714,6 +1934,11 @@ export class TheognyGame {
         this.rng = createSeededRng(this.seed + (data.round || 1) * 97);
         this.fogOfWar = Boolean(data.fogOfWar);
         this.balancedMode = Boolean(data.balancedMode);
+        this.openingDraft = Boolean(data.openingDraft);
+        this.draftTokensPerPlayer = data.draftTokensPerPlayer ?? 6;
+        this.phase = data.phase || 'PLAY';
+        this.draftRemaining = data.draftRemaining || {};
+        this.territory = data.territory || {};
         this.maxTurns = data.maxTurns ?? DEFAULT_MAX_TURNS;
         this.round = data.round ?? 1;
         this.currentFactionIndex = data.currentFactionIndex ?? 0;

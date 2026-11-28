@@ -186,7 +186,14 @@ await runBrowserSmoke('/Theogny/index.html', async ({ cdp }) => {
         document.querySelector('[data-srole="sparta"]').value = 'human';
         document.querySelector('[data-srole="sparta"]').dispatchEvent(new Event('change'));
         document.getElementById('setupBalanced').checked = true;
+        document.getElementById('setupDraft').checked = true;
         document.getElementById('btnStartCampaign').click();
+
+        const startedInDraft = app.game.phase === 'DRAFT' && document.getElementById('draftBanner').style.display === 'flex';
+        const draftableCount = app.game.getDraftableHexes(app.game.getCurrentFaction().id).size;
+        // Finish draft cleanly via Auto-Draft button
+        document.getElementById('btnAutoDraft').click();
+
         return {
             cityOptionCount,
             p1Capital: app.game.factions[0].capitalName,
@@ -194,7 +201,10 @@ await runBrowserSmoke('/Theogny/index.html', async ({ cdp }) => {
             p2Capital: app.game.factions[1].capitalName,
             p2IsHuman: app.game.factions[1].isAI === false,
             balancedMode: app.game.balancedMode === true,
-            p1StartRegions: app.game.getControlledRegions(app.game.factions[0].id).length
+            startedInDraft,
+            draftableCount,
+            phaseAfterAutoDraft: app.game.phase,
+            p1DraftedLands: app.game.getConnectedTerritory(app.game.factions[0].id).connected.size
         };
     })()`);
 
@@ -204,7 +214,10 @@ await runBrowserSmoke('/Theogny/index.html', async ({ cdp }) => {
     assert.equal(customStart.p2Capital, 'OLYMPIA');
     assert.equal(customStart.p2IsHuman, true, 'Should support multiple Human players cleanly');
     assert.equal(customStart.balancedMode, true, 'Balanced Rules option should apply cleanly');
-    assert.equal(customStart.p1StartRegions, 0, 'No starting city should begin with a free controlled region');
+    assert.equal(customStart.startedInDraft, true, 'Opening Draft option should start in DRAFT phase with banner');
+    assert.ok(customStart.draftableCount > 0, 'Should highlight adjacent draftable land hexes');
+    assert.equal(customStart.phaseAfterAutoDraft, 'PLAY', 'Auto-Draft should transition cleanly into Round 1 PLAY');
+    assert.equal(customStart.p1DraftedLands, 6, 'Each drafted faction should own 6 connected starting hexes');
 
-    console.log(`PASS: Theogny browser smoke test passed (2034x1570 map, 49 icons, Petition/Delegation, Save/Load, Auto Play to R${afterAuto.round}, Dev Mode A* ${devCheck.pathSteps} steps, 23-city picker & 0 errors).`);
+    console.log(`PASS: Theogny browser smoke test passed (2034x1570 map, 49 icons, Petition/Delegation, Save/Load, Auto Play to R${afterAuto.round}, Dev Mode A* ${devCheck.pathSteps} steps, 23-city picker + Opening Draft & 0 errors).`);
 });

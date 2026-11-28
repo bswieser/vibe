@@ -154,6 +154,30 @@
         z-index: 12;
         box-shadow: 0 3px 12px rgba(0, 0, 0, 0.5);
     }
+    #draftBanner {
+        position: absolute;
+        left: 50%;
+        top: 44px;
+        transform: translateX(-50%);
+        padding: 6px 12px;
+        border-radius: 14px;
+        background: rgba(76, 195, 138, 0.94);
+        color: #091510;
+        font-weight: 700;
+        font-size: 12px;
+        display: none;
+        align-items: center;
+        gap: 10px;
+        z-index: 13;
+        box-shadow: 0 3px 14px rgba(0, 0, 0, 0.55);
+    }
+    #draftBanner button {
+        background: #0d1d16;
+        color: #a9f5cf;
+        border-color: #1c3d2e;
+        padding: 2px 8px;
+        font-size: 11px;
+    }
     .kv {
         display: grid;
         grid-template-columns: 82px 1fr;
@@ -387,6 +411,7 @@
                 <span class="pill" id="hudFaction"><span class="dot" id="hudDot"></span><strong id="hudFactionName">Athens</strong></span>
                 <span class="pill">Pts: <strong id="hudPoints">20</strong> <span id="hudIncome" style="color:var(--success);font-size:11px;">(+5)</span></span>
                 <span class="pill">Cities: <strong id="hudCities">1/12</strong></span>
+                <span class="pill" title="Connected land hexes supplying production (+1 Pt per 3 hexes, zero double-counting)">Lands: <strong id="hudLands">0</strong></span>
                 <span class="pill">Relics: <strong id="hudRelics">0/3</strong></span>
                 <span class="pill">Piety: <strong id="hudPiety">0</strong></span>
             </div>
@@ -403,6 +428,7 @@
             <button id="btnFog" class="active" title="Toggle Fog of War (G)">Fog: On</button>
             <button id="btnStyle" title="Switch Color / Classic Mac B&W">Color</button>
             <button id="btnGrid" title="Toggle Hex Grid">Grid</button>
+            <button id="btnTerritory" class="active" title="Toggle Claimed Territory &amp; Supply Borders">Lands</button>
             <button id="btnRegions" title="Toggle 25 Greek Regions">Regions</button>
             <button id="btnGallery" title="View all 49 retro pixel icons">Icons (49)</button>
             <button id="btnDevMode" title="Toggle Classic Map Explorer &amp; Dev Mode (D)">Dev (D)</button>
@@ -418,6 +444,7 @@
             <canvas id="mapCanvas"></canvas>
             <div id="hoverHud">Loading Ancient Greece...</div>
             <div id="autoBanner">AUTO PLAY ACTIVE — Press A or click Auto Play to pause</div>
+            <div id="draftBanner"><span id="draftBannerText">OPENING TERRITORY DRAFT</span><button id="btnAutoDraft">Auto-Draft</button></div>
             <div id="devBanner">DEV MODE (D) — Classic Hex Map Explorer &amp; Sandbox</div>
             <div id="minimapWrap"><canvas id="minimapCanvas" width="204" height="157"></canvas></div>
             <div class="map-zoom-controls">
@@ -590,6 +617,9 @@
                 </label>
                 <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-left:10px;" title="Scales conquered province income fairly by size, equalizes neutral garrisons, and removes free coastal Trireme head-starts">
                     <input type="checkbox" id="setupBalanced"> Balanced Rules
+                </label>
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-left:10px;" title="Wizard's Quest style Opening Draft: each player stakes 6 connected hexes around their Capital before Round 1">
+                    <input type="checkbox" id="setupDraft"> Opening Draft (6 hexes)
                 </label>
                 <label style="display:flex;align-items:center;gap:6px;margin-left:10px;">
                     Turn Limit:
@@ -816,6 +846,7 @@ const minimapCanvas = document.getElementById('minimapCanvas');
 const minimapCtx = minimapCanvas.getContext('2d');
 const hoverHud = document.getElementById('hoverHud');
 const autoBanner = document.getElementById('autoBanner');
+const draftBanner = document.getElementById('draftBanner');
 const devBanner = document.getElementById('devBanner');
 const zoomLabel = document.getElementById('zoomLabel');
 
@@ -826,6 +857,7 @@ const REGION_COLORS = REGION_NAMES.map((_, i) => `hsla(${Math.round((i * 137.508
 const ui = {
     style: 'color',
     showGrid: false,
+    showTerritory: true,
     showRegions: false,
     spritesLoaded: false,
     spriteCache: { color: {}, bw: {} },
@@ -1148,6 +1180,65 @@ function render() {
 
     const cleanExplorer = ui.devMode && ui.devCleanMap;
 
+    // 4b. Claimed Territory & Connected Supply Borders (Connected = faction tint; Cut Off = dashed warning!)
+    if (!cleanExplorer && ui.showTerritory && Object.keys(game.territory).length > 0) {
+        const connectedByFaction = new Map();
+        for (const f of game.factions) {
+            if (f.alive) connectedByFaction.set(f.id, game.getConnectedTerritory(f.id).connected);
+        }
+        ctx.save();
+        for (const [hexStr, ownerId] of Object.entries(game.territory)) {
+            const hexId = Number(hexStr);
+            if (!ui.devMode && !isHexVisible(hexId)) continue;
+            const owner = game.getFaction(ownerId);
+            if (!owner) continue;
+            const { col, row } = hexIdToCoord(hexId);
+            const isConn = connectedByFaction.get(ownerId)?.has(hexId);
+            drawHexPoly(ctx, getHexPolygon(col, row));
+            if (isConn) {
+                ctx.globalAlpha = 0.24;
+                ctx.fillStyle = owner.color;
+                ctx.fill();
+                ctx.globalAlpha = 0.72;
+                ctx.strokeStyle = owner.color;
+                ctx.lineWidth = 1.25;
+                ctx.setLineDash([]);
+                ctx.stroke();
+            } else {
+                // Cut-off / unsupplied territory — produces 0 until reconnected to an owned city!
+                ctx.globalAlpha = 0.22;
+                ctx.fillStyle = '#222831';
+                ctx.fill();
+                ctx.globalAlpha = 0.85;
+                ctx.strokeStyle = owner.color;
+                ctx.lineWidth = 1.5;
+                ctx.setLineDash([4, 3]);
+                ctx.stroke();
+            }
+        }
+        ctx.setLineDash([]);
+        ctx.restore();
+    }
+
+    // 4c. Opening Territory Draft Highlights (Wizard's Quest style contiguous hex staking!)
+    if (!cleanExplorer && game.phase === 'DRAFT') {
+        const curF = game.getCurrentFaction();
+        if (curF && !curF.isAI && !ui.autoPlay) {
+            const draftable = game.getDraftableHexes(curF.id);
+            ctx.save();
+            ctx.fillStyle = 'rgba(76, 195, 138, 0.36)';
+            ctx.strokeStyle = '#6cf0b3';
+            ctx.lineWidth = 2;
+            for (const hid of draftable) {
+                const { col, row } = hexIdToCoord(hid);
+                drawHexPoly(ctx, getHexPolygon(col, row));
+                ctx.fill();
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+    }
+
     // 5. Reachable Move / Attack / Embark Highlights for Selected Stack (Game Layer)
     if (!cleanExplorer) {
         for (const [hexId, entry] of ui.reachable.entries()) {
@@ -1406,18 +1497,31 @@ function refreshAllUI() {
     const cur = game.getCurrentFaction();
     const inc = game.calculateFactionIncome(cur.id);
 
-    document.getElementById('hudTurn').innerHTML = `Round <strong>${game.round}</strong>${game.maxTurns ? '/' + game.maxTurns : ''}`;
+    document.getElementById('hudTurn').innerHTML = game.phase === 'DRAFT'
+        ? `<strong>DRAFT</strong>`
+        : `Round <strong>${game.round}</strong>${game.maxTurns ? '/' + game.maxTurns : ''}`;
     document.getElementById('hudDot').style.background = cur.color;
     document.getElementById('hudFactionName').textContent = cur.name + (cur.isAI ? ' (AI)' : '');
     document.getElementById('hudPoints').textContent = cur.points;
     document.getElementById('hudIncome').textContent = `(+${inc.net})`;
     document.getElementById('hudCities').textContent = `${inc.cityCount}/${HEGEMONY_CITY_TARGET}`;
+    document.getElementById('hudLands').innerHTML = inc.disconnectedHexes > 0
+        ? `${inc.connectedHexes} <span style="color:var(--success);font-size:10.5px;">(+${inc.territoryIncome})</span> <span style="color:var(--danger);font-size:10px;" title="Cut off from any owned city — reconnect to resume production!">(${inc.disconnectedHexes} cut)</span>`
+        : `${inc.connectedHexes}${inc.territoryIncome > 0 ? ` <span style="color:var(--success);font-size:10.5px;">(+${inc.territoryIncome})</span>` : ''}`;
     document.getElementById('hudRelics').textContent = `${game.getRelicVictoryScore(cur.id)}/${MYTHIC_RELIC_TARGET}`;
     document.getElementById('hudPiety').textContent = Math.round(cur.piety);
 
-    document.getElementById('btnEndTurn').disabled = game.gameOver || cur.isAI || ui.autoPlay;
-    document.getElementById('btnOpenPetition').disabled = game.gameOver || cur.isAI || !game.canPetition(cur.id);
-    document.getElementById('btnSendDelegation').disabled = game.gameOver || cur.isAI;
+    const isDraft = game.phase === 'DRAFT';
+    draftBanner.style.display = (isDraft && !ui.devMode) ? 'flex' : 'none';
+    if (isDraft) {
+        const rem = game.draftRemaining[cur.id] || 0;
+        document.getElementById('draftBannerText').textContent =
+            `${cur.name.toUpperCase()} DRAFT — Click a highlighted adjacent hex to stake territory (${rem} left)`;
+    }
+
+    document.getElementById('btnEndTurn').disabled = game.gameOver || isDraft || cur.isAI || ui.autoPlay;
+    document.getElementById('btnOpenPetition').disabled = game.gameOver || isDraft || cur.isAI || !game.canPetition(cur.id);
+    document.getElementById('btnSendDelegation').disabled = game.gameOver || isDraft || cur.isAI;
     document.getElementById('btnFog').textContent = game.fogOfWar ? 'Fog: On' : 'Fog: Off';
     document.getElementById('btnFog').classList.toggle('active', game.fogOfWar);
 
@@ -1816,9 +1920,10 @@ function launchFromSetup() {
     stopAutoPlay();
     const fog = document.getElementById('setupFog').checked;
     const balancedMode = document.getElementById('setupBalanced').checked;
+    const openingDraft = document.getElementById('setupDraft').checked;
     const maxTurns = Number(document.getElementById('setupMaxTurns').value) || 0;
     const seed = Math.floor(Date.now() % 100000);
-    game.reset({ seed, factions: selected, fogOfWar: fog, balancedMode, maxTurns });
+    game.reset({ seed, factions: selected, fogOfWar: fog, balancedMode, openingDraft, maxTurns });
     ui.selectedHexId = null;
     ui.selectedStackId = null;
     ui.reachable = new Map();
@@ -1994,6 +2099,19 @@ document.getElementById('btnGrid').addEventListener('click', (e) => {
     ui.showGrid = !ui.showGrid;
     e.currentTarget.classList.toggle('active', ui.showGrid);
     render();
+});
+document.getElementById('btnTerritory').addEventListener('click', (e) => {
+    ui.showTerritory = !ui.showTerritory;
+    e.currentTarget.classList.toggle('active', ui.showTerritory);
+    render();
+});
+document.getElementById('btnAutoDraft').addEventListener('click', () => {
+    let guard = 0;
+    while (game.phase === 'DRAFT' && !game.gameOver && guard++ < 120) {
+        game.autoDraftStepForFaction(game.getCurrentFaction().id);
+    }
+    refreshAllUI();
+    if (!game.gameOver && game.getCurrentFaction().isAI) scheduleNextAutoStep();
 });
 document.getElementById('btnRegions').addEventListener('click', (e) => {
     ui.showRegions = !ui.showRegions;
@@ -2431,7 +2549,19 @@ window.addEventListener('mousemove', (e) => {
                 const rEntry = ui.reachable.get(hx.hexId);
                 const act = rEntry ? (rEntry.isAttack ? ' • ⚔️ ASSAULT' : (rEntry.isEmbark ? ' • ⛵ EMBARK' : (rEntry.isDisembark ? ' • ⚓ DISEMBARK' : ` • MOVE (${rEntry.cost} MP)`))) : '';
                 const name = hx.cityName ? `${hx.cityName} (CITY)` : hx.baseTerrainName;
-                hoverHud.innerHTML = `<span class="hl">#${hx.hexId}</span> ${name}${hx.regionName ? ` • ${hx.regionName}` : ''}${act}`;
+                let terrNote = '';
+                const tOwnerId = game.territory[hx.hexId];
+                if (tOwnerId) {
+                    const tOwner = game.getFaction(tOwnerId);
+                    const isSupplied = game.getConnectedTerritory(tOwnerId).connected.has(hx.hexId);
+                    terrNote = ` • ${tOwner?.name || tOwnerId} Land (${isSupplied ? 'Supplied' : 'CUT OFF'})`;
+                }
+                let rgnNote = hx.regionName ? ` • ${hx.regionName}` : '';
+                if (hx.regionIndex >= 0 && !ui.devMode) {
+                    const prog = game.getRegionProgress(getPerspectiveFaction().id, hx.regionIndex);
+                    rgnNote += ` (${prog.connectedHexes}/${prog.neededHexes} hexes${prog.controlled ? ' ✓' : ''})`;
+                }
+                hoverHud.innerHTML = `<span class="hl">#${hx.hexId}</span> ${name}${rgnNote}${terrNote}${act}`;
             }
             render();
         }
@@ -2467,6 +2597,20 @@ window.addEventListener('mouseup', (e) => {
         }
         ui.selectedHexId = hx.hexId;
         refreshAllUI();
+        return;
+    }
+
+    // Opening Territory Draft click: stake an adjacent connected hex around your Capital!
+    if (game.phase === 'DRAFT' && !ui.autoPlay && !game.getCurrentFaction().isAI) {
+        const res = game.draftTerritoryHex(game.getCurrentFaction().id, hx.hexId);
+        if (!res.ok) {
+            hoverHud.textContent = res.reason;
+            return;
+        }
+        refreshAllUI();
+        if (!game.gameOver && game.getCurrentFaction().isAI) {
+            scheduleNextAutoStep();
+        }
         return;
     }
 

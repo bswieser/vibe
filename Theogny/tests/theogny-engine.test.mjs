@@ -8,7 +8,7 @@ import {
     GOD_DEFS,
     totalCombatUnits
 } from '../theogny-engine.js';
-import { getHexNeighbors, K_WATER } from '../theogny-map.js';
+import { getHexNeighbors, hexIdToCoord, K_WATER, K_CITY } from '../theogny-map.js';
 
 test('initial 4-faction setup seeds capitals, 6 hidden relics (including Golden Fleece), starting armies, and Zeus at Delphi', () => {
     const game = new TheognyGame({ seed: 480, playerCount: 4 });
@@ -169,4 +169,83 @@ test('full AI-vs-AI Auto-Play simulation executes multi-round campaigns cleanly 
     // Verify active conquest & expansion happened during Auto-Play (not passive stalling!)
     const totalOwnedCities = game.factions.reduce((sum, f) => sum + game.getOwnedCities(f.id).length, 0);
     assert.ok(totalOwnedCities > 6, `Expected AI factions to capture neutral cities during Auto-Play (got ${totalOwnedCities})`);
+    assert.ok(Object.keys(game.territory).length > 10, 'Marching armies should organically stake countryside territory');
+});
+
+test('connected territory production prevents double-counting across adjacent cities and detects severed supply lines', () => {
+    const game = new TheognyGame({ seed: 808, playerCount: 2 });
+    const athensCity = Object.values(game.cities).find(c => c.name === 'ATHENS');
+    const piraeusCity = Object.values(game.cities).find(c => c.name === 'PIRAEUS');
+    // Give Athens ownership of BOTH adjacent cities (ATHENS and PIRAEUS)
+    piraeusCity.ownerId = 'athens';
+
+    const athensNbs = getHexNeighbors(athensCity.col, athensCity.row).filter(n => n.baseType !== K_WATER && n.baseType !== K_CITY);
+    const piraeusNbs = getHexNeighbors(piraeusCity.col, piraeusCity.row).filter(n => n.baseType !== K_WATER && n.baseType !== K_CITY);
+    // Find a shared countryside hex touching BOTH Athens and Piraeus
+    const shared = athensNbs.find(a => piraeusNbs.some(p => p.hexId === a.hexId));
+    assert.ok(shared, 'Expected a shared land hex adjacent to both Athens and Piraeus');
+
+    // Claim the shared hex + 2 more unique land hexes adjacent to Athens (3 unique hexes total)
+    const others = athensNbs.filter(n => n.hexId !== shared.hexId).slice(0, 2);
+    game.territory[shared.hexId] = 'athens';
+    game.territory[others[0].hexId] = 'athens';
+    game.territory[others[1].hexId] = 'athens';
+
+    const conn = game.getConnectedTerritory('athens');
+    assert.equal(conn.connected.size, 3, 'Shared hex bordering 2 owned cities must NEVER be double-counted');
+    assert.equal(conn.disconnected.size, 0);
+    const inc = game.calculateFactionIncome('athens');
+    assert.equal(inc.territoryIncome, 1, '3 unique connected hexes yield exactly +1 Pt/turn');
+
+    // Now test supply line severing: build a chain h1 -> h2 -> h3 off Athens, then cut h2!
+    const h1 = others[0].hexId;
+    const h1c = hexIdToCoord(h1);
+    const h2 = getHexNeighbors(h1c.col, h1c.row).find(n =>
+        n.baseType !== K_WATER && n.baseType !== K_CITY &&
+        !athensNbs.some(a => a.hexId === n.hexId) && !piraeusNbs.some(p => p.hexId === n.hexId)
+    );
+    assert.ok(h2, 'Expected outer neighbor h2');
+    const h3 = getHexNeighbors(h2.col, h2.row).find(n =>
+        n.baseType !== K_WATER && n.baseType !== K_CITY &&
+        n.hexId !== h1 && !athensNbs.some(a => a.hexId === n.hexId) && !piraeusNbs.some(p => p.hexId === n.hexId)
+    );
+    assert.ok(h3, 'Expected further neighbor h3');
+
+    game.territory[h2.hexId] = 'athens';
+    game.territory[h3.hexId] = 'athens';
+    assert.equal(game.getConnectedTerritory('athens').connected.size, 5);
+    assert.equal(game.getConnectedTerritory('athens').disconnected.size, 0);
+
+    // Enemy raids h2 -> h3 is now severed and stops producing!
+    game.territory[h2.hexId] = 'sparta';
+    const severed = game.getConnectedTerritory('athens');
+    assert.equal(severed.connected.size, 3);
+    assert.equal(severed.disconnected.size, 1);
+    assert.equal(severed.disconnected.has(h3.hexId), true, 'Severed outer hex must be flagged disconnected');
+});
+
+test('Opening Territory Draft stakes 6 contiguous hexes per faction then transitions cleanly to Round 1 Play', () => {
+    const game = new TheognyGame({ seed: 909, playerCount: 4, allAI: true, openingDraft: true, draftTokens: 6, maxTurns: 30 });
+    assert.equal(game.phase, 'DRAFT');
+    assert.equal(game.draftRemaining.athens, 6);
+
+    // Manually draft 1 hex for Athens
+    const firstPick = Array.from(game.getDraftableHexes('athens'))[0];
+    assert.ok(firstPick);
+    const dRes = game.draftTerritoryHex('athens', firstPick);
+    assert.equal(dRes.ok, true);
+    assert.equal(game.territory[firstPick], 'athens');
+    assert.equal(game.draftRemaining.athens, 5);
+
+    // Auto-complete remaining draft turns via runAITurn
+    let guard = 0;
+    while (game.phase === 'DRAFT' && guard++ < 60) {
+        game.runAITurn(game.getCurrentFaction().id);
+    }
+    assert.equal(game.phase, 'PLAY', 'Game should transition cleanly from DRAFT to PLAY');
+    for (const f of game.factions) {
+        const conn = game.getConnectedTerritory(f.id);
+        assert.equal(conn.connected.size, 6, `${f.name} should start Round 1 with 6 connected drafted hexes`);
+        assert.equal(game.calculateFactionIncome(f.id).territoryIncome, 2, '6 connected hexes = +2 Pts/turn');
+    }
 });
