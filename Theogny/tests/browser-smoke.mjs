@@ -2,22 +2,22 @@ import assert from 'node:assert/strict';
 import { runBrowserSmoke } from '../../tests/cdp-harness.mjs';
 
 await runBrowserSmoke('/Theogny/index.html', async ({ cdp }) => {
-    // Wait for all 60 masked GIF sprites & both pre-baked Color/B&W canvases to finish loading
-    await cdp.waitForCondition(`window.__theognyApp && window.__theognyApp.state.spritesLoaded === true`, 8000);
+    // 1. Wait for all 60 GIF tiles/masks & 78 PNG icons + baked Color/B&W canvases
+    await cdp.waitForCondition(`window.__theognyApp && window.__theognyApp.ui.spritesLoaded === true`, 10000);
 
     const loaded = await cdp.eval(`(() => {
         const app = window.__theognyApp;
-        const c = app.state.baseMapCanvas.color;
-        const b = app.state.baseMapCanvas.bw;
-        // Sample center pixel of color map to ensure non-empty rendering
+        const c = app.ui.baseMapCanvas.color;
+        const b = app.ui.baseMapCanvas.bw;
         const px = c.getContext('2d').getImageData(1000, 750, 1, 1).data;
         return {
             colorW: c.width,
             colorH: c.height,
             bwW: b.width,
             bwH: b.height,
-            cityCount: app.CITIES.length,
-            seedPieces: app.state.pieces.length,
+            cityCount: Object.keys(app.game.cities).length,
+            factionCount: app.game.factions.length,
+            stackCount: app.game.stacks.length,
             sampleAlpha: px[3],
             externalLinks: document.querySelectorAll('link[href^="http"], script[src^="http"]').length
         };
@@ -28,64 +28,124 @@ await runBrowserSmoke('/Theogny/index.html', async ({ cdp }) => {
     assert.equal(loaded.bwW, 2034);
     assert.equal(loaded.bwH, 1570);
     assert.equal(loaded.cityCount, 23);
-    assert.ok(loaded.seedPieces >= 5, 'Expected seeded authentic sprites on map');
+    assert.equal(loaded.factionCount, 4);
+    assert.ok(loaded.stackCount >= 4, 'Expected starting army stacks for all factions');
     assert.equal(loaded.sampleAlpha, 255);
     assert.equal(loaded.externalLinks, 0, 'Must have 0 external CDN dependencies');
 
-    // Exercise style toggle (Color <-> Mac B&W), Grid, Regions, Single-God summon, Gallery, City selection, and A* pathfinding
+    // 2. Test capital selection, recruiting, building Temple, Divine Petition, Delegation, Gallery (49 icons), B&W, Fog, Mute, Save/Load
     const interacted = await cdp.eval(`(() => {
         const app = window.__theognyApp;
-        const initialGod = app.state.activeGod?.id;
-        document.getElementById('btnStyle').click();
-        const isBw = app.state.style === 'bw';
-        document.getElementById('btnStyle').click();
-        document.getElementById('btnGrid').click();
-        document.getElementById('btnRegions').click();
+        const athens = app.game.getCurrentFaction();
+        const capId = athens.capitalHexId;
+        const startPts = athens.points;
 
-        const athens = app.CITIES.find(c => c.cityName === 'ATHENS');
-        const sparta = app.CITIES.find(c => c.cityName === 'SPARTA');
-        app.summonPresidingGod('athena', athens.hexId);
-        const summonedGod = app.state.activeGod?.id;
-        const godRegionIdx = app.state.activeGod?.regionIndex;
+        // Select capital & verify reachable hexes
+        app.selectHex(capId);
+        const reachableCount = app.ui.reachable.size;
 
+        // Build Temple & recruit Hoplite via UI buttons
+        const buildTempleBtn = document.querySelector('[data-build="temple"]');
+        buildTempleBtn.click();
+        const recruitHopliteBtn = document.querySelector('[data-recruit="hoplite"]');
+        recruitHopliteBtn.click();
+
+        const afterPts = athens.points;
+        const hasTemple = Boolean(app.game.cities[capId].buildings.temple);
+
+        // Give enough points to test Petition modal cleanly
+        athens.points += 30;
+        app.refreshAllUI();
+        document.getElementById('btnOpenPetition').click();
+        const petOpen = document.getElementById('petitionModal').classList.contains('open');
+        const athenaTile = Array.from(document.querySelectorAll('#petitionGodGrid .icon-tile'))
+            .find(t => t.textContent.includes('Athena'));
+        athenaTile.click();
+        document.getElementById('btnConfirmPetition').click();
+        const activeGodId = app.game.activeGod?.id;
+
+        // Test Send Delegation modal
+        document.getElementById('btnSendDelegation').click();
+        const delOpen = document.getElementById('sendDelModal').classList.contains('open');
+        document.getElementById('btnConfirmSendDel').click();
+        const delCount = app.game.delegations.length;
+
+        // Test Icon Set (49) gallery & Mac B&W toggle
         document.getElementById('btnGallery').click();
         const galleryOpen = document.getElementById('galleryModal').classList.contains('open');
         const galleryIcons = document.querySelectorAll('#galleryBody .icon-tile').length;
+        document.getElementById('btnGalleryStyle').click();
+        const isBw = app.ui.style === 'bw';
+        document.getElementById('btnGalleryStyle').click();
+        const backToColor = app.ui.style === 'color';
         document.getElementById('btnCloseGallery').click();
 
-        app.selectHexById(athens.hexId);
-        app.runPathfinding(sparta.hexId, athens.hexId);
+        // Test Fog, Grid, Regions, Mute, Save & Load
+        document.getElementById('btnFog').click();
+        const fogOff = app.game.fogOfWar === false;
+        document.getElementById('btnMute').click();
+        const muted = app.sfx.muted === true;
+        document.getElementById('btnMute').click();
+        document.getElementById('btnSave').click();
+        document.getElementById('btnLoad').click();
 
         return {
-            initialGod,
-            summonedGod,
-            godRegionIdx,
+            reachableCount,
+            ptsSpent: startPts - afterPts,
+            hasTemple,
+            petOpen,
+            activeGodId,
+            delOpen,
+            delCount,
             galleryOpen,
             galleryIcons,
             isBw,
-            backToColor: app.state.style === 'color',
-            gridOn: app.state.showGrid,
-            regionsOn: app.state.showRegions,
-            selectedCity: app.state.selectedHex?.cityName,
-            pathReachable: app.state.pathResult?.reachable,
-            pathSteps: app.state.pathResult?.steps,
-            badgeText: document.getElementById('selectedHexBadge').textContent
+            backToColor,
+            fogOff,
+            muted,
+            loadedGodId: app.game.activeGod?.id
         };
     })()`);
 
-    assert.equal(interacted.initialGod, 'zeus');
-    assert.equal(interacted.summonedGod, 'athena');
-    assert.ok(interacted.godRegionIdx >= 0, 'Athena at Athens should illuminate Attica region');
+    assert.ok(interacted.reachableCount > 0, 'Starting capital army should have reachable hexes');
+    assert.ok(interacted.ptsSpent > 0, 'Building Temple + recruiting Hoplite should spend Points');
+    assert.equal(interacted.hasTemple, true);
+    assert.equal(interacted.petOpen, true);
+    assert.equal(interacted.activeGodId, 'athena');
+    assert.equal(interacted.delOpen, true);
+    assert.ok(interacted.delCount >= 1);
     assert.equal(interacted.galleryOpen, true);
-    assert.equal(interacted.galleryIcons, 49, 'Gallery should display all 49 icons (18 gods + 8 units + 8 relics + 5 buildings + 10 flags)');
+    assert.equal(interacted.galleryIcons, 49, 'Gallery should display all 49 icons');
     assert.equal(interacted.isBw, true);
     assert.equal(interacted.backToColor, true);
-    assert.equal(interacted.gridOn, true);
-    assert.equal(interacted.regionsOn, true);
-    assert.equal(interacted.selectedCity, 'ATHENS');
-    assert.equal(interacted.pathReachable, true);
-    assert.ok(interacted.pathSteps > 10);
-    assert.ok(interacted.badgeText.startsWith('#'));
+    assert.equal(interacted.fogOff, true);
+    assert.equal(interacted.muted, true);
+    assert.equal(interacted.loadedGodId, 'athena', 'Save/Load should restore presiding God');
 
-    console.log(`PASS: Theogny browser smoke test passed (2034x1570 map, 49 icons, single-God aura, A* path ${interacted.pathSteps} steps, 0 errors).`);
+    // 3. Test live Auto Play advancing multiple full rounds cleanly!
+    await cdp.eval(`(() => {
+        document.getElementById('autoSpeed').value = '70';
+        document.getElementById('btnAutoPlay').click();
+    })()`);
+
+    await cdp.waitForCondition(`window.__theognyApp.game.round >= 3 || window.__theognyApp.game.gameOver`, 15000);
+
+    const afterAuto = await cdp.eval(`(() => {
+        const app = window.__theognyApp;
+        app.stopAutoPlay();
+        return {
+            round: app.game.round,
+            totalOwnedCities: Object.values(app.game.cities).filter(c => c.ownerId !== null).length,
+            stacks: app.game.stacks.length,
+            logEntries: app.game.log.length,
+            autoPlayStopped: app.ui.autoPlay === false
+        };
+    })()`);
+
+    assert.ok(afterAuto.round >= 3, `Expected Auto Play to reach Round 3+, got ${afterAuto.round}`);
+    assert.ok(afterAuto.totalOwnedCities >= 4);
+    assert.ok(afterAuto.logEntries > 5);
+    assert.equal(afterAuto.autoPlayStopped, true);
+
+    console.log(`PASS: Theogny browser smoke test passed (2034x1570 map, 49 icons, Petition/Delegation, Save/Load, Auto Play to R${afterAuto.round} with ${afterAuto.totalOwnedCities} cities & 0 errors).`);
 });

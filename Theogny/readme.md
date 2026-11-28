@@ -1,4 +1,6 @@
-# Theogny — Ancient Greece Hex Map Explorer (`readme.md`)
+# Theogny — Ancient Greece Mythic Strategy (`readme.md`)
+
+A turn-based strategy game set across Ancient Greece (`63 × 49` isometric hex map, 23 City-States, 25 Historical Regions, 18 Olympian & Chthonic Gods), blending *Wizard's Quest* army stacking and relic questing with *Strategic Conquest* city-state point allocation, combined arms, and naval warfare.
 
 ## Launching
 Start the root development server:
@@ -7,14 +9,19 @@ python server.py
 ```
 Open **http://127.0.0.1:8080/Theogny/** (or click **Theogny** in `vibe.htm`).
 
-## Controls & Features
-- **Pan**: Drag the map with the mouse, click/drag the bottom-left **Minimap**, or press **Arrow Keys / WASD**.
-- **Zoom**: Scroll the mouse wheel, press **`+` / `-`**, or click **Fit Map** / **1:1** in the top bar.
-- **Inspect Any Hex**: Hover for live coordinates/terrain/region; **Click** any hex to inspect its ID (`#1..#3087`), `(col, row)`, terrain, city-state, historical region, and all 6 adjacent hexes.
-- **Test A* Pathfinding**: Click a starting hex, choose **Land**, **Land (No Mountains)**, **Sea**, or **Divine Flight**, then **`Shift+Click`** any destination hex to compute and draw the optimal hex route across Greece.
-- **Visual Toggles**: Switch between **Color** and **Classic Mac B&W** tile sets, toggle the **Hex Grid**, **City Labels**, **25 Region Tints**, and **Unit/God/Flag Pieces**.
-- **Single Presiding God & Influence Aura**: Choose any of the **18 Greek Gods** in the **Presiding God** card and click **Summon** + any hex. Only one God presides on the board at a time, automatically highlighting both their direct hex and their entire `gRGN` Historical Region aura.
-- **Complete Retro Icon Set (49 Icons)**: Click **Icon Set (49)** in the top bar to inspect all **18 Gods**, **8 Units/Leaders/Delegation** (`Hoplite`, `Horse`, `Archer`, `Boat`, `Wagon`, `Hero`, `Oracle`, `Delegation`), **8 Mythic Relics** (`Golden Fleece`, `Aegis`, etc.), **5 City Buildings**, and **10 Authentic Flags** in both Color and Classic Mac B&W. Click any piece in the gallery or sidebar to place it on the map (placing multiple tiny flags on one hex fans them cleanly to represent stacked soldier units!).
+## How to Play
+- **Move & Attack**: Click one of your **Army Stacks** on the map to highlight reachable **Green (Move)**, **Red (Assault)**, and **Blue (Embark/Disembark)** hexes, then click a destination hex.
+- **Raise Armies & Build**: Click any owned **City-State** to spend **Points** on **Hoplites**, **Horse**, **Archers**, **Triremes (Boats)**, **Wagons**, **Heroes**, and **Oracles**, or construct **Agora**, **Walls**, **Barracks**, **Temple**, and **Shipyard** upgrades.
+- **Split Stacks & Oracle Divination**: Select a stack in the right sidebar to **Split Stack** onto an adjacent hex, or trigger an **Oracle's Divine** vision to reveal hidden Mythic Relics within 6 hexes.
+- **Single Presiding God & Petitions**: Only **one God** presides on the board at a time, projecting both a **Tile Aura** and a **Regional Aura** across their `gRGN` province. Build a **Temple** or train an **Oracle**, then click **Petition** to summon any of the 18 Gods.
+- **Diplomacy**: Click **Send Herald** to dispatch a Delegation proposing an Alliance or demanding Surrender — or decide the fate of incoming delegations (beware **Nemesis** if you slay a herald!).
+- **Victory**: Win by securing **3 Mythic Relics** at your Home Capital (the **Golden Fleece** counts as **2**!), holding **12 City-States** (Hegemony), eliminating all rivals, or leading in Glory at the turn limit.
 
-## Full Game Rules Manual
-See **[manual.md](manual.md)** for the complete reconstructed rules of play (*Wizard's Quest* × *Strategic Conquest* hybrid: Hoplites, Horse, Archers, Boats, Wagons, Heroes/Oracles, City Point allocation, Mythic Relics including the Golden Fleece, all 18 Gods' appearances & petitions, and Delegations).
+## Auto Play & Controls
+- **Auto Play (`A`)**: Toggle **Auto Play** in the top bar (or press **`A`**) and adjust speed (`1x / 2x / 4x`) to let the strategic AI play turns automatically. Choose **New Game → Watch AI vs AI** for a full 4-faction spectator match.
+- **End Turn**: Click **End Turn** or press **`Space`** / **`Enter`**.
+- **Pan & Zoom**: Drag the map, click/drag the bottom-left **Minimap**, use **Arrow Keys**, scroll the mouse wheel, or press **`+` / `-`**.
+- **Visual & Utility Toggles**: **Fog (`G`)**, **Color / Classic Mac B&W**, **Grid**, **Regions**, **Icons (49)** gallery, **SFX Mute (`M`)**, **Save / Load**.
+
+## Full Rules Manual
+See **[manual.md](manual.md)** for complete combat tables, unit stats, relic effects, and all 18 Gods' Tile & Regional powers.

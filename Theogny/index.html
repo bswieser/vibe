@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Theogny — Ancient Greece Hex Map &amp; Icon Studio</title>
+<title>Theogny — Mythic Strategy of Ancient Greece</title>
 <style>
     :root {
-        --bg: #0f1419;
-        --panel: #171f28;
-        --panel-alt: #1e2834;
-        --border: #2f3e4f;
+        --bg: #0e1319;
+        --panel: #161e28;
+        --panel-alt: #1d2734;
+        --border: #2e3e52;
         --gold: #e6b85c;
         --gold-dim: #9d7b38;
         --text: #e6edf3;
@@ -28,163 +28,161 @@
         background: var(--bg);
         color: var(--text);
         font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-        font-size: 13px;
+        font-size: 12.5px;
     }
-    #app {
-        display: flex;
-        flex-direction: column;
-        width: 100%;
-        height: 100%;
-    }
+    #app { display: flex; flex-direction: column; width: 100%; height: 100%; }
     header {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 10px;
-        padding: 8px 14px;
-        background: linear-gradient(180deg, #1b2530, #131a22);
+        gap: 8px;
+        padding: 6px 12px;
+        background: linear-gradient(180deg, #1b2532, #121922);
         border-bottom: 1px solid var(--border);
         flex-wrap: wrap;
         z-index: 20;
     }
-    .brand {
-        display: flex;
-        align-items: baseline;
-        gap: 10px;
-    }
+    .brand { display: flex; align-items: center; gap: 10px; }
     .brand h1 {
         margin: 0;
-        font-size: 18px;
+        font-size: 17px;
         letter-spacing: 1.5px;
         color: var(--gold);
         font-family: Georgia, 'Times New Roman', serif;
         text-transform: uppercase;
     }
-    .brand .tag {
-        font-size: 11px;
-        color: var(--muted);
-        border: 1px solid var(--border);
-        padding: 2px 7px;
-        border-radius: 10px;
-        background: rgba(230, 184, 92, 0.08);
-    }
-    .toolbar {
+    .hud-stats {
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 8px;
         flex-wrap: wrap;
     }
-    button, select {
+    .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 8px;
+        border-radius: 12px;
+        background: rgba(15, 22, 30, 0.78);
+        border: 1px solid var(--border);
+        font-size: 12px;
+        white-space: nowrap;
+    }
+    .pill strong { color: var(--gold); }
+    .pill .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+    .toolbar { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    button, select, input[type="text"], input[type="number"] {
         background: var(--panel-alt);
         color: var(--text);
         border: 1px solid var(--border);
         border-radius: 5px;
-        padding: 5px 9px;
+        padding: 4px 8px;
         font-size: 12px;
         font-family: inherit;
-        cursor: pointer;
-        transition: border-color 0.15s, background-color 0.15s;
     }
-    button:hover, select:hover {
-        border-color: var(--gold-dim);
-        background: #253342;
+    button, select { cursor: pointer; transition: border-color 0.15s, background-color 0.15s; }
+    button:hover:not(:disabled), select:hover { border-color: var(--gold-dim); background: #263445; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary {
+        background: linear-gradient(180deg, #c99432, #9b6e1f);
+        border-color: #f0ca75;
+        color: #10151c;
+        font-weight: 700;
     }
+    button.primary:hover:not(:disabled) { background: linear-gradient(180deg, #e0ab44, #b27f25); }
     button.active {
         background: rgba(230, 184, 92, 0.22);
         border-color: var(--gold);
         color: var(--gold);
         font-weight: 600;
     }
-    .sep {
-        width: 1px;
-        height: 20px;
-        background: var(--border);
-        margin: 0 2px;
-    }
-    main {
-        flex: 1;
-        display: flex;
-        min-height: 0;
-        position: relative;
-    }
+    button.danger { border-color: rgba(224, 108, 117, 0.6); color: #f5a6ad; }
+    .sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+
+    main { flex: 1; display: flex; min-height: 0; position: relative; }
     #viewport {
         flex: 1;
         position: relative;
         overflow: hidden;
-        background: #0a1018;
+        background: #08111c;
         cursor: grab;
         user-select: none;
     }
     #viewport.dragging { cursor: grabbing; }
-    #viewport.placing { cursor: crosshair; }
-    #mapCanvas {
-        display: block;
-        width: 100%;
-        height: 100%;
+    #mapCanvas { display: block; width: 100%; height: 100%; }
+    #hoverHud {
+        position: absolute;
+        left: 10px;
+        top: 10px;
+        padding: 5px 9px;
+        border-radius: 6px;
+        background: rgba(14, 19, 25, 0.88);
+        border: 1px solid var(--border);
+        font-family: Consolas, 'Courier New', monospace;
+        font-size: 11.5px;
+        pointer-events: none;
+        z-index: 10;
+    }
+    #hoverHud .hl { color: var(--gold); font-weight: bold; }
+    #autoBanner {
+        position: absolute;
+        left: 50%;
+        top: 10px;
+        transform: translateX(-50%);
+        padding: 5px 12px;
+        border-radius: 14px;
+        background: rgba(230, 184, 92, 0.92);
+        color: #111;
+        font-weight: 700;
+        font-size: 12px;
+        display: none;
+        z-index: 12;
+        box-shadow: 0 3px 12px rgba(0, 0, 0, 0.5);
     }
     #minimapWrap {
         position: absolute;
-        left: 12px;
-        bottom: 12px;
+        left: 10px;
+        bottom: 10px;
         border: 1px solid var(--gold-dim);
         border-radius: 6px;
-        background: rgba(10, 16, 24, 0.88);
+        background: rgba(10, 16, 24, 0.9);
         padding: 4px;
+        z-index: 10;
         box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
-        z-index: 10;
     }
-    #minimapCanvas {
-        display: block;
-        cursor: pointer;
-    }
-    #hoverHud {
+    #minimapCanvas { display: block; cursor: pointer; }
+    .map-zoom-controls {
         position: absolute;
-        left: 12px;
-        top: 12px;
-        padding: 6px 10px;
-        border-radius: 6px;
-        background: rgba(15, 20, 25, 0.88);
-        border: 1px solid var(--border);
-        font-family: 'Consolas', 'Courier New', monospace;
-        font-size: 12px;
-        color: var(--text);
-        pointer-events: none;
+        right: 10px;
+        bottom: 10px;
+        display: flex;
+        gap: 4px;
         z-index: 10;
-        min-width: 240px;
-    }
-    #hoverHud .hl { color: var(--gold); font-weight: bold; }
-    #statusBanner {
-        position: absolute;
-        right: 12px;
-        top: 12px;
-        padding: 5px 10px;
+        background: rgba(14, 19, 25, 0.88);
+        padding: 4px;
         border-radius: 6px;
-        background: rgba(15, 20, 25, 0.88);
         border: 1px solid var(--border);
-        font-size: 12px;
-        color: var(--muted);
-        pointer-events: none;
-        z-index: 10;
     }
+
     aside#sidebar {
-        width: 312px;
+        width: 336px;
         background: var(--panel);
         border-left: 1px solid var(--border);
         display: flex;
         flex-direction: column;
         overflow-y: auto;
-        padding: 10px;
-        gap: 10px;
+        padding: 9px;
+        gap: 8px;
         flex-shrink: 0;
     }
     .card {
         background: var(--panel-alt);
         border: 1px solid var(--border);
         border-radius: 7px;
-        padding: 9px 10px;
+        padding: 8px 9px;
     }
     .card h2 {
-        margin: 0 0 7px 0;
+        margin: 0 0 6px 0;
         font-size: 11px;
         text-transform: uppercase;
         letter-spacing: 0.9px;
@@ -193,62 +191,13 @@
         justify-content: space-between;
         align-items: center;
     }
-    .kv {
-        display: grid;
-        grid-template-columns: 82px 1fr;
-        row-gap: 4px;
-        column-gap: 6px;
-        font-size: 12px;
-    }
-    .kv .k { color: var(--muted); }
-    .kv .v { color: var(--text); font-weight: 500; word-break: break-word; }
-    .neighbors {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 4px;
-        margin-top: 8px;
-    }
-    .nb-btn {
-        text-align: left;
-        font-size: 11px;
-        padding: 4px 6px;
-        background: rgba(15, 20, 25, 0.6);
-    }
-    .nb-btn span { color: var(--gold); font-weight: 600; margin-right: 4px; }
-    .row {
-        display: flex;
-        gap: 6px;
-        align-items: center;
-        margin-top: 6px;
-        flex-wrap: wrap;
-    }
-    .row select { flex: 1; min-width: 110px; }
-    .hint {
-        font-size: 11px;
-        color: var(--muted);
-        line-height: 1.45;
-        margin-top: 6px;
-    }
-    .piece-bar {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 5px;
-    }
-    .piece-btn {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        padding: 4px 6px;
-        font-size: 11px;
-        text-align: left;
-    }
-    .piece-btn img {
-        image-rendering: pixelated;
-        width: 24px;
-        height: 17px;
-        object-fit: contain;
-        flex-shrink: 0;
-    }
+    .standings-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    .standings-table th { color: var(--muted); font-weight: 600; text-align: left; padding: 2px 4px; border-bottom: 1px solid var(--border); }
+    .standings-table td { padding: 3px 4px; border-bottom: 1px solid rgba(46, 62, 82, 0.45); }
+    .standings-table tr.active-row { background: rgba(230, 184, 92, 0.14); }
+    .standings-table tr.dead-row { opacity: 0.42; text-decoration: line-through; }
+    .standings-table img { image-rendering: pixelated; vertical-align: middle; margin-right: 4px; }
+
     .god-banner {
         display: flex;
         align-items: center;
@@ -258,30 +207,59 @@
         background: rgba(230, 184, 92, 0.1);
         border: 1px solid rgba(230, 184, 92, 0.35);
     }
-    .god-banner img {
-        image-rendering: pixelated;
-        width: 46px;
-        height: 31px;
-        flex-shrink: 0;
-    }
+    .god-banner img { image-rendering: pixelated; width: 46px; height: 31px; flex-shrink: 0; }
     .god-banner .gtitle { font-weight: 700; color: var(--gold); font-size: 12px; }
     .god-banner .gsub { font-size: 11px; color: var(--muted); line-height: 1.3; }
-    .path-summary {
-        margin-top: 8px;
-        padding: 6px 8px;
-        border-radius: 5px;
-        background: rgba(74, 163, 223, 0.12);
-        border: 1px solid rgba(74, 163, 223, 0.35);
-        font-size: 12px;
-    }
-    .path-summary.unreachable {
-        background: rgba(224, 108, 117, 0.12);
-        border-color: rgba(224, 108, 117, 0.4);
-        color: #f3a6ad;
-    }
 
-    /* Full Icon Catalog Modal */
-    #galleryModal {
+    .action-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; margin-top: 6px; }
+    .unit-btn {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 6px;
+        font-size: 11px;
+        text-align: left;
+    }
+    .unit-btn img { image-rendering: pixelated; width: 22px; height: 16px; object-fit: contain; flex-shrink: 0; }
+    .unit-btn .cost { margin-left: auto; color: var(--gold); font-weight: 700; }
+
+    .badge-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+    .mini-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 10.5px;
+        padding: 2px 6px;
+        border-radius: 10px;
+        background: rgba(14, 19, 25, 0.72);
+        border: 1px solid var(--border);
+    }
+    .mini-badge img { image-rendering: pixelated; width: 15px; height: 15px; }
+    .mini-badge.relic { border-color: var(--gold); color: var(--gold); }
+
+    .row { display: flex; gap: 6px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+    .row > select, .row > input { flex: 1; min-width: 90px; }
+    .hint { font-size: 11px; color: var(--muted); line-height: 1.4; margin-top: 5px; }
+
+    .chronicle {
+        max-height: 165px;
+        overflow-y: auto;
+        font-size: 11.5px;
+        line-height: 1.42;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+    }
+    .log-entry { padding: 3px 5px; border-radius: 4px; background: rgba(10, 15, 22, 0.55); border-left: 2px solid var(--border); }
+    .log-entry.god { border-left-color: #ffe066; color: #f6e29c; }
+    .log-entry.relic { border-left-color: #f4b942; color: #ffdf8c; }
+    .log-entry.capture { border-left-color: #4cc38a; color: #a3efc9; }
+    .log-entry.combat { border-left-color: #e06c75; color: #f5bcc1; }
+    .log-entry.diplomacy { border-left-color: #4aa3df; color: #b5dcf7; }
+    .log-entry.victory { border-left-color: #ffe066; background: rgba(230, 184, 92, 0.2); font-weight: 700; }
+
+    /* Modals */
+    .modal-backdrop {
         position: fixed;
         inset: 0;
         background: rgba(5, 9, 14, 0.82);
@@ -289,20 +267,20 @@
         align-items: center;
         justify-content: center;
         z-index: 100;
-        padding: 18px;
+        padding: 16px;
     }
-    #galleryModal.open { display: flex; }
+    .modal-backdrop.open { display: flex; }
     .modal-box {
         background: var(--panel);
         border: 1px solid var(--gold-dim);
         border-radius: 10px;
-        max-width: 920px;
+        max-width: 760px;
         width: 100%;
         max-height: 88vh;
         display: flex;
         flex-direction: column;
         overflow: hidden;
-        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7);
+        box-shadow: 0 14px 44px rgba(0, 0, 0, 0.75);
     }
     .modal-head {
         display: flex;
@@ -312,70 +290,40 @@
         background: var(--panel-alt);
         border-bottom: 1px solid var(--border);
     }
-    .modal-head h2 {
-        margin: 0;
-        color: var(--gold);
-        font-family: Georgia, serif;
-        font-size: 16px;
-        letter-spacing: 1px;
-    }
-    .modal-body {
-        overflow-y: auto;
-        padding: 14px;
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
-    }
-    .cat-section h3 {
-        margin: 0 0 8px 0;
-        font-size: 12px;
-        text-transform: uppercase;
-        letter-spacing: 0.9px;
-        color: var(--gold);
-        border-bottom: 1px solid var(--border);
-        padding-bottom: 4px;
-    }
-    .icon-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
-        gap: 8px;
-    }
+    .modal-head h2 { margin: 0; color: var(--gold); font-family: Georgia, serif; font-size: 16px; letter-spacing: 0.8px; }
+    .modal-body { overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px; background: var(--panel-alt); border-top: 1px solid var(--border); }
+
+    .icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 7px; }
     .icon-tile {
         background: #6c5b32;
         border: 1px solid var(--border);
         border-radius: 6px;
-        padding: 8px 6px 6px;
+        padding: 7px 5px 5px;
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 5px;
+        gap: 4px;
         cursor: pointer;
-        transition: border-color 0.15s, transform 0.12s;
     }
     .icon-tile.bw-bg { background: #a8a8a8; }
-    .icon-tile:hover {
-        border-color: var(--gold);
-        transform: translateY(-1px);
+    .icon-tile:hover, .icon-tile.selected { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+    .icon-tile img { image-rendering: pixelated; height: 40px; width: auto; object-fit: contain; }
+    .icon-tile .iname { font-size: 10.5px; font-weight: 600; color: #fff; background: rgba(14, 19, 25, 0.82); padding: 2px 5px; border-radius: 4px; text-align: center; width: 100%; }
+
+    .setup-row {
+        display: grid;
+        grid-template-columns: 30px 1fr 110px 100px;
+        gap: 8px;
+        align-items: center;
+        padding: 5px 8px;
+        border-radius: 6px;
+        background: var(--panel-alt);
+        border: 1px solid var(--border);
     }
-    .icon-tile img {
-        image-rendering: pixelated;
-        height: 46px;
-        width: auto;
-        object-fit: contain;
-    }
-    .icon-tile .iname {
-        font-size: 11px;
-        font-weight: 600;
-        color: #fff;
-        background: rgba(15, 20, 25, 0.78);
-        padding: 2px 6px;
-        border-radius: 4px;
-        text-align: center;
-        width: 100%;
-    }
-    @media (max-width: 820px) {
+    @media (max-width: 860px) {
         main { flex-direction: column; }
-        aside#sidebar { width: 100%; height: 260px; border-left: none; border-top: 1px solid var(--border); }
+        aside#sidebar { width: 100%; height: 270px; border-left: none; border-top: 1px solid var(--border); }
     }
 </style>
 </head>
@@ -384,127 +332,219 @@
     <header>
         <div class="brand">
             <h1>Theogny</h1>
-            <span class="tag">Ancient Greece Hex Map &bull; 63&times;49</span>
+            <div class="hud-stats">
+                <span class="pill" id="hudTurn">Round <strong>1</strong></span>
+                <span class="pill" id="hudFaction"><span class="dot" id="hudDot"></span><strong id="hudFactionName">Athens</strong></span>
+                <span class="pill">Pts: <strong id="hudPoints">20</strong> <span id="hudIncome" style="color:var(--success);font-size:11px;">(+5)</span></span>
+                <span class="pill">Cities: <strong id="hudCities">1/12</strong></span>
+                <span class="pill">Relics: <strong id="hudRelics">0/3</strong></span>
+                <span class="pill">Piety: <strong id="hudPiety">0</strong></span>
+            </div>
         </div>
         <div class="toolbar">
-            <button id="btnStyle" title="Switch between Color and Classic Mac B&W tiles">Style: Color</button>
-            <button id="btnGrid" title="Toggle hex polygon grid overlay">Grid: Off</button>
-            <button id="btnCities" class="active" title="Toggle Greek city-state labels">Cities: On</button>
-            <button id="btnRegions" title="Toggle 25 historical Greek region tints">Regions: Off</button>
-            <button id="btnDemoPieces" class="active" title="Toggle God, Units, Flags & Relics">Pieces: On</button>
-            <button id="btnGallery" title="Inspect all 49 retro pixel icons (18 Gods, Units, Relics, Buildings, Flags)">Icon Set (49)</button>
+            <button id="btnEndTurn" class="primary" title="End Turn (Space / Enter)">End Turn</button>
+            <button id="btnAutoPlay" title="Toggle Auto-Play (A) — lets AI play all turns automatically">Auto Play: Off</button>
+            <select id="autoSpeed" aria-label="Auto Play Speed" title="Auto Play Speed">
+                <option value="550">1x</option>
+                <option value="220" selected>2x</option>
+                <option value="70">4x</option>
+            </select>
             <div class="sep"></div>
-            <button id="btnZoomOut" title="Zoom Out (-)">&minus;</button>
-            <span id="zoomLabel" style="min-width:46px;text-align:center;font-family:monospace;">100%</span>
-            <button id="btnZoomIn" title="Zoom In (+)">+</button>
-            <button id="btnFit" title="Fit entire map to viewport">Fit Map</button>
-            <button id="btnOneToOne" title="Reset to crisp 1:1 pixel art">1:1</button>
+            <button id="btnFog" class="active" title="Toggle Fog of War (G)">Fog: On</button>
+            <button id="btnStyle" title="Switch Color / Classic Mac B&W">Color</button>
+            <button id="btnGrid" title="Toggle Hex Grid">Grid</button>
+            <button id="btnRegions" title="Toggle 25 Greek Regions">Regions</button>
+            <button id="btnGallery" title="View all 49 retro pixel icons">Icons (49)</button>
+            <button id="btnMute" title="Toggle Sound (M)">SFX: On</button>
+            <button id="btnSave" title="Save Campaign to Browser">Save</button>
+            <button id="btnLoad" title="Load Saved Campaign">Load</button>
+            <button id="btnNewGame" title="New Campaign / Watch AI vs AI">New</button>
         </div>
     </header>
 
     <main>
         <div id="viewport">
             <canvas id="mapCanvas"></canvas>
-            <div id="hoverHud">Hover over Ancient Greece to inspect hexes...</div>
-            <div id="statusBanner">Loading tiles &amp; icon set...</div>
-            <div id="minimapWrap">
-                <canvas id="minimapCanvas" width="204" height="157"></canvas>
+            <div id="hoverHud">Loading Ancient Greece...</div>
+            <div id="autoBanner">AUTO PLAY ACTIVE — Press A or click Auto Play to pause</div>
+            <div id="minimapWrap"><canvas id="minimapCanvas" width="204" height="157"></canvas></div>
+            <div class="map-zoom-controls">
+                <button id="btnZoomOut" title="Zoom Out (-)">&minus;</button>
+                <span id="zoomLabel" style="min-width:42px;text-align:center;line-height:24px;font-family:monospace;font-size:11px;">100%</span>
+                <button id="btnZoomIn" title="Zoom In (+)">+</button>
+                <button id="btnFit">Fit</button>
+                <button id="btnCenterCap" title="Center on Active Capital">Capital</button>
             </div>
         </div>
 
         <aside id="sidebar">
             <div class="card">
-                <h2>Presiding God (1 Active) <button id="btnDismissGod" style="padding:2px 6px;font-size:10px;">Dismiss</button></h2>
+                <h2>Factions &amp; Standings</h2>
+                <table class="standings-table">
+                    <thead><tr><th>Polis</th><th>Cities</th><th>Relics</th><th>Pts</th><th>Role</th></tr></thead>
+                    <tbody id="standingsBody"></tbody>
+                </table>
+            </div>
+
+            <div class="card">
+                <h2>Presiding God (1 Active) <button id="btnOpenPetition" style="padding:2px 7px;font-size:10.5px;">Petition</button></h2>
                 <div id="activeGodBox"></div>
-                <div class="row">
-                    <select id="godSelect" aria-label="Summon Presiding God"></select>
-                    <button id="btnPlaceGod">Summon</button>
-                </div>
-                <div class="hint">Only <strong>one God</strong> presides at a time — influencing both their exact hex and their entire Historical Region.</div>
             </div>
 
-            <div class="card">
-                <h2>Jump To Location</h2>
-                <div class="row">
-                    <select id="citySelect" aria-label="Jump to City-State">
-                        <option value="">City-States (23)...</option>
-                    </select>
-                </div>
-                <div class="row">
-                    <select id="regionSelect" aria-label="Jump to Historical Region">
-                        <option value="">Regions (25)...</option>
-                    </select>
+            <div class="card" id="selectionCard">
+                <h2 id="selectionTitle">Command &amp; Orders <span id="selectionBadge" style="color:var(--muted);font-weight:normal;">—</span></h2>
+                <div id="selectionContent">
+                    <div class="hint">Click your <strong>Army Stack</strong> (to move, attack, split, or Divine) or an owned <strong>City-State</strong> (to allocate Points to units &amp; buildings).</div>
                 </div>
             </div>
 
             <div class="card">
-                <h2>Hex Inspector <span id="selectedHexBadge" style="color:var(--muted);font-weight:normal;">None</span></h2>
-                <div class="kv" id="inspectorKv">
-                    <span class="k">Status</span><span class="v">Click any hex on the map</span>
-                </div>
-                <div class="row" id="inspectorActions" style="display:none;">
-                    <button id="btnHighlightRegion">Highlight Region</button>
-                    <button id="btnCenterSelected">Center</button>
-                </div>
-                <div class="neighbors" id="neighborsList"></div>
+                <h2>Diplomacy &amp; Delegations <button id="btnSendDelegation" style="padding:2px 7px;font-size:10.5px;">Send Envoy</button></h2>
+                <div id="diplomacyBox" class="hint" style="margin-top:0;">No active alliances or pending delegations.</div>
             </div>
 
             <div class="card">
-                <h2>Place Units, Flags &amp; Relics</h2>
-                <div class="piece-bar" id="unitPaletteBar"></div>
-                <div class="row">
-                    <select id="flagVariant" aria-label="Flag Faction">
-                        <option value="flag1">Flag 1 (Stack)</option>
-                        <option value="flag2">Flag 2 (Stack)</option>
-                        <option value="flag3">Flag 3 (Stack)</option>
-                        <option value="flag4">Flag 4 (Stack)</option>
-                        <option value="flag5">Flag 5 (Stack)</option>
-                        <option value="flag6">Flag 6 (Stack)</option>
-                        <option value="flag7">Flag 7 (Stack)</option>
-                        <option value="flag8">Flag 8 (Stack)</option>
-                        <option value="flag9">Flag 9 (Stack)</option>
-                        <option value="flag10">Flag 10 (Stack)</option>
-                    </select>
-                    <button id="btnPlaceFlag">Place Flag</button>
-                </div>
-                <div class="row">
-                    <select id="relicSelect" aria-label="Mythic Relic"></select>
-                    <button id="btnPlaceRelic">Place Relic</button>
-                </div>
-                <div class="row">
-                    <button id="btnClearPieces" style="width:100%;">Clear Placed Pieces</button>
-                </div>
-                <div class="hint" id="pieceHint">Click a unit/relic/flag button, then click any hex to place it (multiple tiny flags stack per hex).</div>
-            </div>
-
-            <div class="card">
-                <h2>A* Hex Pathfinder</h2>
-                <div class="row">
-                    <select id="pathMode" aria-label="Movement Mode">
-                        <option value="land">Land (Plains/Trees/Mtns)</option>
-                        <option value="land_no_mtn">Land (No Mountains)</option>
-                        <option value="sea">Sea (Water &amp; Ports)</option>
-                        <option value="any">Divine Flight (Any)</option>
-                    </select>
-                    <button id="btnClearPath">Clear</button>
-                </div>
-                <div class="hint">Click a start hex, then <strong>Shift+Click</strong> any target hex to route across Greece.</div>
-                <div id="pathOutput"></div>
+                <h2>Chronicle of Hellas</h2>
+                <div class="chronicle" id="chronicleLog"></div>
             </div>
         </aside>
     </main>
 </div>
 
-<div id="galleryModal" role="dialog" aria-modal="true" aria-label="Theogny Complete Icon Set">
+<!-- New Game / Setup Modal -->
+<div class="modal-backdrop" id="setupModal" role="dialog" aria-modal="true" aria-label="New Campaign Setup">
+    <div class="modal-box" style="max-width:560px;">
+        <div class="modal-head">
+            <h2>New Campaign — War of the Greek Poleis</h2>
+            <button id="btnCloseSetup">Close</button>
+        </div>
+        <div class="modal-body">
+            <div class="row" style="margin-top:0;">
+                <button id="preset4P" class="primary">4-Player (You = Athens)</button>
+                <button id="preset2P">2-Player Duel</button>
+                <button id="preset6P">6-Faction Hellas</button>
+                <button id="presetWatchAI">Watch AI vs AI</button>
+            </div>
+            <div id="setupFactionsList" style="display:flex;flex-direction:column;gap:6px;"></div>
+            <div class="row">
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                    <input type="checkbox" id="setupFog" checked> Fog of War
+                </label>
+                <label style="display:flex;align-items:center;gap:6px;margin-left:12px;">
+                    Turn Limit:
+                    <input type="number" id="setupMaxTurns" value="40" min="0" max="100" style="width:64px;">
+                    <span class="hint" style="margin:0;">(0 = unlimited)</span>
+                </label>
+            </div>
+        </div>
+        <div class="modal-foot">
+            <button id="btnStartCampaign" class="primary">Launch Campaign</button>
+        </div>
+    </div>
+</div>
+
+<!-- Petition God Modal (All 18 Gods) -->
+<div class="modal-backdrop" id="petitionModal" role="dialog" aria-modal="true" aria-label="Petition the Pantheon">
     <div class="modal-box">
         <div class="modal-head">
-            <h2>Theogny Complete Retro Pixel Icon Set (Color &amp; Classic Mac B&amp;W)</h2>
-            <div style="display:flex;gap:8px;align-items:center;">
+            <h2>Petition a God of Olympus (Replaces Current Presiding God)</h2>
+            <button id="btnClosePetition">Close</button>
+        </div>
+        <div class="modal-body">
+            <div class="row" style="margin-top:0;">
+                <label>Target City / Hex:</label>
+                <select id="petitionTargetSelect"></select>
+                <span id="petitionHint" class="hint" style="margin:0;"></span>
+            </div>
+            <div class="icon-grid" id="petitionGodGrid"></div>
+            <div id="petitionDetailBox" class="hint" style="padding:8px;background:var(--panel-alt);border:1px solid var(--border);border-radius:6px;">Select a God above to view Tile &amp; Regional influence and Petition cost.</div>
+        </div>
+        <div class="modal-foot">
+            <button id="btnConfirmPetition" class="primary" disabled>Offer Petition</button>
+        </div>
+    </div>
+</div>
+
+<!-- Split Stack Modal (Honoring Classic Mac Theogny.r DITL 130) -->
+<div class="modal-backdrop" id="splitModal" role="dialog" aria-modal="true" aria-label="Split Army Stack">
+    <div class="modal-box" style="max-width:430px;">
+        <div class="modal-head">
+            <h2>Split &amp; Transfer Troops</h2>
+            <button id="btnCloseSplit">Cancel</button>
+        </div>
+        <div class="modal-body" id="splitModalBody"></div>
+        <div class="modal-foot">
+            <button id="btnConfirmSplit" class="primary">Detach &amp; Move</button>
+        </div>
+    </div>
+</div>
+
+<!-- Send Delegation Modal (Honoring Theogny.r DITL 131) -->
+<div class="modal-backdrop" id="sendDelModal" role="dialog" aria-modal="true" aria-label="Send Delegation">
+    <div class="modal-box" style="max-width:440px;">
+        <div class="modal-head">
+            <h2>Send Diplomatic Delegation</h2>
+            <button id="btnCloseSendDel">Cancel</button>
+        </div>
+        <div class="modal-body">
+            <div class="row" style="margin-top:0;"><label style="width:90px;">To Faction:</label><select id="delTargetFaction"></select></div>
+            <div class="row"><label style="width:90px;">Proposal:</label>
+                <select id="delProposal">
+                    <option value="alliance">Request Alliance (6 turns)</option>
+                    <option value="message">Message Only</option>
+                    <option value="surrender">Offer Surrender / Tribute</option>
+                </select>
+            </div>
+            <div class="row"><label style="width:90px;">Message:</label><input type="text" id="delMessage" value="Let our poleis stand united against Olympus's wrath!"></div>
+        </div>
+        <div class="modal-foot">
+            <button id="btnConfirmSendDel" class="primary">Dispatch Herald</button>
+        </div>
+    </div>
+</div>
+
+<!-- Incoming Delegation Modal (Honoring Theogny.r DITL 132 & MENU 1000) -->
+<div class="modal-backdrop" id="incomingDelModal" role="dialog" aria-modal="true" aria-label="Incoming Delegation">
+    <div class="modal-box" style="max-width:460px;">
+        <div class="modal-head">
+            <h2>A Delegation Has Arrived!</h2>
+        </div>
+        <div class="modal-body" id="incomingDelBody"></div>
+        <div class="modal-foot" style="flex-wrap:wrap;justify-content:center;">
+            <button data-del-act="accept_alliance" class="primary">Accept Alliance</button>
+            <button data-del-act="accept_surrender">Accept Surrender</button>
+            <button data-del-act="release">Release Them</button>
+            <button data-del-act="hold_hostage">Hold Hostage</button>
+            <button data-del-act="kill" class="danger">Kill Them (-3 Hubris)</button>
+        </div>
+    </div>
+</div>
+
+<!-- Complete 49-Icon Gallery Modal -->
+<div class="modal-backdrop" id="galleryModal" role="dialog" aria-modal="true" aria-label="Complete Icon Set">
+    <div class="modal-box" style="max-width:900px;">
+        <div class="modal-head">
+            <h2>Theogny Complete Retro Pixel Icon Set (49 Icons)</h2>
+            <div style="display:flex;gap:8px;">
                 <button id="btnGalleryStyle">Preview: Color</button>
                 <button id="btnCloseGallery">Close (Esc)</button>
             </div>
         </div>
         <div class="modal-body" id="galleryBody"></div>
+    </div>
+</div>
+
+<!-- Victory / Game Over Modal -->
+<div class="modal-backdrop" id="victoryModal" role="dialog" aria-modal="true" aria-label="Campaign Complete">
+    <div class="modal-box" style="max-width:520px;text-align:center;">
+        <div class="modal-head">
+            <h2 id="victoryTitle" style="width:100%;text-align:center;">VICTORY IN HELLAS!</h2>
+        </div>
+        <div class="modal-body" id="victoryBody"></div>
+        <div class="modal-foot" style="justify-content:center;">
+            <button id="btnVictoryNew" class="primary">Start New Campaign</button>
+            <button id="btnVictoryInspect">Inspect Final Map</button>
+        </div>
     </div>
 </div>
 
@@ -522,12 +562,10 @@ import {
     getHexNeighbors,
     getSpriteDrawPos,
     getTileSpriteKey,
-    getAllCities,
     getRegionHexes,
     getRegionCenter,
     hexIdToCoord,
-    pixelToHex,
-    findHexPath
+    pixelToHex
 } from './theogny-map.js';
 import {
     GOD_IDS,
@@ -536,90 +574,108 @@ import {
     BUILDING_IDS,
     SPRITE_META
 } from './theogny-sprites.js';
+import {
+    TheognyGame,
+    FACTION_PRESETS,
+    UNIT_DEFS,
+    BUILDING_DEFS,
+    RELIC_DEFS,
+    GOD_DEFS,
+    HEGEMONY_CITY_TARGET,
+    MYTHIC_RELIC_TARGET,
+    totalAllUnits,
+    totalCombatUnits,
+    getDominantSpriteForStack
+} from './theogny-engine.js';
 
-const GOD_INFLUENCE = {
-    zeus:        { tile: 'Thunderbolt (-2 units) / +6 Capital Pts', region: '+2 Pts/city; Hubris suffers -1 Atk' },
-    nemesis:     { tile: 'Strikes highest-Hubris stack (-10 Pts)',  region: 'Leading faction suffers -1 Atk' },
-    ares:        { tile: 'Stack +3 Atk / +1 casualty',              region: 'All battles deal +1 extra casualty' },
-    hera:        { tile: 'Doubles City income (x2) & loyalty',      region: 'Allied stacks +1 Def; oath-breakers lose 50%' },
-    artemis:     { tile: '+2 veteran Archers; harms hostile Horse', region: 'Forests cost 1 MP for Archers; blocks Horse' },
-    apollo:      { tile: 'Reveals nearest hidden Mythic Relic',     region: 'Lifts regional Fog; Archers +1 Volley' },
-    aphrodite:   { tile: 'Enchanted Ground (no combat on hex)',     region: 'Alliances half-cost; neutral defenders defect' },
-    eros:        { tile: 'Stack loses orders 1 turn / flips guard', region: 'Wild morale (+/-1); rivals hesitate' },
-    hades:       { tile: 'Rift (-1 unit; suppresses Relics)',       region: '+1 MP attrition; spectral Hoplites +1 Atk' },
-    thanatos:    { tile: 'Reaper slays 25% of stack (Heroes safe)', region: 'Healing & Wagon recovery disabled' },
-    hypnos:      { tile: 'Puts stack/city to sleep (0 MP, -2 Def)', region: 'All land stacks suffer -2 MP' },
-    morpheus:    { tile: 'Phantom Banner decoy or cloaks stack',    region: 'Hides exact stack counts in Fog' },
-    themis:      { tile: 'Clears 3 Hubris & grants +10 Pts',        region: 'Blocks hostage/kill; pious +1 Def' },
-    aesculapius: { tile: 'Full HP heal + 1 Hoplite reinforcement',  region: 'All friendly stacks heal +1 HP/turn' },
-    hermes:      { tile: '+3 MP & ignores Forest/Mtn penalties',    region: '+1 MP land/delegations; Agoras +3 Pts' },
-    athena:      { tile: 'Free Walls (+2 Def) or +2 Def/+1 Atk',    region: 'Region controller armies +1 Atk/+1 Def' },
-    poseidon:    { tile: 'Maelstrom (-2 HP Boats) or full repair',  region: 'Pious Boats +2 MP; Hubristic -2 MP' },
-    hephaestus:  { tile: 'Forges permanent +1/+1 Bronze Armor',     region: 'City buildings & units cost 25% less' }
-};
+const SAVE_KEY = 'theogny_campaign_save_v1';
+
+// --- Procedural Web Audio SFX (fully try/catch guarded for headless environments) ---
+class TheognyAudio {
+    constructor() { this.ctx = null; this.muted = false; }
+    _ensure() {
+        if (this.muted) return null;
+        try {
+            if (!this.ctx) {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (AC) this.ctx = new AC();
+            }
+            if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+            return this.ctx;
+        } catch (_) { return null; }
+    }
+    _tone(freq, dur, type = 'triangle', gainVal = 0.08, delay = 0, freqEnd = null) {
+        const ctx = this._ensure();
+        if (!ctx) return;
+        try {
+            const now = ctx.currentTime + delay;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, now);
+            if (freqEnd) osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + dur);
+            gain.gain.setValueAtTime(gainVal, now);
+            gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + dur + 0.02);
+        } catch (_) {}
+    }
+    play(eventType) {
+        if (this.muted) return;
+        switch (eventType) {
+            case 'move':        this._tone(240, 0.07, 'triangle', 0.06, 0, 180); break;
+            case 'recruit':     this._tone(330, 0.08, 'square', 0.05); this._tone(440, 0.1, 'square', 0.05, 0.07); break;
+            case 'build':       this._tone(180, 0.09, 'sawtooth', 0.05); this._tone(270, 0.12, 'triangle', 0.06, 0.08); break;
+            case 'combat_win':
+            case 'combat_draw': this._tone(150, 0.14, 'sawtooth', 0.08, 0, 75); this._tone(520, 0.1, 'square', 0.05, 0.09); break;
+            case 'combat_loss': this._tone(220, 0.2, 'sawtooth', 0.08, 0, 90); break;
+            case 'capture':     [392, 523, 659].forEach((f, i) => this._tone(f, 0.14, 'triangle', 0.08, i * 0.09)); break;
+            case 'relic_found':
+            case 'relic_secured':
+            case 'relic_divined': [523, 659, 784, 1046].forEach((f, i) => this._tone(f, 0.18, 'sine', 0.08, i * 0.08)); break;
+            case 'god_manifest': this._tone(110, 0.35, 'sawtooth', 0.08, 0, 65); this._tone(660, 0.28, 'sine', 0.06, 0.1, 880); break;
+            case 'delegation_sent': this._tone(440, 0.12, 'triangle', 0.06); this._tone(554, 0.16, 'triangle', 0.06, 0.1); break;
+            case 'victory':     [392, 523, 659, 784, 1046].forEach((f, i) => this._tone(f, 0.22, 'triangle', 0.09, i * 0.1)); break;
+        }
+    }
+}
+
+const sfx = new TheognyAudio();
+const game = new TheognyGame({ seed: 480, playerCount: 4 });
 
 const viewport = document.getElementById('viewport');
 const canvas = document.getElementById('mapCanvas');
 const ctx = canvas.getContext('2d');
 const minimapCanvas = document.getElementById('minimapCanvas');
 const minimapCtx = minimapCanvas.getContext('2d');
-
 const hoverHud = document.getElementById('hoverHud');
-const statusBanner = document.getElementById('statusBanner');
+const autoBanner = document.getElementById('autoBanner');
 const zoomLabel = document.getElementById('zoomLabel');
-const btnStyle = document.getElementById('btnStyle');
-const btnGrid = document.getElementById('btnGrid');
-const btnCities = document.getElementById('btnCities');
-const btnRegions = document.getElementById('btnRegions');
-const btnDemoPieces = document.getElementById('btnDemoPieces');
-const citySelect = document.getElementById('citySelect');
-const regionSelect = document.getElementById('regionSelect');
-const godSelect = document.getElementById('godSelect');
-const activeGodBox = document.getElementById('activeGodBox');
-const selectedHexBadge = document.getElementById('selectedHexBadge');
-const inspectorKv = document.getElementById('inspectorKv');
-const inspectorActions = document.getElementById('inspectorActions');
-const neighborsList = document.getElementById('neighborsList');
-const pathMode = document.getElementById('pathMode');
-const pathOutput = document.getElementById('pathOutput');
-const pieceHint = document.getElementById('pieceHint');
-const flagVariant = document.getElementById('flagVariant');
-const relicSelect = document.getElementById('relicSelect');
-const unitPaletteBar = document.getElementById('unitPaletteBar');
-const galleryModal = document.getElementById('galleryModal');
-const galleryBody = document.getElementById('galleryBody');
-const btnGalleryStyle = document.getElementById('btnGalleryStyle');
 
-const CITIES = getAllCities();
 const DRAW_ORDER = getDrawOrder();
+const REGION_COLORS = REGION_NAMES.map((_, i) => `hsla(${Math.round((i * 137.508) % 360)}, 70%, 56%, 0.28)`);
 
-const REGION_COLORS = REGION_NAMES.map((_, i) => {
-    const hue = Math.round((i * 137.508) % 360);
-    return `hsla(${hue}, 72%, 58%, 0.34)`;
-});
-
-const state = {
+const ui = {
     style: 'color',
     showGrid: false,
-    showCities: true,
     showRegions: false,
-    showPieces: true,
-    zoom: 1,
-    camX: 0,
-    camY: 0,
-    hoveredHex: null,
-    selectedHex: null,
-    highlightedRegion: -1,
-    activeGod: null,         // { id: 'zeus', hexId: number, regionIndex: number } — ONLY ONE ON BOARD AT A TIME!
-    pathResult: null,
-    pathStartHexId: null,
-    pathEndHexId: null,
-    placingMode: null,       // { kind: 'god'|'unit'|'flag'|'relic', id: string } | null
-    pieces: [],              // { id, kind: 'unit'|'flag'|'relic', spriteId, hexId }
     spritesLoaded: false,
     spriteCache: { color: {}, bw: {} },
     spriteUrls: { color: {}, bw: {} },
     baseMapCanvas: { color: null, bw: null },
+    zoom: 0.72,
+    camX: 0,
+    camY: 0,
+    hoveredHex: null,
+    selectedHexId: null,
+    selectedStackId: null,
+    reachable: new Map(),
+    autoPlay: false,
+    autoTimer: null,
+    selectedPetitionGod: null,
+    activeIncomingDelegationId: null,
     isDragging: false,
     dragMoved: false,
     dragStartX: 0,
@@ -628,6 +684,7 @@ const state = {
     dragCamStartY: 0
 };
 
+// --- Asset Loading ---
 function loadRawImage(src) {
     return new Promise((resolve, reject) => {
         const img = new Image();
@@ -641,138 +698,23 @@ function buildMaskedSprite(colorImg, maskImg) {
     const w = colorImg.naturalWidth || colorImg.width;
     const h = colorImg.naturalHeight || colorImg.height;
     const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
+    c.width = w; c.height = h;
     const cctx = c.getContext('2d', { willReadFrequently: true });
     cctx.drawImage(colorImg, 0, 0);
-
     if (maskImg) {
         const mc = document.createElement('canvas');
-        mc.width = w;
-        mc.height = h;
+        mc.width = w; mc.height = h;
         const mctx = mc.getContext('2d', { willReadFrequently: true });
         mctx.drawImage(maskImg, 0, 0);
-
         const imgData = cctx.getImageData(0, 0, w, h);
         const maskData = mctx.getImageData(0, 0, w, h).data;
         const px = imgData.data;
         for (let i = 0; i < px.length; i += 4) {
-            if (maskData[i] >= 250 && maskData[i + 1] >= 250 && maskData[i + 2] >= 250) {
-                px[i + 3] = 0;
-            }
+            if (maskData[i] >= 250 && maskData[i + 1] >= 250 && maskData[i + 2] >= 250) px[i + 3] = 0;
         }
         cctx.putImageData(imgData, 0, 0);
     }
     return c;
-}
-
-function getEffectiveRegionForHex(hex) {
-    if (!hex) return -1;
-    if (hex.regionIndex >= 0) return hex.regionIndex;
-    if (hex.isCity) {
-        const nbs = getHexNeighbors(hex.col, hex.row);
-        for (const n of nbs) {
-            const info = getHexInfo(n.col, n.row);
-            if (info && info.regionIndex >= 0) return info.regionIndex;
-        }
-    }
-    return -1;
-}
-
-async function loadAllSprites() {
-    const tasks = [];
-
-    // 1. Authentic terrain tiles (Color + Classic Mac B&W + Mask)
-    for (const key of ['water', 'grass', 'trees', 'mountains', 'city']) {
-        tasks.push(
-            Promise.all([
-                loadRawImage(`assets/${key}-c.gif`),
-                loadRawImage(`assets/${key}-b.gif`),
-                loadRawImage(`assets/${key}-m.gif`)
-            ]).then(([colImg, bwImg, maskImg]) => {
-                state.spriteCache.color[key] = buildMaskedSprite(colImg, maskImg);
-                state.spriteCache.bw[key] = buildMaskedSprite(bwImg, maskImg);
-            })
-        );
-    }
-
-    // 2. Authentic Zeus + original B&W Boat & Wagon
-    tasks.push(
-        Promise.all([
-            loadRawImage('assets/zeus-c.gif'),
-            loadRawImage('assets/zeus-b.gif'),
-            loadRawImage('assets/zeus-m.gif')
-        ]).then(([cImg, bImg, mImg]) => {
-            state.spriteCache.color.zeus = buildMaskedSprite(cImg, mImg);
-            state.spriteCache.bw.zeus = buildMaskedSprite(bImg, mImg);
-            state.spriteUrls.color.zeus = state.spriteCache.color.zeus.toDataURL();
-            state.spriteUrls.bw.zeus = state.spriteCache.bw.zeus.toDataURL();
-        })
-    );
-
-    // 3. All synthesized retro PNG icons (17 remaining Gods + 8 Units/Leaders + 8 Relics + 5 Buildings)
-    const pngIds = [
-        ...GOD_IDS.filter(id => id !== 'zeus'),
-        ...UNIT_IDS,
-        ...RELIC_IDS,
-        ...BUILDING_IDS
-    ];
-    for (const id of pngIds) {
-        if (id === 'boat' || id === 'wagon') {
-            // Colorized retro PNG for Color mode + authentic 2004 GIF+mask for Classic Mac B&W!
-            tasks.push(
-                Promise.all([
-                    loadRawImage(`assets/icons/${id}-c.png`),
-                    loadRawImage(`assets/${id}-b.gif`),
-                    loadRawImage(`assets/${id}-m.gif`)
-                ]).then(([cImg, bImg, mImg]) => {
-                    state.spriteCache.color[id] = cImg;
-                    state.spriteCache.bw[id] = buildMaskedSprite(bImg, mImg);
-                    state.spriteUrls.color[id] = `assets/icons/${id}-c.png`;
-                    state.spriteUrls.bw[id] = state.spriteCache.bw[id].toDataURL();
-                })
-            );
-        } else {
-            tasks.push(
-                Promise.all([
-                    loadRawImage(`assets/icons/${id}-c.png`),
-                    loadRawImage(`assets/icons/${id}-b.png`)
-                ]).then(([cImg, bImg]) => {
-                    state.spriteCache.color[id] = cImg;
-                    state.spriteCache.bw[id] = bImg;
-                    state.spriteUrls.color[id] = `assets/icons/${id}-c.png`;
-                    state.spriteUrls.bw[id] = `assets/icons/${id}-b.png`;
-                })
-            );
-        }
-    }
-
-    // 4. All 10 authentic tiny soldier/faction flags
-    const flagMask = await loadRawImage('assets/flag1-m.gif');
-    for (let i = 1; i <= 10; i++) {
-        const key = `flag${i}`;
-        tasks.push(
-            Promise.all([
-                loadRawImage(`assets/${key}-c.gif`),
-                loadRawImage(`assets/${key}-b.gif`)
-            ]).then(([cImg, bImg]) => {
-                state.spriteCache.color[key] = buildMaskedSprite(cImg, flagMask);
-                state.spriteCache.bw[key] = buildMaskedSprite(bImg, flagMask);
-                state.spriteUrls.color[key] = state.spriteCache.color[key].toDataURL();
-                state.spriteUrls.bw[key] = state.spriteCache.bw[key].toDataURL();
-            })
-        );
-    }
-
-    await Promise.all(tasks);
-    state.baseMapCanvas.color = bakeBaseMap('color');
-    state.baseMapCanvas.bw = bakeBaseMap('bw');
-    state.spritesLoaded = true;
-    populateIconControls();
-    seedShowcasePieces();
-    statusBanner.textContent = '2034×1570 Hex Map • 49 Icons Ready';
-    fitMapToViewport();
-    render();
 }
 
 function bakeBaseMap(style) {
@@ -783,11 +725,9 @@ function bakeBaseMap(style) {
     octx.imageSmoothingEnabled = false;
     octx.fillStyle = style === 'bw' ? '#000000' : '#091833';
     octx.fillRect(0, 0, K_PXWIDTH, K_PXHEIGHT);
-
-    const sprites = state.spriteCache[style];
+    const sprites = ui.spriteCache[style];
     for (const tile of DRAW_ORDER) {
-        const key = getTileSpriteKey(tile.rawType);
-        const img = sprites[key];
+        const img = sprites[getTileSpriteKey(tile.rawType)];
         if (!img) continue;
         const pos = getSpriteDrawPos(tile.col, tile.row, img.width, img.height);
         octx.drawImage(img, pos.x, pos.y);
@@ -795,205 +735,137 @@ function bakeBaseMap(style) {
     return off;
 }
 
-function summonPresidingGod(godId, hexId) {
-    if (!godId || !hexId) {
-        state.activeGod = null;
-        renderActiveGodBox();
-        render();
-        return;
+async function loadAllSprites() {
+    const tasks = [];
+    for (const key of ['water', 'grass', 'trees', 'mountains', 'city']) {
+        tasks.push(
+            Promise.all([loadRawImage(`assets/${key}-c.gif`), loadRawImage(`assets/${key}-b.gif`), loadRawImage(`assets/${key}-m.gif`)])
+                .then(([cImg, bImg, mImg]) => {
+                    ui.spriteCache.color[key] = buildMaskedSprite(cImg, mImg);
+                    ui.spriteCache.bw[key] = buildMaskedSprite(bImg, mImg);
+                })
+        );
     }
-    const { col, row } = hexIdToCoord(hexId);
-    const info = getHexInfo(col, row);
-    const regionIndex = getEffectiveRegionForHex(info);
-    // Strict Rule: ONLY ONE God may preside on the board at a time!
-    state.activeGod = { id: godId, hexId, regionIndex };
-    godSelect.value = godId;
-    renderActiveGodBox();
-    render();
-}
-
-function renderActiveGodBox() {
-    if (!state.activeGod) {
-        activeGodBox.innerHTML = `<div class="hint" style="margin-top:0;">No God currently on the board. Select a God below and click <strong>Summon</strong>, then click any hex.</div>`;
-        return;
-    }
-    const { id, hexId, regionIndex } = state.activeGod;
-    const meta = SPRITE_META[id];
-    const inf = GOD_INFLUENCE[id] || { tile: '', region: '' };
-    const { col, row } = hexIdToCoord(hexId);
-    const hex = getHexInfo(col, row);
-    const loc = hex?.cityName || `Hex #${hexId}`;
-    const rgn = regionIndex >= 0 ? REGION_NAMES[regionIndex] : 'Aegean Sea';
-    const src = state.spriteUrls[state.style][id] || '';
-    activeGodBox.innerHTML = `
-        <div class="god-banner">
-            <img src="${src}" alt="${meta.label}">
-            <div>
-                <div class="gtitle">${meta.label} at ${loc}</div>
-                <div class="gsub"><strong>Tile:</strong> ${inf.tile}</div>
-                <div class="gsub"><strong>Region (${rgn}):</strong> ${inf.region}</div>
-            </div>
-        </div>
-    `;
-}
-
-function seedShowcasePieces() {
-    const byName = new Map(CITIES.map(c => [c.cityName, c]));
-    state.pieces = [];
-
-    // Single presiding God: Zeus at Delphi (illuminating Phocis region!)
-    const delphi = byName.get('DELPHI');
-    if (delphi) summonPresidingGod('zeus', delphi.hexId);
-
-    const place = (kind, spriteId, cityName) => {
-        const c = byName.get(cityName);
-        if (c) state.pieces.push({ id: `seed-${spriteId}-${cityName}-${state.pieces.length}`, kind, spriteId, hexId: c.hexId });
-    };
-
-    place('unit', 'hoplite', 'SPARTA');
-    place('unit', 'horse', 'ARGOS');
-    place('unit', 'archer', 'MANTINEA');
-    place('unit', 'wagon', 'CORINTH');
-    place('unit', 'hero', 'ATHENS');
-    place('unit', 'oracle', 'OLYMPIA');
-    place('unit', 'delegation', 'THERMOPYLAE');
-    place('relic', 'golden_fleece', 'THEBES');
-
-    // Showcase stacked tiny soldier flags on Athens (3 flags) & Sparta (2 flags)
-    place('flag', 'flag1', 'ATHENS');
-    place('flag', 'flag1', 'ATHENS');
-    place('flag', 'flag1', 'ATHENS');
-    place('flag', 'flag2', 'SPARTA');
-    place('flag', 'flag2', 'SPARTA');
-    place('flag', 'flag3', 'CORINTH');
-
-    // Place Trireme Boat in the Saronic Gulf off Piraeus
-    const piraeus = byName.get('PIRAEUS');
-    if (piraeus) {
-        const seaNb = getHexNeighbors(piraeus.col, piraeus.row).find(n => n.baseType === K_WATER);
-        if (seaNb) state.pieces.push({ id: 'seed-boat', kind: 'unit', spriteId: 'boat', hexId: seaNb.hexId });
-    }
-}
-
-function populateIconControls() {
-    // Presiding God dropdown (18 Gods)
-    godSelect.innerHTML = '';
-    for (const id of GOD_IDS) {
-        const opt = document.createElement('option');
-        opt.value = id;
-        opt.textContent = SPRITE_META[id].label;
-        godSelect.appendChild(opt);
-    }
-
-    // Unit/Leader buttons with live sprite thumbnails
-    unitPaletteBar.innerHTML = '';
-    for (const id of UNIT_IDS) {
-        const btn = document.createElement('button');
-        btn.className = 'piece-btn';
-        btn.dataset.unitId = id;
-        btn.innerHTML = `<img src="${state.spriteUrls[state.style][id]}" alt=""><span>${SPRITE_META[id].label}</span>`;
-        btn.addEventListener('click', () => setPlacingMode({ kind: 'unit', id }));
-        unitPaletteBar.appendChild(btn);
-    }
-
-    // Relic dropdown (8 Mythic Relics)
-    relicSelect.innerHTML = '';
-    for (const id of RELIC_IDS) {
-        const opt = document.createElement('option');
-        opt.value = id;
-        opt.textContent = SPRITE_META[id].label;
-        relicSelect.appendChild(opt);
-    }
-}
-
-function renderGalleryModal() {
-    const style = state.style;
-    btnGalleryStyle.textContent = style === 'color' ? 'Preview: Color' : 'Preview: Mac B&W';
-    const sections = [
-        { title: 'The 18 Gods of the Pantheon (46×31 — 1 Active on Board at a Time)', kind: 'god', ids: GOD_IDS },
-        { title: 'Military Units, Transport, Leaders & Diplomacy (46×31)', kind: 'unit', ids: UNIT_IDS },
-        { title: '8 Mythic Relics / Magic Items (24×24)', kind: 'relic', ids: RELIC_IDS },
-        { title: '5 City Buildings (24×24)', kind: 'building', ids: BUILDING_IDS },
-        { title: '10 Authentic Faction / Soldier Stack Flags (6×10)', kind: 'flag', ids: Array.from({ length: 10 }, (_, i) => `flag${i + 1}`) }
-    ];
-    galleryBody.innerHTML = '';
-    for (const sec of sections) {
-        const wrap = document.createElement('div');
-        wrap.className = 'cat-section';
-        wrap.innerHTML = `<h3>${sec.title}</h3><div class="icon-grid"></div>`;
-        const grid = wrap.querySelector('.icon-grid');
-        for (const id of sec.ids) {
-            const tile = document.createElement('div');
-            tile.className = `icon-tile${style === 'bw' ? ' bw-bg' : ''}`;
-            const label = SPRITE_META[id]?.label || id.toUpperCase();
-            tile.innerHTML = `<img src="${state.spriteUrls[style][id]}" alt="${label}"><div class="iname">${label}</div>`;
-            if (sec.kind !== 'building') {
-                tile.title = `Click to place ${label} on the map`;
-                tile.addEventListener('click', () => {
-                    galleryModal.classList.remove('open');
-                    setPlacingMode({ kind: sec.kind, id });
-                });
-            }
-            grid.appendChild(tile);
+    tasks.push(
+        Promise.all([loadRawImage('assets/zeus-c.gif'), loadRawImage('assets/zeus-b.gif'), loadRawImage('assets/zeus-m.gif')])
+            .then(([cImg, bImg, mImg]) => {
+                ui.spriteCache.color.zeus = buildMaskedSprite(cImg, mImg);
+                ui.spriteCache.bw.zeus = buildMaskedSprite(bImg, mImg);
+                ui.spriteUrls.color.zeus = ui.spriteCache.color.zeus.toDataURL();
+                ui.spriteUrls.bw.zeus = ui.spriteCache.bw.zeus.toDataURL();
+            })
+    );
+    const pngIds = [...GOD_IDS.filter(id => id !== 'zeus'), ...UNIT_IDS, ...RELIC_IDS, ...BUILDING_IDS];
+    for (const id of pngIds) {
+        if (id === 'boat' || id === 'wagon') {
+            tasks.push(
+                Promise.all([loadRawImage(`assets/icons/${id}-c.png`), loadRawImage(`assets/${id}-b.gif`), loadRawImage(`assets/${id}-m.gif`)])
+                    .then(([cImg, bImg, mImg]) => {
+                        ui.spriteCache.color[id] = cImg;
+                        ui.spriteCache.bw[id] = buildMaskedSprite(bImg, mImg);
+                        ui.spriteUrls.color[id] = `assets/icons/${id}-c.png`;
+                        ui.spriteUrls.bw[id] = ui.spriteCache.bw[id].toDataURL();
+                    })
+            );
+        } else {
+            tasks.push(
+                Promise.all([loadRawImage(`assets/icons/${id}-c.png`), loadRawImage(`assets/icons/${id}-b.png`)])
+                    .then(([cImg, bImg]) => {
+                        ui.spriteCache.color[id] = cImg;
+                        ui.spriteCache.bw[id] = bImg;
+                        ui.spriteUrls.color[id] = `assets/icons/${id}-c.png`;
+                        ui.spriteUrls.bw[id] = `assets/icons/${id}-b.png`;
+                    })
+            );
         }
-        galleryBody.appendChild(wrap);
     }
+    const flagMask = await loadRawImage('assets/flag1-m.gif');
+    for (let i = 1; i <= 10; i++) {
+        const key = `flag${i}`;
+        tasks.push(
+            Promise.all([loadRawImage(`assets/${key}-c.gif`), loadRawImage(`assets/${key}-b.gif`)])
+                .then(([cImg, bImg]) => {
+                    ui.spriteCache.color[key] = buildMaskedSprite(cImg, flagMask);
+                    ui.spriteCache.bw[key] = buildMaskedSprite(bImg, flagMask);
+                    ui.spriteUrls.color[key] = ui.spriteCache.color[key].toDataURL();
+                    ui.spriteUrls.bw[key] = ui.spriteCache.bw[key].toDataURL();
+                })
+        );
+    }
+
+    await Promise.all(tasks);
+    ui.baseMapCanvas.color = bakeBaseMap('color');
+    ui.baseMapCanvas.bw = bakeBaseMap('bw');
+    ui.spritesLoaded = true;
+    hoverHud.textContent = 'Click your Army Stack to march, or a City-State to recruit & build.';
+    centerOnCapital();
+    refreshAllUI();
 }
 
-// --- Camera & Coordinate Transforms ---
+// --- Camera Helpers ---
+function getViewSize() {
+    const r = viewport.getBoundingClientRect();
+    return { w: Math.max(1, r.width), h: Math.max(1, r.height) };
+}
+
 function resizeCanvas() {
-    const rect = viewport.getBoundingClientRect();
+    const { w, h } = getViewSize();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.max(1, Math.floor(rect.width * dpr));
-    canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+    canvas.width = Math.max(1, Math.floor(w * dpr));
+    canvas.height = Math.max(1, Math.floor(h * dpr));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     clampCamera();
     render();
 }
 
-function getViewSize() {
-    const rect = viewport.getBoundingClientRect();
-    return { w: Math.max(1, rect.width), h: Math.max(1, rect.height) };
-}
-
 function clampCamera() {
     const { w, h } = getViewSize();
-    const mapW = K_PXWIDTH * state.zoom;
-    const mapH = K_PXHEIGHT * state.zoom;
-    if (mapW <= w) state.camX = -(w - mapW) / 2 / state.zoom;
-    else state.camX = Math.max(-40, Math.min(K_PXWIDTH - w / state.zoom + 40, state.camX));
-    if (mapH <= h) state.camY = -(h - mapH) / 2 / state.zoom;
-    else state.camY = Math.max(-40, Math.min(K_PXHEIGHT - h / state.zoom + 40, state.camY));
+    const mapW = K_PXWIDTH * ui.zoom;
+    const mapH = K_PXHEIGHT * ui.zoom;
+    if (mapW <= w) ui.camX = -(w - mapW) / 2 / ui.zoom;
+    else ui.camX = Math.max(-40, Math.min(K_PXWIDTH - w / ui.zoom + 40, ui.camX));
+    if (mapH <= h) ui.camY = -(h - mapH) / 2 / ui.zoom;
+    else ui.camY = Math.max(-40, Math.min(K_PXHEIGHT - h / ui.zoom + 40, ui.camY));
 }
 
 function screenToMap(sx, sy) {
-    return { x: state.camX + sx / state.zoom, y: state.camY + sy / state.zoom };
+    return { x: ui.camX + sx / ui.zoom, y: ui.camY + sy / ui.zoom };
 }
 
 function centerOnMapPoint(mx, my, newZoom = null) {
-    if (newZoom !== null) state.zoom = Math.max(0.3, Math.min(2.5, newZoom));
+    if (newZoom !== null) ui.zoom = Math.max(0.32, Math.min(2.2, newZoom));
     const { w, h } = getViewSize();
-    state.camX = mx - w / (2 * state.zoom);
-    state.camY = my - h / (2 * state.zoom);
+    ui.camX = mx - w / (2 * ui.zoom);
+    ui.camY = my - h / (2 * ui.zoom);
     clampCamera();
-    zoomLabel.textContent = `${Math.round(state.zoom * 100)}%`;
+    zoomLabel.textContent = `${Math.round(ui.zoom * 100)}%`;
     render();
+}
+
+function centerOnCapital() {
+    const f = game.getCurrentFaction();
+    const cap = f && game.getCity(f.capitalHexId);
+    if (cap) {
+        const c = getHexCenter(cap.col, cap.row);
+        centerOnMapPoint(c.x, c.y, 0.85);
+    } else {
+        fitMapToViewport();
+    }
 }
 
 function fitMapToViewport() {
     const { w, h } = getViewSize();
-    const z = Math.min((w - 24) / K_PXWIDTH, (h - 24) / K_PXHEIGHT);
-    state.zoom = Math.max(0.25, Math.min(1.5, z));
-    centerOnMapPoint(K_PXWIDTH / 2, K_PXHEIGHT / 2);
+    const z = Math.min((w - 20) / K_PXWIDTH, (h - 20) / K_PXHEIGHT);
+    centerOnMapPoint(K_PXWIDTH / 2, K_PXHEIGHT / 2, Math.max(0.32, Math.min(1.5, z)));
 }
 
 function zoomAtScreenPoint(factor, sx, sy) {
     const before = screenToMap(sx, sy);
-    state.zoom = Math.max(0.3, Math.min(2.5, state.zoom * factor));
-    state.camX = before.x - sx / state.zoom;
-    state.camY = before.y - sy / state.zoom;
+    ui.zoom = Math.max(0.32, Math.min(2.2, ui.zoom * factor));
+    ui.camX = before.x - sx / ui.zoom;
+    ui.camY = before.y - sy / ui.zoom;
     clampCamera();
-    zoomLabel.textContent = `${Math.round(state.zoom * 100)}%`;
+    zoomLabel.textContent = `${Math.round(ui.zoom * 100)}%`;
     render();
 }
 
@@ -1005,25 +877,44 @@ function drawHexPoly(context, poly) {
     context.closePath();
 }
 
+function getPerspectiveFaction() {
+    const cur = game.getCurrentFaction();
+    if (!cur.isAI) return cur;
+    return game.factions.find(f => !f.isAI && f.alive) || cur;
+}
+
+function isHexVisible(hexId) {
+    if (!game.fogOfWar || ui.autoPlay || game.gameOver) return true;
+    const persp = getPerspectiveFaction();
+    if (!persp) return true;
+    if (persp.explored.has(hexId)) return true;
+    for (const al of game.alliances) {
+        if (al.a === persp.id && game.getFaction(al.b)?.explored.has(hexId)) return true;
+        if (al.b === persp.id && game.getFaction(al.a)?.explored.has(hexId)) return true;
+    }
+    return false;
+}
+
 function render() {
     const { w, h } = getViewSize();
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = state.style === 'bw' ? '#080808' : '#081220';
+    ctx.fillStyle = ui.style === 'bw' ? '#080808' : '#081220';
     ctx.fillRect(0, 0, w, h);
 
-    const baseCanvas = state.baseMapCanvas[state.style];
+    const baseCanvas = ui.baseMapCanvas[ui.style];
     if (!baseCanvas) return;
+    const sprites = ui.spriteCache[ui.style];
 
     ctx.save();
-    ctx.scale(state.zoom, state.zoom);
-    ctx.translate(-state.camX, -state.camY);
+    ctx.scale(ui.zoom, ui.zoom);
+    ctx.translate(-ui.camX, -ui.camY);
     ctx.imageSmoothingEnabled = false;
 
-    // 1. Pre-baked Ancient Greece Hex Map
+    // 1. Pre-baked Ancient Greece Map
     ctx.drawImage(baseCanvas, 0, 0);
 
-    // 2. Optional 25 Historical Region Tints
-    if (state.showRegions) {
+    // 2. Optional 25 Region Tints
+    if (ui.showRegions) {
         for (let r = 0; r < REGIONS.length; r++) {
             ctx.fillStyle = REGION_COLORS[r];
             for (const hexId of REGIONS[r]) {
@@ -1034,12 +925,12 @@ function render() {
         }
     }
 
-    // 3. Presiding God's Dual-Tier Influence Aura (Region tint + golden Tile halo)
-    if (state.showPieces && state.activeGod) {
-        if (state.activeGod.regionIndex >= 0) {
-            const rHexes = getRegionHexes(state.activeGod.regionIndex);
-            ctx.fillStyle = 'rgba(255, 215, 90, 0.16)';
-            ctx.strokeStyle = 'rgba(255, 224, 130, 0.45)';
+    // 3. Presiding God's Tile & Regional Aura (1 Active God!)
+    if (game.activeGod) {
+        if (game.activeGod.regionIndex >= 0) {
+            const rHexes = getRegionHexes(game.activeGod.regionIndex);
+            ctx.fillStyle = 'rgba(255, 215, 90, 0.14)';
+            ctx.strokeStyle = 'rgba(255, 224, 130, 0.42)';
             ctx.lineWidth = 1;
             for (const hx of rHexes) {
                 drawHexPoly(ctx, getHexPolygon(hx.col, hx.row));
@@ -1047,168 +938,172 @@ function render() {
                 ctx.stroke();
             }
         }
-        const { col, row } = hexIdToCoord(state.activeGod.hexId);
-        drawHexPoly(ctx, getHexPolygon(col, row));
-        ctx.fillStyle = 'rgba(255, 225, 110, 0.32)';
+        const gCoord = hexIdToCoord(game.activeGod.hexId);
+        drawHexPoly(ctx, getHexPolygon(gCoord.col, gCoord.row));
+        ctx.fillStyle = 'rgba(255, 225, 110, 0.3)';
         ctx.strokeStyle = '#ffe066';
         ctx.lineWidth = 2.5;
         ctx.fill();
         ctx.stroke();
     }
 
-    // 4. User-Highlighted Region
-    if (state.highlightedRegion >= 0) {
-        const hexes = getRegionHexes(state.highlightedRegion);
-        ctx.fillStyle = 'rgba(74, 163, 223, 0.28)';
-        ctx.strokeStyle = 'rgba(130, 210, 255, 0.9)';
-        ctx.lineWidth = 1.5;
-        for (const hx of hexes) {
-            drawHexPoly(ctx, getHexPolygon(hx.col, hx.row));
-            ctx.fill();
-            ctx.stroke();
-        }
-    }
-
-    // 5. Optional Hex Grid Overlay
-    if (state.showGrid) {
-        ctx.strokeStyle = state.style === 'bw' ? 'rgba(0, 210, 255, 0.28)' : 'rgba(255, 255, 255, 0.22)';
-        ctx.lineWidth = 1 / Math.max(0.5, state.zoom);
+    // 4. Optional Hex Grid
+    if (ui.showGrid) {
+        ctx.strokeStyle = ui.style === 'bw' ? 'rgba(0, 210, 255, 0.25)' : 'rgba(255, 255, 255, 0.2)';
+        ctx.lineWidth = 1 / Math.max(0.5, ui.zoom);
         for (const tile of DRAW_ORDER) {
             drawHexPoly(ctx, getHexPolygon(tile.col, tile.row));
             ctx.stroke();
         }
     }
 
-    // 6. Units, Relics, Multi-Flag Soldier Stacks & Single Presiding God
-    if (state.showPieces) {
-        const sprites = state.spriteCache[state.style];
-
-        // Group tiny flags per hex so multiple flags fan neatly across the hex representing unit count!
-        const flagsByHex = new Map();
-        const nonFlags = [];
-        for (const p of state.pieces) {
-            if (p.kind === 'flag') {
-                if (!flagsByHex.has(p.hexId)) flagsByHex.set(p.hexId, []);
-                flagsByHex.get(p.hexId).push(p);
-            } else {
-                nonFlags.push(p);
-            }
+    // 5. Reachable Move / Attack / Embark Highlights for Selected Stack
+    for (const [hexId, entry] of ui.reachable.entries()) {
+        const { col, row } = hexIdToCoord(hexId);
+        drawHexPoly(ctx, getHexPolygon(col, row));
+        if (entry.isAttack) {
+            ctx.fillStyle = 'rgba(224, 85, 85, 0.42)';
+            ctx.strokeStyle = '#ff6b6b';
+        } else if (entry.isEmbark || entry.isDisembark) {
+            ctx.fillStyle = 'rgba(74, 180, 235, 0.4)';
+            ctx.strokeStyle = '#66d9ff';
+        } else {
+            ctx.fillStyle = 'rgba(76, 195, 138, 0.34)';
+            ctx.strokeStyle = '#5ee6a8';
         }
-
-        // Draw units & relics
-        for (const p of nonFlags) {
-            const spr = sprites[p.spriteId];
-            if (!spr) continue;
-            const { col, row } = hexIdToCoord(p.hexId);
-            const c = getHexCenter(col, row);
-            const drawX = Math.round(c.x - spr.width / 2);
-            const drawY = Math.round(c.y - spr.height / 2 - 2);
-            ctx.drawImage(spr, drawX, drawY);
-        }
-
-        // Draw clustered tiny soldier flags (up to 6 fanned cleanly along upper-right of hex)
-        for (const [hexId, flagList] of flagsByHex.entries()) {
-            const { col, row } = hexIdToCoord(hexId);
-            const c = getHexCenter(col, row);
-            const visible = flagList.slice(0, 6);
-            const startX = c.x - ((visible.length - 1) * 6) / 2;
-            visible.forEach((f, idx) => {
-                const spr = sprites[f.spriteId];
-                if (!spr) return;
-                ctx.drawImage(spr, Math.round(startX + idx * 6 - spr.width / 2), Math.round(c.y - 20));
-            });
-            if (flagList.length > 6) {
-                ctx.fillStyle = '#ffe066';
-                ctx.font = 'bold 10px monospace';
-                ctx.textAlign = 'center';
-                ctx.fillText(`x${flagList.length}`, c.x, c.y - 22);
-            }
-        }
-
-        // Draw the Single Presiding God on top!
-        if (state.activeGod) {
-            const gSpr = sprites[state.activeGod.id];
-            if (gSpr) {
-                const { col, row } = hexIdToCoord(state.activeGod.hexId);
-                const c = getHexCenter(col, row);
-                ctx.drawImage(gSpr, Math.round(c.x - gSpr.width / 2), Math.round(c.y - gSpr.height / 2 - 4));
-            }
-        }
-    }
-
-    // 7. A* Hex Path Overlay
-    if (state.pathResult && state.pathResult.reachable && state.pathResult.path.length > 0) {
-        const path = state.pathResult.path;
-        ctx.save();
-        ctx.strokeStyle = '#ffd166';
-        ctx.lineWidth = 4;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.beginPath();
-        ctx.moveTo(path[0].center.x, path[0].center.y);
-        for (let i = 1; i < path.length; i++) ctx.lineTo(path[i].center.x, path[i].center.y);
+        ctx.lineWidth = 2;
+        ctx.fill();
         ctx.stroke();
-
-        for (let i = 0; i < path.length; i++) {
-            const pt = path[i];
-            ctx.fillStyle = i === 0 ? '#4cc38a' : (i === path.length - 1 ? '#e06c75' : '#ffd166');
-            ctx.beginPath();
-            ctx.arc(pt.center.x, pt.center.y, i === 0 || i === path.length - 1 ? 6 : 3.5, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = '#0f1419';
-            ctx.lineWidth = 1.5;
-            ctx.stroke();
-        }
-        ctx.restore();
     }
 
-    // 8. City-State Name Labels
-    if (state.showCities) {
+    // 6. City Flags, Walls, Revealed Relic Sparkles & Labels
+    const persp = getPerspectiveFaction();
+    for (const city of Object.values(game.cities)) {
+        const c = getHexCenter(city.col, city.row);
+        const vis = isHexVisible(city.hexId);
+
+        if (vis && city.ownerId) {
+            const owner = game.getFaction(city.ownerId);
+            // Faction color hex ring
+            drawHexPoly(ctx, getHexPolygon(city.col, city.row));
+            ctx.strokeStyle = owner.color;
+            ctx.lineWidth = city.buildings.walls ? 3.5 : 2;
+            ctx.stroke();
+
+            // Draw fanned authentic tiny faction flags (1 flag + extra flags per garrison stacks)
+            const flagSpr = sprites[owner.flag];
+            if (flagSpr) {
+                const cityTroops = game.getStacksAtHex(city.hexId, owner.id)
+                    .reduce((s, st) => s + totalCombatUnits(st.units), 0);
+                const flagCount = Math.max(1, Math.min(5, 1 + Math.floor(cityTroops / 3)));
+                const startX = c.x - ((flagCount - 1) * 6) / 2;
+                for (let i = 0; i < flagCount; i++) {
+                    ctx.drawImage(flagSpr, Math.round(startX + i * 6 - flagSpr.width / 2), Math.round(c.y - 23));
+                }
+            }
+        }
+
+        // Revealed hidden Relic marker (Oracle / Apollo!)
+        if (city.hiddenRelicId && persp && persp.revealedRelicCities.includes(city.hexId)) {
+            const rSpr = sprites[city.hiddenRelicId];
+            if (rSpr) ctx.drawImage(rSpr, Math.round(c.x + 8), Math.round(c.y - 22), 18, 18);
+        }
+
+        // City Name Tag
         ctx.save();
-        ctx.font = 'bold 12px Georgia, serif';
+        ctx.font = 'bold 11.5px Georgia, serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
-        for (const city of CITIES) {
-            const lx = city.center.x;
-            const ly = city.center.y + 15;
-            const textW = ctx.measureText(city.cityName).width;
-            ctx.fillStyle = 'rgba(10, 15, 22, 0.78)';
-            ctx.fillRect(lx - textW / 2 - 4, ly - 1, textW + 8, 15);
-            ctx.fillStyle = '#f5d27a';
-            ctx.fillText(city.cityName, lx, ly + 1);
-        }
+        const lx = c.x, ly = c.y + 15;
+        const tw = ctx.measureText(city.name).width;
+        ctx.fillStyle = 'rgba(10, 15, 22, 0.8)';
+        ctx.fillRect(lx - tw / 2 - 4, ly - 1, tw + 8, 14);
+        ctx.fillStyle = (vis && city.ownerId) ? game.getFaction(city.ownerId).color : '#e2cfa0';
+        ctx.fillText(city.name, lx, ly + 1);
         ctx.restore();
     }
 
-    // 9. Region Name Labels
-    if (state.showRegions) {
+    // 7. Army Stacks (Icon + Troop Count Badge + Relic Star)
+    for (const stack of game.stacks) {
+        if (!isHexVisible(stack.hexId)) continue;
+        const owner = game.getFaction(stack.ownerId);
+        const { col, row } = hexIdToCoord(stack.hexId);
+        const c = getHexCenter(col, row);
+        const sprKey = getDominantSpriteForStack(stack);
+        const spr = sprites[sprKey];
+        if (spr) {
+            ctx.drawImage(spr, Math.round(c.x - spr.width / 2), Math.round(c.y - spr.height / 2 - 2));
+        }
+
+        // Crisp troop-count pill
+        const total = totalAllUnits(stack.units);
+        const label = stack.relics.length > 0 ? `★${total}` : `${total}`;
         ctx.save();
-        ctx.font = 'bold 13px "Segoe UI", sans-serif';
+        ctx.font = 'bold 10.5px Consolas, monospace';
+        const bw = Math.max(18, ctx.measureText(label).width + 8);
+        const bx = c.x + 12 - bw / 2;
+        const by = c.y + 2;
+        ctx.fillStyle = owner ? owner.color : '#888';
+        ctx.fillRect(bx, by, bw, 13);
+        ctx.strokeStyle = stack.mpLeft > 0 && stack.ownerId === game.getCurrentFaction().id ? '#ffe066' : '#0f1419';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(bx, by, bw, 13);
+        ctx.fillStyle = '#0c1016';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, bx + bw / 2, by + 7);
+        ctx.restore();
+    }
+
+    // 8. Presiding God Sprite on top
+    if (game.activeGod) {
+        const gSpr = sprites[game.activeGod.id];
+        if (gSpr) {
+            const gc = hexIdToCoord(game.activeGod.hexId);
+            const c = getHexCenter(gc.col, gc.row);
+            ctx.drawImage(gSpr, Math.round(c.x - gSpr.width / 2), Math.round(c.y - gSpr.height / 2 - 10));
+        }
+    }
+
+    // 9. Fog of War Shroud (unexplored hexes)
+    if (game.fogOfWar && !ui.autoPlay && !game.gameOver) {
+        ctx.fillStyle = 'rgba(7, 11, 18, 0.58)';
+        for (const tile of DRAW_ORDER) {
+            if (!isHexVisible(tile.hexId)) {
+                drawHexPoly(ctx, getHexPolygon(tile.col, tile.row));
+                ctx.fill();
+            }
+        }
+    }
+
+    // 10. Region Labels
+    if (ui.showRegions) {
+        ctx.save();
+        ctx.font = 'bold 12px "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         for (let r = 0; r < REGION_NAMES.length; r++) {
             const center = getRegionCenter(r);
             if (!center) continue;
-            ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+            ctx.strokeStyle = 'rgba(0,0,0,0.85)';
             ctx.lineWidth = 3;
             ctx.strokeText(REGION_NAMES[r], center.x, center.y);
-            ctx.fillStyle = '#ffffff';
+            ctx.fillStyle = '#fff';
             ctx.fillText(REGION_NAMES[r], center.x, center.y);
         }
         ctx.restore();
     }
 
-    // 10. Hover & Selection Outlines
-    if (state.hoveredHex) {
-        drawHexPoly(ctx, getHexPolygon(state.hoveredHex.col, state.hoveredHex.row));
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
-        ctx.fill();
-        ctx.strokeStyle = '#ffffff';
+    // 11. Hover & Selection Outlines
+    if (ui.hoveredHex) {
+        drawHexPoly(ctx, getHexPolygon(ui.hoveredHex.col, ui.hoveredHex.row));
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
         ctx.lineWidth = 2;
         ctx.stroke();
     }
-    if (state.selectedHex) {
-        drawHexPoly(ctx, getHexPolygon(state.selectedHex.col, state.selectedHex.row));
+    if (ui.selectedHexId) {
+        const sc = hexIdToCoord(ui.selectedHexId);
+        drawHexPoly(ctx, getHexPolygon(sc.col, sc.row));
         ctx.strokeStyle = '#ffd166';
         ctx.lineWidth = 3;
         ctx.stroke();
@@ -1219,310 +1114,683 @@ function render() {
 }
 
 function renderMinimap() {
-    const baseCanvas = state.baseMapCanvas[state.style];
+    const baseCanvas = ui.baseMapCanvas[ui.style];
     if (!baseCanvas) return;
-    const mw = minimapCanvas.width;
-    const mh = minimapCanvas.height;
+    const mw = minimapCanvas.width, mh = minimapCanvas.height;
     minimapCtx.clearRect(0, 0, mw, mh);
     minimapCtx.drawImage(baseCanvas, 0, 0, mw, mh);
+    const sx = mw / K_PXWIDTH, sy = mh / K_PXHEIGHT;
 
-    const sx = mw / K_PXWIDTH;
-    const sy = mh / K_PXHEIGHT;
-
-    if (state.activeGod) {
-        const { col, row } = hexIdToCoord(state.activeGod.hexId);
-        const c = getHexCenter(col, row);
+    for (const city of Object.values(game.cities)) {
+        const c = getHexCenter(city.col, city.row);
+        minimapCtx.fillStyle = city.ownerId ? game.getFaction(city.ownerId).color : '#cccccc';
+        minimapCtx.fillRect(c.x * sx - 2, c.y * sy - 2, 4, 4);
+    }
+    if (game.activeGod) {
+        const gc = hexIdToCoord(game.activeGod.hexId);
+        const c = getHexCenter(gc.col, gc.row);
         minimapCtx.fillStyle = '#ffe066';
         minimapCtx.beginPath();
         minimapCtx.arc(c.x * sx, c.y * sy, 3.5, 0, Math.PI * 2);
         minimapCtx.fill();
     }
-    if (state.selectedHex) {
-        minimapCtx.fillStyle = '#4aa3df';
-        minimapCtx.beginPath();
-        minimapCtx.arc(state.selectedHex.center.x * sx, state.selectedHex.center.y * sy, 2.5, 0, Math.PI * 2);
-        minimapCtx.fill();
-    }
-
     const { w, h } = getViewSize();
-    const vx = Math.max(0, state.camX * sx);
-    const vy = Math.max(0, state.camY * sy);
-    const vw = Math.min(mw - vx, (w / state.zoom) * sx);
-    const vh = Math.min(mh - vy, (h / state.zoom) * sy);
     minimapCtx.strokeStyle = '#ffd166';
     minimapCtx.lineWidth = 1.5;
-    minimapCtx.strokeRect(vx, vy, Math.max(4, vw), Math.max(4, vh));
+    minimapCtx.strokeRect(Math.max(0, ui.camX * sx), Math.max(0, ui.camY * sy), Math.max(6, (w / ui.zoom) * sx), Math.max(6, (h / ui.zoom) * sy));
 }
 
-// --- Inspector & Path UI ---
-function updateInspector(hex) {
-    state.selectedHex = hex;
-    if (!hex) {
-        selectedHexBadge.textContent = 'None';
-        inspectorKv.innerHTML = '<span class="k">Status</span><span class="v">Click any hex on the map</span>';
-        inspectorActions.style.display = 'none';
-        neighborsList.innerHTML = '';
-        render();
+// --- HUD, Sidebar & Selection Panels ---
+function flushAudioEvents() {
+    const evs = game.drainEvents();
+    if (evs.length > 0) sfx.play(evs[evs.length - 1].type);
+}
+
+function refreshAllUI() {
+    flushAudioEvents();
+    const cur = game.getCurrentFaction();
+    const inc = game.calculateFactionIncome(cur.id);
+
+    document.getElementById('hudTurn').innerHTML = `Round <strong>${game.round}</strong>${game.maxTurns ? '/' + game.maxTurns : ''}`;
+    document.getElementById('hudDot').style.background = cur.color;
+    document.getElementById('hudFactionName').textContent = cur.name + (cur.isAI ? ' (AI)' : '');
+    document.getElementById('hudPoints').textContent = cur.points;
+    document.getElementById('hudIncome').textContent = `(+${inc.net})`;
+    document.getElementById('hudCities').textContent = `${inc.cityCount}/${HEGEMONY_CITY_TARGET}`;
+    document.getElementById('hudRelics').textContent = `${game.getRelicVictoryScore(cur.id)}/${MYTHIC_RELIC_TARGET}`;
+    document.getElementById('hudPiety').textContent = Math.round(cur.piety);
+
+    document.getElementById('btnEndTurn').disabled = game.gameOver || cur.isAI || ui.autoPlay;
+    document.getElementById('btnOpenPetition').disabled = game.gameOver || cur.isAI || !game.canPetition(cur.id);
+    document.getElementById('btnSendDelegation').disabled = game.gameOver || cur.isAI;
+    document.getElementById('btnFog').textContent = game.fogOfWar ? 'Fog: On' : 'Fog: Off';
+    document.getElementById('btnFog').classList.toggle('active', game.fogOfWar);
+
+    renderStandings();
+    renderActiveGodCard();
+    renderSelectionPanel();
+    renderDiplomacyBox();
+    renderChronicle();
+    render();
+
+    if (game.gameOver) {
+        stopAutoPlay();
+        showVictoryModal();
         return;
     }
 
-    const nbs = getHexNeighbors(hex.col, hex.row);
-    const effRegionIdx = getEffectiveRegionForHex(hex);
-    const regionLabel = hex.regionName
-        || (hex.isCity
-            ? (effRegionIdx >= 0 ? `City-State (${REGION_NAMES[effRegionIdx]})` : 'Independent City-State')
-            : 'Sea / Unassigned');
+    // Check for incoming pending delegations for human player
+    if (!cur.isAI && !ui.autoPlay) {
+        const incoming = game.getPendingDelegationsFor(cur.id);
+        if (incoming.length > 0 && !document.getElementById('incomingDelModal').classList.contains('open')) {
+            openIncomingDelegationModal(incoming[0]);
+        }
+    }
+}
 
-    selectedHexBadge.textContent = `#${hex.hexId}`;
-    inspectorKv.innerHTML = `
-        <span class="k">Coords</span><span class="v">col ${hex.col}, row ${hex.row}</span>
-        <span class="k">Terrain</span><span class="v">${hex.baseTerrainName} (raw ${hex.rawType})</span>
-        <span class="k">City-State</span><span class="v">${hex.cityName || '—'}</span>
-        <span class="k">Region</span><span class="v">${regionLabel}</span>
+function renderStandings() {
+    const tbody = document.getElementById('standingsBody');
+    const curId = game.getCurrentFaction().id;
+    tbody.innerHTML = '';
+    for (const f of game.factions) {
+        const tr = document.createElement('tr');
+        if (f.id === curId && f.alive) tr.className = 'active-row';
+        if (!f.alive) tr.className = 'dead-row';
+        const flagSrc = ui.spriteUrls[ui.style][f.flag] || '';
+        tr.innerHTML = `
+            <td>${flagSrc ? `<img src="${flagSrc}" alt="">` : ''}<span style="color:${f.color};font-weight:600;">${f.name}</span></td>
+            <td>${game.getOwnedCities(f.id).length}</td>
+            <td>${game.getRelicVictoryScore(f.id)}</td>
+            <td>${f.points}</td>
+            <td style="color:var(--muted);">${f.isAI ? 'AI' : 'Human'}</td>
+        `;
+        tbody.appendChild(tr);
+    }
+}
+
+function renderActiveGodCard() {
+    const box = document.getElementById('activeGodBox');
+    if (!game.activeGod) {
+        box.innerHTML = `<div class="hint" style="margin-top:0;">Olympus watches in silence. Build a <strong>Temple</strong> or train an <strong>Oracle</strong> to Petition a God!</div>`;
+        return;
+    }
+    const g = GOD_DEFS[game.activeGod.id];
+    const hc = hexIdToCoord(game.activeGod.hexId);
+    const city = game.getCity(game.activeGod.hexId);
+    const loc = city ? city.name : `Hex #${game.activeGod.hexId}`;
+    const rgn = game.activeGod.regionIndex >= 0 ? REGION_NAMES[game.activeGod.regionIndex] : 'Aegean Sea';
+    const src = ui.spriteUrls[ui.style][g.id] || '';
+    box.innerHTML = `
+        <div class="god-banner">
+            ${src ? `<img src="${src}" alt="${g.name}">` : ''}
+            <div>
+                <div class="gtitle">${g.name} at ${loc} (${game.activeGod.turnsLeft}t)</div>
+                <div class="gsub"><strong>Tile:</strong> ${g.tileDesc}</div>
+                <div class="gsub"><strong>Region (${rgn}):</strong> ${g.regionDesc}</div>
+            </div>
+        </div>
     `;
-    inspectorActions.style.display = 'flex';
-    const hlBtn = document.getElementById('btnHighlightRegion');
-    hlBtn.disabled = effRegionIdx < 0;
-    hlBtn.dataset.regionIdx = String(effRegionIdx);
+}
 
-    neighborsList.innerHTML = '';
-    for (const nb of nbs) {
-        const btn = document.createElement('button');
-        btn.className = 'nb-btn';
-        btn.innerHTML = `<span>${nb.dir}</span>#${nb.hexId} ${nb.terrainName}`;
+function selectHex(hexId) {
+    ui.selectedHexId = hexId;
+    const cur = game.getCurrentFaction();
+    const myStacks = game.getStacksAtHex(hexId, cur.id);
+    if (myStacks.length > 0 && !cur.isAI) {
+        // Cycle stacks if clicking same hex with multiple friendly stacks (e.g. land + boat)
+        if (myStacks.length > 1 && myStacks.some(s => s.id === ui.selectedStackId)) {
+            const idx = myStacks.findIndex(s => s.id === ui.selectedStackId);
+            ui.selectedStackId = myStacks[(idx + 1) % myStacks.length].id;
+        } else {
+            ui.selectedStackId = myStacks[0].id;
+        }
+        ui.reachable = game.getReachableHexes(ui.selectedStackId);
+    } else {
+        ui.selectedStackId = null;
+        ui.reachable = new Map();
+    }
+    refreshAllUI();
+}
+
+function renderSelectionPanel() {
+    const titleEl = document.getElementById('selectionTitle');
+    const contentEl = document.getElementById('selectionContent');
+    if (!ui.selectedHexId) {
+        titleEl.innerHTML = `Command &amp; Orders <span style="color:var(--muted);font-weight:normal;">None</span>`;
+        contentEl.innerHTML = `<div class="hint">Click your <strong>Army Stack</strong> to see green Move / red Attack hexes, or click an owned <strong>City-State</strong> to allocate Points.</div>`;
+        return;
+    }
+
+    const cur = game.getCurrentFaction();
+    const coord = hexIdToCoord(ui.selectedHexId);
+    const hexInfo = getHexInfo(coord.col, coord.row);
+    const city = game.getCity(ui.selectedHexId);
+    const stack = ui.selectedStackId ? game.getStack(ui.selectedStackId) : game.getStacksAtHex(ui.selectedHexId)[0];
+
+    titleEl.innerHTML = `${city ? city.name : hexInfo.baseTerrainName} <span style="color:var(--muted);font-weight:normal;">#${ui.selectedHexId}</span>`;
+    let html = '';
+
+    // 1. Selected Army Stack Section
+    if (stack && isHexVisible(stack.hexId)) {
+        const owner = game.getFaction(stack.ownerId);
+        const isMine = stack.ownerId === cur.id && !cur.isAI && !ui.autoPlay;
+        const unitParts = UNIT_IDS.filter(k => (stack.units[k] || 0) > 0)
+            .map(k => `<span class="mini-badge"><img src="${ui.spriteUrls[ui.style][k] || ''}" alt="">${UNIT_DEFS[k].name}: <strong>${stack.units[k]}</strong></span>`);
+        const relicParts = stack.relics.map(rid =>
+            `<span class="mini-badge relic"><img src="${ui.spriteUrls[ui.style][rid] || ''}" alt="">${RELIC_DEFS[rid].name}</span>`
+        );
+        const aboard = totalAllUnits(stack.carriedUnits);
+        html += `
+            <div style="margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid var(--border);">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <strong style="color:${owner.color};">${owner.name} Stack</strong>
+                    <span style="color:var(--gold);font-family:monospace;">MP: ${stack.mpLeft}/${stack.maxMp}</span>
+                </div>
+                <div class="badge-row">${unitParts.join('')}</div>
+                ${aboard > 0 ? `<div class="hint">Aboard Trireme: <strong>${aboard}</strong> unit(s) — click adjacent land hex to disembark!</div>` : ''}
+                ${relicParts.length ? `<div class="badge-row">${relicParts.join('')}</div>` : ''}
+                ${stack.bronzeArmor ? `<div class="hint" style="color:var(--gold);">Hephaestus Bronze Armor (+1 Atk / +1 Def)</div>` : ''}
+                ${isMine ? `<div class="row">
+                    ${totalAllUnits(stack.units) > 1 ? `<button id="btnSplitStack">Split Stack</button>` : ''}
+                    ${(stack.units.oracle || 0) > 0 && stack.mpLeft >= 1 ? `<button id="btnOracleDivine" class="primary">Oracle Divine (1 MP)</button>` : ''}
+                </div>` : ''}
+            </div>
+        `;
+    }
+
+    // 2. City Management Section (Allocate Points -> Raise Units & Build Upgrades!)
+    if (city) {
+        const isMyCity = city.ownerId === cur.id && !cur.isAI && !ui.autoPlay;
+        const ownerLabel = city.ownerId ? game.getFaction(city.ownerId).name : `Neutral Militia (${totalCombatUnits(city.garrison)} troops)`;
+        const builtBadges = Object.keys(city.buildings).map(bid =>
+            `<span class="mini-badge"><img src="${ui.spriteUrls[ui.style][bid] || ''}" alt="">${BUILDING_DEFS[bid].name}</span>`
+        );
+        html += `<div><strong>${city.name}</strong> &bull; <span style="color:var(--muted);">${ownerLabel}</span>${city.isCoastal ? ' &bull; ⚓ Port' : ''}</div>`;
+        if (builtBadges.length) html += `<div class="badge-row">${builtBadges.join('')}</div>`;
+        if (city.hexId === cur.capitalHexId && cur.securedRelics.length > 0) {
+            html += `<div class="badge-row">${cur.securedRelics.map(r => `<span class="mini-badge relic"><img src="${ui.spriteUrls[ui.style][r] || ''}" alt="">Secured: ${RELIC_DEFS[r].name}</span>`).join('')}</div>`;
+        }
+
+        if (isMyCity) {
+            const maxR = city.buildings.barracks ? 4 : 2;
+            html += `<div class="hint">Raise Army (${city.recruitsThisTurn}/${maxR} this turn):</div><div class="action-grid">`;
+            for (const uid of ['hoplite', 'horse', 'archer', 'boat', 'wagon', 'hero', 'oracle']) {
+                const u = UNIT_DEFS[uid];
+                const cost = game.getUnitCost(city.hexId, uid);
+                const blocked = (u.naval && !city.isCoastal) || city.recruitsThisTurn >= maxR || cur.points < cost;
+                html += `<button class="unit-btn" data-recruit="${uid}" ${blocked ? 'disabled' : ''}>
+                    <img src="${ui.spriteUrls[ui.style][uid] || ''}" alt=""><span>${u.name}</span><span class="cost">${cost}</span>
+                </button>`;
+            }
+            html += `</div><div class="hint">City Buildings (${city.builtThisTurn ? '1/1 built' : '0/1 this turn'}):</div><div class="action-grid">`;
+            for (const bid of BUILDING_IDS) {
+                const b = BUILDING_DEFS[bid];
+                const cost = game.getBuildingCost(city.hexId, bid);
+                const owned = Boolean(city.buildings[bid]);
+                const blocked = owned || city.builtThisTurn || (b.coastalOnly && !city.isCoastal) || cur.points < cost;
+                html += `<button class="unit-btn" data-build="${bid}" ${blocked ? 'disabled' : ''} title="${b.desc}">
+                    <img src="${ui.spriteUrls[ui.style][bid] || ''}" alt=""><span>${b.name}</span><span class="cost">${owned ? '✓' : cost}</span>
+                </button>`;
+            }
+            html += `</div>`;
+        }
+    }
+
+    if (!html) {
+        html = `<div class="hint">Terrain: <strong>${hexInfo.baseTerrainName}</strong>${hexInfo.regionName ? ` in <strong>${hexInfo.regionName}</strong>` : ''}.</div>`;
+    }
+    contentEl.innerHTML = html;
+
+    // Bind dynamic buttons
+    contentEl.querySelectorAll('[data-recruit]').forEach(btn => {
         btn.addEventListener('click', () => {
-            const info = getHexInfo(nb.col, nb.row);
-            updateInspector(info);
-            centerOnMapPoint(info.center.x, info.center.y);
+            const res = game.recruitUnit(cur.id, city.hexId, btn.dataset.recruit, 1);
+            if (!res.ok) hoverHud.textContent = res.reason;
+            selectHex(city.hexId);
         });
-        neighborsList.appendChild(btn);
-    }
-    render();
-}
-
-function runPathfinding(startId, endId) {
-    state.pathStartHexId = startId;
-    state.pathEndHexId = endId;
-    const mode = pathMode.value;
-    const res = findHexPath(startId, endId, mode);
-    state.pathResult = res;
-    const sCoord = hexIdToCoord(startId);
-    const eCoord = hexIdToCoord(endId);
-    const sInfo = getHexInfo(sCoord.col, sCoord.row);
-    const eInfo = getHexInfo(eCoord.col, eCoord.row);
-    const sLabel = sInfo.cityName || `#${startId}`;
-    const eLabel = eInfo.cityName || `#${endId}`;
-
-    if (res.reachable) {
-        pathOutput.innerHTML = `<div class="path-summary"><strong>${sLabel} &rarr; ${eLabel}</strong><br>${res.steps} hex step(s) &bull; Move cost: ${res.cost} (${mode})</div>`;
-    } else {
-        pathOutput.innerHTML = `<div class="path-summary unreachable"><strong>${sLabel} &rarr; ${eLabel}</strong><br>No valid ${mode} route found.</div>`;
-    }
-    render();
-}
-
-function clearPath() {
-    state.pathResult = null;
-    state.pathStartHexId = null;
-    state.pathEndHexId = null;
-    pathOutput.innerHTML = '';
-    render();
-}
-
-function setPlacingMode(mode) {
-    const same = state.placingMode && mode && state.placingMode.kind === mode.kind && state.placingMode.id === mode.id;
-    state.placingMode = same ? null : mode;
-    viewport.classList.toggle('placing', Boolean(state.placingMode));
-
-    document.querySelectorAll('#unitPaletteBar .piece-btn').forEach(b => {
-        b.classList.toggle('active', state.placingMode?.kind === 'unit' && state.placingMode.id === b.dataset.unitId);
     });
-    document.getElementById('btnPlaceGod').classList.toggle('active', state.placingMode?.kind === 'god');
-    document.getElementById('btnPlaceFlag').classList.toggle('active', state.placingMode?.kind === 'flag');
-    document.getElementById('btnPlaceRelic').classList.toggle('active', state.placingMode?.kind === 'relic');
-
-    if (state.placingMode) {
-        const name = SPRITE_META[state.placingMode.id]?.label || state.placingMode.id;
-        pieceHint.textContent = state.placingMode.kind === 'god'
-            ? `Click any hex to summon ${name} as the single presiding God (replaces current God). Esc to cancel.`
-            : `Click any hex to place ${name}. Esc to cancel.`;
-    } else {
-        pieceHint.textContent = 'Click a unit/relic/flag button, then click any hex to place it (multiple tiny flags stack per hex).';
+    contentEl.querySelectorAll('[data-build]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const res = game.buildCityUpgrade(cur.id, city.hexId, btn.dataset.build);
+            if (!res.ok) hoverHud.textContent = res.reason;
+            refreshAllUI();
+        });
+    });
+    const splitBtn = document.getElementById('btnSplitStack');
+    if (splitBtn && stack) splitBtn.addEventListener('click', () => openSplitModal(stack));
+    const divBtn = document.getElementById('btnOracleDivine');
+    if (divBtn && stack) {
+        divBtn.addEventListener('click', () => {
+            game.divineRelics(stack.id);
+            ui.reachable = game.getReachableHexes(stack.id);
+            refreshAllUI();
+        });
     }
 }
 
-// --- Populate City & Region Jump Dropdowns ---
-for (const city of CITIES) {
-    const opt = document.createElement('option');
-    opt.value = String(city.hexId);
-    opt.textContent = city.cityName;
-    citySelect.appendChild(opt);
+function renderDiplomacyBox() {
+    const cur = game.getCurrentFaction();
+    const myAllies = game.alliances.filter(a => a.a === cur.id || a.b === cur.id);
+    const pending = game.getPendingDelegationsFor(cur.id);
+    const parts = [];
+    if (myAllies.length) {
+        parts.push('Allies: ' + myAllies.map(a => {
+            const other = game.getFaction(a.a === cur.id ? a.b : a.a);
+            return `<strong style="color:${other.color};">${other.name}</strong> (${a.turnsLeft}t)`;
+        }).join(', '));
+    }
+    if (pending.length) {
+        parts.push(`<strong style="color:var(--gold);">${pending.length} pending delegation(s)!</strong>`);
+    }
+    document.getElementById('diplomacyBox').innerHTML = parts.length ? parts.join('<br>') : 'No active alliances. Dispatch a Herald to negotiate!';
 }
-REGION_NAMES.forEach((name, idx) => {
-    const opt = document.createElement('option');
-    opt.value = String(idx);
-    opt.textContent = `${name} (${REGIONS[idx].length} hexes)`;
-    regionSelect.appendChild(opt);
-});
+
+function renderChronicle() {
+    const el = document.getElementById('chronicleLog');
+    el.innerHTML = game.log.slice(0, 30).map(item =>
+        `<div class="log-entry ${item.kind || ''}"><strong>R${item.round}:</strong> ${item.text}</div>`
+    ).join('');
+}
+
+// --- Turn Execution & Auto Play Engine ---
+function advanceTurnOrAI() {
+    if (game.gameOver) return;
+    const cur = game.getCurrentFaction();
+    if (ui.autoPlay || cur.isAI) {
+        game.runAITurn(cur.id, { autoEndTurn: true });
+        ui.selectedStackId = null;
+        ui.reachable = new Map();
+        refreshAllUI();
+        if (!game.gameOver && (ui.autoPlay || game.getCurrentFaction().isAI)) {
+            scheduleNextAutoStep();
+        }
+    }
+}
+
+function scheduleNextAutoStep() {
+    clearTimeout(ui.autoTimer);
+    if (game.gameOver) return;
+    const delay = Number(document.getElementById('autoSpeed').value) || 220;
+    ui.autoTimer = setTimeout(advanceTurnOrAI, delay);
+}
+
+function setAutoPlay(enabled) {
+    ui.autoPlay = Boolean(enabled) && !game.gameOver;
+    const btn = document.getElementById('btnAutoPlay');
+    btn.textContent = ui.autoPlay ? 'Auto Play: ON' : 'Auto Play: Off';
+    btn.classList.toggle('active', ui.autoPlay);
+    autoBanner.style.display = ui.autoPlay ? 'block' : 'none';
+    clearTimeout(ui.autoTimer);
+    if (ui.autoPlay) {
+        scheduleNextAutoStep();
+    } else if (!game.gameOver && game.getCurrentFaction().isAI) {
+        scheduleNextAutoStep();
+    }
+    refreshAllUI();
+}
+
+function stopAutoPlay() {
+    ui.autoPlay = false;
+    clearTimeout(ui.autoTimer);
+    const btn = document.getElementById('btnAutoPlay');
+    btn.textContent = 'Auto Play: Off';
+    btn.classList.remove('active');
+    autoBanner.style.display = 'none';
+}
+
+function handleEndTurn() {
+    if (game.gameOver || ui.autoPlay || game.getCurrentFaction().isAI) return;
+    ui.selectedStackId = null;
+    ui.reachable = new Map();
+    game.endTurn();
+    refreshAllUI();
+    if (!game.gameOver && game.getCurrentFaction().isAI) {
+        scheduleNextAutoStep();
+    }
+}
+
+// --- Modals (Setup, Petition, Split, Diplomacy, Gallery, Victory) ---
+let setupConfig = FACTION_PRESETS.slice(0, 4).map((p, i) => ({ ...p, enabled: true, isAI: i > 0 }));
+
+function renderSetupModal() {
+    const list = document.getElementById('setupFactionsList');
+    list.innerHTML = '';
+    FACTION_PRESETS.forEach((p, idx) => {
+        const cfg = setupConfig.find(c => c.id === p.id) || { ...p, enabled: false, isAI: true };
+        const row = document.createElement('div');
+        row.className = 'setup-row';
+        row.innerHTML = `
+            <input type="checkbox" data-sid="${p.id}" ${cfg.enabled ? 'checked' : ''}>
+            <span style="color:${p.color};font-weight:700;">${p.name} <span style="color:var(--muted);font-weight:normal;">(${p.capital})</span></span>
+            <select data-srole="${p.id}">
+                <option value="human" ${!cfg.isAI ? 'selected' : ''}>Human</option>
+                <option value="ai" ${cfg.isAI ? 'selected' : ''}>AI Rival</option>
+            </select>
+            <span style="color:var(--muted);font-size:11px;">${p.flag.toUpperCase()}</span>
+        `;
+        list.appendChild(row);
+    });
+}
+
+function applySetupPreset(count, allAI = false) {
+    setupConfig = FACTION_PRESETS.map((p, i) => ({ ...p, enabled: i < count, isAI: allAI ? true : i > 0 }));
+    renderSetupModal();
+}
+
+function launchFromSetup() {
+    const selected = [];
+    FACTION_PRESETS.forEach(p => {
+        const cb = document.querySelector(`[data-sid="${p.id}"]`);
+        const role = document.querySelector(`[data-srole="${p.id}"]`);
+        if (cb && cb.checked) {
+            selected.push({ ...p, isAI: role.value === 'ai' });
+        }
+    });
+    if (selected.length < 2) return;
+    stopAutoPlay();
+    const fog = document.getElementById('setupFog').checked;
+    const maxTurns = Number(document.getElementById('setupMaxTurns').value) || 0;
+    const seed = Math.floor(Date.now() % 100000);
+    game.reset({ seed, factions: selected, fogOfWar: fog, maxTurns });
+    ui.selectedHexId = null;
+    ui.selectedStackId = null;
+    ui.reachable = new Map();
+    document.getElementById('setupModal').classList.remove('open');
+    document.getElementById('victoryModal').classList.remove('open');
+    centerOnCapital();
+    refreshAllUI();
+    if (selected.every(f => f.isAI)) {
+        setAutoPlay(true);
+    } else if (game.getCurrentFaction().isAI) {
+        scheduleNextAutoStep();
+    }
+}
+
+function openPetitionModal() {
+    const cur = game.getCurrentFaction();
+    const targetSel = document.getElementById('petitionTargetSelect');
+    targetSel.innerHTML = '';
+    for (const c of Object.values(game.cities).sort((a, b) => a.name.localeCompare(b.name))) {
+        const opt = document.createElement('option');
+        opt.value = String(c.hexId);
+        opt.textContent = `${c.name}${c.ownerId === cur.id ? ' (Yours)' : ''}`;
+        if (c.hexId === (ui.selectedHexId || cur.capitalHexId)) opt.selected = true;
+        targetSel.appendChild(opt);
+    }
+
+    const grid = document.getElementById('petitionGodGrid');
+    grid.innerHTML = '';
+    ui.selectedPetitionGod = null;
+    document.getElementById('btnConfirmPetition').disabled = true;
+    document.getElementById('petitionHint').textContent = `Treasury: ${cur.points} Pts • Piety: ${Math.round(cur.piety)}`;
+
+    for (const gid of GOD_IDS) {
+        const g = GOD_DEFS[gid];
+        const cost = game.getPetitionCost(cur.id, gid);
+        const tile = document.createElement('div');
+        tile.className = `icon-tile${ui.style === 'bw' ? ' bw-bg' : ''}`;
+        tile.innerHTML = `<img src="${ui.spriteUrls[ui.style][gid]}" alt="${g.name}"><div class="iname">${g.name} (${cost})</div>`;
+        tile.addEventListener('click', () => {
+            grid.querySelectorAll('.icon-tile').forEach(t => t.classList.remove('selected'));
+            tile.classList.add('selected');
+            ui.selectedPetitionGod = gid;
+            document.getElementById('petitionDetailBox').innerHTML =
+                `<strong style="color:var(--gold);">${g.name}</strong> — Cost: <strong>${cost} Pts</strong><br>` +
+                `<strong>Tile:</strong> ${g.tileDesc}<br><strong>Region:</strong> ${g.regionDesc}`;
+            document.getElementById('btnConfirmPetition').disabled = cur.points < cost;
+        });
+        grid.appendChild(tile);
+    }
+    document.getElementById('petitionModal').classList.add('open');
+}
+
+function openSplitModal(stack) {
+    const body = document.getElementById('splitModalBody');
+    const adj = getHexNeighbors(hexIdToCoord(stack.hexId).col, hexIdToCoord(stack.hexId).row)
+        .filter(n => n.baseType !== K_WATER);
+    let html = `<div class="row" style="margin-top:0;"><label style="width:95px;">Destination:</label><select id="splitDestSelect">`;
+    for (const n of adj) {
+        html += `<option value="${n.hexId}">${n.dir} — #${n.hexId} ${n.terrainName}</option>`;
+    }
+    html += `</select></div>`;
+    for (const k of ['hoplite', 'horse', 'archer', 'wagon', 'hero', 'oracle']) {
+        const max = stack.units[k] || 0;
+        if (max <= 0) continue;
+        html += `<div class="row"><label style="width:95px;">${UNIT_DEFS[k].name} (0–${max}):</label>
+            <input type="number" data-split-unit="${k}" min="0" max="${max}" value="${k === 'hoplite' ? Math.floor(max / 2) : 0}"></div>`;
+    }
+    body.innerHTML = html;
+    document.getElementById('splitModal').classList.add('open');
+}
+
+function openSendDelegationModal() {
+    const cur = game.getCurrentFaction();
+    const sel = document.getElementById('delTargetFaction');
+    sel.innerHTML = '';
+    for (const f of game.factions) {
+        if (f.id === cur.id || !f.alive) continue;
+        const opt = document.createElement('option');
+        opt.value = f.id;
+        opt.textContent = `${f.name} (${f.capitalName})`;
+        sel.appendChild(opt);
+    }
+    document.getElementById('sendDelModal').classList.add('open');
+}
+
+function openIncomingDelegationModal(del) {
+    ui.activeIncomingDelegationId = del.id;
+    const sender = game.getFaction(del.fromFactionId);
+    document.getElementById('incomingDelBody').innerHTML = `
+        <div style="display:flex;align-items:center;gap:12px;">
+            <img src="${ui.spriteUrls[ui.style].delegation || ''}" style="image-rendering:pixelated;width:64px;" alt="Delegation">
+            <div>
+                <div>A delegation from <strong style="color:${sender.color};">${del.fromCityName} (${sender.name})</strong> has arrived at <strong>${del.toCityName}</strong>!</div>
+                <div class="hint">Proposal: <strong>${del.proposal.toUpperCase()}</strong></div>
+                <div style="margin-top:6px;padding:6px;background:var(--panel-alt);border-radius:5px;font-style:italic;">"${del.message}"</div>
+            </div>
+        </div>
+        <div class="hint">What shall we do with them?</div>
+    `;
+    document.getElementById('incomingDelModal').classList.add('open');
+}
+
+function renderGalleryModal() {
+    const style = ui.style;
+    document.getElementById('btnGalleryStyle').textContent = style === 'color' ? 'Preview: Color' : 'Preview: Mac B&W';
+    const sections = [
+        { title: '18 Gods of the Pantheon (46×31 — 1 Active on Board)', ids: GOD_IDS },
+        { title: '8 Units, Transport, Leaders & Delegation (46×31)', ids: UNIT_IDS },
+        { title: '8 Mythic Relics (24×24)', ids: RELIC_IDS },
+        { title: '5 City Buildings (24×24)', ids: BUILDING_IDS },
+        { title: '10 Authentic Faction Flags (6×10)', ids: Array.from({ length: 10 }, (_, i) => `flag${i + 1}`) }
+    ];
+    const body = document.getElementById('galleryBody');
+    body.innerHTML = '';
+    for (const sec of sections) {
+        const div = document.createElement('div');
+        div.innerHTML = `<h3 style="margin:0 0 6px;font-size:11.5px;color:var(--gold);text-transform:uppercase;border-bottom:1px solid var(--border);padding-bottom:3px;">${sec.title}</h3><div class="icon-grid"></div>`;
+        const grid = div.querySelector('.icon-grid');
+        for (const id of sec.ids) {
+            const tile = document.createElement('div');
+            tile.className = `icon-tile${style === 'bw' ? ' bw-bg' : ''}`;
+            const label = SPRITE_META[id]?.label || id.toUpperCase();
+            tile.innerHTML = `<img src="${ui.spriteUrls[style][id]}" alt="${label}"><div class="iname">${label}</div>`;
+            grid.appendChild(tile);
+        }
+        body.appendChild(div);
+    }
+}
+
+function showVictoryModal() {
+    const w = game.getFaction(game.winnerId);
+    document.getElementById('victoryTitle').textContent = w ? `${w.name.toUpperCase()} WINS!` : 'CAMPAIGN ENDED';
+    const rows = game.getSnapshot().factions.sort((a, b) => b.glory - a.glory)
+        .map(f => `<tr><td>${f.name}</td><td>${f.cities}</td><td>${f.relicScore}</td><td>${f.glory}</td></tr>`).join('');
+    document.getElementById('victoryBody').innerHTML = `
+        <p style="font-size:14px;color:var(--gold);margin:0;">${game.victorySummary}</p>
+        <table class="standings-table" style="margin-top:8px;">
+            <thead><tr><th>Faction</th><th>Cities</th><th>Relic Score</th><th>Glory</th></tr></thead>
+            <tbody>${rows}</tbody>
+        </table>
+    `;
+    document.getElementById('victoryModal').classList.add('open');
+}
 
 // --- Event Wiring ---
+document.getElementById('btnEndTurn').addEventListener('click', handleEndTurn);
+document.getElementById('btnAutoPlay').addEventListener('click', () => setAutoPlay(!ui.autoPlay));
+document.getElementById('btnFog').addEventListener('click', () => {
+    game.fogOfWar = !game.fogOfWar;
+    refreshAllUI();
+});
 function toggleStyle() {
-    state.style = state.style === 'color' ? 'bw' : 'color';
-    btnStyle.textContent = state.style === 'color' ? 'Style: Color' : 'Style: Mac B&W';
-    btnStyle.classList.toggle('active', state.style === 'bw');
-    if (state.spritesLoaded) {
-        populateIconControls();
-        renderActiveGodBox();
-        if (galleryModal.classList.contains('open')) renderGalleryModal();
-    }
-    render();
+    ui.style = ui.style === 'color' ? 'bw' : 'color';
+    document.getElementById('btnStyle').textContent = ui.style === 'color' ? 'Color' : 'Mac B&W';
+    document.getElementById('btnStyle').classList.toggle('active', ui.style === 'bw');
+    if (document.getElementById('galleryModal').classList.contains('open')) renderGalleryModal();
+    refreshAllUI();
 }
-btnStyle.addEventListener('click', toggleStyle);
-btnGalleryStyle.addEventListener('click', toggleStyle);
-
-btnGrid.addEventListener('click', () => {
-    state.showGrid = !state.showGrid;
-    btnGrid.textContent = state.showGrid ? 'Grid: On' : 'Grid: Off';
-    btnGrid.classList.toggle('active', state.showGrid);
+document.getElementById('btnStyle').addEventListener('click', toggleStyle);
+document.getElementById('btnGalleryStyle').addEventListener('click', toggleStyle);
+document.getElementById('btnGrid').addEventListener('click', (e) => {
+    ui.showGrid = !ui.showGrid;
+    e.currentTarget.classList.toggle('active', ui.showGrid);
     render();
 });
-btnCities.addEventListener('click', () => {
-    state.showCities = !state.showCities;
-    btnCities.textContent = state.showCities ? 'Cities: On' : 'Cities: Off';
-    btnCities.classList.toggle('active', state.showCities);
+document.getElementById('btnRegions').addEventListener('click', (e) => {
+    ui.showRegions = !ui.showRegions;
+    e.currentTarget.classList.toggle('active', ui.showRegions);
     render();
 });
-btnRegions.addEventListener('click', () => {
-    state.showRegions = !state.showRegions;
-    btnRegions.textContent = state.showRegions ? 'Regions: On' : 'Regions: Off';
-    btnRegions.classList.toggle('active', state.showRegions);
-    render();
-});
-btnDemoPieces.addEventListener('click', () => {
-    state.showPieces = !state.showPieces;
-    btnDemoPieces.textContent = state.showPieces ? 'Pieces: On' : 'Pieces: Off';
-    btnDemoPieces.classList.toggle('active', state.showPieces);
-    render();
-});
-
 document.getElementById('btnGallery').addEventListener('click', () => {
-    if (!state.spritesLoaded) return;
+    if (!ui.spritesLoaded) return;
     renderGalleryModal();
-    galleryModal.classList.add('open');
+    document.getElementById('galleryModal').classList.add('open');
 });
-document.getElementById('btnCloseGallery').addEventListener('click', () => galleryModal.classList.remove('open'));
-galleryModal.addEventListener('click', (e) => {
-    if (e.target === galleryModal) galleryModal.classList.remove('open');
+document.getElementById('btnCloseGallery').addEventListener('click', () => document.getElementById('galleryModal').classList.remove('open'));
+document.getElementById('btnMute').addEventListener('click', (e) => {
+    sfx.muted = !sfx.muted;
+    e.currentTarget.textContent = sfx.muted ? 'SFX: Off' : 'SFX: On';
+    e.currentTarget.classList.toggle('active', sfx.muted);
+});
+document.getElementById('btnSave').addEventListener('click', () => {
+    try {
+        localStorage.setItem(SAVE_KEY, game.serializeState());
+        hoverHud.textContent = 'Campaign saved to browser storage!';
+    } catch (_) {}
+});
+document.getElementById('btnLoad').addEventListener('click', () => {
+    try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) { hoverHud.textContent = 'No saved campaign found.'; return; }
+        stopAutoPlay();
+        game.loadState(raw);
+        ui.selectedHexId = null; ui.selectedStackId = null; ui.reachable = new Map();
+        refreshAllUI();
+        hoverHud.textContent = `Loaded Round ${game.round} campaign!`;
+    } catch (e) { hoverHud.textContent = `Load error: ${e.message}`; }
 });
 
-document.getElementById('btnPlaceGod').addEventListener('click', () => {
-    setPlacingMode({ kind: 'god', id: godSelect.value });
-});
-document.getElementById('btnDismissGod').addEventListener('click', () => summonPresidingGod(null, null));
-document.getElementById('btnPlaceFlag').addEventListener('click', () => {
-    setPlacingMode({ kind: 'flag', id: flagVariant.value });
-});
-document.getElementById('btnPlaceRelic').addEventListener('click', () => {
-    setPlacingMode({ kind: 'relic', id: relicSelect.value });
-});
-document.getElementById('btnClearPieces').addEventListener('click', () => {
-    state.pieces = [];
-    render();
+document.getElementById('btnNewGame').addEventListener('click', () => { renderSetupModal(); document.getElementById('setupModal').classList.add('open'); });
+document.getElementById('btnCloseSetup').addEventListener('click', () => document.getElementById('setupModal').classList.remove('open'));
+document.getElementById('preset4P').addEventListener('click', () => applySetupPreset(4, false));
+document.getElementById('preset2P').addEventListener('click', () => applySetupPreset(2, false));
+document.getElementById('preset6P').addEventListener('click', () => applySetupPreset(6, false));
+document.getElementById('presetWatchAI').addEventListener('click', () => applySetupPreset(4, true));
+document.getElementById('btnStartCampaign').addEventListener('click', launchFromSetup);
+
+document.getElementById('btnOpenPetition').addEventListener('click', openPetitionModal);
+document.getElementById('btnClosePetition').addEventListener('click', () => document.getElementById('petitionModal').classList.remove('open'));
+document.getElementById('btnConfirmPetition').addEventListener('click', () => {
+    if (!ui.selectedPetitionGod) return;
+    const targetHex = Number(document.getElementById('petitionTargetSelect').value);
+    game.petitionGod(game.getCurrentFaction().id, ui.selectedPetitionGod, targetHex);
+    document.getElementById('petitionModal').classList.remove('open');
+    refreshAllUI();
 });
 
-document.getElementById('btnZoomIn').addEventListener('click', () => {
-    const { w, h } = getViewSize();
-    zoomAtScreenPoint(1.25, w / 2, h / 2);
+document.getElementById('btnCloseSplit').addEventListener('click', () => document.getElementById('splitModal').classList.remove('open'));
+document.getElementById('btnConfirmSplit').addEventListener('click', () => {
+    const stack = game.getStack(ui.selectedStackId);
+    if (!stack) return;
+    const dest = Number(document.getElementById('splitDestSelect').value);
+    const counts = {};
+    document.querySelectorAll('[data-split-unit]').forEach(inp => { counts[inp.dataset.splitUnit] = Number(inp.value) || 0; });
+    const res = game.splitStack(stack.id, counts, dest);
+    document.getElementById('splitModal').classList.remove('open');
+    if (res.ok && res.stackId) selectHex(game.getStack(res.stackId)?.hexId || dest);
+    else { hoverHud.textContent = res.reason || 'Split failed'; refreshAllUI(); }
 });
-document.getElementById('btnZoomOut').addEventListener('click', () => {
-    const { w, h } = getViewSize();
-    zoomAtScreenPoint(0.8, w / 2, h / 2);
+
+document.getElementById('btnSendDelegation').addEventListener('click', openSendDelegationModal);
+document.getElementById('btnCloseSendDel').addEventListener('click', () => document.getElementById('sendDelModal').classList.remove('open'));
+document.getElementById('btnConfirmSendDel').addEventListener('click', () => {
+    const toId = document.getElementById('delTargetFaction').value;
+    const prop = document.getElementById('delProposal').value;
+    const msg = document.getElementById('delMessage').value.trim();
+    game.sendDelegation(game.getCurrentFaction().id, toId, prop, msg);
+    document.getElementById('sendDelModal').classList.remove('open');
+    refreshAllUI();
 });
+document.querySelectorAll('[data-del-act]').forEach(btn => {
+    btn.addEventListener('click', () => {
+        if (ui.activeIncomingDelegationId) {
+            game.respondToDelegation(ui.activeIncomingDelegationId, btn.dataset.delAct);
+            ui.activeIncomingDelegationId = null;
+        }
+        document.getElementById('incomingDelModal').classList.remove('open');
+        refreshAllUI();
+    });
+});
+
+document.getElementById('btnVictoryNew').addEventListener('click', () => {
+    document.getElementById('victoryModal').classList.remove('open');
+    renderSetupModal();
+    document.getElementById('setupModal').classList.add('open');
+});
+document.getElementById('btnVictoryInspect').addEventListener('click', () => document.getElementById('victoryModal').classList.remove('open'));
+
+document.getElementById('btnZoomIn').addEventListener('click', () => { const { w, h } = getViewSize(); zoomAtScreenPoint(1.25, w / 2, h / 2); });
+document.getElementById('btnZoomOut').addEventListener('click', () => { const { w, h } = getViewSize(); zoomAtScreenPoint(0.8, w / 2, h / 2); });
 document.getElementById('btnFit').addEventListener('click', fitMapToViewport);
-document.getElementById('btnOneToOne').addEventListener('click', () => {
-    const focus = state.selectedHex ? state.selectedHex.center : { x: K_PXWIDTH / 2, y: K_PXHEIGHT / 2 };
-    centerOnMapPoint(focus.x, focus.y, 1.0);
-});
+document.getElementById('btnCenterCap').addEventListener('click', centerOnCapital);
 
-citySelect.addEventListener('change', () => {
-    if (!citySelect.value) return;
-    const { col, row } = hexIdToCoord(Number(citySelect.value));
-    const info = getHexInfo(col, row);
-    state.highlightedRegion = -1;
-    updateInspector(info);
-    centerOnMapPoint(info.center.x, info.center.y, Math.max(state.zoom, 1.0));
-});
-regionSelect.addEventListener('change', () => {
-    if (regionSelect.value === '') {
-        state.highlightedRegion = -1;
-        render();
-        return;
-    }
-    const idx = Number(regionSelect.value);
-    state.highlightedRegion = idx;
-    const center = getRegionCenter(idx);
-    if (center) centerOnMapPoint(center.x, center.y, Math.max(state.zoom, 0.85));
-    render();
-});
-
-document.getElementById('btnHighlightRegion').addEventListener('click', (e) => {
-    const targetIdx = Number(e.currentTarget.dataset.regionIdx ?? -1);
-    if (targetIdx < 0) return;
-    state.highlightedRegion = state.highlightedRegion === targetIdx ? -1 : targetIdx;
-    regionSelect.value = state.highlightedRegion >= 0 ? String(state.highlightedRegion) : '';
-    render();
-});
-document.getElementById('btnCenterSelected').addEventListener('click', () => {
-    if (state.selectedHex) centerOnMapPoint(state.selectedHex.center.x, state.selectedHex.center.y);
-});
-
-pathMode.addEventListener('change', () => {
-    if (state.pathStartHexId && state.pathEndHexId) runPathfinding(state.pathStartHexId, state.pathEndHexId);
-});
-document.getElementById('btnClearPath').addEventListener('click', clearPath);
-
-// Canvas Pan / Zoom / Click
+// Canvas Pan / Zoom / Command Click
 viewport.addEventListener('mousedown', (e) => {
     if (e.target !== canvas) return;
-    state.isDragging = true;
-    state.dragMoved = false;
-    state.dragStartX = e.clientX;
-    state.dragStartY = e.clientY;
-    state.dragCamStartX = state.camX;
-    state.dragCamStartY = state.camY;
+    ui.isDragging = true;
+    ui.dragMoved = false;
+    ui.dragStartX = e.clientX;
+    ui.dragStartY = e.clientY;
+    ui.dragCamStartX = ui.camX;
+    ui.dragCamStartY = ui.camY;
     viewport.classList.add('dragging');
 });
 
 window.addEventListener('mousemove', (e) => {
     const rect = canvas.getBoundingClientRect();
-    const sx = e.clientX - rect.left;
-    const sy = e.clientY - rect.top;
-
-    if (state.isDragging) {
-        const dx = e.clientX - state.dragStartX;
-        const dy = e.clientY - state.dragStartY;
-        if (Math.hypot(dx, dy) > 4) state.dragMoved = true;
-        state.camX = state.dragCamStartX - dx / state.zoom;
-        state.camY = state.dragCamStartY - dy / state.zoom;
+    const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+    if (ui.isDragging) {
+        const dx = e.clientX - ui.dragStartX, dy = e.clientY - ui.dragStartY;
+        if (Math.hypot(dx, dy) > 4) ui.dragMoved = true;
+        ui.camX = ui.dragCamStartX - dx / ui.zoom;
+        ui.camY = ui.dragCamStartY - dy / ui.zoom;
         clampCamera();
         render();
         return;
     }
-
     if (sx >= 0 && sy >= 0 && sx <= rect.width && sy <= rect.height) {
         const mp = screenToMap(sx, sy);
         const hx = pixelToHex(mp.x, mp.y);
-        const prevId = state.hoveredHex ? state.hoveredHex.hexId : -1;
+        const prevId = ui.hoveredHex ? ui.hoveredHex.hexId : -1;
         const nextId = hx ? hx.hexId : -1;
         if (prevId !== nextId) {
-            state.hoveredHex = hx;
+            ui.hoveredHex = hx;
             if (hx) {
-                const title = hx.cityName ? `${hx.cityName} (CITY)` : hx.baseTerrainName;
-                const rgnIdx = getEffectiveRegionForHex(hx);
-                const rgn = rgnIdx >= 0 ? ` • ${REGION_NAMES[rgnIdx]}` : '';
-                hoverHud.innerHTML = `<span class="hl">#${hx.hexId}</span> (${hx.col},${hx.row}) ${title}${rgn}`;
-            } else {
-                hoverHud.textContent = 'Outside map bounds';
+                const rEntry = ui.reachable.get(hx.hexId);
+                const act = rEntry ? (rEntry.isAttack ? ' • ⚔️ ASSAULT' : (rEntry.isEmbark ? ' • ⛵ EMBARK' : (rEntry.isDisembark ? ' • ⚓ DISEMBARK' : ` • MOVE (${rEntry.cost} MP)`))) : '';
+                const name = hx.cityName ? `${hx.cityName} (CITY)` : hx.baseTerrainName;
+                hoverHud.innerHTML = `<span class="hl">#${hx.hexId}</span> ${name}${hx.regionName ? ` • ${hx.regionName}` : ''}${act}`;
             }
             render();
         }
@@ -1530,55 +1798,45 @@ window.addEventListener('mousemove', (e) => {
 });
 
 window.addEventListener('mouseup', (e) => {
-    if (!state.isDragging) return;
-    state.isDragging = false;
+    if (!ui.isDragging) return;
+    ui.isDragging = false;
     viewport.classList.remove('dragging');
-    if (state.dragMoved) return;
+    if (ui.dragMoved) return;
 
     const rect = canvas.getBoundingClientRect();
     const mp = screenToMap(e.clientX - rect.left, e.clientY - rect.top);
     const hx = pixelToHex(mp.x, mp.y);
     if (!hx) return;
 
-    if (state.placingMode) {
-        state.showPieces = true;
-        btnDemoPieces.textContent = 'Pieces: On';
-        btnDemoPieces.classList.add('active');
-        if (state.placingMode.kind === 'god') {
-            summonPresidingGod(state.placingMode.id, hx.hexId);
-            setPlacingMode(null);
+    // If a friendly stack is selected and the clicked hex is reachable -> Execute Move / Attack!
+    if (ui.selectedStackId && ui.reachable.has(hx.hexId) && !ui.autoPlay && !game.getCurrentFaction().isAI) {
+        const res = game.moveOrAttackStack(ui.selectedStackId, hx.hexId);
+        if (!res.ok) hoverHud.textContent = res.reason;
+        const movedStack = res.stackId ? game.getStack(res.stackId) : game.getStack(ui.selectedStackId);
+        if (movedStack) {
+            ui.selectedHexId = movedStack.hexId;
+            ui.selectedStackId = movedStack.id;
+            ui.reachable = game.getReachableHexes(movedStack.id);
         } else {
-            state.pieces.push({
-                id: `p-${Date.now()}-${Math.random()}`,
-                kind: state.placingMode.kind,
-                spriteId: state.placingMode.id,
-                hexId: hx.hexId
-            });
-            render();
+            ui.selectedStackId = null;
+            ui.reachable = new Map();
         }
+        refreshAllUI();
         return;
     }
 
-    if (e.shiftKey && state.selectedHex) {
-        runPathfinding(state.selectedHex.hexId, hx.hexId);
-        return;
-    }
-
-    updateInspector(hx);
+    selectHex(hx.hexId);
 });
 
 viewport.addEventListener('wheel', (e) => {
     e.preventDefault();
     const rect = canvas.getBoundingClientRect();
-    const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-    zoomAtScreenPoint(factor, e.clientX - rect.left, e.clientY - rect.top);
+    zoomAtScreenPoint(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - rect.left, e.clientY - rect.top);
 }, { passive: false });
 
 function jumpFromMinimap(e) {
     const rect = minimapCanvas.getBoundingClientRect();
-    const mx = ((e.clientX - rect.left) / minimapCanvas.width) * K_PXWIDTH;
-    const my = ((e.clientY - rect.top) / minimapCanvas.height) * K_PXHEIGHT;
-    centerOnMapPoint(mx, my);
+    centerOnMapPoint(((e.clientX - rect.left) / minimapCanvas.width) * K_PXWIDTH, ((e.clientY - rect.top) / minimapCanvas.height) * K_PXHEIGHT);
 }
 let minimapDragging = false;
 minimapCanvas.addEventListener('mousedown', (e) => { minimapDragging = true; jumpFromMinimap(e); });
@@ -1587,40 +1845,45 @@ window.addEventListener('mouseup', () => { minimapDragging = false; });
 
 window.addEventListener('keydown', (e) => {
     if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
-    const panStep = 64 / state.zoom;
-    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { state.camX -= panStep; clampCamera(); render(); }
-    else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { state.camX += panStep; clampCamera(); render(); }
-    else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { state.camY -= panStep; clampCamera(); render(); }
-    else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') { state.camY += panStep; clampCamera(); render(); }
+    if (e.key === 'a' || e.key === 'A') { setAutoPlay(!ui.autoPlay); return; }
+    if (e.key === 'g' || e.key === 'G') { game.fogOfWar = !game.fogOfWar; refreshAllUI(); return; }
+    if (e.key === 'm' || e.key === 'M') { document.getElementById('btnMute').click(); return; }
+    if (e.key === ' ' || e.key === 'Enter') {
+        if (!document.querySelector('.modal-backdrop.open')) { e.preventDefault(); handleEndTurn(); }
+        return;
+    }
+    if (e.key === 'Escape') {
+        document.querySelectorAll('.modal-backdrop.open').forEach(m => m.classList.remove('open'));
+        ui.selectedStackId = null; ui.reachable = new Map(); render();
+        return;
+    }
+    const step = 64 / ui.zoom;
+    if (e.key === 'ArrowLeft') { ui.camX -= step; clampCamera(); render(); }
+    else if (e.key === 'ArrowRight') { ui.camX += step; clampCamera(); render(); }
+    else if (e.key === 'ArrowUp') { ui.camY -= step; clampCamera(); render(); }
+    else if (e.key === 'ArrowDown') { ui.camY += step; clampCamera(); render(); }
     else if (e.key === '+' || e.key === '=') { const { w, h } = getViewSize(); zoomAtScreenPoint(1.2, w / 2, h / 2); }
     else if (e.key === '-' || e.key === '_') { const { w, h } = getViewSize(); zoomAtScreenPoint(0.83, w / 2, h / 2); }
-    else if (e.key === 'Escape') {
-        galleryModal.classList.remove('open');
-        setPlacingMode(null);
-    }
 });
 
 window.addEventListener('resize', resizeCanvas);
 
 window.__theognyApp = {
-    state,
-    CITIES,
-    selectHexById(hexId) {
-        const { col, row } = hexIdToCoord(hexId);
-        const info = getHexInfo(col, row);
-        updateInspector(info);
-        return info;
-    },
-    summonPresidingGod,
-    runPathfinding,
-    clearPath,
+    game,
+    ui,
+    sfx,
+    selectHex,
+    handleEndTurn,
+    setAutoPlay,
+    stopAutoPlay,
+    refreshAllUI,
     fitMapToViewport,
-    centerOnMapPoint
+    centerOnCapital
 };
 
 resizeCanvas();
 loadAllSprites().catch(err => {
-    statusBanner.textContent = `Asset error: ${err.message}`;
+    hoverHud.textContent = `Load error: ${err.message}`;
     console.error(err);
 });
 </script>
