@@ -1,6 +1,6 @@
 # Vibe Repository — Project Done-ness & Requirements Audit (`todo.md`)
 
-Master done-ness tracker across all **35 active games and tools** in `D:\Arlene\vibe`. Every **Work-in-Progress / Incomplete** project retains its own `<Project>/todo.md` with exact code-backed gaps and open design questions.
+Master done-ness tracker across all **36 active games and tools** in `D:\Arlene\vibe`. Every **Work-in-Progress / Incomplete** project retains its own `<Project>/todo.md` with exact code-backed gaps and open design questions.
 
 ---
 
@@ -9,14 +9,14 @@ Master done-ness tracker across all **35 active games and tools** in `D:\Arlene\
 | Category | Count | Projects |
 | :--- | :---: | :--- |
 | **Complete (v1 Shipped, Polished & Verified)** | **25** | `Hockey`, `RobotChase`, `bcqft`, `Bernio`, `BilesToad`, `Broadsides`, `Choplifter`, `CityChase`, `CoptsnRobbers`, `DART`, `Gorgon`, `JSnakes`, `kanban`, `Match`, `myna`, `Sabotage`, `SnakeChase`, `SpaceEggs`, `SpaceParanoids`, `StrategicConquest`, `Sudoku`, `SuperPaint`, `Trebuchet`, `trumpman`, `WizardsQuest` |
-| **Work-in-Progress / Incomplete** | **10** | `Choplifter3D`, `ColossalCave`, `Firebug`, `fishao`, `Obsidian`, `ProjectVelocity`, `ShadowsOverSahran`, `SpacewardClone`, `StickmanStreetFight`, `TreasureChest` |
-| **Needs Formal Requirements / Design Spec** | **10** | All **10** remaining WIP / Incomplete projects below (plus optional v2 expansion specs if extending `WizardsQuest`, `BilesToad`, `Broadsides`, `Gorgon`, `Trebuchet`, `kanban`, `Match`, or `myna`) |
+| **Work-in-Progress / Incomplete** | **11** | `Choplifter3D`, `ColossalCave`, `Firebug`, `fishao`, `Obsidian`, `ProjectVelocity`, `ShadowsOverSahran`, `SpacewardClone`, `StickmanStreetFight`, `Theogny`, `TreasureChest` |
+| **Needs Formal Requirements / Design Spec** | **11** | All **11** remaining WIP / Incomplete projects below (plus optional v2 expansion specs if extending `WizardsQuest`, `BilesToad`, `Broadsides`, `Gorgon`, `Trebuchet`, `kanban`, `Match`, or `myna`) |
 
-> **Per-project `todo.md` convention**: A `<Project>/todo.md` file now exists **only** inside the 10 projects that are still genuinely Work-in-Progress / Incomplete. All 25 complete projects have passed full bug-fixing, offline hardening, UX polish, procedural Web Audio SFX, unit tests, and Chromium CDP browser smoke tests.
+> **Per-project `todo.md` convention**: A `<Project>/todo.md` file now exists **only** inside the 11 projects that are still genuinely Work-in-Progress / Incomplete. All 25 complete projects have passed full bug-fixing, offline hardening, UX polish, procedural Web Audio SFX, unit tests, and Chromium CDP browser smoke tests.
 
 ---
 
-## 1. Work-in-Progress / Incomplete (10 Projects — All Need Requirements/Design Spec)
+## 1. Work-in-Progress / Incomplete (11 Projects — All Need Requirements/Design Spec)
 
 | Project | Type | Needs Spec? | Key Gaps / Why It's Not Done | Per-Project TODO |
 | :--- | :--- | :---: | :--- | :--- |
@@ -29,6 +29,7 @@ Master done-ness tracker across all **35 active games and tools** in `D:\Arlene\
 | **ShadowsOverSahran** | Game | **Yes** | Single-skirmish Act 1 demo; cover doesn't affect combat/LOS, enemies ignore Acid Pools, Boss lacks unique kit, silent | [ShadowsOverSahran/todo.md](ShadowsOverSahran/todo.md) |
 | **SpacewardClone** | Game | **Yes** | **Unwinnable/unlosable**: 0 planetary bombardment/capture, `game.winner` unused in UI, no Fog of War/terraforming, weak AI | [SpacewardClone/todo.md](SpacewardClone/todo.md) |
 | **StickmanStreetFight** | Game + Tool | **Yes** | Flat endless sandbox (no waves/bosses/win), 0-frame undodgeable mob attacks, touch soft-lock on Game Over/Pause | [StickmanStreetFight/todo.md](StickmanStreetFight/todo.md) |
+| **Theogny** | Game | **Yes** | Ancient Greece 63×49 hex map renderer, sprites, regions & A* pathing operational; awaiting original game spec for turns, diplomacy, gods & combat | [Theogny/todo.md](Theogny/todo.md) |
 | **TreasureChest** | Tool | **Yes** | 244-line SVG animation study: sliders disconnected from animated chest, 1-way open only, lid overlap, mismatched art, no export | [TreasureChest/todo.md](TreasureChest/todo.md) |
 
 ---

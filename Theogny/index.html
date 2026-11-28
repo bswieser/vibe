@@ -1,0 +1,1232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Theogny — Ancient Greece Hex Map Renderer</title>
+<style>
+    :root {
+        --bg: #0f1419;
+        --panel: #171f28;
+        --panel-alt: #1e2834;
+        --border: #2f3e4f;
+        --gold: #e6b85c;
+        --gold-dim: #9d7b38;
+        --text: #e6edf3;
+        --muted: #8b9bb0;
+        --accent: #4aa3df;
+        --success: #4cc38a;
+        --danger: #e06c75;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--text);
+        font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        font-size: 13px;
+    }
+    #app {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        height: 100%;
+    }
+    header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 8px 14px;
+        background: linear-gradient(180deg, #1b2530, #131a22);
+        border-bottom: 1px solid var(--border);
+        flex-wrap: wrap;
+        z-index: 20;
+    }
+    .brand {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+    }
+    .brand h1 {
+        margin: 0;
+        font-size: 18px;
+        letter-spacing: 1.5px;
+        color: var(--gold);
+        font-family: Georgia, 'Times New Roman', serif;
+        text-transform: uppercase;
+    }
+    .brand .tag {
+        font-size: 11px;
+        color: var(--muted);
+        border: 1px solid var(--border);
+        padding: 2px 7px;
+        border-radius: 10px;
+        background: rgba(230, 184, 92, 0.08);
+    }
+    .toolbar {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+    }
+    button, select {
+        background: var(--panel-alt);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 5px;
+        padding: 5px 9px;
+        font-size: 12px;
+        font-family: inherit;
+        cursor: pointer;
+        transition: border-color 0.15s, background-color 0.15s;
+    }
+    button:hover, select:hover {
+        border-color: var(--gold-dim);
+        background: #253342;
+    }
+    button.active {
+        background: rgba(230, 184, 92, 0.22);
+        border-color: var(--gold);
+        color: var(--gold);
+        font-weight: 600;
+    }
+    .sep {
+        width: 1px;
+        height: 20px;
+        background: var(--border);
+        margin: 0 2px;
+    }
+    main {
+        flex: 1;
+        display: flex;
+        min-height: 0;
+        position: relative;
+    }
+    #viewport {
+        flex: 1;
+        position: relative;
+        overflow: hidden;
+        background: #0a1018;
+        cursor: grab;
+        user-select: none;
+    }
+    #viewport.dragging { cursor: grabbing; }
+    #viewport.placing { cursor: crosshair; }
+    #mapCanvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+    }
+    #minimapWrap {
+        position: absolute;
+        left: 12px;
+        bottom: 12px;
+        border: 1px solid var(--gold-dim);
+        border-radius: 6px;
+        background: rgba(10, 16, 24, 0.88);
+        padding: 4px;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+        z-index: 10;
+    }
+    #minimapCanvas {
+        display: block;
+        cursor: pointer;
+    }
+    #hoverHud {
+        position: absolute;
+        left: 12px;
+        top: 12px;
+        padding: 6px 10px;
+        border-radius: 6px;
+        background: rgba(15, 20, 25, 0.88);
+        border: 1px solid var(--border);
+        font-family: 'Consolas', 'Courier New', monospace;
+        font-size: 12px;
+        color: var(--text);
+        pointer-events: none;
+        z-index: 10;
+        min-width: 240px;
+    }
+    #hoverHud .hl { color: var(--gold); font-weight: bold; }
+    #statusBanner {
+        position: absolute;
+        right: 12px;
+        top: 12px;
+        padding: 5px 10px;
+        border-radius: 6px;
+        background: rgba(15, 20, 25, 0.88);
+        border: 1px solid var(--border);
+        font-size: 12px;
+        color: var(--muted);
+        pointer-events: none;
+        z-index: 10;
+    }
+    aside#sidebar {
+        width: 300px;
+        background: var(--panel);
+        border-left: 1px solid var(--border);
+        display: flex;
+        flex-direction: column;
+        overflow-y: auto;
+        padding: 12px;
+        gap: 12px;
+        flex-shrink: 0;
+    }
+    .card {
+        background: var(--panel-alt);
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        padding: 10px;
+    }
+    .card h2 {
+        margin: 0 0 8px 0;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.9px;
+        color: var(--gold);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    .kv {
+        display: grid;
+        grid-template-columns: 88px 1fr;
+        row-gap: 4px;
+        column-gap: 6px;
+        font-size: 12px;
+    }
+    .kv .k { color: var(--muted); }
+    .kv .v { color: var(--text); font-weight: 500; word-break: break-word; }
+    .neighbors {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 4px;
+        margin-top: 8px;
+    }
+    .nb-btn {
+        text-align: left;
+        font-size: 11px;
+        padding: 4px 6px;
+        background: rgba(15, 20, 25, 0.6);
+    }
+    .nb-btn span { color: var(--gold); font-weight: 600; margin-right: 4px; }
+    .row {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        margin-top: 6px;
+        flex-wrap: wrap;
+    }
+    .row select { flex: 1; min-width: 110px; }
+    .hint {
+        font-size: 11px;
+        color: var(--muted);
+        line-height: 1.45;
+        margin-top: 6px;
+    }
+    .piece-bar {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 5px;
+    }
+    .gods-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin-top: 4px;
+    }
+    .god-chip {
+        font-size: 10px;
+        padding: 2px 6px;
+        border-radius: 10px;
+        background: rgba(230, 184, 92, 0.12);
+        border: 1px solid rgba(230, 184, 92, 0.3);
+        color: var(--gold);
+    }
+    .path-summary {
+        margin-top: 8px;
+        padding: 6px 8px;
+        border-radius: 5px;
+        background: rgba(74, 163, 223, 0.12);
+        border: 1px solid rgba(74, 163, 223, 0.35);
+        font-size: 12px;
+    }
+    .path-summary.unreachable {
+        background: rgba(224, 108, 117, 0.12);
+        border-color: rgba(224, 108, 117, 0.4);
+        color: #f3a6ad;
+    }
+    @media (max-width: 820px) {
+        main { flex-direction: column; }
+        aside#sidebar { width: 100%; height: 250px; border-left: none; border-top: 1px solid var(--border); }
+    }
+</style>
+</head>
+<body>
+<div id="app">
+    <header>
+        <div class="brand">
+            <h1>Theogny</h1>
+            <span class="tag">Ancient Greece Hex Map &bull; 63&times;49</span>
+        </div>
+        <div class="toolbar">
+            <button id="btnStyle" title="Switch between Color and Classic Mac B&W tiles">Style: Color</button>
+            <button id="btnGrid" title="Toggle hex polygon grid overlay">Grid: Off</button>
+            <button id="btnCities" class="active" title="Toggle Greek city-state labels">Cities: On</button>
+            <button id="btnRegions" title="Toggle 25 historical Greek region tints">Regions: Off</button>
+            <button id="btnDemoPieces" class="active" title="Toggle sample Zeus, Boat, Wagon & Flag sprites">Pieces: On</button>
+            <div class="sep"></div>
+            <button id="btnZoomOut" title="Zoom Out (-)">&minus;</button>
+            <span id="zoomLabel" style="min-width:46px;text-align:center;font-family:monospace;">100%</span>
+            <button id="btnZoomIn" title="Zoom In (+)">+</button>
+            <button id="btnFit" title="Fit entire map to viewport">Fit Map</button>
+            <button id="btnOneToOne" title="Reset to crisp 1:1 pixel art">1:1</button>
+        </div>
+    </header>
+
+    <main>
+        <div id="viewport">
+            <canvas id="mapCanvas"></canvas>
+            <div id="hoverHud">Hover over Ancient Greece to inspect hexes...</div>
+            <div id="statusBanner">Loading tiles...</div>
+            <div id="minimapWrap">
+                <canvas id="minimapCanvas" width="204" height="157"></canvas>
+            </div>
+        </div>
+
+        <aside id="sidebar">
+            <div class="card">
+                <h2>Jump To Location</h2>
+                <div class="row">
+                    <select id="citySelect" aria-label="Jump to City-State">
+                        <option value="">City-States (23)...</option>
+                    </select>
+                </div>
+                <div class="row">
+                    <select id="regionSelect" aria-label="Jump to Historical Region">
+                        <option value="">Regions (25)...</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Hex Inspector <span id="selectedHexBadge" style="color:var(--muted);font-weight:normal;">None</span></h2>
+                <div class="kv" id="inspectorKv">
+                    <span class="k">Status</span><span class="v">Click any hex on the map</span>
+                </div>
+                <div class="row" id="inspectorActions" style="display:none;">
+                    <button id="btnHighlightRegion">Highlight Region</button>
+                    <button id="btnCenterSelected">Center</button>
+                </div>
+                <div class="neighbors" id="neighborsList"></div>
+            </div>
+
+            <div class="card">
+                <h2>A* Hex Pathfinder</h2>
+                <div class="row">
+                    <select id="pathMode" aria-label="Movement Mode">
+                        <option value="land">Land (Plains/Trees/Mtns)</option>
+                        <option value="land_no_mtn">Land (No Mountains)</option>
+                        <option value="sea">Sea (Water &amp; Ports)</option>
+                        <option value="any">Divine Flight (Any)</option>
+                    </select>
+                    <button id="btnClearPath">Clear</button>
+                </div>
+                <div class="hint">Click a start hex, then <strong>Shift+Click</strong> any target hex (or pick below) to route across the hex grid.</div>
+                <div id="pathOutput"></div>
+            </div>
+
+            <div class="card">
+                <h2>Place Authentic Sprites</h2>
+                <div class="piece-bar">
+                    <button class="piece-btn" data-piece="zeus">Place Zeus</button>
+                    <button class="piece-btn" data-piece="boat">Place Boat</button>
+                    <button class="piece-btn" data-piece="wagon">Place Wagon</button>
+                    <button class="piece-btn" data-piece="flag1">Place Flag</button>
+                </div>
+                <div class="row">
+                    <select id="flagVariant" aria-label="Flag Number">
+                        <option value="flag1">Flag 1</option>
+                        <option value="flag2">Flag 2</option>
+                        <option value="flag3">Flag 3</option>
+                        <option value="flag4">Flag 4</option>
+                        <option value="flag5">Flag 5</option>
+                        <option value="flag6">Flag 6</option>
+                        <option value="flag7">Flag 7</option>
+                        <option value="flag8">Flag 8</option>
+                        <option value="flag9">Flag 9</option>
+                        <option value="flag10">Flag 10</option>
+                    </select>
+                    <button id="btnClearPieces">Clear Pieces</button>
+                </div>
+                <div class="hint" id="pieceHint">Click a piece button, then click any hex to place it. Click again to cancel.</div>
+            </div>
+
+            <div class="card">
+                <h2>The Pantheon (18 Gods)</h2>
+                <div class="gods-list" id="godsList"></div>
+                <div class="hint" id="mapStatsHint"></div>
+            </div>
+        </aside>
+    </main>
+</div>
+
+<script type="module">
+import {
+    K_PXWIDTH,
+    K_PXHEIGHT,
+    K_WIDTH,
+    K_HEIGHT,
+    K_WATER,
+    K_PLAIN,
+    K_TREE,
+    K_MOUNTAIN,
+    K_CITY,
+    GODS,
+    REGION_NAMES,
+    REGIONS,
+    getDrawOrder,
+    getHexBounds,
+    getHexCenter,
+    getHexPolygon,
+    getHexInfo,
+    getHexNeighbors,
+    getSpriteDrawPos,
+    getTileSpriteKey,
+    getAllCities,
+    getRegionHexes,
+    getRegionCenter,
+    hexIdToCoord,
+    pixelToHex,
+    findHexPath,
+    getMapStats
+} from './theogny-map.js';
+
+const viewport = document.getElementById('viewport');
+const canvas = document.getElementById('mapCanvas');
+const ctx = canvas.getContext('2d');
+const minimapCanvas = document.getElementById('minimapCanvas');
+const minimapCtx = minimapCanvas.getContext('2d');
+
+const hoverHud = document.getElementById('hoverHud');
+const statusBanner = document.getElementById('statusBanner');
+const zoomLabel = document.getElementById('zoomLabel');
+const btnStyle = document.getElementById('btnStyle');
+const btnGrid = document.getElementById('btnGrid');
+const btnCities = document.getElementById('btnCities');
+const btnRegions = document.getElementById('btnRegions');
+const btnDemoPieces = document.getElementById('btnDemoPieces');
+const citySelect = document.getElementById('citySelect');
+const regionSelect = document.getElementById('regionSelect');
+const selectedHexBadge = document.getElementById('selectedHexBadge');
+const inspectorKv = document.getElementById('inspectorKv');
+const inspectorActions = document.getElementById('inspectorActions');
+const neighborsList = document.getElementById('neighborsList');
+const pathMode = document.getElementById('pathMode');
+const pathOutput = document.getElementById('pathOutput');
+const pieceHint = document.getElementById('pieceHint');
+const flagVariant = document.getElementById('flagVariant');
+const godsList = document.getElementById('godsList');
+const mapStatsHint = document.getElementById('mapStatsHint');
+
+const CITIES = getAllCities();
+const DRAW_ORDER = getDrawOrder();
+
+// Distinct pastel tints for the 25 historical Greek regions
+const REGION_COLORS = REGION_NAMES.map((_, i) => {
+    const hue = Math.round((i * 137.508) % 360);
+    return `hsla(${hue}, 72%, 58%, 0.34)`;
+});
+
+const state = {
+    style: 'color',          // 'color' | 'bw'
+    showGrid: false,
+    showCities: true,
+    showRegions: false,
+    showPieces: true,
+    zoom: 1,
+    camX: 0,
+    camY: 0,
+    hoveredHex: null,
+    selectedHex: null,
+    highlightedRegion: -1,
+    pathResult: null,
+    pathStartHexId: null,
+    pathEndHexId: null,
+    placingPiece: null,
+    pieces: [],              // { id, kind, hexId }
+    spritesLoaded: false,
+    spriteCache: { color: {}, bw: {} },
+    baseMapCanvas: { color: null, bw: null },
+    isDragging: false,
+    dragMoved: false,
+    dragStartX: 0,
+    dragStartY: 0,
+    dragCamStartX: 0,
+    dragCamStartY: 0,
+    keys: {}
+};
+
+// --- Masked GIF Loader (faithful port of TileLoader.loadMaskedImage) ---
+function loadRawImage(src) {
+    return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error(`Failed to load ${src}`));
+        img.src = src;
+    });
+}
+
+/**
+ * Applies a white-transparency mask identical to Java TileLoader.loadMaskedImage():
+ * pixels where the mask image is pure white (#FFFFFF) become alpha = 0.
+ */
+function buildMaskedSprite(colorImg, maskImg) {
+    const w = colorImg.naturalWidth || colorImg.width;
+    const h = colorImg.naturalHeight || colorImg.height;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const cctx = c.getContext('2d', { willReadFrequently: true });
+    cctx.drawImage(colorImg, 0, 0);
+
+    if (maskImg) {
+        const mc = document.createElement('canvas');
+        mc.width = w;
+        mc.height = h;
+        const mctx = mc.getContext('2d', { willReadFrequently: true });
+        mctx.drawImage(maskImg, 0, 0);
+
+        const imgData = cctx.getImageData(0, 0, w, h);
+        const maskData = mctx.getImageData(0, 0, w, h).data;
+        const px = imgData.data;
+        for (let i = 0; i < px.length; i += 4) {
+            if (maskData[i] >= 250 && maskData[i + 1] >= 250 && maskData[i + 2] >= 250) {
+                px[i + 3] = 0;
+            }
+        }
+        cctx.putImageData(imgData, 0, 0);
+    }
+    return c;
+}
+
+async function loadAllSprites() {
+    const terrainKeys = ['water', 'grass', 'trees', 'mountains', 'city'];
+    const tasks = [];
+
+    for (const key of terrainKeys) {
+        tasks.push(
+            Promise.all([
+                loadRawImage(`assets/${key}-c.gif`),
+                loadRawImage(`assets/${key}-b.gif`),
+                loadRawImage(`assets/${key}-m.gif`)
+            ]).then(([colImg, bwImg, maskImg]) => {
+                state.spriteCache.color[key] = buildMaskedSprite(colImg, maskImg);
+                state.spriteCache.bw[key] = buildMaskedSprite(bwImg, maskImg);
+            })
+        );
+    }
+
+    // Authentic unit & god pieces
+    tasks.push(
+        Promise.all([
+            loadRawImage('assets/zeus-c.gif'),
+            loadRawImage('assets/zeus-b.gif'),
+            loadRawImage('assets/zeus-m.gif')
+        ]).then(([cImg, bImg, mImg]) => {
+            state.spriteCache.color.zeus = buildMaskedSprite(cImg, mImg);
+            state.spriteCache.bw.zeus = buildMaskedSprite(bImg, mImg);
+        })
+    );
+    for (const monoPiece of ['boat', 'wagon']) {
+        tasks.push(
+            Promise.all([
+                loadRawImage(`assets/${monoPiece}-b.gif`),
+                loadRawImage(`assets/${monoPiece}-m.gif`)
+            ]).then(([bImg, mImg]) => {
+                const spr = buildMaskedSprite(bImg, mImg);
+                state.spriteCache.color[monoPiece] = spr;
+                state.spriteCache.bw[monoPiece] = spr;
+            })
+        );
+    }
+
+    // Flags 1..10 (all share flag1-m.gif silhouette)
+    const flagMask = await loadRawImage('assets/flag1-m.gif');
+    for (let i = 1; i <= 10; i++) {
+        const key = `flag${i}`;
+        tasks.push(
+            Promise.all([
+                loadRawImage(`assets/${key}-c.gif`),
+                loadRawImage(`assets/${key}-b.gif`)
+            ]).then(([cImg, bImg]) => {
+                state.spriteCache.color[key] = buildMaskedSprite(cImg, flagMask);
+                state.spriteCache.bw[key] = buildMaskedSprite(bImg, flagMask);
+            })
+        );
+    }
+
+    await Promise.all(tasks);
+    state.baseMapCanvas.color = bakeBaseMap('color');
+    state.baseMapCanvas.bw = bakeBaseMap('bw');
+    state.spritesLoaded = true;
+    seedSamplePieces();
+    statusBanner.textContent = '2034×1570 Hex Map Ready';
+    fitMapToViewport();
+    render();
+}
+
+/**
+ * Pre-renders the entire 63x49 Ancient Greece hex map in exact TileImagePanel.blat()
+ * painter's order onto a 2034x1570 offscreen canvas for crisp 60fps pan & zoom.
+ */
+function bakeBaseMap(style) {
+    const off = document.createElement('canvas');
+    off.width = K_PXWIDTH;
+    off.height = K_PXHEIGHT;
+    const octx = off.getContext('2d');
+    octx.imageSmoothingEnabled = false;
+    octx.fillStyle = style === 'bw' ? '#000000' : '#091833';
+    octx.fillRect(0, 0, K_PXWIDTH, K_PXHEIGHT);
+
+    const sprites = state.spriteCache[style];
+    for (const tile of DRAW_ORDER) {
+        const key = getTileSpriteKey(tile.rawType);
+        const img = sprites[key];
+        if (!img) continue;
+        const pos = getSpriteDrawPos(tile.col, tile.row, img.width, img.height);
+        octx.drawImage(img, pos.x, pos.y);
+    }
+    return off;
+}
+
+function seedSamplePieces() {
+    const byName = new Map(CITIES.map(c => [c.cityName, c]));
+    const defaults = [
+        { kind: 'zeus', city: 'DELPHI' },
+        { kind: 'wagon', city: 'SPARTA' },
+        { kind: 'flag1', city: 'ATHENS' },
+        { kind: 'flag2', city: 'THEBES' },
+        { kind: 'flag3', city: 'CORINTH' }
+    ];
+    state.pieces = [];
+    for (const d of defaults) {
+        const c = byName.get(d.city);
+        if (c) state.pieces.push({ id: `seed-${d.city}`, kind: d.kind, hexId: c.hexId });
+    }
+    // Place a trireme/boat in the Saronic Gulf near Piraeus
+    const piraeus = byName.get('PIRAEUS');
+    if (piraeus) {
+        const seaNb = getHexNeighbors(piraeus.col, piraeus.row).find(n => n.baseType === K_WATER);
+        if (seaNb) state.pieces.push({ id: 'seed-boat', kind: 'boat', hexId: seaNb.hexId });
+    }
+}
+
+// --- Camera & Coordinate Transforms ---
+function resizeCanvas() {
+    const rect = viewport.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+    canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    clampCamera();
+    render();
+}
+
+function getViewSize() {
+    const rect = viewport.getBoundingClientRect();
+    return { w: Math.max(1, rect.width), h: Math.max(1, rect.height) };
+}
+
+function clampCamera() {
+    const { w, h } = getViewSize();
+    const mapW = K_PXWIDTH * state.zoom;
+    const mapH = K_PXHEIGHT * state.zoom;
+    if (mapW <= w) {
+        state.camX = -(w - mapW) / 2 / state.zoom;
+    } else {
+        state.camX = Math.max(-40, Math.min(K_PXWIDTH - w / state.zoom + 40, state.camX));
+    }
+    if (mapH <= h) {
+        state.camY = -(h - mapH) / 2 / state.zoom;
+    } else {
+        state.camY = Math.max(-40, Math.min(K_PXHEIGHT - h / state.zoom + 40, state.camY));
+    }
+}
+
+function screenToMap(sx, sy) {
+    return {
+        x: state.camX + sx / state.zoom,
+        y: state.camY + sy / state.zoom
+    };
+}
+
+function centerOnMapPoint(mx, my, newZoom = null) {
+    if (newZoom !== null) state.zoom = Math.max(0.3, Math.min(2.5, newZoom));
+    const { w, h } = getViewSize();
+    state.camX = mx - w / (2 * state.zoom);
+    state.camY = my - h / (2 * state.zoom);
+    clampCamera();
+    zoomLabel.textContent = `${Math.round(state.zoom * 100)}%`;
+    render();
+}
+
+function fitMapToViewport() {
+    const { w, h } = getViewSize();
+    const z = Math.min((w - 24) / K_PXWIDTH, (h - 24) / K_PXHEIGHT);
+    state.zoom = Math.max(0.25, Math.min(1.5, z));
+    centerOnMapPoint(K_PXWIDTH / 2, K_PXHEIGHT / 2);
+}
+
+function zoomAtScreenPoint(factor, sx, sy) {
+    const before = screenToMap(sx, sy);
+    state.zoom = Math.max(0.3, Math.min(2.5, state.zoom * factor));
+    state.camX = before.x - sx / state.zoom;
+    state.camY = before.y - sy / state.zoom;
+    clampCamera();
+    zoomLabel.textContent = `${Math.round(state.zoom * 100)}%`;
+    render();
+}
+
+// --- Rendering ---
+function drawHexPoly(context, poly) {
+    context.beginPath();
+    context.moveTo(poly[0].x, poly[0].y);
+    for (let i = 1; i < poly.length; i++) {
+        context.lineTo(poly[i].x, poly[i].y);
+    }
+    context.closePath();
+}
+
+function render() {
+    const { w, h } = getViewSize();
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = state.style === 'bw' ? '#080808' : '#081220';
+    ctx.fillRect(0, 0, w, h);
+
+    const baseCanvas = state.baseMapCanvas[state.style];
+    if (!baseCanvas) return;
+
+    ctx.save();
+    ctx.scale(state.zoom, state.zoom);
+    ctx.translate(-state.camX, -state.camY);
+    ctx.imageSmoothingEnabled = false;
+
+    // 1. Pre-baked Authentic Ancient Greece Hex Map
+    ctx.drawImage(baseCanvas, 0, 0);
+
+    // 2. Optional 25 Historical Region Tints
+    if (state.showRegions) {
+        for (let r = 0; r < REGIONS.length; r++) {
+            ctx.fillStyle = REGION_COLORS[r];
+            for (const hexId of REGIONS[r]) {
+                const { col, row } = hexIdToCoord(hexId);
+                drawHexPoly(ctx, getHexPolygon(col, row));
+                ctx.fill();
+            }
+        }
+    }
+
+    // 3. Highlighted Region Outline/Tint
+    if (state.highlightedRegion >= 0) {
+        const hexes = getRegionHexes(state.highlightedRegion);
+        ctx.fillStyle = 'rgba(230, 184, 92, 0.28)';
+        ctx.strokeStyle = 'rgba(255, 224, 130, 0.85)';
+        ctx.lineWidth = 1.5;
+        for (const hx of hexes) {
+            drawHexPoly(ctx, getHexPolygon(hx.col, hx.row));
+            ctx.fill();
+            ctx.stroke();
+        }
+    }
+
+    // 4. Optional Hex Polygon Grid Overlay
+    if (state.showGrid) {
+        ctx.strokeStyle = state.style === 'bw' ? 'rgba(0, 210, 255, 0.28)' : 'rgba(255, 255, 255, 0.22)';
+        ctx.lineWidth = 1 / Math.max(0.5, state.zoom);
+        for (const tile of DRAW_ORDER) {
+            drawHexPoly(ctx, getHexPolygon(tile.col, tile.row));
+            ctx.stroke();
+        }
+    }
+
+    // 5. Authentic Unit / God / Flag Sprites
+    if (state.showPieces) {
+        const sprites = state.spriteCache[state.style];
+        for (const p of state.pieces) {
+            const spr = sprites[p.kind];
+            if (!spr) continue;
+            const { col, row } = hexIdToCoord(p.hexId);
+            const c = getHexCenter(col, row);
+            const drawX = Math.round(c.x - spr.width / 2);
+            const drawY = Math.round(c.y - spr.height / 2 - (p.kind.startsWith('flag') ? 8 : 2));
+            ctx.drawImage(spr, drawX, drawY);
+        }
+    }
+
+    // 6. A* Hex Path Overlay
+    if (state.pathResult && state.pathResult.reachable && state.pathResult.path.length > 0) {
+        const path = state.pathResult.path;
+        ctx.save();
+        ctx.strokeStyle = '#ffd166';
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(path[0].center.x, path[0].center.y);
+        for (let i = 1; i < path.length; i++) {
+            ctx.lineTo(path[i].center.x, path[i].center.y);
+        }
+        ctx.stroke();
+
+        for (let i = 0; i < path.length; i++) {
+            const pt = path[i];
+            ctx.fillStyle = i === 0 ? '#4cc38a' : (i === path.length - 1 ? '#e06c75' : '#ffd166');
+            ctx.beginPath();
+            ctx.arc(pt.center.x, pt.center.y, i === 0 || i === path.length - 1 ? 6 : 3.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#0f1419';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    // 7. City-State Name Labels
+    if (state.showCities) {
+        ctx.save();
+        ctx.font = 'bold 12px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        for (const city of CITIES) {
+            const lx = city.center.x;
+            const ly = city.center.y + 15;
+            const textW = ctx.measureText(city.cityName).width;
+            ctx.fillStyle = 'rgba(10, 15, 22, 0.78)';
+            ctx.fillRect(lx - textW / 2 - 4, ly - 1, textW + 8, 15);
+            ctx.fillStyle = '#f5d27a';
+            ctx.fillText(city.cityName, lx, ly + 1);
+        }
+        ctx.restore();
+    }
+
+    // 8. Region Name Labels (when Regions overlay is active)
+    if (state.showRegions) {
+        ctx.save();
+        ctx.font = 'bold 13px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (let r = 0; r < REGION_NAMES.length; r++) {
+            const center = getRegionCenter(r);
+            if (!center) continue;
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+            ctx.lineWidth = 3;
+            ctx.strokeText(REGION_NAMES[r], center.x, center.y);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(REGION_NAMES[r], center.x, center.y);
+        }
+        ctx.restore();
+    }
+
+    // 9. Hovered & Selected Hex Outlines
+    if (state.hoveredHex) {
+        drawHexPoly(ctx, getHexPolygon(state.hoveredHex.col, state.hoveredHex.row));
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+    }
+    if (state.selectedHex) {
+        drawHexPoly(ctx, getHexPolygon(state.selectedHex.col, state.selectedHex.row));
+        ctx.strokeStyle = '#ffd166';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+    }
+
+    ctx.restore();
+    renderMinimap();
+}
+
+function renderMinimap() {
+    const baseCanvas = state.baseMapCanvas[state.style];
+    if (!baseCanvas) return;
+    const mw = minimapCanvas.width;
+    const mh = minimapCanvas.height;
+    minimapCtx.clearRect(0, 0, mw, mh);
+    minimapCtx.drawImage(baseCanvas, 0, 0, mw, mh);
+
+    const sx = mw / K_PXWIDTH;
+    const sy = mh / K_PXHEIGHT;
+
+    // Highlight selected hex dot
+    if (state.selectedHex) {
+        minimapCtx.fillStyle = '#ffd166';
+        minimapCtx.beginPath();
+        minimapCtx.arc(state.selectedHex.center.x * sx, state.selectedHex.center.y * sy, 3, 0, Math.PI * 2);
+        minimapCtx.fill();
+    }
+
+    // Draw camera viewport box
+    const { w, h } = getViewSize();
+    const vx = Math.max(0, state.camX * sx);
+    const vy = Math.max(0, state.camY * sy);
+    const vw = Math.min(mw - vx, (w / state.zoom) * sx);
+    const vh = Math.min(mh - vy, (h / state.zoom) * sy);
+    minimapCtx.strokeStyle = '#ffd166';
+    minimapCtx.lineWidth = 1.5;
+    minimapCtx.strokeRect(vx, vy, Math.max(4, vw), Math.max(4, vh));
+}
+
+// --- Inspector & Path UI ---
+function updateInspector(hex) {
+    state.selectedHex = hex;
+    if (!hex) {
+        selectedHexBadge.textContent = 'None';
+        inspectorKv.innerHTML = '<span class="k">Status</span><span class="v">Click any hex on the map</span>';
+        inspectorActions.style.display = 'none';
+        neighborsList.innerHTML = '';
+        render();
+        return;
+    }
+
+    const nbs = getHexNeighbors(hex.col, hex.row);
+    const surroundingRegion = (!hex.regionName && hex.isCity)
+        ? (nbs.map(n => getHexInfo(n.col, n.row)?.regionName).find(Boolean) || null)
+        : null;
+    const regionLabel = hex.regionName
+        || (hex.isCity
+            ? (surroundingRegion ? `City-State (${surroundingRegion})` : 'Independent City-State')
+            : 'Sea / Unassigned');
+
+    selectedHexBadge.textContent = `#${hex.hexId}`;
+    inspectorKv.innerHTML = `
+        <span class="k">Coords</span><span class="v">col ${hex.col}, row ${hex.row}</span>
+        <span class="k">Terrain</span><span class="v">${hex.baseTerrainName} (raw ${hex.rawType})</span>
+        <span class="k">City-State</span><span class="v">${hex.cityName || '—'}</span>
+        <span class="k">Region</span><span class="v">${regionLabel}</span>
+        <span class="k">Pixel Center</span><span class="v">(${hex.center.x}, ${hex.center.y})</span>
+    `;
+    inspectorActions.style.display = 'flex';
+    document.getElementById('btnHighlightRegion').disabled = hex.regionIndex < 0 && !surroundingRegion;
+    document.getElementById('btnHighlightRegion').dataset.regionIdx = String(
+        hex.regionIndex >= 0 ? hex.regionIndex : (surroundingRegion ? REGION_NAMES.indexOf(surroundingRegion) : -1)
+    );
+    neighborsList.innerHTML = '';
+    for (const nb of nbs) {
+        const btn = document.createElement('button');
+        btn.className = 'nb-btn';
+        btn.innerHTML = `<span>${nb.dir}</span>#${nb.hexId} ${nb.terrainName}`;
+        btn.addEventListener('click', () => {
+            const info = getHexInfo(nb.col, nb.row);
+            updateInspector(info);
+            centerOnMapPoint(info.center.x, info.center.y);
+        });
+        neighborsList.appendChild(btn);
+    }
+    render();
+}
+
+function runPathfinding(startId, endId) {
+    state.pathStartHexId = startId;
+    state.pathEndHexId = endId;
+    const mode = pathMode.value;
+    const res = findHexPath(startId, endId, mode);
+    state.pathResult = res;
+    const sCoord = hexIdToCoord(startId);
+    const eCoord = hexIdToCoord(endId);
+    const sInfo = getHexInfo(sCoord.col, sCoord.row);
+    const eInfo = getHexInfo(eCoord.col, eCoord.row);
+    const sLabel = sInfo.cityName || `#${startId}`;
+    const eLabel = eInfo.cityName || `#${endId}`;
+
+    if (res.reachable) {
+        pathOutput.innerHTML = `<div class="path-summary"><strong>${sLabel} &rarr; ${eLabel}</strong><br>${res.steps} hex step(s) &bull; Move cost: ${res.cost} (${mode})</div>`;
+    } else {
+        pathOutput.innerHTML = `<div class="path-summary unreachable"><strong>${sLabel} &rarr; ${eLabel}</strong><br>No valid ${mode} route found.</div>`;
+    }
+    render();
+}
+
+function clearPath() {
+    state.pathResult = null;
+    state.pathStartHexId = null;
+    state.pathEndHexId = null;
+    pathOutput.innerHTML = '';
+    render();
+}
+
+function setPlacingPiece(kind) {
+    state.placingPiece = state.placingPiece === kind ? null : kind;
+    viewport.classList.toggle('placing', Boolean(state.placingPiece));
+    document.querySelectorAll('.piece-btn').forEach(b => {
+        const isFlagBtn = b.dataset.piece === 'flag1' && state.placingPiece && state.placingPiece.startsWith('flag');
+        b.classList.toggle('active', b.dataset.piece === state.placingPiece || isFlagBtn);
+    });
+    pieceHint.textContent = state.placingPiece
+        ? `Click any hex on the map to place "${state.placingPiece}". Click button again to cancel.`
+        : 'Click a piece button, then click any hex to place it. Click again to cancel.';
+}
+
+// --- Populate Static Selectors & Pantheon ---
+for (const city of CITIES) {
+    const opt = document.createElement('option');
+    opt.value = String(city.hexId);
+    opt.textContent = `${city.cityName}${city.regionName ? ` (${city.regionName})` : ''}`;
+    citySelect.appendChild(opt);
+}
+REGION_NAMES.forEach((name, idx) => {
+    const opt = document.createElement('option');
+    opt.value = String(idx);
+    opt.textContent = `${name} (${REGIONS[idx].length} hexes)`;
+    regionSelect.appendChild(opt);
+});
+for (const god of GODS) {
+    const chip = document.createElement('span');
+    chip.className = 'god-chip';
+    chip.textContent = god;
+    godsList.appendChild(chip);
+}
+const stats = getMapStats();
+mapStatsHint.textContent = `Map: ${stats.counts.water} water, ${stats.counts.plain} plain, ${stats.counts.tree} forest, ${stats.counts.mountain} mountain, ${stats.counts.city} cities across ${stats.regionCount} regions.`;
+
+// --- Event Wiring ---
+btnStyle.addEventListener('click', () => {
+    state.style = state.style === 'color' ? 'bw' : 'color';
+    btnStyle.textContent = state.style === 'color' ? 'Style: Color' : 'Style: Mac B&W';
+    btnStyle.classList.toggle('active', state.style === 'bw');
+    render();
+});
+btnGrid.addEventListener('click', () => {
+    state.showGrid = !state.showGrid;
+    btnGrid.textContent = state.showGrid ? 'Grid: On' : 'Grid: Off';
+    btnGrid.classList.toggle('active', state.showGrid);
+    render();
+});
+btnCities.addEventListener('click', () => {
+    state.showCities = !state.showCities;
+    btnCities.textContent = state.showCities ? 'Cities: On' : 'Cities: Off';
+    btnCities.classList.toggle('active', state.showCities);
+    render();
+});
+btnRegions.addEventListener('click', () => {
+    state.showRegions = !state.showRegions;
+    btnRegions.textContent = state.showRegions ? 'Regions: On' : 'Regions: Off';
+    btnRegions.classList.toggle('active', state.showRegions);
+    render();
+});
+btnDemoPieces.addEventListener('click', () => {
+    state.showPieces = !state.showPieces;
+    btnDemoPieces.textContent = state.showPieces ? 'Pieces: On' : 'Pieces: Off';
+    btnDemoPieces.classList.toggle('active', state.showPieces);
+    render();
+});
+
+document.getElementById('btnZoomIn').addEventListener('click', () => {
+    const { w, h } = getViewSize();
+    zoomAtScreenPoint(1.25, w / 2, h / 2);
+});
+document.getElementById('btnZoomOut').addEventListener('click', () => {
+    const { w, h } = getViewSize();
+    zoomAtScreenPoint(0.8, w / 2, h / 2);
+});
+document.getElementById('btnFit').addEventListener('click', fitMapToViewport);
+document.getElementById('btnOneToOne').addEventListener('click', () => {
+    const focus = state.selectedHex ? state.selectedHex.center : { x: K_PXWIDTH / 2, y: K_PXHEIGHT / 2 };
+    centerOnMapPoint(focus.x, focus.y, 1.0);
+});
+
+citySelect.addEventListener('change', () => {
+    if (!citySelect.value) return;
+    const { col, row } = hexIdToCoord(Number(citySelect.value));
+    const info = getHexInfo(col, row);
+    state.highlightedRegion = -1;
+    updateInspector(info);
+    centerOnMapPoint(info.center.x, info.center.y, Math.max(state.zoom, 1.0));
+});
+regionSelect.addEventListener('change', () => {
+    if (regionSelect.value === '') {
+        state.highlightedRegion = -1;
+        render();
+        return;
+    }
+    const idx = Number(regionSelect.value);
+    state.highlightedRegion = idx;
+    const center = getRegionCenter(idx);
+    if (center) centerOnMapPoint(center.x, center.y, Math.max(state.zoom, 0.85));
+    render();
+});
+
+document.getElementById('btnHighlightRegion').addEventListener('click', (e) => {
+    const targetIdx = Number(e.currentTarget.dataset.regionIdx ?? -1);
+    if (targetIdx < 0) return;
+    state.highlightedRegion = state.highlightedRegion === targetIdx ? -1 : targetIdx;
+    regionSelect.value = state.highlightedRegion >= 0 ? String(state.highlightedRegion) : '';
+    render();
+});
+document.getElementById('btnCenterSelected').addEventListener('click', () => {
+    if (state.selectedHex) centerOnMapPoint(state.selectedHex.center.x, state.selectedHex.center.y);
+});
+
+pathMode.addEventListener('change', () => {
+    if (state.pathStartHexId && state.pathEndHexId) {
+        runPathfinding(state.pathStartHexId, state.pathEndHexId);
+    }
+});
+document.getElementById('btnClearPath').addEventListener('click', clearPath);
+
+document.querySelectorAll('.piece-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const kind = btn.dataset.piece === 'flag1' ? flagVariant.value : btn.dataset.piece;
+        setPlacingPiece(kind);
+    });
+});
+flagVariant.addEventListener('change', () => {
+    if (state.placingPiece && state.placingPiece.startsWith('flag')) {
+        state.placingPiece = flagVariant.value;
+        pieceHint.textContent = `Click any hex on the map to place "${state.placingPiece}". Click button again to cancel.`;
+    }
+});
+document.getElementById('btnClearPieces').addEventListener('click', () => {
+    state.pieces = [];
+    render();
+});
+
+// Canvas pointer pan, zoom & hex selection
+viewport.addEventListener('mousedown', (e) => {
+    if (e.target !== canvas) return;
+    state.isDragging = true;
+    state.dragMoved = false;
+    state.dragStartX = e.clientX;
+    state.dragStartY = e.clientY;
+    state.dragCamStartX = state.camX;
+    state.dragCamStartY = state.camY;
+    viewport.classList.add('dragging');
+});
+
+window.addEventListener('mousemove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+
+    if (state.isDragging) {
+        const dx = e.clientX - state.dragStartX;
+        const dy = e.clientY - state.dragStartY;
+        if (Math.hypot(dx, dy) > 4) state.dragMoved = true;
+        state.camX = state.dragCamStartX - dx / state.zoom;
+        state.camY = state.dragCamStartY - dy / state.zoom;
+        clampCamera();
+        render();
+        return;
+    }
+
+    if (sx >= 0 && sy >= 0 && sx <= rect.width && sy <= rect.height) {
+        const mp = screenToMap(sx, sy);
+        const hx = pixelToHex(mp.x, mp.y);
+        const prevId = state.hoveredHex ? state.hoveredHex.hexId : -1;
+        const nextId = hx ? hx.hexId : -1;
+        if (prevId !== nextId) {
+            state.hoveredHex = hx;
+            if (hx) {
+                const title = hx.cityName ? `${hx.cityName} (CITY)` : hx.baseTerrainName;
+                const rgn = hx.regionName ? ` • ${hx.regionName}` : '';
+                hoverHud.innerHTML = `<span class="hl">#${hx.hexId}</span> (${hx.col},${hx.row}) ${title}${rgn}`;
+            } else {
+                hoverHud.textContent = 'Outside map bounds';
+            }
+            render();
+        }
+    }
+});
+
+window.addEventListener('mouseup', (e) => {
+    if (!state.isDragging) return;
+    state.isDragging = false;
+    viewport.classList.remove('dragging');
+    if (state.dragMoved) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const mp = screenToMap(e.clientX - rect.left, e.clientY - rect.top);
+    const hx = pixelToHex(mp.x, mp.y);
+    if (!hx) return;
+
+    if (state.placingPiece) {
+        state.showPieces = true;
+        btnDemoPieces.textContent = 'Pieces: On';
+        btnDemoPieces.classList.add('active');
+        state.pieces.push({ id: `p-${Date.now()}-${Math.random()}`, kind: state.placingPiece, hexId: hx.hexId });
+        render();
+        return;
+    }
+
+    if (e.shiftKey && state.selectedHex) {
+        runPathfinding(state.selectedHex.hexId, hx.hexId);
+        return;
+    }
+
+    updateInspector(hx);
+});
+
+viewport.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+    zoomAtScreenPoint(factor, e.clientX - rect.left, e.clientY - rect.top);
+}, { passive: false });
+
+// Click/drag minimap to jump camera
+function jumpFromMinimap(e) {
+    const rect = minimapCanvas.getBoundingClientRect();
+    const mx = ((e.clientX - rect.left) / minimapCanvas.width) * K_PXWIDTH;
+    const my = ((e.clientY - rect.top) / minimapCanvas.height) * K_PXHEIGHT;
+    centerOnMapPoint(mx, my);
+}
+let minimapDragging = false;
+minimapCanvas.addEventListener('mousedown', (e) => { minimapDragging = true; jumpFromMinimap(e); });
+window.addEventListener('mousemove', (e) => { if (minimapDragging) jumpFromMinimap(e); });
+window.addEventListener('mouseup', () => { minimapDragging = false; });
+
+// Keyboard pan & zoom
+window.addEventListener('keydown', (e) => {
+    if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+    const panStep = 64 / state.zoom;
+    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { state.camX -= panStep; clampCamera(); render(); }
+    else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { state.camX += panStep; clampCamera(); render(); }
+    else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { state.camY -= panStep; clampCamera(); render(); }
+    else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') { state.camY += panStep; clampCamera(); render(); }
+    else if (e.key === '+' || e.key === '=') { const { w, h } = getViewSize(); zoomAtScreenPoint(1.2, w / 2, h / 2); }
+    else if (e.key === '-' || e.key === '_') { const { w, h } = getViewSize(); zoomAtScreenPoint(0.83, w / 2, h / 2); }
+    else if (e.key === 'Escape') { setPlacingPiece(null); }
+});
+
+window.addEventListener('resize', resizeCanvas);
+
+// Exposed handle for debugging & automated tests
+window.__theognyApp = {
+    state,
+    CITIES,
+    selectHexById(hexId) {
+        const { col, row } = hexIdToCoord(hexId);
+        const info = getHexInfo(col, row);
+        updateInspector(info);
+        return info;
+    },
+    runPathfinding,
+    clearPath,
+    fitMapToViewport,
+    centerOnMapPoint
+};
+
+resizeCanvas();
+loadAllSprites().catch(err => {
+    statusBanner.textContent = `Asset error: ${err.message}`;
+    console.error(err);
+});
+</script>
+</body>
+</html>
