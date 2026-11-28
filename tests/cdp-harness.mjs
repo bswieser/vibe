@@ -125,10 +125,28 @@ export class CDPClient {
     }
 }
 
+export function resolveScreenshotPath(urlPath, suffix) {
+    const clean = urlPath.replace(/^\/+/, '').split('?')[0];
+    const parts = clean.split('/').filter(Boolean);
+    if (parts.length >= 2) {
+        const projDir = parts[0];
+        const fileName = parts[parts.length - 1];
+        const stem = fileName.replace(/\.[^.]+$/, '') || 'index';
+        const dir = path.join(REPO_ROOT, projDir, 'tests', 'screenshots');
+        fs.mkdirSync(dir, { recursive: true });
+        return path.join(dir, `${stem}-${suffix}.jpg`);
+    }
+    const dir = path.join(REPO_ROOT, 'tests', 'screenshots');
+    fs.mkdirSync(dir, { recursive: true });
+    return path.join(dir, `hub-${suffix}.jpg`);
+}
+
 /**
  * Runs a browser smoke test against a path served by the root server.py.
+ * Automatically captures before/after gameplay screenshots into each project's
+ * gitignored `<Project>/tests/screenshots/` folder.
  * @param {string} urlPath - e.g. '/Sudoku/index.html'
- * @param {(ctx: { cdp: CDPClient, baseUrl: string, pageUrl: string }) => Promise<void>} testFn
+ * @param {(ctx: { cdp: CDPClient, baseUrl: string, pageUrl: string, saveScreenshot: (name?: string) => Promise<string> }) => Promise<void>} testFn
  */
 export async function runBrowserSmoke(urlPath, testFn) {
     const pythonExe = findPython();
@@ -205,7 +223,22 @@ export async function runBrowserSmoke(urlPath, testFn) {
         ]);
         await new Promise(r => setTimeout(r, 250));
 
-        await testFn({ cdp, baseUrl, pageUrl });
+        const saveScreenshot = async (suffix = 'custom') => {
+            const outPath = resolveScreenshotPath(urlPath, suffix);
+            try {
+                const shot = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 85 });
+                if (shot?.data) fs.writeFileSync(outPath, Buffer.from(shot.data, 'base64'));
+            } catch (_) {}
+            return outPath;
+        };
+
+        // Capture initial loaded screenshot (Shot 1) into project's gitignored tests/screenshots/
+        await saveScreenshot('1');
+
+        await testFn({ cdp, baseUrl, pageUrl, saveScreenshot });
+
+        // Capture post-test active gameplay screenshot (Shot 2)
+        await saveScreenshot('2');
 
         // Give beacon/console events a moment to flush
         await new Promise(r => setTimeout(r, 200));

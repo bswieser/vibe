@@ -1,336 +1,1475 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Vibe Game Hub</title>
-    <style>
-        body {
-            font-family: 'Arial', sans-serif;
-            margin: 0;
-            padding: 20px;
-            background-color: #f0f0f0;
-            color: #333;
-            text-align: center;
-        }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vibe Game Hub — Arcade, Strategy &amp; Creative Labs</title>
+<style>
+    :root {
+        --bg: #070b14;
+        --bg-soft: #0d1424;
+        --card: rgba(16, 24, 42, 0.86);
+        --card-hover: rgba(22, 33, 58, 0.96);
+        --border: rgba(148, 179, 255, 0.16);
+        --border-hover: rgba(96, 195, 255, 0.55);
+        --text: #eef4ff;
+        --muted: #93a7cc;
+        --cyan: #38bdf8;
+        --violet: #a855f7;
+        --emerald: #34d399;
+        --gold: #fbbf24;
+        --coral: #fb7185;
+        --shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+    }
 
-        header {
-            background-color: #ff7043; /* Pizza sauce color */
-            padding: 20px;
-            border-radius: 8px;
-            margin-bottom: 30px;
-            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
-        }
+    * { box-sizing: border-box; }
 
-        header h1 {
-            margin: 0;
-            color: white;
-            font-size: 2.5em;
-        }
+    html { scroll-behavior: smooth; }
 
-        #game-links {
-            margin-bottom: 20px; /* Adjusted margin */
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: center;
-            gap: 15px;
-        }
+    body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+        color: var(--text);
+        background:
+            radial-gradient(900px 520px at 12% -8%, rgba(56, 189, 248, 0.17), transparent 60%),
+            radial-gradient(820px 500px at 88% -4%, rgba(168, 85, 247, 0.17), transparent 60%),
+            radial-gradient(700px 500px at 50% 105%, rgba(52, 211, 153, 0.10), transparent 60%),
+            var(--bg);
+        overflow-x: hidden;
+    }
 
-        .game-link {
-            display: inline-block;
-            padding: 12px 25px;
-            background-color: #4CAF50; /* Green like basil */
-            color: white;
-            text-decoration: none;
-            border-radius: 25px;
-            font-size: 1.1em;
-            transition: background-color 0.3s ease, transform 0.2s ease;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-            cursor: pointer;
-        }
+    /* --- Top Hero Banner --- */
+    .hero {
+        position: relative;
+        max-width: 1420px;
+        margin: 0 auto;
+        padding: 36px 24px 20px;
+    }
 
-        .game-link:hover {
-            background-color: #ffc107; /* Cheese yellow */
-            color: #333;
-            transform: translateY(-2px);
-        }
+    .hero-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+    }
 
-        #controls-container {
-            margin-bottom: 20px;
-        }
+    .brand-block {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+    }
 
-        #open-new-tab-button {
-            padding: 10px 20px;
-            background-color: #007bff; /* A different distinct color */
-            color: white;
-            border: none;
-            border-radius: 20px;
-            font-size: 1em;
-            cursor: pointer;
-            transition: background-color 0.3s ease;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-            display: none; /* Hidden by default */
-        }
+    .brand-emblem {
+        width: 56px;
+        height: 56px;
+        border-radius: 16px;
+        background: linear-gradient(135deg, #38bdf8 0%, #818cf8 52%, #ec4899 100%);
+        display: grid;
+        place-items: center;
+        font-size: 28px;
+        box-shadow: 0 8px 28px rgba(56, 189, 248, 0.32), inset 0 1px 1px rgba(255, 255, 255, 0.45);
+        flex-shrink: 0;
+    }
 
-        #open-new-tab-button:hover {
-            background-color: #0056b3;
-        }
+    .brand-text h1 {
+        margin: 0;
+        font-size: clamp(1.7rem, 3.2vw, 2.55rem);
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        line-height: 1.08;
+        background: linear-gradient(92deg, #ffffff 0%, #93e5ff 45%, #d8b4fe 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+    }
 
-        #spinner-container {
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            height: 100px; /* Adjust as needed */
-            margin-bottom: 20px;
-        }
+    .brand-text p {
+        margin: 5px 0 0;
+        color: var(--muted);
+        font-size: 0.95rem;
+    }
 
-        .spinner {
-            border: 8px solid #f3f3f3; /* Light grey */
-            border-top: 8px solid #ff7043; /* Pizza sauce color */
-            border-radius: 50%;
-            width: 60px;
-            height: 60px;
-            animation: spin 1.5s linear infinite;
-            display: none; /* Hidden by default */
-        }
+    .hero-stats {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+    }
 
-        @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-        }
+    .stat-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 7px 13px;
+        border-radius: 999px;
+        background: rgba(17, 26, 46, 0.8);
+        border: 1px solid var(--border);
+        color: #cfe0ff;
+        font-size: 0.82rem;
+        font-weight: 600;
+        backdrop-filter: blur(10px);
+    }
 
-        /* --- Marquee Styles --- */
-        #game-description-marquee-container {
-            width: 80%;
-            max-width: 900px;
-            margin: 0 auto 15px auto; /* Margin: top auto, right/left auto, bottom 15px */
-            background-color: #333; /* Dark background for contrast */
-            color: #fff; /* White text */
-            padding: 10px 0; /* Padding top/bottom */
-            border-radius: 20px; /* Rounded corners */
-            overflow: hidden; /* Important for marquee effect */
-            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
-            height: 2em; /* Fixed height to prevent layout shifts */
-            display: none; /* Hidden by default, shown when a game is loaded */
-            align-items: center; /* Vertically center the text */
-        }
+    .stat-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--emerald);
+        box-shadow: 0 0 10px var(--emerald);
+    }
 
-        #game-description-marquee p {
-            margin: 0;
-            padding: 0 10px;
-            font-size: 1em;
-            font-style: italic;
-            white-space: nowrap; /* Keep text on a single line */
-            /* Animation */
-            display: inline-block; /* Important for the animation to work correctly */
-            padding-left: 100%; /* Start off-screen to the right */
-            animation: marquee-scroll 20s linear infinite;
-        }
+    /* --- Sticky Command / Filter Bar --- */
+    .controls-bar {
+        position: sticky;
+        top: 0;
+        z-index: 40;
+        background: rgba(7, 11, 20, 0.82);
+        backdrop-filter: blur(14px);
+        border-top: 1px solid rgba(148, 179, 255, 0.08);
+        border-bottom: 1px solid rgba(148, 179, 255, 0.14);
+        margin-top: 14px;
+    }
 
-        @keyframes marquee-scroll {
-            0%   { transform: translateX(0); }
-            100% { transform: translateX(-100%); }
-        }
-        /* --- End Marquee Styles --- */
+    .controls-inner {
+        max-width: 1420px;
+        margin: 0 auto;
+        padding: 12px 24px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
 
+    .filter-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+        align-items: center;
+    }
 
-        #game-frame-container {
-            width: 80%;
-            max-width: 900px; /* Max width for the game */
-            margin: 0 auto; /* Center the iframe container */
-            border: 5px solid #ff7043; /* Pizza crust border */
-            border-radius: 10px;
-            overflow: hidden; /* Ensures the iframe stays within the rounded borders */
-            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
-            background-color: #fff; /* White background for the iframe area */
-        }
+    .filter-pill {
+        appearance: none;
+        border: 1px solid var(--border);
+        background: rgba(20, 31, 56, 0.72);
+        color: #c8d8f5;
+        padding: 7px 13px;
+        border-radius: 999px;
+        font-size: 0.82rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.18s ease;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
 
-        #game-frame {
-            width: 100%;
-            height: 600px; /* Adjust as needed */
-            border: none;
-            display: block; /* Removes extra space below iframe */
-        }
+    .filter-pill .cnt {
+        font-size: 0.72rem;
+        opacity: 0.72;
+        background: rgba(255, 255, 255, 0.08);
+        padding: 1px 6px;
+        border-radius: 999px;
+    }
 
-        footer {
-            margin-top: 40px;
-            font-size: 0.9em;
-            color: #777;
-        }
-    </style>
+    .filter-pill:hover {
+        border-color: rgba(56, 189, 248, 0.55);
+        color: #fff;
+        transform: translateY(-1px);
+    }
+
+    .filter-pill.active {
+        background: linear-gradient(135deg, #0ea5e9, #6366f1);
+        border-color: transparent;
+        color: #fff;
+        box-shadow: 0 4px 16px rgba(56, 189, 248, 0.35);
+    }
+
+    .filter-pill.active .cnt {
+        background: rgba(0, 0, 0, 0.24);
+        opacity: 1;
+    }
+
+    .search-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .search-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+    }
+
+    .search-wrap svg {
+        position: absolute;
+        left: 11px;
+        width: 15px;
+        height: 15px;
+        color: var(--muted);
+        pointer-events: none;
+    }
+
+    #searchInput {
+        width: 230px;
+        padding: 8px 30px 8px 34px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: rgba(15, 24, 44, 0.92);
+        color: var(--text);
+        font-size: 0.85rem;
+        outline: none;
+        transition: border-color 0.18s, box-shadow 0.18s, width 0.2s;
+    }
+
+    #searchInput:focus {
+        border-color: var(--cyan);
+        box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18);
+        width: 265px;
+    }
+
+    #searchInput::placeholder { color: #6e83ad; }
+
+    .kbd-hint {
+        position: absolute;
+        right: 8px;
+        font-size: 0.7rem;
+        font-family: ui-monospace, Consolas, monospace;
+        color: #7c92bd;
+        border: 1px solid rgba(148, 179, 255, 0.22);
+        border-radius: 4px;
+        padding: 1px 5px;
+        pointer-events: none;
+    }
+
+    .ctrl-select, .btn-ghost {
+        border: 1px solid var(--border);
+        background: rgba(20, 31, 56, 0.82);
+        color: #d7e5ff;
+        padding: 8px 12px;
+        border-radius: 10px;
+        font-size: 0.82rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.18s ease;
+    }
+
+    .ctrl-select:hover, .btn-ghost:hover {
+        border-color: var(--cyan);
+        color: #fff;
+    }
+
+    .btn-surprise {
+        border: none;
+        background: linear-gradient(135deg, #f59e0b, #ec4899);
+        color: #fff;
+        padding: 8px 14px;
+        border-radius: 10px;
+        font-size: 0.82rem;
+        font-weight: 700;
+        cursor: pointer;
+        box-shadow: 0 4px 16px rgba(236, 72, 153, 0.28);
+        transition: transform 0.16s ease, filter 0.16s ease;
+    }
+
+    .btn-surprise:hover {
+        transform: translateY(-1px);
+        filter: brightness(1.1);
+    }
+
+    /* --- Main Grid --- */
+    main {
+        max-width: 1420px;
+        margin: 0 auto;
+        padding: 26px 24px 64px;
+    }
+
+    .results-meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 16px;
+        font-size: 0.84rem;
+        color: var(--muted);
+    }
+
+    #projectGrid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(335px, 1fr));
+        gap: 22px;
+    }
+
+    .empty-state {
+        grid-column: 1 / -1;
+        text-align: center;
+        padding: 64px 20px;
+        background: var(--card);
+        border: 1px dashed var(--border);
+        border-radius: 18px;
+        color: var(--muted);
+    }
+
+    /* --- Modern Project Card --- */
+    .project-card {
+        display: flex;
+        flex-direction: column;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        overflow: hidden;
+        box-shadow: var(--shadow);
+        transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, background 0.22s ease;
+        position: relative;
+    }
+
+    .project-card:hover {
+        transform: translateY(-5px);
+        border-color: var(--border-hover);
+        background: var(--card-hover);
+        box-shadow: 0 20px 44px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(56, 189, 248, 0.22);
+    }
+
+    /* --- Per-Project Screenshot Carousel --- */
+    .carousel {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 16 / 10;
+        background: radial-gradient(circle at 30% 30%, #19284a, #080e1d);
+        overflow: hidden;
+        user-select: none;
+        border-bottom: 1px solid rgba(148, 179, 255, 0.12);
+    }
+
+    .carousel-track {
+        display: flex;
+        width: 100%;
+        height: 100%;
+        transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .carousel-slide {
+        min-width: 100%;
+        height: 100%;
+        position: relative;
+        cursor: zoom-in;
+        display: grid;
+        place-items: center;
+    }
+
+    .carousel-slide img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center top;
+        display: block;
+        transition: transform 0.35s ease;
+    }
+
+    .project-card:hover .carousel-slide img {
+        transform: scale(1.025);
+    }
+
+    .slide-fallback {
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        width: 100%;
+        height: 100%;
+        padding: 18px;
+        text-align: center;
+        color: #b7c9eb;
+        background: linear-gradient(135deg, rgba(30, 58, 138, 0.45), rgba(88, 28, 135, 0.45));
+    }
+
+    .slide-fallback .fb-ico { font-size: 2.2rem; }
+    .slide-fallback .fb-name { font-weight: 700; font-size: 0.95rem; }
+
+    /* Subtle dark scrim for crisp controls */
+    .carousel::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(to bottom, rgba(4, 8, 18, 0.42) 0%, transparent 28%, transparent 68%, rgba(4, 8, 18, 0.68) 100%);
+        pointer-events: none;
+    }
+
+    .carousel-badges {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        z-index: 3;
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        pointer-events: none;
+    }
+
+    .genre-badge {
+        font-size: 0.7rem;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        padding: 4px 9px;
+        border-radius: 999px;
+        backdrop-filter: blur(8px);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        color: #fff;
+    }
+
+    .genre-strategy { background: rgba(14, 165, 233, 0.78); }
+    .genre-arcade   { background: rgba(236, 72, 153, 0.78); }
+    .genre-action   { background: rgba(249, 115, 22, 0.80); }
+    .genre-rpg      { background: rgba(139, 92, 246, 0.82); }
+    .genre-puzzle   { background: rgba(16, 185, 129, 0.80); }
+    .genre-creative { background: rgba(99, 102, 241, 0.82); }
+
+    .featured-badge {
+        font-size: 0.68rem;
+        font-weight: 800;
+        padding: 4px 8px;
+        border-radius: 999px;
+        background: linear-gradient(135deg, #f59e0b, #fbbf24);
+        color: #1c1200;
+        box-shadow: 0 2px 10px rgba(251, 191, 36, 0.35);
+    }
+
+    .carousel-zoom {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        z-index: 3;
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        background: rgba(7, 12, 26, 0.72);
+        color: #eef4ff;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        backdrop-filter: blur(6px);
+        font-size: 0.82rem;
+        transition: background 0.15s, border-color 0.15s, transform 0.15s;
+    }
+
+    .carousel-zoom:hover {
+        background: rgba(56, 189, 248, 0.88);
+        border-color: #fff;
+        color: #04101d;
+        transform: scale(1.06);
+    }
+
+    .carousel-nav {
+        position: absolute;
+        top: 50%;
+        transform: translateY(-50%);
+        z-index: 3;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.24);
+        background: rgba(6, 11, 24, 0.74);
+        color: #fff;
+        font-size: 1.15rem;
+        line-height: 1;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        backdrop-filter: blur(6px);
+        opacity: 0.84;
+        transition: opacity 0.15s, background 0.15s, transform 0.15s;
+    }
+
+    .carousel-nav:hover {
+        opacity: 1;
+        background: rgba(56, 189, 248, 0.92);
+        color: #031120;
+        transform: translateY(-50%) scale(1.08);
+    }
+
+    .carousel-prev { left: 9px; }
+    .carousel-next { right: 9px; }
+
+    .carousel-footer {
+        position: absolute;
+        left: 10px;
+        right: 10px;
+        bottom: 8px;
+        z-index: 3;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .slide-caption {
+        font-size: 0.71rem;
+        font-weight: 600;
+        color: #e6f1ff;
+        background: rgba(6, 11, 24, 0.76);
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        padding: 3px 8px;
+        border-radius: 999px;
+        backdrop-filter: blur(6px);
+    }
+
+    .carousel-dots {
+        display: flex;
+        gap: 5px;
+        align-items: center;
+        background: rgba(6, 11, 24, 0.65);
+        padding: 4px 7px;
+        border-radius: 999px;
+        backdrop-filter: blur(6px);
+    }
+
+    .carousel-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        border: none;
+        padding: 0;
+        background: rgba(255, 255, 255, 0.35);
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+
+    .carousel-dot.active {
+        width: 18px;
+        background: var(--cyan);
+        box-shadow: 0 0 8px rgba(56, 189, 248, 0.75);
+    }
+
+    /* --- Card Content & Launch CTA --- */
+    .card-body {
+        padding: 16px 18px 12px;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .card-title-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .card-title {
+        margin: 0;
+        font-size: 1.12rem;
+        font-weight: 750;
+        letter-spacing: -0.01em;
+        color: #f8fbff;
+    }
+
+    .card-desc {
+        margin: 0;
+        font-size: 0.855rem;
+        line-height: 1.48;
+        color: var(--muted);
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+
+    .card-tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        margin-top: auto;
+        padding-top: 4px;
+    }
+
+    .tag-chip {
+        font-size: 0.7rem;
+        font-weight: 600;
+        color: #9ec5ff;
+        background: rgba(56, 189, 248, 0.10);
+        border: 1px solid rgba(56, 189, 248, 0.20);
+        padding: 2px 8px;
+        border-radius: 6px;
+    }
+
+    .card-foot {
+        padding: 0 18px 18px;
+    }
+
+    .launch-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        width: 100%;
+        padding: 11px 16px;
+        border-radius: 12px;
+        text-decoration: none;
+        font-size: 0.9rem;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+        color: #fff;
+        background: linear-gradient(135deg, #0284c7 0%, #4f46e5 100%);
+        border: 1px solid rgba(147, 197, 253, 0.28);
+        box-shadow: 0 6px 18px rgba(37, 99, 235, 0.28);
+        transition: transform 0.16s ease, filter 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .launch-btn:hover {
+        filter: brightness(1.13);
+        transform: translateY(-1px);
+        box-shadow: 0 10px 24px rgba(56, 189, 248, 0.36);
+    }
+
+    .launch-btn .arrow {
+        display: inline-block;
+        transition: transform 0.16s ease;
+    }
+
+    .launch-btn:hover .arrow {
+        transform: translate(2px, -2px);
+    }
+
+    /* --- Lightbox Modal --- */
+    .lightbox {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        background: rgba(3, 7, 16, 0.88);
+        backdrop-filter: blur(12px);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+    }
+
+    .lightbox.open { display: flex; }
+
+    .lightbox-panel {
+        width: min(1040px, 100%);
+        max-height: 92vh;
+        background: #0d1527;
+        border: 1px solid rgba(148, 179, 255, 0.28);
+        border-radius: 20px;
+        overflow: hidden;
+        box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72);
+        display: flex;
+        flex-direction: column;
+    }
+
+    .lightbox-head {
+        padding: 14px 20px;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        background: rgba(16, 26, 48, 0.9);
+    }
+
+    .lightbox-head h2 {
+        margin: 0;
+        font-size: 1.15rem;
+        color: #fff;
+    }
+
+    .lightbox-close {
+        border: 1px solid var(--border);
+        background: rgba(255, 255, 255, 0.08);
+        color: #fff;
+        padding: 6px 12px;
+        border-radius: 9px;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .lightbox-close:hover { background: rgba(251, 113, 133, 0.85); border-color: transparent; }
+
+    .lightbox-stage {
+        position: relative;
+        background: #040812;
+        display: grid;
+        place-items: center;
+        max-height: 64vh;
+        overflow: hidden;
+    }
+
+    .lightbox-stage img {
+        max-width: 100%;
+        max-height: 64vh;
+        object-fit: contain;
+        display: block;
+    }
+
+    .lightbox-foot {
+        padding: 14px 20px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        border-top: 1px solid var(--border);
+        background: rgba(13, 21, 39, 0.96);
+    }
+
+    .lightbox-desc {
+        flex: 1;
+        min-width: 240px;
+        font-size: 0.86rem;
+        color: var(--muted);
+        line-height: 1.45;
+    }
+
+    .lightbox-launch {
+        width: auto;
+        padding: 10px 22px;
+        flex-shrink: 0;
+    }
+
+    /* --- Footer --- */
+    footer {
+        border-top: 1px solid rgba(148, 179, 255, 0.12);
+        padding: 26px 24px 36px;
+        text-align: center;
+        color: #7c92bd;
+        font-size: 0.84rem;
+    }
+
+    footer strong { color: #b9d2ff; }
+
+    @media (max-width: 720px) {
+        .hero { padding: 24px 16px 14px; }
+        .controls-inner { padding: 10px 16px; }
+        main { padding: 18px 16px 48px; }
+        #projectGrid { grid-template-columns: 1fr; }
+        #searchInput, #searchInput:focus { width: 100%; }
+        .search-wrap { flex: 1; min-width: 160px; }
+    }
+</style>
 </head>
 <body>
 
-    <header>
-        <h1>🍕 Vibe Game Central 🍕</h1>
-    </header>
-
-    <div id="game-links">
+<header class="hero">
+    <div class="hero-top">
+        <div class="brand-block">
+            <div class="brand-emblem" aria-hidden="true">🕹️</div>
+            <div class="brand-text">
+                <h1>Vibe Game Central</h1>
+                <p>Handcrafted browser strategy games, retro arcade homages &amp; creative labs — instant launch, zero installs.</p>
+            </div>
         </div>
-
-    <div id="controls-container">
-        <button id="open-new-tab-button">Open in New Tab ↗️</button>
-    </div>
-
-    <div id="spinner-container">
-        <div class="spinner" id="spinner"></div>
-    </div>
-
-    <div id="game-description-marquee-container">
-        <div id="game-description-marquee">
-            <p id="game-description-text">Select a game to see its description.</p>
+        <div class="hero-stats">
+            <span class="stat-pill"><span class="stat-dot"></span><span id="totalCountPill">38 Playable Projects</span></span>
+            <span class="stat-pill">⚡ Pure HTML5 &bull; Launch in New Tab</span>
+            <span class="stat-pill">📷 Live Test Screenshots</span>
         </div>
     </div>
+</header>
 
-    <div id="game-frame-container">
-        <iframe id="game-frame" title="Game Area" src="about:blank"></iframe>
+<nav class="controls-bar" aria-label="Filter and Search Projects">
+    <div class="controls-inner">
+        <div class="filter-pills" id="categoryPills"></div>
+        <div class="search-actions">
+            <div class="search-wrap">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input type="search" id="searchInput" placeholder="Search games & labs..." aria-label="Search projects">
+                <span class="kbd-hint">/</span>
+            </div>
+            <select id="sortSelect" class="ctrl-select" aria-label="Sort projects">
+                <option value="featured">Sort: Featured</option>
+                <option value="az">Sort: A &rarr; Z</option>
+            </select>
+            <button id="btnSurprise" class="btn-surprise" title="Launch a random game in a new tab!">🎲 Surprise Me</button>
+        </div>
     </div>
+</nav>
 
-    <footer>
-        <p>&copy; 2025 Your Awesome Game Studio</p>
-    </footer>
+<main>
+    <div class="results-meta">
+        <span id="resultsCount">Showing all projects</span>
+        <span>Tip: Hover any card to preview slides, click a screenshot to zoom, or press <strong>Launch ↗</strong>.</span>
+    </div>
+    <section id="projectGrid" aria-label="Project Showcase"></section>
+</main>
 
-    <script>
-        // --- Configuration: Add your games here ---
-        const games = [
-            { name: "Strategic Conquest", path: "StrategicConquest/stratcon-rf3.htm", desc: "From bernie at octavianit dot com. Turn-based combined-arms strategy homage to Apple II Strategic Conquest II." },
-            { name: "DART", path: "DART/index.html", desc: "From bernie at octavianit dot com. Inspired by a podcast on DART. Change the asteroid's course before it hits earth!" },
-            { name: "Broadsides", path: "Broadsides/index.html", desc: "From bernie at octavianit dot com. Inspired by Apple ][ Broadsides. Navigate your ship and outwit your opponent in this classic naval battle!" },
-            { name: "City Chase", path: "CityChase/index.html", desc: "From bernie at octavianit dot com. Game idea based on Traveling Salesman problem. Can you find the optimal route through the city?" },
-            { name: "Gorgon Defender", path: "Gorgon/index.html", desc: "From bernie at octavianit dot com. Inspired by Apple ][ Gorgon (Defender clone). Defend against waves of alien attackers!" },
-            { name: "Fire Bug", path: "Firebug/index.html", desc: "From bernie at octavianit dot com. Inspired by Apple ][ Firefly (Firebug). Light up the night as the agile Fire Bug!" },
-            { name: "Snake Chase", path: "SnakeChase/index.html", desc: "From bernie at octavianit dot com. Inspired by Apple ][ Snake Eggs. Guide your snake to the eggs, but don't run into yourself!" },
-            { name: "Egg Cresta", path: "SpaceEggs/index.html", desc: "From bernie at octavianit dot com. Inspired by Apple ][ Space Eggs (Moon Cresta clone). Blast the alien eggs in this space shooter!" },
-            { name: "RobotChase", path: "RobotChase/index.html", desc: "From bernie at octavianit dot com. Inspired by DG Nova 3 Chase. Evade the robots in a thrilling chase!" },
-            { name: "JSnakes", path: "JSnakes/index.html", desc: "From bernie at octavianit dot com. 1 player port of my multiplayer Java snakes or light cycles (homage to Snakebyte and Tron). Two games in one!" },
-            { name: "Space Paranoids", path: "SpaceParanoids/index.html", desc: "From bernie at octavianit dot com. Imagine if Space Paranoids from Tron was a real game." },
-            { name: "Colossal Cave", path: "ColossalCave/index.html", desc: "From bernie at octavianit dot com. Homage to classic Colossal Cave (based on the C port from the Fortran)." },
-            { name: "Stickman Street Fight", path: "StickmanStreetFight/index.html", desc: "From bernie at octavianit dot com. Street fighter - stickman style - with a built in pose editor." },
-            { name: "Thor's Patrol", path: "bcqft/index.html", desc: "From bernie at octavianit dot com. Inspired by BC's Quest for Tires and Moon Patrol." },
-            { name: "Stickman Sabotage", path: "Sabotage/index.html", desc: "From bernie at octavianit dot com. Inspired by Sabotage." },
-            { name: "Wireframe Choplifter", path: "Choplifter/index.html", desc: "From bernie at octavianit dot com. Retro vector-wireframe helicopter rescue arcade game with fixed 3D Apache geometry, smooth yaw animation, and radar minimap." },
-            { name: "3D Apache Modeler", path: "Choplifter/modeler.html", desc: "From bernie at octavianit dot com. Interactive 3D Apache wireframe modeler & SVG animation film-strip studio powering Wireframe Choplifter." },
-            { name: "Choplifter 3D", path: "Choplifter3D/index.html", desc: "From bernie at octavianit dot com. 3D chase-camera helicopter rescue mission with solid/wireframe toggle, enemy tanks, bunkers, and home helipad drop-off." },
-            { name: "Spaceward Ho!", path: "SpacewardClone/index.html", desc: "From bernie at octavianit dot com. Full 4X galactic frontier strategy for 1 Human vs 1-7 AIs — custom ship designer, cowboy/antagonist hats, 6 tech tracks, 100% budget bars, diplomacy, planetary bombardment, battle replays & Auto Play." },
-            { name: "The Obsidian Labyrinth", path: "Obsidian/index.html", desc: "From bernie at octavianit dot com. Retro party-based dungeon crawler with Oakhaven Village, ASCII first-person maze, and turn-based combat." },
-            { name: "Shadows over Sahran", path: "ShadowsOverSahran/index.html", desc: "From bernie at octavianit dot com. Isometric turn-based tactical RPG with squad abilities, destructible acid cover, and interactive Deduction Board." },
-            { name: "FishAO", path: "fishao/index.html", desc: "From bernie at octavianit dot com. Arcade HTML5 Canvas fishing game — cast, hook Minnows/Bass/Tuna, and counter-pull to hold tension." },
-            { name: "Myna / Mimus AI", path: "myna/index.html", desc: "From bernie at octavianit dot com. Self-supervised vocal mimicry lab with evolutionary FM synth tuning and Songbook playback." },
-            { name: "Copts and Robbers", path: "CoptsnRobbers/index.html", desc: "From bernie at octavianit dot com. Inspired by Copts & Robbers — 3 levels including The Crypt, Wings, and Adventure with Castle Gates." },
-            { name: "Copts and Robbers (Editor)", path: "CoptsnRobbers/editor.html", desc: "From bernie at octavianit dot com. Map-o-matic reverse engineering & A* topology editor for Copts & Robbers maps." },
-            { name: "The Bilestoad", path: "BilesToad/index.html", desc: "From bernie at octavianit dot com. Articulated top-down axe-and-shield arena combat with 6-joint limb control, dismemberment, and 0-7 AI opponents." },
-            { name: "Wizard's Quest (3rd Ed.)", path: "WizardsQuest/index.html", desc: "From bernie at octavianit dot com. Fantasy conquest board game across the 36 territories and 8 castles of Marnon with 2-4 Human/AI players." },
-            { name: "Theogny", path: "Theogny/index.html", desc: "From bernie at octavianit dot com. Mythic Ancient Greece hex strategy (Wizard's Quest x Strategic Conquest) with 23 city-states, Hoplites/Horse/Archers/Triremes, Golden Fleece relics, 18 Greek Gods, Diplomacy, Color/Mac B&W art, and Auto Play." },
-            { name: "Trumpman", path: "trumpman/index.html", desc: "From bernie at octavianit dot com. 4-level Pac-Man-style arcade maze chase with pheromone Cops, Tax Collector, Supreme Court Judge, and Level Editor." },
-            { name: "Pixel Genie (SuperPaint)", path: "SuperPaint/index.html", desc: "From bernie at octavianit dot com. Pixel & animated GIF89a sprite studio with 25 Photo Genie effects, palettes, and live animation preview." },
-            { name: "Bernio SVG", path: "Bernio/index.html", desc: "From bernie at octavianit dot com. Visio-inspired SVG diagram editor with auto-snapping connectors, alignment, grouping, and JSON/SVG export." },
-            { name: "Kanban", path: "kanban/index.html", desc: "From bernie at octavianit dot com. Offline-ready Kanban board with multi-project support, drag-and-drop, and due dates." },
-            { name: "Hockey", path: "Hockey/index.html", desc: "From bernie at octavianit dot com. The Newfoundland Canada Hockey card game — 2p & 4p teams, card-counting AI, overtime, and Best-of-7 series." },
-            { name: "Sudoku", path: "Sudoku/index.html", desc: "From bernie at octavianit dot com. A clean Sudoku puzzle with pencil marks, undo, reveal, and fireworks." },
-            { name: "Match", path: "Match/index.html", desc: "From bernie at octavianit dot com. A round-robin Badminton tournament scheduler." },
-            { name: "Trebuchet Lab", path: "Trebuchet/index.html", desc: "From bernie at octavianit dot com. Interactive Verlet trebuchet physics simulator and 2x4 throwing arm drill blueprint." },
-            { name: "Treasure Chest SVG", path: "TreasureChest/index.html", desc: "From bernie at octavianit dot com. Interactive SVG treasure chest geometry & lid animation studio." },
-            { name: "Project Velocity", path: "ProjectVelocity/index.html", desc: "From bernie at octavianit dot com. Human-AI investment mission control with prompt templates and watchlist." },
-        ];
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot Preview">
+    <div class="lightbox-panel">
+        <div class="lightbox-head">
+            <h2 id="lbTitle">Preview</h2>
+            <button class="lightbox-close" id="lbClose">Close (Esc)</button>
+        </div>
+        <div class="lightbox-stage">
+            <button class="carousel-nav carousel-prev" id="lbPrev" aria-label="Previous screenshot">&lsaquo;</button>
+            <img id="lbImg" src="" alt="Project screenshot">
+            <button class="carousel-nav carousel-next" id="lbNext" aria-label="Next screenshot">&rsaquo;</button>
+            <div class="carousel-footer" style="bottom:12px;">
+                <span class="slide-caption" id="lbCaption">1 / 2</span>
+                <div class="carousel-dots" id="lbDots"></div>
+            </div>
+        </div>
+        <div class="lightbox-foot">
+            <div class="lightbox-desc" id="lbDesc"></div>
+            <a id="lbLaunch" class="launch-btn lightbox-launch" href="#" target="_blank" rel="noopener noreferrer">
+                <span>Launch Project</span><span class="arrow">↗</span>
+            </a>
+        </div>
+    </div>
+</div>
 
-        // --- End Configuration ---
+<footer>
+    <strong>Vibe Game Central</strong> &bull; Created by Bernie (<code>bernie@octavianit.com</code>) &bull; Launch-only showcase powered by automated headless gameplay tests.
+</footer>
 
-        const gameLinksContainer = document.getElementById('game-links');
-        const spinner = document.getElementById('spinner');
-        const gameFrame = document.getElementById('game-frame');
-        const gameFrameContainer = document.getElementById('game-frame-container');
-        const openNewTabButton = document.getElementById('open-new-tab-button');
-        const marqueeContainer = document.getElementById('game-description-marquee-container');
-        const marqueeTextElement = document.getElementById('game-description-text');
+<script>
+const CATEGORIES = [
+    { id: 'all',      label: 'All',             cls: '' },
+    { id: 'strategy', label: 'Strategy & 4X',   cls: 'genre-strategy' },
+    { id: 'arcade',   label: 'Retro Arcade',    cls: 'genre-arcade' },
+    { id: 'action',   label: 'Action & 3D',     cls: 'genre-action' },
+    { id: 'rpg',      label: 'RPG & Adventure', cls: 'genre-rpg' },
+    { id: 'puzzle',   label: 'Puzzles & Cards', cls: 'genre-puzzle' },
+    { id: 'creative', label: 'Creative & Labs', cls: 'genre-creative' }
+];
 
+const PROJECTS = [
+    {
+        name: "Spaceward Ho!",
+        path: "SpacewardClone/index.html",
+        category: "strategy",
+        featured: true,
+        shots: 3,
+        captions: ["Multi-Hop Vector Drag", "In-Transit Starships", "v5.0 Shipyard & Dreadnoughts"],
+        tags: ["4X Strategy", "v3 & v5 Rules", "1-7 AIs"],
+        desc: "Full 4X galactic frontier strategy for 1 Human vs 1–7 AIs with selectable v3.0/v5.0 rule sets, Star Trek-style vector starships, multi-planet hop dragging, Tankers, Dreadnoughts, Combined Groups, 6 tech tracks, diplomacy & Auto Play."
+    },
+    {
+        name: "Theogny",
+        path: "Theogny/index.html",
+        category: "strategy",
+        featured: true,
+        shots: 3,
+        captions: ["Ancient Greece Hex Map", "Campaign Turn & Gods", "Classic Mac B&W Woodcut"],
+        tags: ["Hex Strategy", "Greek Gods", "Color / B&W"],
+        desc: "Mythic Ancient Greece hex strategy (Wizard's Quest × Strategic Conquest) with 23 city-states, Hoplites, Cavalry, Archers & Triremes, Golden Fleece relics, 18 Greek Gods, Diplomacy, optional Wrath of the Gods, and Color/Mac B&W art."
+    },
+    {
+        name: "Strategic Conquest",
+        path: "StrategicConquest/stratcon-rf3.htm",
+        category: "strategy",
+        featured: true,
+        shots: 3,
+        captions: ["Strategic Overview", "Combined Arms", "Campaign Turn"],
+        tags: ["Wargame", "Apple II Homage", "Land/Sea/Air"],
+        desc: "Turn-based combined-arms grand strategy homage to Apple II Strategic Conquest II — explore fog of war, capture cities, and coordinate armies, fighters, transports, battleships & carriers."
+    },
+    {
+        name: "Wizard's Quest (3rd Ed.)",
+        path: "WizardsQuest/index.html",
+        category: "strategy",
+        featured: true,
+        shots: 3,
+        captions: ["Kingdom of Marnon", "Territory Conquest", "Sorcerers & Heroes"],
+        tags: ["Board Game", "2-4 Players", "Fantasy"],
+        desc: "Classic fantasy conquest board game across the 36 territories and 8 castles of Marnon — recruit Heroes & Sorcerers, hunt the 3 hidden Treasures, and battle 2–4 Human or AI rivals."
+    },
+    {
+        name: "Shadows over Sahran",
+        path: "ShadowsOverSahran/index.html",
+        category: "rpg",
+        featured: true,
+        shots: 2,
+        captions: ["Tactical Arena", "Squad Combat"],
+        tags: ["Tactical RPG", "Isometric", "Deduction"],
+        desc: "Isometric turn-based tactical RPG featuring squad abilities, destructible acid cover, dynamic line-of-sight, and an interactive Deduction Board."
+    },
+    {
+        name: "Choplifter 3D",
+        path: "Choplifter3D/index.html",
+        category: "action",
+        featured: true,
+        shots: 2,
+        captions: ["3D Chase View", "Rescue Mission"],
+        tags: ["3D Action", "Helicopter", "Solid / Wireframe"],
+        desc: "3D chase-camera helicopter rescue mission with solid and retro wireframe toggle, enemy tanks, armored bunkers, hostage extraction, and home helipad drop-off."
+    },
+    {
+        name: "The Bilestoad",
+        path: "BilesToad/index.html",
+        category: "action",
+        featured: true,
+        shots: 2,
+        captions: ["Arena Overview", "Axe & Shield Duel"],
+        tags: ["Arena Combat", "6-Joint Limbs", "0-7 AIs"],
+        desc: "Articulated top-down axe-and-shield arena combat inspired by the Apple II classic — 6-joint limb control, shield parrying, dismemberment, and up to 7 AI gladiators."
+    },
+    {
+        name: "Broadsides",
+        path: "Broadsides/index.html",
+        category: "strategy",
+        shots: 2,
+        captions: ["Age of Sail", "Naval Engagement"],
+        tags: ["Naval Combat", "Wind Physics", "Apple II"],
+        desc: "Inspired by Apple II Broadsides — read the wind, maneuver your tall ship into broadside position, manage sail & shot types, and outwit your opponent on the high seas."
+    },
+    {
+        name: "The Obsidian Labyrinth",
+        path: "Obsidian/index.html",
+        category: "rpg",
+        shots: 2,
+        captions: ["Oakhaven & Party", "Dungeon Crawl"],
+        tags: ["Dungeon Crawler", "First-Person", "Turn-Based"],
+        desc: "Retro party-based dungeon crawler featuring Oakhaven Village, atmospheric ASCII first-person maze exploration, equipment upgrades, and classic turn-based combat."
+    },
+    {
+        name: "Colossal Cave",
+        path: "ColossalCave/index.html",
+        category: "rpg",
+        shots: 2,
+        captions: ["Adventure Terminal", "Into the Cave"],
+        tags: ["Text Adventure", "Classic 1976", "Interactive"],
+        desc: "Faithful interactive homage to the original Colossal Cave Adventure (adapted from the classic C port of Crowther & Woods' Fortran masterpiece)."
+    },
+    {
+        name: "Wireframe Choplifter",
+        path: "Choplifter/index.html",
+        category: "action",
+        shots: 2,
+        captions: ["Vector Airfield", "Apache Rescue"],
+        tags: ["Vector Graphics", "Arcade", "Radar"],
+        desc: "Retro vector-wireframe helicopter rescue arcade game with fixed 3D Apache geometry, smooth yaw animation, hostage waves, and live radar minimap."
+    },
+    {
+        name: "Stickman Street Fight",
+        path: "StickmanStreetFight/index.html",
+        category: "action",
+        shots: 2,
+        captions: ["Fight Arena", "Combat Action"],
+        tags: ["Fighter", "Pose Editor", "Stickman"],
+        desc: "High-energy stickman martial-arts brawler with articulated fighters, special combos, and a built-in custom keyframe pose editor."
+    },
+    {
+        name: "DART",
+        path: "DART/index.html",
+        category: "action",
+        shots: 2,
+        captions: ["Orbital Mechanics", "Asteroid Deflection"],
+        tags: ["Physics", "Space", "Orbital"],
+        desc: "Inspired by NASA's DART planetary defense mission — calculate trajectories and kinetic impacts to deflect an incoming asteroid before it strikes Earth."
+    },
+    {
+        name: "Gorgon Defender",
+        path: "Gorgon/index.html",
+        category: "arcade",
+        shots: 2,
+        captions: ["City Skyline", "Alien Wave"],
+        tags: ["Defender Clone", "Apple II", "Shooter"],
+        desc: "Inspired by Apple II Gorgon (Defender clone) — patrol the scrolling horizon, rescue civilians from abductors, and blast waves of alien attackers."
+    },
+    {
+        name: "Egg Cresta",
+        path: "SpaceEggs/index.html",
+        category: "arcade",
+        shots: 2,
+        captions: ["Starfield", "Hatching Eggs"],
+        tags: ["Moon Cresta", "Apple II", "Space Shooter"],
+        desc: "Inspired by Apple II Space Eggs (Moon Cresta clone) — shatter drifting alien eggs before they hatch into swarming spiders, lips, and wolf-ships."
+    },
+    {
+        name: "Space Paranoids",
+        path: "SpaceParanoids/index.html",
+        category: "arcade",
+        shots: 2,
+        captions: ["Neon Grid", "Recognizer Hunt"],
+        tags: ["Tron Homage", "3D Vector", "Tank Shooter"],
+        desc: "Imagine if Flynn's Space Paranoids from Tron was a real playable arcade cabinet — cruise the neon grid and blast Recognizers in first-person vector combat."
+    },
+    {
+        name: "Trumpman",
+        path: "trumpman/index.html",
+        category: "arcade",
+        shots: 2,
+        captions: ["Maze Chase", "In Action"],
+        tags: ["Maze Arcade", "4 Levels", "Level Editor"],
+        desc: "4-level Pac-Man-style arcade maze chase featuring pheromone-tracking Cops, the Tax Collector, Supreme Court Intervention power-ups, and a built-in Level Editor."
+    },
+    {
+        name: "Copts and Robbers",
+        path: "CoptsnRobbers/index.html",
+        category: "arcade",
+        shots: 2,
+        captions: ["The Crypt", "Castle Gates"],
+        tags: ["Maze Action", "3 Worlds", "Retro"],
+        desc: "Inspired by classic Copts & Robbers — navigate 3 sprawling levels including The Crypt, Wings, and Adventure with Castle Gates."
+    },
+    {
+        name: "Thor's Patrol",
+        path: "bcqft/index.html",
+        category: "arcade",
+        shots: 2,
+        captions: ["Prehistoric Road", "Wheelie Action"],
+        tags: ["Side-Scroller", "BC's Quest", "Moon Patrol"],
+        desc: "High-speed prehistoric side-scroller inspired by BC's Quest for Tires and Moon Patrol — jump rocks, duck low branches, and clear treacherous pits."
+    },
+    {
+        name: "Stickman Sabotage",
+        path: "Sabotage/index.html",
+        category: "arcade",
+        shots: 2,
+        captions: ["Turret Defense", "Paratrooper Wave"],
+        tags: ["Turret Shooter", "Apple II", "Arcade"],
+        desc: "Fast-paced turret defense homage to Apple II Sabotage — shoot down choppers, bombers, and descending paratroopers before they overwhelm your cannon."
+    },
+    {
+        name: "Fire Bug",
+        path: "Firebug/index.html",
+        category: "arcade",
+        shots: 2,
+        captions: ["Maze Ignition", "Chain Reaction"],
+        tags: ["Apple II", "Firefly", "Arcade"],
+        desc: "Inspired by Apple II Firefly (Firebug) — weave through fuse-lined corridors, ignite powder trails, and outrun the blazing chain reaction."
+    },
+    {
+        name: "JSnakes",
+        path: "JSnakes/index.html",
+        category: "arcade",
+        shots: 2,
+        captions: ["Arcade Menu", "Light Cycles & Snakes"],
+        tags: ["2-in-1", "Snakebyte", "Tron Cycles"],
+        desc: "Two classic arcade games in one: a single-player tribute to Snakebyte and high-speed Tron Light Cycles ported from Java to crisp HTML5 Canvas."
+    },
+    {
+        name: "Snake Chase",
+        path: "SnakeChase/index.html",
+        category: "arcade",
+        shots: 2,
+        captions: ["Egg Hunt", "Growing Tail"],
+        tags: ["Apple II", "Snake", "Arcade"],
+        desc: "Inspired by Apple II Snake Eggs — slither through tight arenas collecting eggs while dodging walls and your ever-lengthening tail."
+    },
+    {
+        name: "RobotChase",
+        path: "RobotChase/index.html",
+        category: "arcade",
+        shots: 2,
+        captions: ["Robot Grid", "Tactical Evasion"],
+        tags: ["DG Nova 3", "Turn-Based", "Classic"],
+        desc: "Inspired by the classic DG Nova 3 Chase — outmaneuver relentless pursuing robots and lure them into colliding with each other or high-voltage fences."
+    },
+    {
+        name: "City Chase",
+        path: "CityChase/index.html",
+        category: "arcade",
+        shots: 2,
+        captions: ["City Graph", "Route Planning"],
+        tags: ["TSP Puzzle", "Routing", "Arcade"],
+        desc: "Fast-thinking route optimization game built around the Traveling Salesman Problem — plot the shortest path across city landmarks under pressure."
+    },
+    {
+        name: "FishAO",
+        path: "fishao/index.html",
+        category: "arcade",
+        shots: 2,
+        captions: ["Lakeside Pier", "Reel Tension"],
+        tags: ["Fishing", "Canvas Arcade", "Relaxing"],
+        desc: "Relaxing HTML5 Canvas arcade fishing — cast your line, hook Minnows, Bass, and trophy Tuna, and counter-pull carefully to keep line tension in the sweet spot."
+    },
+    {
+        name: "Hockey",
+        path: "Hockey/index.html",
+        category: "puzzle",
+        shots: 2,
+        captions: ["Ice Rink Table", "Card Matchup"],
+        tags: ["Card Game", "2p & 4p", "Best of 7"],
+        desc: "The classic Newfoundland Canada Hockey card game — play 2-player or 4-player team matches against card-counting AI with sudden-death overtime and Best-of-7 series."
+    },
+    {
+        name: "Sudoku",
+        path: "Sudoku/index.html",
+        category: "puzzle",
+        shots: 2,
+        captions: ["Clean Grid", "Active Solve"],
+        tags: ["Logic Puzzle", "Pencil Marks", "Undo"],
+        desc: "Crisp, distraction-free Sudoku puzzle with pencil marks, full undo history, smart cell highlights, reveal hints, and victory fireworks."
+    },
+    {
+        name: "Pixel Genie (SuperPaint)",
+        path: "SuperPaint/index.html",
+        category: "creative",
+        featured: true,
+        shots: 2,
+        captions: ["Pixel Studio", "Sprites & Filters"],
+        tags: ["Pixel Art", "GIF89a Export", "25 FX"],
+        desc: "Full pixel art and animated GIF89a sprite studio featuring 25 Photo Genie effects, custom palettes, onion-skinning, and live animation preview."
+    },
+    {
+        name: "Bernio SVG",
+        path: "Bernio/index.html",
+        category: "creative",
+        shots: 2,
+        captions: ["Diagram Canvas", "Vector Shapes"],
+        tags: ["SVG Editor", "Diagrams", "Export"],
+        desc: "Visio-inspired vector SVG diagram editor with auto-snapping connectors, smart alignment & distribution guides, grouping, and JSON/SVG export."
+    },
+    {
+        name: "3D Apache Modeler",
+        path: "Choplifter/modeler.html",
+        category: "creative",
+        shots: 2,
+        captions: ["3D Wireframe Studio", "Film-Strip Preview"],
+        tags: ["3D Modeler", "SVG Export", "Choplifter"],
+        desc: "Interactive 3D Apache helicopter wireframe modeler and SVG animation film-strip studio powering Wireframe Choplifter."
+    },
+    {
+        name: "Copts & Robbers Editor",
+        path: "CoptsnRobbers/editor.html",
+        category: "creative",
+        shots: 2,
+        captions: ["Map-o-Matic", "A* Topology"],
+        tags: ["Level Editor", "A* Pathfinding", "Tool"],
+        desc: "Map-o-matic reverse-engineering studio and A* topology editor for designing and validating custom Copts & Robbers mazes."
+    },
+    {
+        name: "Trebuchet Lab",
+        path: "Trebuchet/index.html",
+        category: "creative",
+        shots: 2,
+        captions: ["Verlet Simulation", "Blueprint Lab"],
+        tags: ["Physics Sim", "Verlet", "Woodworking"],
+        desc: "Interactive Verlet counterweight trebuchet physics simulator paired with a real-world 2×4 throwing-arm drill blueprint generator."
+    },
+    {
+        name: "Myna / Mimus AI",
+        path: "myna/index.html",
+        category: "creative",
+        shots: 2,
+        captions: ["Vocal Mimicry Lab", "FM Synth Tuner"],
+        tags: ["Audio AI", "FM Synth", "Evolutionary"],
+        desc: "Self-supervised vocal mimicry laboratory featuring evolutionary FM synthesizer parameter tuning and interactive Songbook playback."
+    },
+    {
+        name: "Treasure Chest SVG",
+        path: "TreasureChest/index.html",
+        category: "creative",
+        shots: 2,
+        captions: ["Chest Geometry", "Lid Animation"],
+        tags: ["SVG Studio", "3D Projection", "Animation"],
+        desc: "Interactive SVG treasure chest geometry sandbox and hinged lid animation studio with live dimension controls."
+    },
+    {
+        name: "Kanban",
+        path: "kanban/index.html",
+        category: "creative",
+        shots: 2,
+        captions: ["Task Board", "Columns & Cards"],
+        tags: ["Productivity", "Drag & Drop", "Offline"],
+        desc: "Clean offline-ready Kanban task board supporting multiple projects, smooth drag-and-drop columns, priority tags, and due dates."
+    },
+    {
+        name: "Match",
+        path: "Match/index.html",
+        category: "creative",
+        shots: 2,
+        captions: ["Tournament Setup", "Round-Robin Grid"],
+        tags: ["Badminton", "Scheduler", "Round-Robin"],
+        desc: "Smart round-robin Badminton tournament scheduler balancing courts, partners, and bye rounds cleanly across arbitrary rosters."
+    },
+    {
+        name: "Project Velocity",
+        path: "ProjectVelocity/index.html",
+        category: "creative",
+        shots: 2,
+        captions: ["Mission Control", "Watchlist & Prompts"],
+        tags: ["Dashboard", "Prompt Lab", "Watchlist"],
+        desc: "Human-AI investment mission control workspace combining structured prompt templates, thesis tracking, and a live watchlist."
+    }
+];
 
-        let currentGamePath = null; // To store the path of the currently loaded game
-        let currentGameDescription = "Select a game to see its description."; // Store current game description
+function getProjectScreenshots(proj) {
+    const parts = proj.path.split('/');
+    const dir = parts[0];
+    const stem = parts[parts.length - 1].replace(/\.[^.]+$/, '');
+    const count = proj.shots || 2;
+    const caps = proj.captions || ['Overview', 'In Action', 'Detail View'];
+    return Array.from({ length: count }, (_, idx) => ({
+        url: `${dir}/tests/screenshots/${stem}-${idx + 1}.jpg`,
+        caption: caps[idx] || `Screenshot ${idx + 1}`
+    }));
+}
 
-        // Function to create and add game links
-        function populateGameLinks() {
-            games.forEach(game => {
-                const link = document.createElement('a');
-                link.href = "#"; // Prevent page jump
-                link.classList.add('game-link');
-                link.textContent = game.name;
-                link.addEventListener('click', function(event) {
-                    event.preventDefault(); // Prevent default link behavior
-                    loadGame(game.path, game.desc);
-                });
-                gameLinksContainer.appendChild(link);
-            });
-        }
+function getCategoryMeta(catId) {
+    return CATEGORIES.find(c => c.id === catId) || CATEGORIES[0];
+}
 
-        // Function to update and animate marquee
-        function updateMarquee(description) {
-            marqueeTextElement.textContent = description || "No description available for this game.";
-            // Reset animation by removing and re-adding the p element
-            // This is a common trick to restart CSS animations
-            const marqueeDiv = document.getElementById('game-description-marquee');
-            marqueeDiv.innerHTML = ''; // Clear previous p
-            const newP = document.createElement('p');
-            newP.id = 'game-description-text';
-            newP.textContent = description || "No description available for this game.";
-            marqueeDiv.appendChild(newP);
+const state = {
+    category: 'all',
+    query: '',
+    sort: 'featured',
+    lightbox: { proj: null, shots: [], index: 0 }
+};
 
-            // Ensure the marquee is visible if it was hidden
-            marqueeContainer.style.display = 'flex'; // Use flex to align items center
-        }
+const gridEl = document.getElementById('projectGrid');
+const pillsEl = document.getElementById('categoryPills');
+const searchEl = document.getElementById('searchInput');
+const sortEl = document.getElementById('sortSelect');
+const resultsCountEl = document.getElementById('resultsCount');
+const totalCountPill = document.getElementById('totalCountPill');
 
-
-        // Function to load a game into the iframe
-        function loadGame(gameSrc, gameDesc) {
-            spinner.style.display = 'block';
-            gameFrame.src = 'about:blank';
-            gameFrame.style.visibility = 'hidden';
-            currentGamePath = gameSrc;
-            currentGameDescription = gameDesc || "No description available.";
-            openNewTabButton.style.display = 'inline-block';
-
-            updateMarquee(currentGameDescription); // Update marquee with new game's description
-
-            setTimeout(() => {
-                gameFrame.src = gameSrc;
-            }, 200);
-        }
-
-        // Event listener for when the iframe content has loaded
-        gameFrame.onload = function() {
-            spinner.style.display = 'none';
-            gameFrame.style.visibility = 'visible';
-            if (currentGamePath) {
-                try {
-                    gameFrame.contentWindow.focus();
-                } catch (_) {}
-                gameFrameContainer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-            }
-        };
-
-        // Event listener for the "Open in New Tab" button
-        openNewTabButton.addEventListener('click', function() {
-            if (currentGamePath) {
-                window.open(currentGamePath, '_blank');
-            } else {
-                alert("Please select a game first!");
-            }
+function renderCategoryPills() {
+    totalCountPill.textContent = `${PROJECTS.length} Playable Projects`;
+    pillsEl.innerHTML = '';
+    for (const cat of CATEGORIES) {
+        const count = cat.id === 'all' ? PROJECTS.length : PROJECTS.filter(p => p.category === cat.id).length;
+        const btn = document.createElement('button');
+        btn.className = `filter-pill${state.category === cat.id ? ' active' : ''}`;
+        btn.dataset.cat = cat.id;
+        btn.innerHTML = `<span>${cat.label}</span><span class="cnt">${count}</span>`;
+        btn.addEventListener('click', () => {
+            state.category = cat.id;
+            renderCategoryPills();
+            renderGrid();
         });
+        pillsEl.appendChild(btn);
+    }
+}
 
-        // Initial setup
-        document.addEventListener('DOMContentLoaded', () => {
-            populateGameLinks();
-            if (games.length === 0) {
-                gameLinksContainer.innerHTML = "<p>No games configured. Please edit the script in index.html to add your games!</p>";
-                gameFrameContainer.style.display = 'none';
-                openNewTabButton.style.display = 'none';
-                marqueeContainer.style.display = 'none'; // Hide marquee if no games
-            } else {
-                 // Optionally, hide marquee until a game is selected, or show a default message
-                marqueeContainer.style.display = 'flex'; // Or 'none' if you prefer it hidden initially
-                updateMarquee("Welcome! Select a game from the buttons above to begin.");
-            }
+function getFilteredProjects() {
+    const q = state.query.trim().toLowerCase();
+    let list = PROJECTS.filter(p => {
+        if (state.category !== 'all' && p.category !== state.category) return false;
+        if (!q) return true;
+        return p.name.toLowerCase().includes(q)
+            || p.desc.toLowerCase().includes(q)
+            || (p.tags || []).some(t => t.toLowerCase().includes(q));
+    });
+    if (state.sort === 'az') {
+        list = [...list].sort((a, b) => a.name.localeCompare(b.name));
+    }
+    return list;
+}
+
+function buildProjectCard(proj) {
+    const shots = getProjectScreenshots(proj);
+    const catMeta = getCategoryMeta(proj.category);
+    let activeIdx = 0;
+    let hoverTimer = null;
+
+    const card = document.createElement('article');
+    card.className = 'project-card';
+    card.dataset.projectPath = proj.path;
+
+    card.innerHTML = `
+        <div class="carousel" data-carousel>
+            <div class="carousel-badges">
+                <span class="genre-badge ${catMeta.cls}">${catMeta.label}</span>
+                ${proj.featured ? '<span class="featured-badge">★ Featured</span>' : ''}
+            </div>
+            <button class="carousel-zoom" type="button" title="View full screenshot" aria-label="Expand screenshots">🔍</button>
+            <div class="carousel-track">
+                ${shots.map((s, i) => `
+                    <div class="carousel-slide" data-slide="${i}">
+                        <img src="${s.url}" alt="${proj.name} — ${s.caption}" loading="${i === 0 ? 'eager' : 'lazy'}">
+                        <div class="slide-fallback">
+                            <span class="fb-ico">🎮</span>
+                            <span class="fb-name">${proj.name}</span>
+                            <span style="font-size:0.75rem;opacity:0.8;">Run browser tests to generate screenshots</span>
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+            ${shots.length > 1 ? `
+                <button class="carousel-nav carousel-prev" type="button" aria-label="Previous screenshot">&lsaquo;</button>
+                <button class="carousel-nav carousel-next" type="button" aria-label="Next screenshot">&rsaquo;</button>
+            ` : ''}
+            <div class="carousel-footer">
+                <span class="slide-caption">1/${shots.length} &bull; ${shots[0].caption}</span>
+                ${shots.length > 1 ? `
+                    <div class="carousel-dots">
+                        ${shots.map((_, i) => `<button type="button" class="carousel-dot${i === 0 ? ' active' : ''}" data-dot="${i}" aria-label="Show screenshot ${i + 1}"></button>`).join('')}
+                    </div>
+                ` : ''}
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="card-title-row">
+                <h2 class="card-title">${proj.name}</h2>
+            </div>
+            <p class="card-desc">${proj.desc}</p>
+            <div class="card-tags">
+                ${(proj.tags || []).map(t => `<span class="tag-chip">${t}</span>`).join('')}
+            </div>
+        </div>
+        <div class="card-foot">
+            <a class="launch-btn" href="${proj.path}" target="_blank" rel="noopener noreferrer">
+                <span>Launch ${proj.name}</span><span class="arrow">↗</span>
+            </a>
+        </div>
+    `;
+
+    const track = card.querySelector('.carousel-track');
+    const captionEl = card.querySelector('.slide-caption');
+    const dots = Array.from(card.querySelectorAll('.carousel-dot'));
+
+    function setSlide(idx) {
+        activeIdx = ((idx % shots.length) + shots.length) % shots.length;
+        track.style.transform = `translateX(-${activeIdx * 100}%)`;
+        captionEl.textContent = `${activeIdx + 1}/${shots.length} • ${shots[activeIdx].caption}`;
+        dots.forEach((d, i) => d.classList.toggle('active', i === activeIdx));
+    }
+
+    // Fallback handler if a screenshot image hasn't been generated yet
+    card.querySelectorAll('.carousel-slide img').forEach(img => {
+        img.addEventListener('error', () => {
+            img.style.display = 'none';
+            const fb = img.parentElement.querySelector('.slide-fallback');
+            if (fb) fb.style.display = 'flex';
         });
-    </script>
+    });
 
+    const prevBtn = card.querySelector('.carousel-prev');
+    const nextBtn = card.querySelector('.carousel-next');
+    if (prevBtn) prevBtn.addEventListener('click', (e) => { e.stopPropagation(); setSlide(activeIdx - 1); });
+    if (nextBtn) nextBtn.addEventListener('click', (e) => { e.stopPropagation(); setSlide(activeIdx + 1); });
+    dots.forEach(d => d.addEventListener('click', (e) => { e.stopPropagation(); setSlide(Number(d.dataset.dot)); }));
+
+    // Open fullscreen lightbox on zoom button or clicking image slide
+    card.querySelector('.carousel-zoom').addEventListener('click', (e) => {
+        e.stopPropagation();
+        openLightbox(proj, shots, activeIdx);
+    });
+    card.querySelectorAll('.carousel-slide').forEach(slide => {
+        slide.addEventListener('click', () => openLightbox(proj, shots, activeIdx));
+    });
+
+    // Gentle auto-advance on card hover
+    if (shots.length > 1) {
+        card.addEventListener('mouseenter', () => {
+            clearInterval(hoverTimer);
+            hoverTimer = setInterval(() => setSlide(activeIdx + 1), 2600);
+        });
+        card.addEventListener('mouseleave', () => {
+            clearInterval(hoverTimer);
+            hoverTimer = null;
+        });
+    }
+
+    return card;
+}
+
+function renderGrid() {
+    const list = getFilteredProjects();
+    gridEl.innerHTML = '';
+    resultsCountEl.textContent = list.length === PROJECTS.length
+        ? `Showing all ${PROJECTS.length} projects`
+        : `Showing ${list.length} of ${PROJECTS.length} projects`;
+
+    if (list.length === 0) {
+        gridEl.innerHTML = `
+            <div class="empty-state">
+                <div style="font-size:2rem;margin-bottom:8px;">🔭</div>
+                <div style="font-size:1.05rem;font-weight:700;color:#eef4ff;">No matching projects found</div>
+                <p style="margin:6px 0 0;">Try clearing your search or switching back to <strong>All</strong>.</p>
+            </div>
+        `;
+        return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const proj of list) {
+        frag.appendChild(buildProjectCard(proj));
+    }
+    gridEl.appendChild(frag);
+}
+
+// --- Fullscreen Screenshot Lightbox ---
+const lbEl = document.getElementById('lightbox');
+const lbTitle = document.getElementById('lbTitle');
+const lbImg = document.getElementById('lbImg');
+const lbCaption = document.getElementById('lbCaption');
+const lbDots = document.getElementById('lbDots');
+const lbDesc = document.getElementById('lbDesc');
+const lbLaunch = document.getElementById('lbLaunch');
+
+function renderLightboxSlide() {
+    const { proj, shots, index } = state.lightbox;
+    if (!proj || !shots.length) return;
+    const s = shots[index];
+    lbTitle.textContent = `${proj.name} — ${s.caption}`;
+    lbImg.src = s.url;
+    lbImg.alt = `${proj.name} — ${s.caption}`;
+    lbCaption.textContent = `${index + 1} / ${shots.length} • ${s.caption}`;
+    lbDesc.textContent = proj.desc;
+    lbLaunch.href = proj.path;
+    lbDots.innerHTML = '';
+    shots.forEach((_, i) => {
+        const d = document.createElement('button');
+        d.type = 'button';
+        d.className = `carousel-dot${i === index ? ' active' : ''}`;
+        d.addEventListener('click', () => { state.lightbox.index = i; renderLightboxSlide(); });
+        lbDots.appendChild(d);
+    });
+}
+
+function openLightbox(proj, shots, startIndex = 0) {
+    state.lightbox = { proj, shots, index: startIndex };
+    renderLightboxSlide();
+    lbEl.classList.add('open');
+}
+
+function closeLightbox() {
+    lbEl.classList.remove('open');
+}
+
+document.getElementById('lbClose').addEventListener('click', closeLightbox);
+document.getElementById('lbPrev').addEventListener('click', () => {
+    const n = state.lightbox.shots.length;
+    if (!n) return;
+    state.lightbox.index = (state.lightbox.index - 1 + n) % n;
+    renderLightboxSlide();
+});
+document.getElementById('lbNext').addEventListener('click', () => {
+    const n = state.lightbox.shots.length;
+    if (!n) return;
+    state.lightbox.index = (state.lightbox.index + 1) % n;
+    renderLightboxSlide();
+});
+lbEl.addEventListener('click', (e) => { if (e.target === lbEl) closeLightbox(); });
+
+// --- Controls & Shortcuts ---
+searchEl.addEventListener('input', () => { state.query = searchEl.value; renderGrid(); });
+sortEl.addEventListener('change', () => { state.sort = sortEl.value; renderGrid(); });
+document.getElementById('btnSurprise').addEventListener('click', () => {
+    const pool = getFilteredProjects();
+    const pick = pool[Math.floor(Math.random() * pool.length)] || PROJECTS[0];
+    if (pick) window.open(pick.path, '_blank', 'noopener,noreferrer');
+});
+
+window.addEventListener('keydown', (e) => {
+    if (e.key === '/' && document.activeElement !== searchEl && !lbEl.classList.contains('open')) {
+        e.preventDefault();
+        searchEl.focus();
+    } else if (e.key === 'Escape') {
+        if (lbEl.classList.contains('open')) closeLightbox();
+        else if (document.activeElement === searchEl) { searchEl.value = ''; state.query = ''; renderGrid(); searchEl.blur(); }
+    } else if (lbEl.classList.contains('open') && e.key === 'ArrowRight') {
+        document.getElementById('lbNext').click();
+    } else if (lbEl.classList.contains('open') && e.key === 'ArrowLeft') {
+        document.getElementById('lbPrev').click();
+    }
+});
+
+window.__vibeHub = { PROJECTS, state, renderGrid, openLightbox, closeLightbox };
+
+renderCategoryPills();
+renderGrid();
+</script>
 </body>
 </html>
