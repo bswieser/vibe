@@ -25,6 +25,16 @@ import {
     getMapStats
 } from '../theogny-map.js';
 
+import {
+    GOD_IDS,
+    UNIT_IDS,
+    RELIC_IDS,
+    BUILDING_IDS,
+    SPRITE_META,
+    getAllSpriteIds,
+    generateSpritePixels
+} from '../theogny-sprites.js';
+
 test('map metadata matches original Greece.java dimensions, cities, regions, and gods', () => {
     const stats = getMapStats();
     assert.equal(stats.width, 63);
@@ -132,4 +142,35 @@ test('A* hex pathfinding routes between Greek cities by land and by sea', () => 
     assert.equal(oddB.offset, 0);
     assert.equal(evenB.offset, 16);
     assert.equal(getHexInfo(0, 0).baseType, K_WATER);
+});
+
+test('retro pixel-art sprite engine generates all 39 icons in exact dimensions for both Color and 1-bit Mac B&W', () => {
+    assert.equal(GOD_IDS.length, 18);
+    assert.equal(UNIT_IDS.length, 8);
+    assert.equal(RELIC_IDS.length, 8);
+    assert.equal(BUILDING_IDS.length, 5);
+
+    const allIds = getAllSpriteIds();
+    assert.equal(allIds.length, 39);
+
+    for (const id of allIds) {
+        const meta = SPRITE_META[id];
+        for (const style of ['color', 'bw']) {
+            const spr = generateSpritePixels(id, style);
+            assert.equal(spr.width, meta.width, `Width mismatch for ${id} (${style})`);
+            assert.equal(spr.height, meta.height, `Height mismatch for ${id} (${style})`);
+            assert.equal(spr.data.length, meta.width * meta.height * 4);
+            let opaque = 0;
+            for (let i = 3; i < spr.data.length; i += 4) {
+                if (spr.data[i] === 255) {
+                    opaque++;
+                    if (style === 'bw') {
+                        const r = spr.data[i - 3];
+                        assert.ok(r === 0 || r === 255, `B&W sprite ${id} must be strict 1-bit black/white`);
+                    }
+                }
+            }
+            assert.ok(opaque > 25, `Sprite ${id} (${style}) should have non-trivial visible pixels`);
+        }
+    }
 });

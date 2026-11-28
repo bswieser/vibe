@@ -8,16 +8,19 @@ This promoted HTML5/JS project makes the **complete Ancient Greece hex map syste
 ## 2. Project Layout
 ```
 Theogny/
-├── index.html                  # Offline HTML5 Canvas hex map renderer & interactive explorer
+├── index.html                  # Offline HTML5 Canvas hex map renderer, icon gallery & explorer
 ├── theogny-map.js              # Pure zero-DOM hex map data, geometry, picking, regions & A* pathfinder
-├── assets/                     # 60 authentic 2004/2016 GIF terrain, god, unit & flag tiles + masks
+├── theogny-sprites.js          # Pure zero-DOM Classic Mac 16-color & 1-bit B&W pixel-art icon engine
+├── manual.md                   # Reconstructed game rules manual (Wizard's Quest x Strategic Conquest)
+├── assets/                     # 60 authentic 2004/2016 GIF terrain/god/flag tiles + masks
+│   └── icons/                  # 78 baked lossless PNG icons (39 sprites x Color + Classic Mac B&W)
 ├── tests/
-│   ├── theogny-map.test.mjs    # Headless Node.js unit test suite
+│   ├── theogny-map.test.mjs    # Headless Node.js unit test suite (hex map + sprite engine)
 │   └── browser-smoke.mjs       # Automated Chromium CDP browser smoke test
-├── spec.md                     # Technical specification (hex map & renderer)
+├── spec.md                     # Technical specification (hex map, renderer & icon set)
 ├── vers.md                     # Archaeology from Classic Mac Theogny.r -> Java -> HTML5/JS
 ├── readme.md                   # User manual
-└── todo.md                     # Game mechanics checklist awaiting full game spec
+└── todo.md                     # Game mechanics checklist awaiting manual approval / engine build
 ```
 
 ## 3. Hex Map Coordinate System & Geometry (`theogny-map.js`)
