@@ -222,6 +222,22 @@ test('connected territory production prevents double-counting across adjacent ci
     assert.equal(severed.connected.size, 3);
     assert.equal(severed.disconnected.size, 1);
     assert.equal(severed.disconnected.has(h3.hexId), true, 'Severed outer hex must be flagged disconnected');
+
+    // Verify foreign unit entry:
+    // 1) Allied unit marching across Athens's planted flag respects it (does NOT steal territory)
+    game.alliances.push({ a: 'athens', b: 'sparta', turnsLeft: 5 });
+    game.currentFactionIndex = 1; // Sparta's turn
+    const spartaStack = game._createStack('sparta', h2.hexId, { horse: 1 }, { mpLeft: 6 });
+    const allyMove = game.moveOrAttackStack(spartaStack.id, h1);
+    assert.equal(allyMove.ok, true);
+    assert.equal(game.territory[h1], 'athens', 'Allied unit must NOT steal an ally\'s planted flag');
+
+    // 2) Hostile foreign unit marching onto an undefended enemy hex immediately flips the flag!
+    game.alliances = [];
+    const spartaRaider = game._createStack('sparta', h2.hexId, { horse: 1 }, { mpLeft: 6 });
+    const hostileMove = game.moveOrAttackStack(spartaRaider.id, h3.hexId);
+    assert.equal(hostileMove.ok, true);
+    assert.equal(game.territory[h3.hexId], 'sparta', 'Hostile foreign unit entering undefended territory flips it');
 });
 
 test('Opening Territory Draft stakes 6 contiguous hexes per faction then transitions cleanly to Round 1 Play', () => {

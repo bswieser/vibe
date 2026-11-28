@@ -338,6 +338,10 @@ export class TheognyGame {
         const raw = getRawTileType(col, row);
         const base = getBaseTerrainType(raw);
         if (base !== K_PLAIN && base !== K_TREE && base !== K_MOUNTAIN) return false;
+        const existingOwner = this.territory[hexId];
+        if (existingOwner && existingOwner !== factionId && this.areAllied(existingOwner, factionId)) {
+            return false; // Allied armies respect each other's planted flags when marching through!
+        }
         this.territory[hexId] = factionId;
         return true;
     }
