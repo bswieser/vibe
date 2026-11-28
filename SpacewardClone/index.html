@@ -1,770 +1,2064 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Spaceward Ho! Lite</title>
-    <style>
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            margin: 0;
-            display: flex;
-            flex-direction: column;
-            height: 100vh;
-            background-color: #0c0c12;
-            color: #e0e0e0;
-            overflow: hidden;
-        }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Spaceward Ho! — Galactic Frontier Strategy</title>
+<style>
+    :root {
+        --bg: #050811;
+        --panel: rgba(13, 21, 42, 0.94);
+        --panel-alt: rgba(20, 32, 62, 0.92);
+        --border: #2a467a;
+        --border-bright: #5ca2ff;
+        --accent: #4fc3f7;
+        --neon: #5cff9d;
+        --gold: #ffd166;
+        --danger: #ff6b7a;
+        --text: #e6eefc;
+        --muted: #8ea5cc;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+        margin: 0; padding: 0; width: 100%; height: 100%;
+        overflow: hidden; background: #000; color: var(--text);
+        font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        font-size: 12.5px;
+    }
+    #app { display: flex; flex-direction: column; width: 100%; height: 100%; }
 
-        #main-game-area {
-            display: flex;
-            flex-grow: 1;
-            width: 100%;
-            overflow: hidden;
-        }
+    /* Top Status Bar */
+    header {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 8px; padding: 5px 10px;
+        background: linear-gradient(180deg, #132245, #0a1226);
+        border-bottom: 1px solid var(--border);
+        flex-wrap: wrap; z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .brand h1 {
+        margin: 0; font-size: 16px; letter-spacing: 1px;
+        color: var(--gold); font-family: Georgia, serif; text-transform: uppercase;
+        white-space: nowrap;
+    }
+    .status-pill {
+        display: inline-flex; align-items: center; gap: 8px;
+        padding: 3px 10px; border-radius: 16px;
+        background: rgba(14, 28, 62, 0.88);
+        border: 1px solid var(--border-bright);
+        font-size: 12px; white-space: nowrap;
+    }
+    .status-pill .neon { color: var(--neon); font-weight: 700; font-family: Consolas, monospace; }
+    .status-pill .gold { color: var(--gold); font-weight: 700; }
+    .status-pill .debt { color: var(--danger); font-weight: 700; }
+    .split-pill {
+        display: inline-flex; align-items: center; gap: 6px;
+        padding: 2px 9px; border-radius: 14px;
+        background: rgba(12, 24, 52, 0.9); border: 1px solid var(--border);
+        font-size: 11px;
+    }
+    .split-pill input[type="range"] { width: 84px; accent-color: var(--neon); }
 
-        #map-panel {
-            flex-grow: 3;
-            position: relative;
-            background-color: #000;
-            border-right: 1px solid #333;
-            overflow: auto;
-        }
+    .toolbar { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    button, select, input[type="text"], input[type="number"] {
+        background: #17274a; color: var(--text);
+        border: 1px solid var(--border); border-radius: 5px;
+        padding: 4px 8px; font-size: 12px; font-family: inherit;
+    }
+    button, select { cursor: pointer; transition: background 0.14s, border-color 0.14s; }
+    button:hover:not(:disabled), select:hover { background: #213766; border-color: var(--border-bright); }
+    button:disabled { opacity: 0.42; cursor: not-allowed; }
+    button.primary {
+        background: linear-gradient(180deg, #2d8cff, #185cc2);
+        border-color: #7cc0ff; color: #fff; font-weight: 700;
+    }
+    button.primary:hover:not(:disabled) { background: linear-gradient(180deg, #429aff, #216ad9); }
+    button.active { background: rgba(79, 195, 247, 0.25); border-color: var(--accent); color: var(--accent); font-weight: 700; }
+    button.danger { border-color: rgba(255, 107, 122, 0.65); color: #ff9fa8; }
 
-        #game-canvas {
-            display: block;
-            background-color: #000010;
-            cursor: default;
-        }
+    /* Main Workspace */
+    main { flex: 1; display: flex; min-height: 0; position: relative; }
 
-        #minimap-canvas {
-            position: fixed;
-            top: 10px;
-            left: 10px;
-            width: 200px;
-            height: 150px;
-            border: 1px solid #777;
-            background-color: rgba(0, 0, 10, 0.85);
-            z-index: 1001;
-            box-shadow: 0 0 10px rgba(100, 150, 255, 0.3);
-            cursor: pointer;
-        }
+    /* Left Docked Drawer */
+    aside#leftDrawer {
+        width: 318px; flex-shrink: 0;
+        background: var(--panel); border-right: 1px solid var(--border);
+        display: flex; flex-direction: column; overflow: hidden; z-index: 15;
+    }
+    .tab-bar {
+        display: grid; grid-template-columns: repeat(3, 1fr);
+        background: #0b1429; border-bottom: 1px solid var(--border);
+    }
+    .tab-btn {
+        border: none; border-radius: 0; padding: 7px 4px; font-size: 11.5px;
+        background: transparent; color: var(--muted); border-bottom: 2px solid transparent;
+    }
+    .tab-btn.active { color: var(--gold); border-bottom-color: var(--gold); background: rgba(42, 70, 122, 0.25); }
+    .drawer-pane { display: none; flex-direction: column; gap: 8px; padding: 8px; overflow-y: auto; flex: 1; }
+    .drawer-pane.active { display: flex; }
 
-        #ui-panel {
-            flex-basis: 340px;
-            flex-shrink: 0;
-            padding: 15px;
-            background-color: #1a1a2a;
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-            overflow-y: auto;
-            border-left: 1px solid #333;
-        }
+    .card {
+        background: var(--panel-alt); border: 1px solid var(--border);
+        border-radius: 7px; padding: 8px;
+    }
+    .card h3 {
+        margin: 0 0 6px 0; font-size: 11px; text-transform: uppercase;
+        letter-spacing: 0.9px; color: var(--accent);
+        display: flex; justify-content: space-between; align-items: center;
+    }
+    .kv-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 8px; font-size: 11.5px; }
+    .kv-grid .lbl { color: var(--muted); }
+    .kv-grid .val { font-weight: 700; font-family: Consolas, monospace; }
 
-        .info-box {
-            background-color: #252535;
-            padding: 10px;
-            border-radius: 6px;
-            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
-        }
-        .info-box h3 {
-            margin-top: 0;
-            margin-bottom: 8px;
-            color: #87cefa;
-            border-bottom: 1px solid #444;
-            padding-bottom: 5px;
-        }
-        .info-box p { margin: 5px 0; font-size: 0.95em; }
-        .info-box span { color: #f0f0f0; font-weight: bold; }
+    .pie-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+    .fleet-list { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; max-height: 150px; overflow-y: auto; }
+    .fleet-item {
+        display: flex; align-items: center; justify-content: space-between; gap: 6px;
+        padding: 4px 6px; border-radius: 5px;
+        background: rgba(8, 15, 32, 0.72); border: 1px solid var(--border);
+        cursor: pointer; font-size: 11.5px;
+    }
+    .fleet-item.selected { border-color: var(--neon); background: rgba(92, 255, 157, 0.12); }
+    .fleet-item.queued { font-weight: 700; color: var(--gold); }
+    .fleet-item.scrapping { opacity: 0.6; text-decoration: line-through; border-color: var(--danger); }
+    .fleet-actions { display: flex; gap: 3px; }
+    .fleet-actions button { padding: 1px 5px; font-size: 10px; }
 
-        .tech-slider-container { margin-bottom: 8px; }
-        .tech-slider-container label { display: block; margin-bottom: 3px; font-size: 0.9em; }
-        .tech-slider-container input[type="range"] { width: 100%; }
-        .tech-slider-container .tech-value-display { font-size: 0.85em; color: #bbb; }
+    /* Interactive 100% Budget Bars */
+    .budget-list { display: flex; flex-direction: column; gap: 5px; max-height: 230px; overflow-y: auto; }
+    .budget-row {
+        display: grid; grid-template-columns: 82px 1fr 42px;
+        align-items: center; gap: 6px; font-size: 11.5px;
+    }
+    .budget-row .bname {
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        cursor: pointer; color: var(--text);
+    }
+    .budget-row .bname:hover { color: var(--gold); text-decoration: underline; }
+    .budget-row input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
+    .budget-row .bpct { text-align: right; font-family: Consolas, monospace; font-size: 11px; color: var(--gold); }
 
-        button {
-            padding: 9px 14px;
-            background-color: #4a69bd;
-            color: white;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-            transition: background-color 0.2s ease;
-            font-size: 0.95em;
-            width: 100%;
-            box-sizing: border-box;
-            margin-top: 5px;
-        }
-        button:hover { background-color: #5a79cd; }
-        button:disabled { background-color: #555; color: #888; cursor: not-allowed; }
-        .secondary-btn { background-color: #364156; }
-        .secondary-btn:hover { background-color: #475570; }
-        .hidden { display: none; }
+    /* Event Feed */
+    .event-list { display: flex; flex-direction: column; gap: 5px; }
+    .event-item {
+        display: flex; align-items: flex-start; gap: 8px;
+        padding: 6px; border-radius: 6px;
+        background: rgba(8, 14, 30, 0.78); border: 1px solid var(--border);
+        cursor: pointer; transition: border-color 0.15s;
+    }
+    .event-item:hover { border-color: var(--gold); }
+    .event-icon {
+        width: 30px; height: 30px; flex-shrink: 0; border-radius: 5px;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 16px; background: #142447; border: 1px solid var(--border);
+    }
+    .event-text { font-size: 11.5px; line-height: 1.35; }
+    .event-meta { font-size: 10px; color: var(--muted); margin-top: 2px; }
 
-        #log-container {
-            height: 120px;
-            flex-shrink: 0;
-            background-color: rgba(10, 10, 20, 0.85);
-            backdrop-filter: blur(3px);
-            border-top: 1px solid #333;
-            display: flex;
-            flex-direction: column;
-            width: 100%;
-            box-sizing: border-box;
-        }
-        #log-container h3 { margin: 5px 10px; font-size: 1em; color: #87cefa; }
-        #game-log-content { flex-grow: 1; overflow-y: auto; padding: 0 10px 5px 10px; }
-        #game-log-content p { margin: 3px 0; font-size: 0.85em; color: #ccc; }
+    /* Star Map Viewport */
+    #viewport {
+        flex: 1; position: relative; overflow: hidden; background: #000;
+        cursor: grab; user-select: none;
+    }
+    #viewport.dragging { cursor: grabbing; }
+    #mapCanvas { display: block; width: 100%; height: 100%; }
+    #hoverHud {
+        position: absolute; left: 10px; top: 10px;
+        padding: 4px 9px; border-radius: 6px;
+        background: rgba(8, 16, 36, 0.88); border: 1px solid var(--border);
+        font-family: Consolas, monospace; font-size: 11.5px; pointer-events: none; z-index: 10;
+    }
+    #autoBanner {
+        position: absolute; left: 50%; top: 40px; transform: translateX(-50%);
+        padding: 5px 12px; border-radius: 14px;
+        background: rgba(255, 209, 102, 0.95); color: #111;
+        font-weight: 700; font-size: 12px; display: none; z-index: 12;
+    }
+    #minimapWrap {
+        position: absolute; left: 10px; bottom: 10px;
+        border: 1px solid var(--border-bright); border-radius: 6px;
+        background: rgba(5, 10, 24, 0.9); padding: 3px; z-index: 10;
+    }
+    #minimapCanvas { display: block; cursor: pointer; }
+    .zoom-bar {
+        position: absolute; right: 76px; bottom: 10px;
+        display: flex; gap: 4px; z-index: 10;
+        background: rgba(8, 16, 36, 0.88); padding: 4px;
+        border-radius: 6px; border: 1px solid var(--border);
+    }
 
-        #tooltip {
-            position: fixed;
-            background-color: rgba(0, 0, 0, 0.88);
-            border: 1px solid #445;
-            color: white;
-            padding: 6px 9px;
-            border-radius: 4px;
-            font-size: 0.8em;
-            pointer-events: none;
-            z-index: 1002;
-            white-space: nowrap;
-        }
-    </style>
+    /* Right Vertical Action Dock */
+    #rightDock {
+        position: absolute; right: 8px; top: 10px; bottom: 10px;
+        width: 58px; display: flex; flex-direction: column; align-items: center; gap: 7px;
+        z-index: 14; pointer-events: none;
+    }
+    #rightDock button {
+        pointer-events: auto; width: 56px; height: 50px;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+        padding: 3px; border-radius: 8px; font-size: 9.5px; font-weight: 700;
+        background: linear-gradient(180deg, #1d3c7a, #10234a);
+        border: 1px solid var(--border-bright); color: #e8f3ff;
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.6);
+    }
+    #rightDock button .ico { font-size: 18px; line-height: 1; }
+    #rightDock button.end-turn-dock {
+        margin-top: auto; height: 76px;
+        background: linear-gradient(180deg, #27a864, #14693b);
+        border-color: #7cffb2; color: #fff; font-size: 11px;
+    }
+    #rightDock button.end-turn-dock:hover:not(:disabled) {
+        background: linear-gradient(180deg, #32c476, #198049);
+    }
+
+    /* Modals */
+    .modal-backdrop {
+        position: fixed; inset: 0; background: rgba(2, 6, 16, 0.82);
+        display: none; align-items: center; justify-content: center; z-index: 100; padding: 14px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+        background: #0e1933; border: 1px solid var(--border-bright); border-radius: 10px;
+        max-width: 780px; width: 100%; max-height: 88vh;
+        display: flex; flex-direction: column; overflow: hidden;
+        box-shadow: 0 14px 44px rgba(0, 0, 0, 0.8);
+    }
+    .modal-head {
+        display: flex; justify-content: space-between; align-items: center;
+        padding: 10px 14px; background: #15254a; border-bottom: 1px solid var(--border);
+    }
+    .modal-head h2 { margin: 0; font-size: 15px; color: var(--gold); font-family: Georgia, serif; }
+    .modal-body { overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+    .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 9px 14px; background: #15254a; border-top: 1px solid var(--border); }
+
+    .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .hint { font-size: 11px; color: var(--muted); line-height: 1.4; }
+    table.data-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    table.data-table th { text-align: left; padding: 5px 6px; color: var(--accent); border-bottom: 1px solid var(--border); cursor: pointer; }
+    table.data-table td { padding: 4px 6px; border-bottom: 1px solid rgba(42, 70, 122, 0.4); }
+    table.data-table tr:hover { background: rgba(79, 195, 247, 0.1); }
+
+    .shipyard-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .design-card {
+        display: flex; align-items: center; justify-content: space-between; gap: 6px;
+        padding: 6px 8px; border-radius: 6px; background: #142347; border: 1px solid var(--border);
+        margin-bottom: 5px;
+    }
+    .slider-row { display: grid; grid-template-columns: 95px 1fr 40px; align-items: center; gap: 6px; font-size: 12px; }
+    .slider-row input[type="range"] { width: 100%; accent-color: var(--gold); }
+
+    @media (max-width: 880px) {
+        main { flex-direction: column-reverse; }
+        aside#leftDrawer { width: 100%; height: 245px; border-right: none; border-top: 1px solid var(--border); }
+        .shipyard-grid { grid-template-columns: 1fr; }
+    }
+</style>
 </head>
 <body>
-    <div id="main-game-area">
-        <div id="map-panel">
-            <canvas id="game-canvas"></canvas>
+<div id="app">
+    <header>
+        <div class="brand">
+            <h1>Spaceward Ho!</h1>
+            <div class="status-pill">
+                <span>Yr <strong class="gold" id="hudYear">2000</strong></span>
+                <span>|</span>
+                <span>Savings: <strong id="hudSavings">$16,500</strong></span>
+                <span>|</span>
+                <span>Metal: <strong class="gold" id="hudMetal">5,000</strong> Fe</span>
+                <span>|</span>
+                <span>Net: <strong class="neon" id="hudNet">+$23,700</strong></span>
+            </div>
+            <div class="status-pill" id="topPlanetPill" style="display:none;">
+                <span class="neon" id="topPlanetStats">—</span>
+            </div>
+            <div class="split-pill" id="topSplitWrap" style="display:none;" title="Adjust selected colony spending ratio between Mining and Terraforming">
+                <span style="color:#58b8ff;">Mine</span>
+                <input type="range" id="topSplitSlider" min="0" max="100" value="50">
+                <span style="color:#5cff9d;">Terra</span>
+            </div>
         </div>
-        <div id="ui-panel">
-            <div class="info-box">
-                <h3>Player Stats (<span id="current-player-name">Player 1</span>)</h3>
-                <p>Money: <span id="player-money">0</span></p>
-                <p>Metal: <span id="player-metal">0</span></p>
-                <p>Colonies: <span id="player-colonies">0</span> | Fleets: <span id="player-fleets">0</span></p>
-                <p>Turn: <span id="game-turn">0</span></p>
+        <div class="toolbar">
+            <button id="btnAutoPlay" title="Toggle Auto Play (A)">Auto: Off</button>
+            <select id="autoSpeed" aria-label="Auto Play Speed">
+                <option value="550">1x</option>
+                <option value="220" selected>2x</option>
+                <option value="70">4x</option>
+            </select>
+            <button id="btnPaths" class="active" title="Show Fleet Flight Paths">Paths</button>
+            <button id="btnMute" title="Toggle Sound (M)">SFX: On</button>
+            <button id="btnSave" title="Save Galaxy to Browser">Save</button>
+            <button id="btnLoad" title="Load Saved Galaxy">Load</button>
+            <button id="btnNewGalaxy" class="primary" title="Create New Galaxy (1-7 AIs)">New Galaxy</button>
+        </div>
+    </header>
+
+    <main>
+        <aside id="leftDrawer">
+            <div class="tab-bar">
+                <button class="tab-btn active" data-tab="budget">Colony &amp; Budget</button>
+                <button class="tab-btn" data-tab="events">Events (<span id="eventCountBadge">0</span>)</button>
+                <button class="tab-btn" data-tab="tech">Tech (6)</button>
             </div>
 
-            <div id="research-info-box" class="info-box">
-                <h3>Research &amp; Development</h3>
-                <p>Max Research Budget: <span id="max-research-budget">0</span> Money/Turn</p>
-                <div class="tech-slider-container">
-                    <label for="range-tech-slider">Range Tech (Lvl <span id="range-tech-level">1</span>): <span id="range-tech-progress">0%</span></label>
-                    <input type="range" id="range-tech-slider" min="0" max="100" value="25">
-                    <span class="tech-value-display">Spending: <span id="range-tech-spending">0</span> M</span>
+            <!-- Tab 1: Selected Colony / Fleet + Global 100% Budget Allocator -->
+            <div class="drawer-pane active" id="pane-budget">
+                <div class="card" id="selectedStarCard">
+                    <h3>
+                        <span id="selStarTitle">Select a Star</span>
+                        <span class="row" style="gap:4px;">
+                            <button id="btnQuickShipyard" style="padding:2px 6px;font-size:10.5px;" disabled>+ Ships</button>
+                            <button id="btnAbandonColony" class="danger" style="padding:2px 6px;font-size:10.5px;display:none;">Abandon</button>
+                        </span>
+                    </h3>
+                    <div id="selStarBody" class="hint">Click any star on the map to inspect habitability, fleets, or launch missions. Drag from a planet with fleets to another star to move!</div>
+                    <div id="selStarPieRow" class="pie-row" style="display:none;">
+                        <canvas id="localPieCanvas" width="44" height="44"></canvas>
+                        <div style="flex:1;">
+                            <div style="display:flex;justify-content:space-between;font-size:11px;">
+                                <span style="color:#58b8ff;">Mine <strong id="lblMinePct">50%</strong></span>
+                                <span style="color:#5cff9d;">Terra <strong id="lblTerraPct">50%</strong></span>
+                            </div>
+                            <input type="range" id="drawerSplitSlider" min="0" max="100" value="50" style="width:100%;accent-color:var(--neon);">
+                        </div>
+                    </div>
+                    <div id="selStarFleetsWrap" style="display:none;margin-top:6px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:var(--muted);">
+                            <span>Stationed Fleets (Tab cycles • Drag map to launch)</span>
+                            <button id="btnReplayStarBattle" style="padding:1px 6px;font-size:10px;display:none;">Battle</button>
+                        </div>
+                        <div class="fleet-list" id="stationedFleetList"></div>
+                    </div>
                 </div>
-                <div class="tech-slider-container">
-                    <label for="speed-tech-slider">Speed Tech (Lvl <span id="speed-tech-level">1</span>): <span id="speed-tech-progress">0%</span></label>
-                    <input type="range" id="speed-tech-slider" min="0" max="100" value="25">
-                    <span class="tech-value-display">Spending: <span id="speed-tech-spending">0</span> M</span>
+
+                <div class="card">
+                    <h3>
+                        <span>Global 100% Budget</span>
+                        <button id="btnBudgetScale" style="padding:1px 6px;font-size:10px;">Scale: Linear</button>
+                    </h3>
+                    <div class="budget-list" id="globalBudgetList"></div>
+                    <div class="hint" style="margin-top:4px;">Overflow from maxed Terraforming (72°F) or depleted Metal rolls automatically into Ship Savings.</div>
                 </div>
-                <div class="tech-slider-container">
-                    <label for="weapons-tech-slider">Weapons Tech (Lvl <span id="weapons-tech-level">1</span>): <span id="weapons-tech-progress">0%</span></label>
-                    <input type="range" id="weapons-tech-slider" min="0" max="100" value="25">
-                    <span class="tech-value-display">Spending: <span id="weapons-tech-spending">0</span> M</span>
-                </div>
-                <div class="tech-slider-container">
-                    <label for="shields-tech-slider">Shields Tech (Lvl <span id="shields-tech-level">1</span>): <span id="shields-tech-progress">0%</span></label>
-                    <input type="range" id="shields-tech-slider" min="0" max="100" value="25">
-                    <span class="tech-value-display">Spending: <span id="shields-tech-spending">0</span> M</span>
-                </div>
-                <p style="font-size:0.8em; color:#aaa;">Adjust sliders to allocate research budget.</p>
             </div>
 
-            <div id="planet-info-box" class="info-box hidden">
-                <h3 id="planet-name">Planet Name</h3>
-                <p>Owner: <span id="planet-owner">-</span></p>
-                <p>Temp: <span id="planet-temp">-</span>&deg;</p>
-                <p>Gravity: <span id="planet-gravity">-</span>G</p>
-                <p>Metal: <span id="planet-metal-val">-</span> (Rate: <span id="planet-mining-rate">0</span>/turn)</p>
-                <p>Population: <span id="planet-pop">-</span></p>
-                <p>Income: <span id="planet-income">-</span></p>
-                <button id="toggle-mining-btn">Toggle Mining</button>
-                <button id="build-scout-btn">Build Scout (100M, 50Fe)</button>
-                <button id="build-fighter-btn">Build Fighter (250M, 120Fe)</button>
-                <button id="build-colony-btn">Build Colony Ship (500M, 200Fe)</button>
+            <!-- Tab 2: Event Report Feed -->
+            <div class="drawer-pane" id="pane-events">
+                <div class="hint">Click any event to pan to its star or replay a battle!</div>
+                <div class="event-list" id="eventFeedList"></div>
             </div>
 
-            <div id="fleet-info-box" class="info-box hidden">
-                <h3 id="fleet-id">Fleet ID</h3>
-                <p>Owner: <span id="fleet-owner">-</span></p>
-                <p>Type: <span id="fleet-type">-</span></p>
-                <p>Ships: <span id="fleet-count">-</span></p>
-                <p>Location: <span id="fleet-location">-</span></p>
-                <p>Range: <span id="fleet-range">-</span> u (Lvl <span id="fleet-range-tech">1</span>)</p>
-                <p>Speed: <span id="fleet-speed">-</span> u/t (Lvl <span id="fleet-speed-tech">1</span>)</p>
-                <p>Weapons: <span id="fleet-weapons">-</span> (Lvl <span id="fleet-weapons-tech">1</span>)</p>
-                <p>Shields: <span id="fleet-shields">-</span> (Lvl <span id="fleet-shields-tech">1</span>)</p>
+            <!-- Tab 3: 6-Track Tech Research Allocator -->
+            <div class="drawer-pane" id="pane-tech">
+                <div class="card">
+                    <h3>Technology Research (Log Scale)</h3>
+                    <div id="techBarsList" style="display:flex;flex-direction:column;gap:8px;"></div>
+                    <div class="hint" style="margin-top:6px;">Steady multi-turn spending beats single-turn dumps (sqrt diminishing returns). Radical Tech yields high-variance breakthroughs!</div>
+                </div>
+            </div>
+        </aside>
+
+        <div id="viewport">
+            <canvas id="mapCanvas"></canvas>
+            <div id="hoverHud">Drag empty space to pan • Scroll to zoom • Drag from a star with fleets to launch!</div>
+            <div id="autoBanner">AUTO PLAY ACTIVE — Press A to pause</div>
+            <div id="minimapWrap"><canvas id="minimapCanvas" width="190" height="142"></canvas></div>
+            <div class="zoom-bar">
+                <button id="btnZoomOut" title="Zoom Out (-)">&minus;</button>
+                <span id="zoomLabel" style="min-width:40px;text-align:center;line-height:24px;font-family:monospace;font-size:11px;">100%</span>
+                <button id="btnZoomIn" title="Zoom In (+)">+</button>
+                <button id="btnFit" title="Fit Galaxy">Fit</button>
+                <button id="btnHome" title="Center on Homeworld">Home</button>
             </div>
 
-            <div class="info-box">
-                <button id="next-turn-btn">End Turn</button>
-                <button id="new-game-btn" class="secondary-btn">New Galaxy</button>
+            <div id="rightDock">
+                <button id="dockShipyard" title="Build / Design Ships (+)"><span class="ico">🚀</span><span>Ships</span></button>
+                <button id="dockStars" title="Sortable Explored Star List"><span class="ico">🪐</span><span>Stars</span></button>
+                <button id="dockDiplo" title="Diplomacy, Alliances &amp; Gifts"><span class="ico">🤠</span><span>Diplo</span></button>
+                <button id="dockGraphs" title="Compare Players &amp; 1,000-Year History"><span class="ico">📈</span><span>Graphs</span></button>
+                <button id="btnEndTurn" class="end-turn-dock" title="End Turn (+10 Years — Space)"><span class="ico">⏭</span><span>END<br>TURN</span></button>
+            </div>
+        </div>
+    </main>
+</div>
+
+<!-- Build / Custom Ship Designer Modal -->
+<div class="modal-backdrop" id="shipyardModal" role="dialog" aria-modal="true" aria-label="Build and Design Ships">
+    <div class="modal-box" style="max-width:820px;">
+        <div class="modal-head">
+            <h2 id="shipyardTitle">Build &amp; Design Ships</h2>
+            <button data-close-modal>Close (Esc)</button>
+        </div>
+        <div class="modal-body">
+            <div class="row" style="justify-content:space-between;background:#142347;padding:6px 10px;border-radius:6px;">
+                <span>Shipyard: <select id="shipyardStarSelect"></select></span>
+                <span>Ship Savings: <strong id="sySavings" style="color:var(--neon);">$0</strong></span>
+                <span>Reserve Metal: <strong id="syMetal" style="color:var(--gold);">0 Fe</strong></span>
+            </div>
+            <div class="shipyard-grid">
+                <div>
+                    <h3 style="margin:0 0 6px;color:var(--accent);font-size:12px;">EXISTING DESIGNS (Instant Build)</h3>
+                    <div id="existingDesignsList" style="max-height:310px;overflow-y:auto;"></div>
+                </div>
+                <div style="background:#132142;padding:10px;border-radius:7px;border:1px solid var(--border);">
+                    <h3 style="margin:0 0 8px;color:var(--gold);font-size:12px;">DESIGN NEW CLASS</h3>
+                    <div class="row" style="margin-bottom:6px;">
+                        <select id="desHull">
+                            <option value="Fighter">Fighter (Full Tech)</option>
+                            <option value="Scout">Scout (+2 Range, -1 W/S)</option>
+                            <option value="Colony">Colony Ship (Colonize / Tanker)</option>
+                            <option value="Satellite">Satellite (Range 0 Orbital)</option>
+                        </select>
+                        <input type="text" id="desName" placeholder="Class Name (e.g. Starfire)" style="flex:1;">
+                    </div>
+                    <div style="display:flex;flex-direction:column;gap:6px;">
+                        <div class="slider-row"><span>Range</span><input type="range" id="desRange" min="0" max="10" value="2"><strong id="desRangeVal">2</strong></div>
+                        <div class="slider-row"><span>Speed</span><input type="range" id="desSpeed" min="0" max="10" value="2"><strong id="desSpeedVal">2</strong></div>
+                        <div class="slider-row"><span>Weapons</span><input type="range" id="desWeapons" min="1" max="10" value="2"><strong id="desWeaponsVal">2</strong></div>
+                        <div class="slider-row"><span>Shields</span><input type="range" id="desShields" min="1" max="10" value="2"><strong id="desShieldsVal">2</strong></div>
+                        <div class="slider-row"><span>Mini</span><input type="range" id="desMini" min="0" max="10" value="0"><strong id="desMiniVal">0</strong></div>
+                    </div>
+                    <div id="desCostBox" class="hint" style="margin-top:8px;padding:7px;background:rgba(6,12,28,0.75);border-radius:5px;"></div>
+                    <div class="row" style="margin-top:8px;">
+                        <button id="btnDesignAndBuild" class="primary" style="flex:1;">Design &amp; Build Prototype</button>
+                    </div>
+                    <div id="shipyardMsg" class="hint" style="margin-top:5px;color:var(--gold);"></div>
+                </div>
             </div>
         </div>
     </div>
+</div>
 
-    <canvas id="minimap-canvas" title="Click or drag to pan galaxy map"></canvas>
-    <div id="tooltip" class="hidden"></div>
-
-    <div id="log-container">
-        <h3>Game Log</h3>
-        <div id="game-log-content"></div>
+<!-- Sortable Star List Modal -->
+<div class="modal-backdrop" id="starsModal" role="dialog" aria-modal="true" aria-label="Explored Stars">
+    <div class="modal-box" style="max-width:760px;">
+        <div class="modal-head">
+            <h2>Explored Star Systems</h2>
+            <button data-close-modal>Close</button>
+        </div>
+        <div class="modal-body">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th data-sort="name">Star</th>
+                        <th data-sort="owner">Owner</th>
+                        <th data-sort="temp">Temp</th>
+                        <th data-sort="grav">Gravity</th>
+                        <th data-sort="metal">Metal</th>
+                        <th data-sort="pop">Pop</th>
+                        <th data-sort="income">Income</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody id="starListBody"></tbody>
+            </table>
+        </div>
     </div>
+</div>
 
-    <script type="module">
-        import { SpacewardGame, CANVAS_WIDTH, CANVAS_HEIGHT } from './spaceward-engine.js';
+<!-- Diplomacy, Alliances & Gifts Modal -->
+<div class="modal-backdrop" id="diploModal" role="dialog" aria-modal="true" aria-label="Diplomacy and Alliances">
+    <div class="modal-box" style="max-width:720px;">
+        <div class="modal-head">
+            <h2>Galactic Diplomacy, Alliances &amp; Tribute</h2>
+            <button data-close-modal>Close</button>
+        </div>
+        <div class="modal-body">
+            <div class="hint">Mutual <strong>Like</strong> creates an <strong>Alliance</strong> (shared refueling &amp; non-aggression). Breaking an alliance causes instant combat and permanent distrust!</div>
+            <div id="diploPlayersList" style="display:flex;flex-direction:column;gap:7px;"></div>
+            <div style="border-top:1px solid var(--border);padding-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div class="card">
+                    <h3>Send Message</h3>
+                    <div class="row"><select id="diploMsgTarget" style="flex:1;"></select></div>
+                    <div class="row" style="margin-top:5px;"><select id="diploMsgSelect" style="flex:1;"></select></div>
+                    <button id="btnSendDiploMsg" class="primary" style="margin-top:6px;width:100%;">Transmit Message</button>
+                </div>
+                <div class="card">
+                    <h3>Gift Money / Metal</h3>
+                    <div class="row"><select id="diploGiftTarget" style="flex:1;"></select></div>
+                    <div class="row" style="margin-top:5px;">
+                        <input type="number" id="diploGiftMoney" value="5000" min="0" step="1000" style="width:95px;" title="Money from Ship Savings">
+                        <input type="number" id="diploGiftMetal" value="500" min="0" step="100" style="width:85px;" title="Metal from Reserve">
+                    </div>
+                    <button id="btnSendDiploGift" class="primary" style="margin-top:6px;width:100%;">Send Gift</button>
+                </div>
+            </div>
+            <div id="diploStatusMsg" class="hint" style="color:var(--gold);"></div>
+        </div>
+    </div>
+</div>
 
-        const canvas = document.getElementById('game-canvas');
-        const ctx = canvas.getContext('2d');
-        const minimapCanvas = document.getElementById('minimap-canvas');
-        const mmCtx = minimapCanvas.getContext('2d');
-        const mapPanel = document.getElementById('map-panel');
-        const tooltipEl = document.getElementById('tooltip');
+<!-- Compare Players & 1,000-Year History Graph Modal -->
+<div class="modal-backdrop" id="graphsModal" role="dialog" aria-modal="true" aria-label="Compare Players and History Graph">
+    <div class="modal-box" style="max-width:780px;">
+        <div class="modal-head">
+            <h2>Compare Empires &amp; Galactic History Graph</h2>
+            <button data-close-modal>Close</button>
+        </div>
+        <div class="modal-body">
+            <div class="row">
+                <button class="graph-metric active" data-metric="income">Income</button>
+                <button class="graph-metric" data-metric="colonies">Colonies</button>
+                <button class="graph-metric" data-metric="shipPower">Ship Power</button>
+                <button class="graph-metric" data-metric="techAvg">Avg Tech</button>
+                <button class="graph-metric" data-metric="pop">Population</button>
+            </div>
+            <canvas id="historyGraphCanvas" width="730" height="250" style="background:#060c1d;border:1px solid var(--border);border-radius:6px;width:100%;"></canvas>
+            <table class="data-table">
+                <thead><tr><th>Empire</th><th>Archetype</th><th>Colonies</th><th>Ship Power</th><th>Tech (R/Sp/W/Sh/M)</th><th>Status</th></tr></thead>
+                <tbody id="comparePlayersBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
 
-        canvas.width = CANVAS_WIDTH;
-        canvas.height = CANVAS_HEIGHT;
+<!-- Animated Battle Replay Modal -->
+<div class="modal-backdrop" id="battleModal" role="dialog" aria-modal="true" aria-label="Battle Replay">
+    <div class="modal-box" style="max-width:680px;">
+        <div class="modal-head">
+            <h2 id="battleTitle">Space Battle Replay</h2>
+            <button data-close-modal>Close</button>
+        </div>
+        <div class="modal-body">
+            <canvas id="battleCanvas" width="640" height="260" style="background:#030611;border:1px solid var(--border);border-radius:6px;width:100%;"></canvas>
+            <div id="battleSummaryBox" class="hint" style="font-size:12px;color:var(--text);"></div>
+        </div>
+    </div>
+</div>
 
-        const MINIMAP_WIDTH = 200;
-        const MINIMAP_HEIGHT = 150;
-        minimapCanvas.width = MINIMAP_WIDTH;
-        minimapCanvas.height = MINIMAP_HEIGHT;
+<!-- New Galaxy Setup Modal (1 Human vs 1..7 AIs) -->
+<div class="modal-backdrop" id="newGalaxyModal" role="dialog" aria-modal="true" aria-label="Create New Galaxy">
+    <div class="modal-box" style="max-width:540px;">
+        <div class="modal-head">
+            <h2>Create New Galaxy — Spaceward Ho!</h2>
+            <button data-close-modal>Close</button>
+        </div>
+        <div class="modal-body">
+            <div class="slider-row"><span>Your Name</span><input type="text" id="cfgHumanName" value="Captain" style="grid-column:span 2;"></div>
+            <div class="slider-row"><span>AI Opponents</span><input type="range" id="cfgAiCount" min="1" max="7" value="3"><strong id="cfgAiCountVal">3 AIs</strong></div>
+            <div class="row">
+                <label>Galaxy Size:
+                    <select id="cfgSize">
+                        <option value="Small">Small (20 stars)</option>
+                        <option value="Medium" selected>Medium (36 stars)</option>
+                        <option value="Large">Large (56 stars)</option>
+                        <option value="Huge">Huge (80 stars)</option>
+                    </select>
+                </label>
+                <label>Map Style:
+                    <select id="cfgStyle">
+                        <option value="Spiral" selected>Spiral</option>
+                        <option value="Ring">Ring</option>
+                        <option value="Cluster">Cluster</option>
+                        <option value="Random">Random</option>
+                    </select>
+                </label>
+            </div>
+            <div class="row">
+                <label>Your Skill:
+                    <select id="cfgHumanSkill">
+                        <option value="Novice">Novice (Rich Start)</option>
+                        <option value="Normal" selected>Normal</option>
+                        <option value="Expert">Expert (Lean Start)</option>
+                    </select>
+                </label>
+                <label>AI Skill:
+                    <select id="cfgAiSkill">
+                        <option value="Dumb">Dumb</option>
+                        <option value="Normal" selected>Normal</option>
+                        <option value="Smart">Smart</option>
+                    </select>
+                </label>
+            </div>
+            <div class="row">
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;" title="Anti-snowball cosmic catastrophe: if one empire grows overwhelmingly dominant, a frontier star may explode into a Nova!">
+                    <input type="checkbox" id="cfgNova"> Optional Solar Novas (Anti-Snowball)
+                </label>
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-left:8px;">
+                    <input type="checkbox" id="cfgAllAI"> Watch AI vs AI
+                </label>
+            </div>
+        </div>
+        <div class="modal-foot">
+            <button id="btnLaunchGalaxy" class="primary">Launch Galaxy!</button>
+        </div>
+    </div>
+</div>
 
-        const currentPlayerNameEl = document.getElementById('current-player-name');
-        const playerMoneyEl = document.getElementById('player-money');
-        const playerMetalEl = document.getElementById('player-metal');
-        const playerColoniesEl = document.getElementById('player-colonies');
-        const playerFleetsEl = document.getElementById('player-fleets');
-        const gameTurnEl = document.getElementById('game-turn');
+<!-- Victory / Defeat Hall of Fame Modal -->
+<div class="modal-backdrop" id="victoryModal" role="dialog" aria-modal="true" aria-label="Galactic Outcome">
+    <div class="modal-box" style="max-width:480px;text-align:center;">
+        <div class="modal-head"><h2 id="victoryTitle" style="width:100%;text-align:center;">GALACTIC VICTORY!</h2></div>
+        <div class="modal-body" id="victoryBody"></div>
+        <div class="modal-foot" style="justify-content:center;">
+            <button id="btnVictoryNew" class="primary">New Galaxy</button>
+            <button data-close-modal>Inspect Galaxy</button>
+        </div>
+    </div>
+</div>
 
-        const maxResearchBudgetEl = document.getElementById('max-research-budget');
-        const rangeTechSlider = document.getElementById('range-tech-slider');
-        const speedTechSlider = document.getElementById('speed-tech-slider');
-        const weaponsTechSlider = document.getElementById('weapons-tech-slider');
-        const shieldsTechSlider = document.getElementById('shields-tech-slider');
-        const rangeTechLevelEl = document.getElementById('range-tech-level');
-        const speedTechLevelEl = document.getElementById('speed-tech-level');
-        const weaponsTechLevelEl = document.getElementById('weapons-tech-level');
-        const shieldsTechLevelEl = document.getElementById('shields-tech-level');
-        const rangeTechProgressEl = document.getElementById('range-tech-progress');
-        const speedTechProgressEl = document.getElementById('speed-tech-progress');
-        const weaponsTechProgressEl = document.getElementById('weapons-tech-progress');
-        const shieldsTechProgressEl = document.getElementById('shields-tech-progress');
-        const rangeTechSpendingEl = document.getElementById('range-tech-spending');
-        const speedTechSpendingEl = document.getElementById('speed-tech-spending');
-        const weaponsTechSpendingEl = document.getElementById('weapons-tech-spending');
-        const shieldsTechSpendingEl = document.getElementById('shields-tech-spending');
+<script type="module">
+import {
+    SpacewardGame,
+    CANVAS_WIDTH,
+    CANVAS_HEIGHT,
+    RANGE_UNIT_PX,
+    TECH_TYPES,
+    CANNED_MESSAGES,
+    computeHabitability,
+    computeMaxPopulation,
+    calculateDesignCosts,
+    getTechLevelUpCost
+} from './spaceward-engine.js';
 
-        const planetInfoBox = document.getElementById('planet-info-box');
-        const planetNameEl = document.getElementById('planet-name');
-        const planetOwnerEl = document.getElementById('planet-owner');
-        const planetTempEl = document.getElementById('planet-temp');
-        const planetGravityEl = document.getElementById('planet-gravity');
-        const planetMetalEl = document.getElementById('planet-metal-val');
-        const planetMiningRateEl = document.getElementById('planet-mining-rate');
-        const planetPopEl = document.getElementById('planet-pop');
-        const planetIncomeEl = document.getElementById('planet-income');
-        const toggleMiningBtn = document.getElementById('toggle-mining-btn');
+const SAVE_KEY = 'spaceward_ho_save_v2';
 
-        const fleetInfoBox = document.getElementById('fleet-info-box');
-        const fleetIdEl = document.getElementById('fleet-id');
-        const fleetOwnerEl = document.getElementById('fleet-owner');
-        const fleetTypeEl = document.getElementById('fleet-type');
-        const fleetCountEl = document.getElementById('fleet-count');
-        const fleetLocationEl = document.getElementById('fleet-location');
-        const fleetRangeEl = document.getElementById('fleet-range');
-        const fleetSpeedEl = document.getElementById('fleet-speed');
-        const fleetWeaponsEl = document.getElementById('fleet-weapons');
-        const fleetShieldsEl = document.getElementById('fleet-shields');
-        const fleetRangeTechEl = document.getElementById('fleet-range-tech');
-        const fleetSpeedTechEl = document.getElementById('fleet-speed-tech');
-        const fleetWeaponsTechEl = document.getElementById('fleet-weapons-tech');
-        const fleetShieldsTechEl = document.getElementById('fleet-shields-tech');
-
-        const buildScoutBtn = document.getElementById('build-scout-btn');
-        const buildFighterBtn = document.getElementById('build-fighter-btn');
-        const buildColonyBtn = document.getElementById('build-colony-btn');
-        const nextTurnBtn = document.getElementById('next-turn-btn');
-        const newGameBtn = document.getElementById('new-game-btn');
-        const gameLogContentEl = document.getElementById('game-log-content');
-
-        const game = new SpacewardGame({ width: CANVAS_WIDTH, height: CANVAS_HEIGHT });
-        window.__spacewardGame = game;
-
-        // Subtle deterministic background starfield
-        const stars = Array.from({ length: 240 }, (_, i) => ({
-            x: ((i * 7919 + 137) % CANVAS_WIDTH),
-            y: ((i * 6271 + 431) % CANVAS_HEIGHT),
-            r: (i % 5 === 0) ? 1.5 : 0.9,
-            a: 0.25 + ((i * 37) % 50) / 100
-        }));
-
-        let draggingFleet = null;
-        let isMouseDown = false;
-        let isMinimapDragging = false;
-        const mouseDragPath = { startX: 0, startY: 0, endX: 0, endY: 0, isValidTarget: false };
-
-        function getCanvasCoords(event) {
-            const rect = canvas.getBoundingClientRect();
-            return {
-                x: event.clientX - rect.left,
-                y: event.clientY - rect.top
-            };
+// --- Procedural Web Audio SFX (fully guarded for headless environments) ---
+class SpacewardAudio {
+    constructor() { this.ctx = null; this.muted = false; }
+    _ensure() {
+        if (this.muted) return null;
+        try {
+            if (!this.ctx) {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (AC) this.ctx = new AC();
+            }
+            if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+            return this.ctx;
+        } catch (_) { return null; }
+    }
+    _tone(f1, dur, type = 'triangle', vol = 0.07, delay = 0, f2 = null) {
+        const ctx = this._ensure();
+        if (!ctx) return;
+        try {
+            const now = ctx.currentTime + delay;
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(f1, now);
+            if (f2) osc.frequency.exponentialRampToValueAtTime(Math.max(40, f2), now + dur);
+            g.gain.setValueAtTime(vol, now);
+            g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+            osc.connect(g); g.connect(ctx.destination);
+            osc.start(now); osc.stop(now + dur + 0.02);
+        } catch (_) {}
+    }
+    play(type) {
+        if (this.muted) return;
+        switch (type) {
+            case 'launch':    this._tone(320, 0.16, 'triangle', 0.07, 0, 740); break; // "Hyahh!"
+            case 'cancel':    this._tone(420, 0.14, 'triangle', 0.06, 0, 190); break; // "Whoa!"
+            case 'build':     this._tone(220, 0.07, 'square', 0.05); this._tone(330, 0.09, 'square', 0.05, 0.06); break;
+            case 'colonize':  [392, 523, 659, 784].forEach((f, i) => this._tone(f, 0.14, 'triangle', 0.07, i * 0.08)); break;
+            case 'tech':      [523, 659, 880].forEach((f, i) => this._tone(f, 0.14, 'sine', 0.07, i * 0.07)); break;
+            case 'laser':     this._tone(880, 0.12, 'sawtooth', 0.06, 0, 210); break;
+            case 'explosion': this._tone(130, 0.28, 'sawtooth', 0.09, 0, 42); break;
+            case 'victory':   [392, 523, 659, 784, 1046].forEach((f, i) => this._tone(f, 0.22, 'triangle', 0.09, i * 0.1)); break;
         }
+    }
+}
 
-        function drawPlanet(planet) {
-            ctx.beginPath();
-            ctx.arc(planet.x, planet.y, planet.radius, 0, Math.PI * 2);
-            ctx.fillStyle = planet.owner ? planet.owner.color : '#666';
-            if (game.selectedPlanet === planet) {
-                ctx.strokeStyle = '#FFF';
-                ctx.lineWidth = 3;
-                ctx.shadowColor = '#FFF';
-                ctx.shadowBlur = 10;
-            } else {
-                ctx.strokeStyle = planet.owner ? planet.owner.color : '#555';
-                ctx.lineWidth = 1;
-                ctx.shadowColor = 'transparent';
-                ctx.shadowBlur = 0;
-            }
-            ctx.fill();
-            ctx.stroke();
-            ctx.shadowColor = 'transparent';
-            ctx.shadowBlur = 0;
+const sfx = new SpacewardAudio();
+const game = new SpacewardGame({ seed: 1337, galaxySize: 'Medium', mapStyle: 'Spiral', aiCount: 3 });
 
-            ctx.fillStyle = '#fff';
-            ctx.textAlign = 'center';
-            ctx.font = '10px Segoe UI';
-            ctx.fillText(planet.name, planet.x, planet.y + planet.radius + 12);
+const viewport = document.getElementById('viewport');
+const canvas = document.getElementById('mapCanvas');
+const ctx = canvas.getContext('2d');
+const mmCanvas = document.getElementById('minimapCanvas');
+const mmCtx = mmCanvas.getContext('2d');
+const hoverHud = document.getElementById('hoverHud');
+const autoBanner = document.getElementById('autoBanner');
+const zoomLabel = document.getElementById('zoomLabel');
 
-            if (planet.owner && !planet.isMiningActive) {
-                ctx.fillStyle = 'rgba(255, 100, 100, 0.8)';
-                ctx.beginPath();
-                ctx.arc(planet.x, planet.y, planet.radius * 0.5, 0, Math.PI * 2);
-                ctx.fill();
-            }
+// Deterministic deep-space starfield
+const bgStars = Array.from({ length: 320 }, (_, i) => ({
+    x: (i * 7919 + 137) % CANVAS_WIDTH,
+    y: (i * 6271 + 431) % CANVAS_HEIGHT,
+    r: i % 6 === 0 ? 1.6 : 0.9,
+    a: 0.22 + ((i * 43) % 55) / 100
+}));
+
+const ui = {
+    zoom: 0.85,
+    camX: 0,
+    camY: 0,
+    selectedStarId: null,
+    selectedFleetId: null,
+    hoveredStarId: null,
+    showPaths: true,
+    budgetLogScale: false,
+    starSortKey: 'income',
+    starSortAsc: false,
+    graphMetric: 'income',
+    autoPlay: false,
+    autoTimer: null,
+    // Mouse interaction
+    mouseDown: false,
+    isPanning: false,
+    panMoved: false,
+    dragFleetId: null,
+    dragStartScreenX: 0,
+    dragStartScreenY: 0,
+    dragCamX: 0,
+    dragCamY: 0,
+    dragCurWorldX: 0,
+    dragCurWorldY: 0,
+    battleAnimRaf: null
+};
+
+// --- Camera Helpers ---
+function getViewSize() {
+    const r = viewport.getBoundingClientRect();
+    return { w: Math.max(1, r.width), h: Math.max(1, r.height) };
+}
+function resizeCanvas() {
+    const { w, h } = getViewSize();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.floor(w * dpr));
+    canvas.height = Math.max(1, Math.floor(h * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    clampCamera();
+    render();
+}
+function clampCamera() {
+    const { w, h } = getViewSize();
+    const mw = CANVAS_WIDTH * ui.zoom, mh = CANVAS_HEIGHT * ui.zoom;
+    if (mw <= w) ui.camX = -(w - mw) / 2 / ui.zoom;
+    else ui.camX = Math.max(-80, Math.min(CANVAS_WIDTH - w / ui.zoom + 80, ui.camX));
+    if (mh <= h) ui.camY = -(h - mh) / 2 / ui.zoom;
+    else ui.camY = Math.max(-80, Math.min(CANVAS_HEIGHT - h / ui.zoom + 80, ui.camY));
+}
+function screenToWorld(sx, sy) {
+    return { x: ui.camX + sx / ui.zoom, y: ui.camY + sy / ui.zoom };
+}
+function centerOnWorld(wx, wy, newZoom = null) {
+    if (newZoom !== null) ui.zoom = Math.max(0.35, Math.min(2.2, newZoom));
+    const { w, h } = getViewSize();
+    ui.camX = wx - w / (2 * ui.zoom);
+    ui.camY = wy - h / (2 * ui.zoom);
+    clampCamera();
+    zoomLabel.textContent = `${Math.round(ui.zoom * 100)}%`;
+    render();
+}
+function fitGalaxy() {
+    const { w, h } = getViewSize();
+    const z = Math.min((w - 80) / CANVAS_WIDTH, (h - 40) / CANVAS_HEIGHT);
+    centerOnWorld(CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2, Math.max(0.35, Math.min(1.2, z)));
+}
+function centerOnHome() {
+    const p = game.getHumanPlayer();
+    const home = p && game.getStar(p.homeStarId);
+    if (home) centerOnWorld(home.x, home.y, 0.95);
+    else fitGalaxy();
+}
+function zoomAt(factor, sx, sy) {
+    const before = screenToWorld(sx, sy);
+    ui.zoom = Math.max(0.35, Math.min(2.2, ui.zoom * factor));
+    ui.camX = before.x - sx / ui.zoom;
+    ui.camY = before.y - sy / ui.zoom;
+    clampCamera();
+    zoomLabel.textContent = `${Math.round(ui.zoom * 100)}%`;
+    render();
+}
+
+// --- Procedural Planet, Cowboy/Antagonist Hats, Orbital Satellites & Fleet Renderer ---
+function drawHat(c, x, y, r, hatStyle, color, isAllied) {
+    c.save();
+    c.translate(x, y - r - 2);
+    if (isAllied) {
+        // Glowing Halo above allied hat!
+        c.strokeStyle = '#ffe566';
+        c.lineWidth = 2;
+        c.beginPath();
+        c.ellipse(0, -14, 10, 3.2, 0, 0, Math.PI * 2);
+        c.stroke();
+    }
+    if (hatStyle === 'white_cowboy') {
+        c.fillStyle = '#eef6ff';
+        c.strokeStyle = '#7bb8ff';
+        c.lineWidth = 1.4;
+        // Brim
+        c.beginPath(); c.ellipse(0, 1, 14, 3.8, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+        // Crown
+        c.beginPath(); c.moveTo(-7, 0); c.lineTo(-5, -9); c.quadraticCurveTo(0, -6, 5, -9); c.lineTo(7, 0); c.closePath();
+        c.fill(); c.stroke();
+        // Hatband
+        c.fillStyle = '#3b82f6'; c.fillRect(-6.5, -2.5, 13, 2);
+    } else if (hatStyle === 'bandit_mask') {
+        c.fillStyle = '#4e342e'; c.strokeStyle = color; c.lineWidth = 1.3;
+        c.beginPath(); c.ellipse(0, 1, 13, 3.5, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+        c.beginPath(); c.roundRect(-6, -8, 12, 8, 2); c.fill(); c.stroke();
+        // Bandit eye mask over upper planet face
+        c.fillStyle = '#111'; c.fillRect(-9, 6, 18, 5);
+        c.fillStyle = '#fff'; c.fillRect(-6, 7.5, 4, 2); c.fillRect(2, 7.5, 4, 2);
+    } else if (hatStyle === 'dark_shades') {
+        c.fillStyle = color; c.beginPath(); c.ellipse(0, 1, 12, 3, 0, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#111'; c.strokeStyle = '#8ef5a8'; c.lineWidth = 1;
+        c.fillRect(-10, 6, 8, 5); c.strokeRect(-10, 6, 8, 5);
+        c.fillRect(2, 6, 8, 5); c.strokeRect(2, 6, 8, 5);
+        c.fillRect(-2, 7, 4, 2);
+    } else if (hatStyle === 'mohawk') {
+        c.fillStyle = color;
+        c.beginPath();
+        c.moveTo(-4, 2); c.lineTo(-6, -9); c.lineTo(-2, -6); c.lineTo(0, -12); c.lineTo(2, -6); c.lineTo(6, -9); c.lineTo(4, 2);
+        c.closePath(); c.fill();
+    } else if (hatStyle === 'sombrero') {
+        c.fillStyle = '#f5c542'; c.strokeStyle = color; c.lineWidth = 1.5;
+        c.beginPath(); c.ellipse(0, 1, 16, 4.5, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+        c.beginPath(); c.moveTo(-6, 0); c.lineTo(0, -10); c.lineTo(6, 0); c.closePath(); c.fill(); c.stroke();
+    } else if (hatStyle === 'top_hat') {
+        c.fillStyle = '#1b263b'; c.strokeStyle = color; c.lineWidth = 1.3;
+        c.fillRect(-10, -1, 20, 3); c.fillRect(-6, -11, 12, 10); c.strokeRect(-6, -11, 12, 10);
+        c.fillStyle = color; c.fillRect(-6, -4, 12, 2);
+    } else if (hatStyle === 'viking') {
+        c.fillStyle = '#9aa5b1'; c.strokeStyle = color; c.lineWidth = 1.2;
+        c.beginPath(); c.arc(0, 2, 8, Math.PI, 0); c.fill(); c.stroke();
+        c.strokeStyle = '#f5f0dc'; c.lineWidth = 2.2;
+        c.beginPath(); c.moveTo(-7, -1); c.quadraticCurveTo(-13, -4, -11, -10); c.stroke();
+        c.beginPath(); c.moveTo(7, -1); c.quadraticCurveTo(13, -4, 11, -10); c.stroke();
+    } else {
+        // Crown
+        c.fillStyle = '#ffd166'; c.strokeStyle = color; c.lineWidth = 1.2;
+        c.beginPath(); c.moveTo(-8, 1); c.lineTo(-8, -7); c.lineTo(-4, -3); c.lineTo(0, -9); c.lineTo(4, -3); c.lineTo(8, -7); c.lineTo(8, 1); c.closePath();
+        c.fill(); c.stroke();
+    }
+    c.restore();
+}
+
+function drawStarSprite(star, human) {
+    const r = 15;
+    const intel = (ui.autoPlay || game.gameOver || !human) ? {
+        ownerId: star.ownerId, temperature: star.temperature, gravity: star.gravity, metal: star.metal, population: star.population, battleScar: star.battleScar
+    } : human.explored[star.id];
+
+    const isSelected = ui.selectedStarId === star.id;
+    const inboundUnexplored = !intel && human && game.fleets.some(f => f.ownerId === human.id && f.destinationStarId === star.id);
+
+    // 1. Battle Scar red/orange nebula smudge behind star
+    if ((intel && intel.battleScar) || star.battleScar) {
+        const grad = ctx.createRadialGradient(star.x, star.y, r * 0.4, star.x, star.y, r * 2.2);
+        grad.addColorStop(0, star.novaScar ? 'rgba(255, 220, 80, 0.55)' : 'rgba(255, 70, 30, 0.48)');
+        grad.addColorStop(1, 'rgba(255, 40, 10, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(star.x, star.y, r * 2.2, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // 2. Selected Star Bright Green Corona
+    if (isSelected) {
+        ctx.save();
+        ctx.strokeStyle = '#5cff9d';
+        ctx.lineWidth = 2.8;
+        ctx.shadowColor = '#5cff9d';
+        ctx.shadowBlur = 12;
+        ctx.beginPath(); ctx.arc(star.x, star.y, r + 6, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+    }
+
+    // 3. Planet Orb (Unexplored vs Procedural Surface)
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(star.x, star.y, r, 0, Math.PI * 2);
+    if (!intel) {
+        const g = ctx.createRadialGradient(star.x - 4, star.y - 4, 2, star.x, star.y, r);
+        g.addColorStop(0, '#3e4a66');
+        g.addColorStop(1, '#141a2b');
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.strokeStyle = inboundUnexplored ? '#ffd166' : '#4a5a7a';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.fillStyle = inboundUnexplored ? '#ffd166' : '#9bb3db';
+        ctx.font = 'bold 14px Georgia, serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(inboundUnexplored ? '!' : '?', star.x, star.y + 1);
+    } else {
+        const hab = computeHabitability(intel.temperature, intel.gravity);
+        let c1, c2, band;
+        if (hab >= 0.45) { c1 = '#4fd1ff'; c2 = '#1b5e91'; band = '#4ade80'; }
+        else if (hab > 0) {
+            if (intel.temperature < 32) { c1 = '#cdeeff'; c2 = '#5e88b0'; band = '#ffffff'; }
+            else { c1 = '#f4b961'; c2 = '#99582a'; band = '#d98c3a'; }
+        } else if (intel.metal > 0) {
+            c1 = '#d9534f'; c2 = '#521b1b'; band = '#ff8c42';
+        } else {
+            c1 = '#6f7582'; c2 = '#2a2d36'; band = '#4b4f59';
         }
+        const grad = ctx.createRadialGradient(star.x - 5, star.y - 5, 2, star.x, star.y, r);
+        grad.addColorStop(0, c1);
+        grad.addColorStop(1, c2);
+        ctx.fillStyle = grad;
+        ctx.fill();
 
-        function drawFleet(fleet) {
-            const size = (fleet.type === 'ColonyShip') ? 10 : (fleet.type === 'Fighter' ? 9 : 8);
-            let angle = 0;
-            if (fleet.destinationPlanet && fleet.originPlanet) {
-                angle = Math.atan2(fleet.destinationPlanet.y - fleet.originPlanet.y, fleet.destinationPlanet.x - fleet.originPlanet.x);
-            } else if (fleet.planetLocation) {
-                angle = Math.atan2(fleet.y - fleet.planetLocation.y, fleet.x - fleet.planetLocation.x) + Math.PI / 2;
-            }
+        // Procedural surface continents / bands clipped inside sphere
+        ctx.clip();
+        ctx.fillStyle = band;
+        ctx.globalAlpha = 0.42;
+        const s = star.seed;
+        ctx.beginPath(); ctx.ellipse(star.x - 4 + (s % 7), star.y - 3 + ((s >> 3) % 6), 8, 4.5, (s % 5) * 0.4, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(star.x + 5 - ((s >> 5) % 6), star.y + 5 - ((s >> 7) % 5), 6, 3.5, 0.6, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(star.x, star.y, r, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
 
+    // 4. Orbital Satellite Ring (if visible & Satellites stationed)
+    const satsHere = game.getStationedFleets(star.id).filter(f => {
+        const d = game.getDesign(f.designId);
+        if (!d || d.hullClass !== 'Satellite') return false;
+        return !human || f.ownerId === human.id || game.areAllied(human.id, f.ownerId) || ui.autoPlay || game.gameOver || Boolean(intel && star.ownerId === f.ownerId);
+    });
+    if (satsHere.length > 0) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(220, 240, 255, 0.85)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(star.x, star.y, r + 9, r * 0.45, -0.35, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.arc(star.x + (r + 8) * Math.cos(-0.35), star.y + (r + 8) * Math.sin(-0.35), 2.5, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+    }
+
+    // 5. Faction Hat + Allied Halo
+    if (intel && intel.ownerId) {
+        const owner = game.getPlayer(intel.ownerId);
+        if (owner) {
+            const isAllied = human && owner.id !== human.id && game.areAllied(human.id, owner.id);
+            drawHat(ctx, star.x, star.y, r, owner.hat, owner.color, isAllied);
+        }
+    }
+
+    // 6. Stationed Fleet Diamonds (Upper-Right = Human, Upper-Left = Allies/Visible Rivals)
+    if (human) {
+        const myMobile = game.getStationedFleets(star.id, human.id).filter(f => game.getDesign(f.designId)?.hullClass !== 'Satellite');
+        if (myMobile.length > 0) {
+            const totalShips = myMobile.reduce((a, f) => a + f.count, 0);
+            const fx = star.x + r + 4, fy = star.y - r + 1;
             ctx.save();
-            ctx.translate(fleet.x, fleet.y);
-            ctx.rotate(angle);
-            ctx.beginPath();
-            ctx.fillStyle = fleet.owner.color;
-            ctx.strokeStyle = (game.selectedFleet === fleet) ? '#FFD700' : '#FFF';
-            ctx.lineWidth = (game.selectedFleet === fleet) ? 2.5 : 1;
-            if (game.selectedFleet === fleet) {
-                ctx.shadowColor = '#FFD700';
-                ctx.shadowBlur = 6;
-            } else {
-                ctx.shadowColor = 'transparent';
-                ctx.shadowBlur = 0;
-            }
+            ctx.fillStyle = '#4fc3f7';
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath(); ctx.moveTo(fx, fy - 6); ctx.lineTo(fx + 6, fy); ctx.lineTo(fx, fy + 6); ctx.lineTo(fx - 6, fy); ctx.closePath();
+            ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#fff'; ctx.font = 'bold 9.5px Consolas, monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+            ctx.fillText(`${totalShips}`, fx + 7, fy);
+            ctx.restore();
+        }
+        const otherMobile = game.getStationedFleets(star.id).filter(f =>
+            f.ownerId !== human.id && game.getDesign(f.designId)?.hullClass !== 'Satellite' &&
+            (game.areAllied(human.id, f.ownerId) || ui.autoPlay || game.gameOver || myMobile.length > 0 || star.ownerId === human.id)
+        );
+        if (otherMobile.length > 0) {
+            const totalO = otherMobile.reduce((a, f) => a + f.count, 0);
+            const fx = star.x - r - 4, fy = star.y - r + 1;
+            const oPlayer = game.getPlayer(otherMobile[0].ownerId);
+            ctx.save();
+            ctx.fillStyle = oPlayer?.color || '#ff6b7a';
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(fx, fy - 5); ctx.lineTo(fx + 5, fy); ctx.lineTo(fx, fy + 5); ctx.lineTo(fx - 5, fy); ctx.closePath();
+            ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#ffd166'; ctx.font = 'bold 9px Consolas, monospace'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+            ctx.fillText(`${totalO}`, fx - 6, fy);
+            ctx.restore();
+        }
+    }
 
-            if (fleet.owner.faction === 'Federation') {
-                ctx.ellipse(0, 0, size * 0.8, size * 0.5, 0, 0, Math.PI * 2);
-                ctx.fill(); ctx.stroke();
-                ctx.beginPath(); ctx.rect(-size * 0.7, -size * 0.15, size * 0.6, size * 0.3);
-                ctx.fill(); ctx.stroke();
-                ctx.beginPath(); ctx.rect(-size * 0.6, -size * 0.45, size, size * 0.2);
-                ctx.fill(); ctx.stroke();
-                ctx.beginPath(); ctx.rect(-size * 0.6, size * 0.25, size, size * 0.2);
-            } else if (fleet.owner.faction === 'Klingon') {
-                ctx.beginPath(); ctx.ellipse(size * 0.6, 0, size * 0.4, size * 0.3, 0, 0, Math.PI * 2);
-                ctx.fill(); ctx.stroke();
-                ctx.beginPath(); ctx.rect(-size * 0.3, -size * 0.1, size * 0.5, size * 0.2);
-                ctx.fill(); ctx.stroke();
-                ctx.beginPath(); ctx.moveTo(-size * 0.3, 0); ctx.lineTo(-size, -size * 0.6); ctx.lineTo(-size * 0.8, -size * 0.5); ctx.closePath();
-                ctx.fill(); ctx.stroke();
-                ctx.beginPath(); ctx.moveTo(-size * 0.3, 0); ctx.lineTo(-size, size * 0.6); ctx.lineTo(-size * 0.8, size * 0.5); ctx.closePath();
-            } else if (fleet.owner.faction === 'Romulan') {
-                ctx.beginPath(); ctx.moveTo(size, 0); ctx.lineTo(-size * 0.6, -size * 0.8); ctx.lineTo(-size * 0.3, 0); ctx.lineTo(-size * 0.6, size * 0.8); ctx.closePath();
-            } else if (fleet.owner.faction === 'Gorn') {
-                for (let i = 0; i < 4; i++) {
-                    ctx.save(); ctx.rotate(i * Math.PI / 2);
-                    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(size, size * 0.2); ctx.lineTo(size, -size * 0.2); ctx.closePath();
-                    ctx.fill(); ctx.stroke();
-                    ctx.restore();
-                }
-            } else {
-                if (fleet.type === 'ColonyShip') {
-                    ctx.rect(-size / 2, -size / 2, size, size);
-                } else {
-                    ctx.moveTo(size / 2, 0); ctx.lineTo(-size / 2, -size / 3); ctx.lineTo(-size / 2, size / 3); ctx.closePath();
-                }
+    // 7. Star Name Label
+    ctx.save();
+    ctx.font = isSelected ? 'bold 11.5px "Segoe UI", sans-serif' : '11px "Segoe UI", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    const ownerColor = (intel && intel.ownerId) ? (game.getPlayer(intel.ownerId)?.color || '#fff') : '#b8c7e0';
+    ctx.fillStyle = 'rgba(0, 4, 16, 0.72)';
+    const tw = ctx.measureText(star.name).width;
+    ctx.fillRect(star.x - tw / 2 - 3, star.y + r + 3, tw + 6, 13);
+    ctx.fillStyle = isSelected ? '#5cff9d' : ownerColor;
+    ctx.fillText(star.name, star.x, star.y + r + 4);
+    ctx.restore();
+}
+
+function drawArrowLine(x1, y1, x2, y2, color, doubleHead = false, dashed = false) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 2.2;
+    if (dashed) ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    ctx.setLineDash([]);
+    const drawHead = (ax, ay, ang) => {
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(ax - 9 * Math.cos(ang - 0.4), ay - 9 * Math.sin(ang - 0.4));
+        ctx.lineTo(ax - 9 * Math.cos(ang + 0.4), ay - 9 * Math.sin(ang + 0.4));
+        ctx.closePath(); ctx.fill();
+    };
+    const ang = Math.atan2(y2 - y1, x2 - x1);
+    if (!dashed) {
+        drawHead(x2 - Math.cos(ang) * 16, y2 - Math.sin(ang) * 16, ang);
+        if (doubleHead) drawHead(x1 + Math.cos(ang) * 16, y1 + Math.sin(ang) * 16, ang + Math.PI);
+    }
+    ctx.restore();
+}
+
+function render() {
+    const { w, h } = getViewSize();
+    ctx.fillStyle = '#00030a';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.save();
+    ctx.scale(ui.zoom, ui.zoom);
+    ctx.translate(-ui.camX, -ui.camY);
+
+    // 1. Background starfield
+    for (const s of bgStars) {
+        ctx.fillStyle = `rgba(195, 220, 255, ${s.a})`;
+        ctx.fillRect(s.x, s.y, s.r, s.r);
+    }
+
+    const human = game.getHumanPlayer();
+
+    // 2. Active / Queued Fleet Flight Paths
+    if (ui.showPaths) {
+        for (const f of game.fleets) {
+            if (f.count <= 0 || !f.destinationStarId) continue;
+            if (!ui.autoPlay && !game.gameOver && human && f.ownerId !== human.id && !game.areAllied(human.id, f.ownerId)) continue;
+            const dest = game.getStar(f.destinationStarId);
+            if (!dest) continue;
+            const sx = f.currentStarId ? game.getStar(f.currentStarId).x : f.x;
+            const sy = f.currentStarId ? game.getStar(f.currentStarId).y : f.y;
+            const p = game.getPlayer(f.ownerId);
+            ctx.save();
+            ctx.strokeStyle = f.currentStarId ? (p?.color || '#5cff9d') : 'rgba(92, 225, 255, 0.72)';
+            ctx.lineWidth = f.currentStarId ? 1.8 : 1.4;
+            ctx.setLineDash(f.currentStarId ? [5, 3] : [3, 4]);
+            ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(dest.x, dest.y); ctx.stroke();
+            ctx.setLineDash([]);
+            // In-transit ship dot
+            if (!f.currentStarId) {
+                ctx.fillStyle = p?.color || '#4fc3f7';
+                ctx.beginPath(); ctx.arc(f.x, f.y, 4, 0, Math.PI * 2); ctx.fill();
             }
-            ctx.fill();
-            ctx.stroke();
-            ctx.shadowColor = 'transparent';
-            ctx.shadowBlur = 0;
+            ctx.restore();
+        }
+    }
+
+    // 3. Drag-to-Move Range Ring & Single / Double-Headed Vector Arrow
+    if (ui.dragFleetId) {
+        const f = game.getFleet(ui.dragFleetId);
+        const orig = f && game.getStar(f.currentStarId);
+        if (f && orig) {
+            const rangePx = f.fuel * RANGE_UNIT_PX;
+            ctx.save();
+            ctx.strokeStyle = 'rgba(255, 209, 102, 0.45)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.arc(orig.x, orig.y, rangePx, 0, Math.PI * 2); ctx.stroke();
+            ctx.strokeStyle = 'rgba(92, 255, 157, 0.28)';
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath(); ctx.arc(orig.x, orig.y, rangePx / 2, 0, Math.PI * 2); ctx.stroke();
+            ctx.setLineDash([]);
             ctx.restore();
 
-            if (fleet.destinationPlanet && fleet.owner === game.getCurrentHumanPlayer()) {
-                ctx.beginPath();
-                ctx.moveTo(fleet.x, fleet.y);
-                ctx.lineTo(fleet.destinationPlanet.x, fleet.destinationPlanet.y);
-                ctx.strokeStyle = 'rgba(255, 255, 0, 0.45)';
-                ctx.lineWidth = 1;
-                ctx.setLineDash([4, 2]);
-                ctx.stroke();
-                ctx.setLineDash([]);
-            }
-        }
-
-        function drawMinimap() {
-            const scaleX = MINIMAP_WIDTH / CANVAS_WIDTH;
-            const scaleY = MINIMAP_HEIGHT / CANVAS_HEIGHT;
-
-            mmCtx.clearRect(0, 0, MINIMAP_WIDTH, MINIMAP_HEIGHT);
-            mmCtx.fillStyle = 'rgba(0, 0, 10, 0.85)';
-            mmCtx.fillRect(0, 0, MINIMAP_WIDTH, MINIMAP_HEIGHT);
-            mmCtx.strokeStyle = '#444';
-            mmCtx.lineWidth = 1;
-            mmCtx.strokeRect(0.5, 0.5, MINIMAP_WIDTH - 1, MINIMAP_HEIGHT - 1);
-
-            for (const planet of game.planets) {
-                const mmX = planet.x * scaleX;
-                const mmY = planet.y * scaleY;
-                const mmRadius = Math.max(1.8, planet.radius * Math.min(scaleX, scaleY) * 0.35);
-                mmCtx.beginPath();
-                mmCtx.arc(mmX, mmY, mmRadius, 0, Math.PI * 2);
-                mmCtx.fillStyle = planet.owner ? planet.owner.color.replace('0.8', '1') : '#777';
-                mmCtx.fill();
-            }
-
-            const viewX = mapPanel.scrollLeft * scaleX;
-            const viewY = mapPanel.scrollTop * scaleY;
-            const viewWidth = mapPanel.clientWidth * scaleX;
-            const viewHeight = mapPanel.clientHeight * scaleY;
-            mmCtx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
-            mmCtx.lineWidth = 1.5;
-            mmCtx.strokeRect(viewX, viewY, viewWidth, viewHeight);
-        }
-
-        function render() {
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-            for (const s of stars) {
-                ctx.fillStyle = `rgba(210, 225, 255, ${s.a})`;
-                ctx.fillRect(s.x, s.y, s.r, s.r);
-            }
-
-            for (const p of game.planets) drawPlanet(p);
-            for (const player of game.players) {
-                for (const f of player.fleets) drawFleet(f);
-            }
-
-            if (draggingFleet && isMouseDown) {
-                ctx.beginPath();
-                ctx.moveTo(mouseDragPath.startX, mouseDragPath.startY);
-                ctx.lineTo(mouseDragPath.endX, mouseDragPath.endY);
-                ctx.strokeStyle = mouseDragPath.isValidTarget ? 'rgba(0, 255, 0, 0.75)' : 'rgba(255, 0, 0, 0.75)';
-                ctx.lineWidth = 2;
-                ctx.setLineDash([5, 5]);
-                ctx.stroke();
-                ctx.setLineDash([]);
-
-                ctx.beginPath();
-                ctx.arc(mouseDragPath.startX, mouseDragPath.startY, draggingFleet.range, 0, Math.PI * 2);
-                ctx.strokeStyle = 'rgba(255, 255, 0, 0.35)';
-                ctx.lineWidth = 1;
-                ctx.stroke();
-            }
-
-            drawMinimap();
-        }
-
-        function updateUI() {
-            const humanPlayer = game.getCurrentHumanPlayer();
-            if (!humanPlayer) return;
-
-            currentPlayerNameEl.textContent = humanPlayer.name;
-            playerMoneyEl.textContent = humanPlayer.money;
-            playerMetalEl.textContent = humanPlayer.metal;
-            playerColoniesEl.textContent = humanPlayer.planets.length;
-            playerFleetsEl.textContent = humanPlayer.fleets.length;
-            gameTurnEl.textContent = game.turn;
-
-            maxResearchBudgetEl.textContent = humanPlayer.getMaxResearchBudget();
-            rangeTechLevelEl.textContent = humanPlayer.technologies.range;
-            speedTechLevelEl.textContent = humanPlayer.technologies.speed;
-            weaponsTechLevelEl.textContent = humanPlayer.technologies.weapons;
-            shieldsTechLevelEl.textContent = humanPlayer.technologies.shields;
-
-            rangeTechProgressEl.textContent = `${Math.min(100, (humanPlayer.techProgress.range / humanPlayer.getTechLevelUpCost('range')) * 100).toFixed(0)}%`;
-            speedTechProgressEl.textContent = `${Math.min(100, (humanPlayer.techProgress.speed / humanPlayer.getTechLevelUpCost('speed')) * 100).toFixed(0)}%`;
-            weaponsTechProgressEl.textContent = `${Math.min(100, (humanPlayer.techProgress.weapons / humanPlayer.getTechLevelUpCost('weapons')) * 100).toFixed(0)}%`;
-            shieldsTechProgressEl.textContent = `${Math.min(100, (humanPlayer.techProgress.shields / humanPlayer.getTechLevelUpCost('shields')) * 100).toFixed(0)}%`;
-
-            rangeTechSpendingEl.textContent = humanPlayer.techSpending.range;
-            speedTechSpendingEl.textContent = humanPlayer.techSpending.speed;
-            weaponsTechSpendingEl.textContent = humanPlayer.techSpending.weapons;
-            shieldsTechSpendingEl.textContent = humanPlayer.techSpending.shields;
-
-            if (game.selectedPlanet) {
-                const p = game.selectedPlanet;
-                const ownsPlanet = p.owner === humanPlayer;
-                planetInfoBox.classList.remove('hidden');
-                planetNameEl.textContent = p.name;
-                planetOwnerEl.textContent = p.owner ? p.owner.name : 'Uninhabited';
-                planetTempEl.textContent = p.temperature.toFixed(1);
-                planetGravityEl.textContent = p.gravity.toFixed(2);
-                planetMetalEl.textContent = p.metalRemaining;
-                planetMiningRateEl.textContent = p.miningRatePerTurn;
-                planetPopEl.textContent = p.population;
-                planetIncomeEl.textContent = p.calculateIncome();
-                toggleMiningBtn.textContent = `Mining: ${p.isMiningActive ? 'ON' : 'OFF'}`;
-                toggleMiningBtn.disabled = !ownsPlanet;
-                buildScoutBtn.disabled = !ownsPlanet;
-                buildFighterBtn.disabled = !ownsPlanet;
-                buildColonyBtn.disabled = !ownsPlanet;
+            const targetStar = game.findStarAt(ui.dragCurWorldX, ui.dragCurWorldY, 26);
+            if (targetStar && targetStar.id !== orig.id) {
+                const ev = game.evaluateMoveOrder(f.id, targetStar.id);
+                if (ev.valid) {
+                    drawArrowLine(orig.x, orig.y, targetStar.x, targetStar.y, ev.roundTrip ? '#5cff9d' : '#ffd166', ev.roundTrip, false);
+                } else {
+                    drawArrowLine(orig.x, orig.y, targetStar.x, targetStar.y, '#ff6b7a', false, true);
+                }
             } else {
-                planetInfoBox.classList.add('hidden');
-            }
-
-            if (game.selectedFleet) {
-                const f = game.selectedFleet;
-                fleetInfoBox.classList.remove('hidden');
-                fleetIdEl.textContent = f.id;
-                fleetOwnerEl.textContent = f.owner.name;
-                fleetTypeEl.textContent = f.type;
-                fleetCountEl.textContent = f.count;
-                fleetLocationEl.textContent = f.planetLocation
-                    ? f.planetLocation.name
-                    : `In Transit -> ${f.destinationPlanet?.name ?? '?'} (${f.turnsRemaining}t)`;
-                fleetRangeEl.textContent = f.range.toFixed(0);
-                fleetSpeedEl.textContent = f.speed.toFixed(0);
-                fleetWeaponsEl.textContent = f.weaponPower.toFixed(0);
-                fleetShieldsEl.textContent = f.shieldPower.toFixed(0);
-                fleetRangeTechEl.textContent = f.owner.technologies.range;
-                fleetSpeedTechEl.textContent = f.owner.technologies.speed;
-                fleetWeaponsTechEl.textContent = f.owner.technologies.weapons;
-                fleetShieldsTechEl.textContent = f.owner.technologies.shields;
-            } else {
-                fleetInfoBox.classList.add('hidden');
-            }
-
-            gameLogContentEl.replaceChildren();
-            const recentLogs = game.logs.slice(-20).reverse();
-            for (const entry of recentLogs) {
-                const pEl = document.createElement('p');
-                pEl.textContent = entry;
-                gameLogContentEl.appendChild(pEl);
+                const dist = Math.hypot(ui.dragCurWorldX - orig.x, ui.dragCurWorldY - orig.y);
+                drawArrowLine(orig.x, orig.y, ui.dragCurWorldX, ui.dragCurWorldY, dist <= rangePx ? '#5cff9d' : '#8899aa', dist * 2 <= rangePx, dist > rangePx);
             }
         }
+    }
 
-        function syncResearchSliders() {
-            const humanPlayer = game.getCurrentHumanPlayer();
-            if (!humanPlayer) return;
-            humanPlayer.allocateResearch({
-                range: parseInt(rangeTechSlider.value, 10),
-                speed: parseInt(speedTechSlider.value, 10),
-                weapons: parseInt(weaponsTechSlider.value, 10),
-                shields: parseInt(shieldsTechSlider.value, 10)
+    // 4. All Stars
+    for (const star of game.stars) {
+        drawStarSprite(star, human);
+    }
+
+    ctx.restore();
+    renderMinimap();
+}
+
+function renderMinimap() {
+    const mw = mmCanvas.width, mh = mmCanvas.height;
+    mmCtx.fillStyle = '#030714';
+    mmCtx.fillRect(0, 0, mw, mh);
+    const sx = mw / CANVAS_WIDTH, sy = mh / CANVAS_HEIGHT;
+    const human = game.getHumanPlayer();
+    for (const s of game.stars) {
+        const intel = (ui.autoPlay || game.gameOver || !human) ? s : human.explored[s.id];
+        mmCtx.fillStyle = (intel && intel.ownerId) ? (game.getPlayer(intel.ownerId)?.color || '#aaa') : (intel ? '#8ea5cc' : '#3a4661');
+        mmCtx.fillRect(s.x * sx - 1.5, s.y * sy - 1.5, 3, 3);
+    }
+    const { w, h } = getViewSize();
+    mmCtx.strokeStyle = '#ffd166';
+    mmCtx.lineWidth = 1.4;
+    mmCtx.strokeRect(Math.max(0, ui.camX * sx), Math.max(0, ui.camY * sy), Math.max(8, (w / ui.zoom) * sx), Math.max(8, (h / ui.zoom) * sy));
+}
+
+// --- HUD, Drawer, Budget Bars & Tech Bars ---
+function flushAudio() {
+    const evs = game.drainAudioEvents();
+    if (evs.length) sfx.play(evs[evs.length - 1]);
+}
+
+function drawLocalPie(miningPct) {
+    const c = document.getElementById('localPieCanvas');
+    const pctx = c.getContext('2d');
+    pctx.clearRect(0, 0, 44, 44);
+    const mAng = (miningPct / 100) * Math.PI * 2;
+    pctx.fillStyle = '#5cff9d';
+    pctx.beginPath(); pctx.arc(22, 22, 19, 0, Math.PI * 2); pctx.fill();
+    pctx.fillStyle = '#3b9eff';
+    pctx.beginPath(); pctx.moveTo(22, 22); pctx.arc(22, 22, 19, -Math.PI / 2, -Math.PI / 2 + mAng); pctx.closePath(); pctx.fill();
+    pctx.strokeStyle = '#0b1429'; pctx.lineWidth = 1.5;
+    pctx.beginPath(); pctx.arc(22, 22, 19, 0, Math.PI * 2); pctx.stroke();
+}
+
+function refreshAllUI() {
+    flushAudio();
+    const p = game.getHumanPlayer();
+    if (!p) return;
+
+    const totalNet = game.getOwnedStars(p.id).reduce((s, c) => s + c.income, 0) + (p.shipSavings < 0 ? Math.floor(p.shipSavings * 0.15) : 0);
+    document.getElementById('hudYear').textContent = game.year;
+    const savEl = document.getElementById('hudSavings');
+    savEl.textContent = `${p.shipSavings < 0 ? '-' : ''}$${Math.abs(Math.round(p.shipSavings)).toLocaleString()}`;
+    savEl.className = p.shipSavings < 0 ? 'debt' : 'neon';
+    document.getElementById('hudMetal').textContent = Math.round(p.reserveMetal).toLocaleString();
+    const netEl = document.getElementById('hudNet');
+    netEl.textContent = `${totalNet >= 0 ? '+' : '-'}$${Math.abs(Math.round(totalNet)).toLocaleString()}`;
+    netEl.className = totalNet >= 0 ? 'neon' : 'debt';
+
+    document.getElementById('eventCountBadge').textContent = game.events.length;
+    document.getElementById('btnEndTurn').disabled = game.gameOver;
+
+    renderSelectedStarCard(p);
+    renderGlobalBudget(p);
+    renderEventFeed();
+    renderTechBars(p);
+    render();
+
+    if (game.gameOver) {
+        stopAutoPlay();
+        showVictoryModal();
+    }
+}
+
+function renderSelectedStarCard(p) {
+    const star = ui.selectedStarId ? game.getStar(ui.selectedStarId) : null;
+    const topPill = document.getElementById('topPlanetPill');
+    const topSplitWrap = document.getElementById('topSplitWrap');
+    const titleEl = document.getElementById('selStarTitle');
+    const bodyEl = document.getElementById('selStarBody');
+    const pieRow = document.getElementById('selStarPieRow');
+    const fleetsWrap = document.getElementById('selStarFleetsWrap');
+    const btnShipyard = document.getElementById('btnQuickShipyard');
+    const btnAbandon = document.getElementById('btnAbandonColony');
+    const btnBattle = document.getElementById('btnReplayStarBattle');
+
+    if (!star) {
+        topPill.style.display = 'none';
+        topSplitWrap.style.display = 'none';
+        titleEl.textContent = 'Select a Star';
+        bodyEl.innerHTML = `<div class="hint">Click any star to inspect it. Drag from a star with fleets to another star to launch!</div>`;
+        pieRow.style.display = 'none';
+        fleetsWrap.style.display = 'none';
+        btnShipyard.disabled = true;
+        btnAbandon.style.display = 'none';
+        return;
+    }
+
+    const intel = (ui.autoPlay || game.gameOver) ? star : p.explored[star.id];
+    const isMine = star.ownerId === p.id;
+    titleEl.textContent = star.name;
+    btnShipyard.disabled = !isMine;
+    btnAbandon.style.display = isMine ? 'inline-block' : 'none';
+
+    if (!intel) {
+        topPill.style.display = 'none';
+        topSplitWrap.style.display = 'none';
+        bodyEl.innerHTML = `<div class="hint">Unexplored star system. Send a <strong>Scout</strong> to survey its Gravity, Temperature, and Metal!</div>`;
+        pieRow.style.display = 'none';
+        fleetsWrap.style.display = 'none';
+        return;
+    }
+
+    const owner = intel.ownerId ? game.getPlayer(intel.ownerId) : null;
+    const hab = computeHabitability(intel.temperature, intel.gravity);
+    const maxPop = computeMaxPopulation(intel.temperature, intel.gravity);
+    const incVal = isMine ? star.income : 0;
+
+    topPill.style.display = 'inline-flex';
+    document.getElementById('topPlanetStats').textContent =
+        `${isMine ? `(${incVal >= 0 ? '+' : '-'}$${Math.abs(incVal).toLocaleString()}) ` : ''}${intel.population.toLocaleString()} Pop • ${intel.temperature.toFixed(1)}°F • ${intel.gravity.toFixed(2)}G • ${intel.metal.toLocaleString()} Fe`;
+
+    bodyEl.innerHTML = `
+        <div class="kv-grid">
+            <div><span class="lbl">Owner:</span> <span class="val" style="color:${owner ? owner.color : 'var(--muted)'}">${owner ? owner.name : 'Unowned'}</span></div>
+            <div><span class="lbl">Habitability:</span> <span class="val">${Math.round(hab * 100)}%</span></div>
+            <div><span class="lbl">Temp:</span> <span class="val">${intel.temperature.toFixed(1)}°F</span></div>
+            <div><span class="lbl">Gravity:</span> <span class="val">${intel.gravity.toFixed(2)}G</span></div>
+            <div><span class="lbl">Pop:</span> <span class="val">${intel.population.toLocaleString()}/${maxPop.toLocaleString()}</span></div>
+            <div><span class="lbl">Metal:</span> <span class="val" style="color:var(--gold);">${intel.metal.toLocaleString()} Fe</span></div>
+        </div>
+        ${isMine ? `<div style="margin-top:4px;font-size:11.5px;">Net Income: <strong style="color:${incVal >= 0 ? 'var(--neon)' : 'var(--danger)'};">${incVal >= 0 ? '+' : '-'}$${Math.abs(incVal).toLocaleString()}/turn</strong></div>` : ''}
+    `;
+
+    if (isMine) {
+        pieRow.style.display = 'flex';
+        topSplitWrap.style.display = 'inline-flex';
+        const mPct = star.localSplit?.mining ?? 50;
+        document.getElementById('lblMinePct').textContent = `${mPct}%`;
+        document.getElementById('lblTerraPct').textContent = `${100 - mPct}%`;
+        document.getElementById('drawerSplitSlider').value = mPct;
+        document.getElementById('topSplitSlider').value = 100 - mPct;
+        drawLocalPie(mPct);
+    } else {
+        pieRow.style.display = 'none';
+        topSplitWrap.style.display = 'none';
+    }
+
+    // Stationed Fleets at this star
+    const myFleets = game.getStationedFleets(star.id, p.id);
+    const starBattle = game.battles.find(b => b.starId === star.id);
+    btnBattle.style.display = starBattle ? 'inline-block' : 'none';
+    btnBattle.onclick = () => starBattle && openBattleReplay(starBattle.id);
+
+    if (myFleets.length > 0 || starBattle) {
+        fleetsWrap.style.display = 'block';
+        const flList = document.getElementById('stationedFleetList');
+        flList.innerHTML = '';
+        for (const f of myFleets) {
+            const d = game.getDesign(f.designId);
+            if (!d) continue;
+            const dest = f.destinationStarId ? game.getStar(f.destinationStarId) : null;
+            const row = document.createElement('div');
+            row.className = `fleet-item${ui.selectedFleetId === f.id ? ' selected' : ''}${dest ? ' queued' : ''}${f.scrapping ? ' scrapping' : ''}`;
+            row.innerHTML = `
+                <div>
+                    <div>${f.count}× ${d.name} (${d.weapons}/${d.shields})</div>
+                    <div style="font-size:10px;color:var(--muted);">${d.hullClass} • Fuel ${f.fuel.toFixed(1)}/${d.range} • Spd ${d.speed}${dest ? ` → ${dest.name} (${f.turnsRemaining}t)` : ''}</div>
+                </div>
+                <div class="fleet-actions">
+                    ${f.count > 1 && d.hullClass !== 'Satellite' ? `<button data-split="${f.id}" title="Split half">½</button>` : ''}
+                    <button data-scrap="${f.id}" title="Mark/Unmark Scrap">♻</button>
+                </div>
+            `;
+            row.addEventListener('click', (e) => {
+                if (e.target.closest('button')) return;
+                ui.selectedFleetId = f.id;
+                refreshAllUI();
             });
-            updateUI();
+            flList.appendChild(row);
         }
+        flList.querySelectorAll('[data-split]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const fl = game.getFleet(btn.dataset.split);
+                if (fl) { game.splitFleet(p.id, fl.id, Math.floor(fl.count / 2)); refreshAllUI(); }
+            });
+        });
+        flList.querySelectorAll('[data-scrap]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                game.toggleScrapFleet(p.id, btn.dataset.scrap);
+                refreshAllUI();
+            });
+        });
+    } else {
+        fleetsWrap.style.display = 'none';
+    }
+}
 
-        function panFromMinimap(event) {
-            const rect = minimapCanvas.getBoundingClientRect();
-            const relX = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-            const relY = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
-            const targetWorldX = relX * CANVAS_WIDTH;
-            const targetWorldY = relY * CANVAS_HEIGHT;
-            mapPanel.scrollLeft = Math.max(0, targetWorldX - mapPanel.clientWidth / 2);
-            mapPanel.scrollTop = Math.max(0, targetWorldY - mapPanel.clientHeight / 2);
-            drawMinimap();
+function renderGlobalBudget(p) {
+    const list = document.getElementById('globalBudgetList');
+    list.innerHTML = '';
+    const owned = game.getOwnedStars(p.id).sort((a, b) => a.income - b.income);
+    const items = [
+        { key: 'shipSavings', label: 'Ships', pct: p.budgetAllocation.shipSavings, color: '#5cff9d' },
+        { key: 'tech', label: 'Tech', pct: p.budgetAllocation.tech, color: '#ffd166' },
+        ...owned.map(s => ({ key: s.id, label: s.name, pct: p.budgetAllocation.planets[s.id] || 0, color: '#4fc3f7', star: s }))
+    ];
+    for (const it of items) {
+        const row = document.createElement('div');
+        row.className = 'budget-row';
+        const sliderVal = ui.budgetLogScale ? Math.round(Math.sqrt(it.pct) * 10) : Math.round(it.pct);
+        row.innerHTML = `
+            <span class="bname" style="color:${it.color};" title="${it.label}">${it.label}</span>
+            <input type="range" min="0" max="100" value="${sliderVal}" data-bkey="${it.key}">
+            <span class="bpct">${Math.round(it.pct)}%</span>
+        `;
+        row.querySelector('.bname').addEventListener('click', () => {
+            if (it.star) {
+                selectStar(it.star.id);
+                centerOnWorld(it.star.x, it.star.y);
+            } else if (it.key === 'tech') {
+                switchTab('tech');
+            }
+        });
+        row.querySelector('input').addEventListener('input', (e) => {
+            const raw = Number(e.target.value);
+            const pct = ui.budgetLogScale ? (raw * raw) / 100 : raw;
+            game.setGlobalBudgetBar(p.id, it.key, pct);
+            refreshAllUI();
+        });
+        list.appendChild(row);
+    }
+}
+
+function renderEventFeed() {
+    const list = document.getElementById('eventFeedList');
+    const iconMap = { metal: '🔩', boom: '👶', colony: '🪐', terra: '🌿', diplo: '✉️', news: '📰', warn: '⚠️', battle: '💥', tech: '🔬', nova: '☀️' };
+    list.innerHTML = '';
+    for (const ev of game.events.slice(0, 45)) {
+        const div = document.createElement('div');
+        div.className = 'event-item';
+        div.innerHTML = `
+            <div class="event-icon">${iconMap[ev.icon] || '📡'}</div>
+            <div>
+                <div class="event-text">${ev.text}</div>
+                <div class="event-meta">Year ${ev.year}${ev.battleId ? ' • Click to Replay Battle' : (ev.starId ? ' • Click to Pan' : '')}</div>
+            </div>
+        `;
+        div.addEventListener('click', () => {
+            if (ev.battleId) { openBattleReplay(ev.battleId); return; }
+            if (ev.starId) {
+                const st = game.getStar(ev.starId);
+                if (st) { selectStar(st.id); centerOnWorld(st.x, st.y, 1.0); }
+            }
+        });
+        list.appendChild(div);
+    }
+}
+
+function renderTechBars(p) {
+    const box = document.getElementById('techBarsList');
+    box.innerHTML = '';
+    const labels = { range: 'Range', speed: 'Speed', weapons: 'Weapons', shields: 'Shields', mini: 'Miniaturization', radical: 'Radical Tech' };
+    for (const t of TECH_TYPES) {
+        const lvl = p.techLevels[t] || 0;
+        const eff = game.getEffectiveTech(p, t);
+        const bonusTxt = eff > lvl ? ` <span style="color:var(--neon);">+${eff - lvl}</span>` : '';
+        const need = getTechLevelUpCost(lvl, t);
+        const progPct = Math.min(100, Math.round(((p.techProgress[t] || 0) / Math.max(1, need)) * 100));
+        const alloc = p.techAllocation[t] || 0;
+        const logVal = Math.round(Math.sqrt(alloc) * 10);
+        const div = document.createElement('div');
+        div.innerHTML = `
+            <div style="display:flex;justify-content:space-between;font-size:11.5px;">
+                <span><strong>${labels[t]}</strong> Lv.${lvl}${bonusTxt}</span>
+                <span style="color:var(--gold);font-family:monospace;">${Math.round(alloc)}% (${progPct}%)</span>
+            </div>
+            <input type="range" min="0" max="100" value="${logVal}" data-tkey="${t}" style="width:100%;accent-color:var(--gold);">
+        `;
+        div.querySelector('input').addEventListener('input', (e) => {
+            const v = Number(e.target.value);
+            game.setTechAllocationBar(p.id, t, (v * v) / 100);
+            refreshAllUI();
+        });
+        box.appendChild(div);
+    }
+}
+
+// --- Modals ---
+function openModal(id) {
+    document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.remove('open'));
+    document.getElementById(id).classList.add('open');
+}
+function closeAllModals() {
+    document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.remove('open'));
+    cancelAnimationFrame(ui.battleAnimRaf);
+}
+
+function openShipyardModal() {
+    const p = game.getHumanPlayer();
+    const owned = game.getOwnedStars(p.id);
+    if (!owned.length) return;
+    const sel = document.getElementById('shipyardStarSelect');
+    sel.innerHTML = owned.map(s => `<option value="${s.id}" ${s.id === ui.selectedStarId ? 'selected' : ''}>${s.name}</option>`).join('');
+    document.getElementById('shipyardMsg').textContent = '';
+    syncShipDesignerLimits();
+    renderShipyardExisting(p);
+    openModal('shipyardModal');
+}
+
+function syncShipDesignerLimits() {
+    const p = game.getHumanPlayer();
+    const hull = document.getElementById('desHull').value;
+    const maxS = game.getMaxAllowedStats(p.id, hull);
+    const cfg = [
+        ['desRange', 'desRangeVal', hull === 'Satellite' ? 0 : 1, maxS.range, maxS.range],
+        ['desSpeed', 'desSpeedVal', hull === 'Satellite' ? 0 : 1, maxS.speed, maxS.speed],
+        ['desWeapons', 'desWeaponsVal', 1, maxS.weapons, maxS.weapons],
+        ['desShields', 'desShieldsVal', 1, maxS.shields, maxS.shields],
+        ['desMini', 'desMiniVal', 0, maxS.mini, Math.min(maxS.mini, 1)]
+    ];
+    for (const [id, vid, min, max, def] of cfg) {
+        const el = document.getElementById(id);
+        el.min = min; el.max = max; el.value = Math.min(max, Math.max(min, def));
+        el.disabled = min === max;
+        document.getElementById(vid).textContent = el.value;
+    }
+    updateDesignerCostPreview();
+}
+
+function updateDesignerCostPreview() {
+    const hull = document.getElementById('desHull').value;
+    const stats = {
+        range: Number(document.getElementById('desRange').value),
+        speed: Number(document.getElementById('desSpeed').value),
+        weapons: Number(document.getElementById('desWeapons').value),
+        shields: Number(document.getElementById('desShields').value),
+        mini: Number(document.getElementById('desMini').value)
+    };
+    ['Range', 'Speed', 'Weapons', 'Shields', 'Mini'].forEach(k => {
+        document.getElementById(`des${k}Val`).textContent = document.getElementById(`des${k}`).value;
+    });
+    const c = calculateDesignCosts(hull, stats);
+    document.getElementById('desCostBox').innerHTML =
+        `Unit Cost: <strong style="color:var(--neon);">$${c.moneyCost.toLocaleString()}</strong> &bull; <strong style="color:var(--gold);">${c.metalCost.toLocaleString()} Fe</strong><br>` +
+        `1-Time Prototype Fee: <strong>$${c.protoFee.toLocaleString()}</strong> (Total first unit: $${(c.moneyCost + c.protoFee).toLocaleString()})`;
+}
+
+function renderShipyardExisting(p) {
+    document.getElementById('sySavings').textContent = `${p.shipSavings < 0 ? '-' : ''}$${Math.abs(Math.round(p.shipSavings)).toLocaleString()}`;
+    document.getElementById('syMetal').textContent = `${Math.round(p.reserveMetal).toLocaleString()} Fe`;
+    const box = document.getElementById('existingDesignsList');
+    box.innerHTML = '';
+    const mine = game.shipDesigns.filter(d => d.ownerId === p.id);
+    for (const d of mine) {
+        const card = document.createElement('div');
+        card.className = 'design-card';
+        card.innerHTML = `
+            <div>
+                <strong>${d.name}</strong> <span style="color:var(--accent);">[${d.hullClass}]</span>
+                <div class="hint">R:${d.range} Sp:${d.speed} W:${d.weapons} Sh:${d.shields} M:${d.mini} &bull; $${d.moneyCost.toLocaleString()} / ${d.metalCost} Fe</div>
+            </div>
+            <div class="row" style="gap:4px;">
+                <button data-b1="${d.id}" class="primary">+1</button>
+                <button data-b5="${d.id}">+5</button>
+                <button data-sdes="${d.id}" class="danger" title="Scrap all of this design">${d.scrapping ? 'Keep' : '♻'}</button>
+            </div>
+        `;
+        box.appendChild(card);
+    }
+    const doBuild = (did, qty) => {
+        const starId = document.getElementById('shipyardStarSelect').value;
+        const res = game.buildShips(p.id, starId, did, qty);
+        document.getElementById('shipyardMsg').textContent = res.ok
+            ? `Built ${qty}× ${game.getDesign(did).name} at ${game.getStar(starId).name}!`
+            : res.reason;
+        renderShipyardExisting(p);
+        refreshAllUI();
+    };
+    box.querySelectorAll('[data-b1]').forEach(b => b.addEventListener('click', () => doBuild(b.dataset.b1, 1)));
+    box.querySelectorAll('[data-b5]').forEach(b => b.addEventListener('click', () => doBuild(b.dataset.b5, 5)));
+    box.querySelectorAll('[data-sdes]').forEach(b => b.addEventListener('click', () => {
+        game.toggleScrapDesign(p.id, b.dataset.sdes);
+        renderShipyardExisting(p);
+    }));
+}
+
+function openStarsModal() {
+    renderStarListTable();
+    openModal('starsModal');
+}
+function renderStarListTable() {
+    const p = game.getHumanPlayer();
+    const rows = game.stars
+        .filter(s => ui.autoPlay || game.gameOver || p.explored[s.id])
+        .map(s => {
+            const intel = (ui.autoPlay || game.gameOver) ? s : p.explored[s.id];
+            const owner = intel.ownerId ? game.getPlayer(intel.ownerId)?.name : 'Unowned';
+            const income = s.ownerId === p.id ? s.income : -999999;
+            return { star: s, name: s.name, owner, temp: intel.temperature, grav: intel.gravity, metal: intel.metal, pop: intel.population, income, displayIncome: s.ownerId === p.id ? s.income : null };
+        });
+    const k = ui.starSortKey, dir = ui.starSortAsc ? 1 : -1;
+    rows.sort((a, b) => (typeof a[k] === 'string' ? a[k].localeCompare(b[k]) : (a[k] - b[k])) * dir);
+    const tbody = document.getElementById('starListBody');
+    tbody.innerHTML = '';
+    for (const r of rows) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td><strong>${r.name}</strong></td>
+            <td>${r.owner}</td>
+            <td>${r.temp.toFixed(1)}°F</td>
+            <td>${r.grav.toFixed(2)}G</td>
+            <td style="color:var(--gold);">${r.metal.toLocaleString()}</td>
+            <td>${r.pop.toLocaleString()}</td>
+            <td style="color:${r.displayIncome === null ? 'var(--muted)' : (r.displayIncome >= 0 ? 'var(--neon)' : 'var(--danger)')};">${r.displayIncome === null ? '—' : `$${r.displayIncome.toLocaleString()}`}</td>
+            <td><button data-goto="${r.star.id}" style="padding:2px 7px;font-size:11px;">Go</button></td>
+        `;
+        tr.querySelector('[data-goto]').addEventListener('click', () => {
+            closeAllModals();
+            selectStar(r.star.id);
+            centerOnWorld(r.star.x, r.star.y, 1.0);
+        });
+        tbody.appendChild(tr);
+    }
+}
+
+function openDiploModal() {
+    renderDiploModal();
+    openModal('diploModal');
+}
+function renderDiploModal() {
+    const p = game.getHumanPlayer();
+    const list = document.getElementById('diploPlayersList');
+    const msgTarget = document.getElementById('diploMsgTarget');
+    const giftTarget = document.getElementById('diploGiftTarget');
+    const msgSel = document.getElementById('diploMsgSelect');
+    list.innerHTML = '';
+    msgTarget.innerHTML = '';
+    giftTarget.innerHTML = '';
+    msgSel.innerHTML = CANNED_MESSAGES.map(m => `<option value="${m.id}">${m.text}</option>`).join('');
+
+    for (const o of game.players) {
+        if (o.id === p.id) continue;
+        const iLike = p.likedPlayers.includes(o.id);
+        const theyLike = o.likedPlayers.includes(p.id);
+        const allied = game.areAllied(p.id, o.id);
+        const row = document.createElement('div');
+        row.className = 'design-card';
+        row.innerHTML = `
+            <div>
+                <strong style="color:${o.color};">${o.name}</strong> <span style="color:var(--muted);">(${o.faction} • ${o.personality}${o.alive ? '' : ' • ELIMINATED'})</span>
+                <div class="hint">They think of you: <strong>${theyLike ? 'LIKE 👍' : "DON'T LIKE 👎"}</strong> &bull; Status: <strong style="color:${allied ? 'var(--neon)' : 'var(--gold)'};">${allied ? 'ALLIED (Halo)' : 'Hostile / Neutral'}</strong></div>
+            </div>
+            <button data-like="${o.id}" class="${iLike ? 'primary' : ''}" ${!o.alive ? 'disabled' : ''}>${iLike ? 'In Like Col ✓' : "In Don't Like"}</button>
+        `;
+        row.querySelector('[data-like]').addEventListener('click', () => {
+            game.setLikePlayer(p.id, o.id, !iLike);
+            renderDiploModal();
+            refreshAllUI();
+        });
+        list.appendChild(row);
+        if (o.alive) {
+            msgTarget.innerHTML += `<option value="${o.id}">${o.name}</option>`;
+            giftTarget.innerHTML += `<option value="${o.id}">${o.name}</option>`;
         }
+    }
+}
 
-        function positionTooltip(clientX, clientY) {
-            const left = Math.min(window.innerWidth - 220, clientX + 12);
-            const top = Math.min(window.innerHeight - 90, clientY + 12);
-            tooltipEl.style.left = `${left}px`;
-            tooltipEl.style.top = `${top}px`;
+function openGraphsModal() {
+    renderGraphsModal();
+    openModal('graphsModal');
+}
+function renderGraphsModal() {
+    const gc = document.getElementById('historyGraphCanvas');
+    const gctx = gc.getContext('2d');
+    const W = gc.width, H = gc.height;
+    gctx.fillStyle = '#060c1d'; gctx.fillRect(0, 0, W, H);
+    const padL = 52, padR = 16, padT = 18, padB = 26;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const metric = ui.graphMetric;
+
+    let maxVal = 1;
+    for (const snap of game.history) {
+        for (const p of game.players) {
+            maxVal = Math.max(maxVal, snap.players[p.id]?.[metric] || 0);
         }
+    }
 
-        function handleMouseDown(event) {
-            const humanPlayer = game.getCurrentHumanPlayer();
-            if (!humanPlayer) return;
-            const { x, y } = getCanvasCoords(event);
-            isMouseDown = true;
+    // Grid lines
+    gctx.strokeStyle = 'rgba(70, 105, 170, 0.25)';
+    gctx.fillStyle = '#8ea5cc';
+    gctx.font = '10px Consolas, monospace';
+    for (let i = 0; i <= 4; i++) {
+        const y = padT + (plotH * i) / 4;
+        gctx.beginPath(); gctx.moveTo(padL, y); gctx.lineTo(W - padR, y); gctx.stroke();
+        const val = Math.round(maxVal * (1 - i / 4));
+        gctx.fillText(val.toLocaleString(), 4, y + 3);
+    }
 
-            const clickedFleet = game.findFleetAt(x, y);
-            if (clickedFleet && clickedFleet.owner === humanPlayer && clickedFleet.planetLocation) {
-                game.selectedFleet = clickedFleet;
-                game.selectedPlanet = null;
-                draggingFleet = clickedFleet;
-                mouseDragPath.startX = clickedFleet.x;
-                mouseDragPath.startY = clickedFleet.y;
-                mouseDragPath.endX = x;
-                mouseDragPath.endY = y;
-                mouseDragPath.isValidTarget = false;
-                game.log(`Selected Fleet ${draggingFleet.id} for move order.`);
-            } else {
-                draggingFleet = null;
-                if (clickedFleet) {
-                    game.selectedFleet = clickedFleet;
-                    game.selectedPlanet = null;
-                } else {
-                    const clickedPlanet = game.findPlanetAt(x, y);
-                    if (clickedPlanet) {
-                        game.selectedPlanet = clickedPlanet;
-                        game.selectedFleet = null;
-                    } else {
-                        game.selectedPlanet = null;
-                        game.selectedFleet = null;
-                    }
+    const n = Math.max(1, game.history.length - 1);
+    for (const p of game.players) {
+        gctx.strokeStyle = p.color;
+        gctx.lineWidth = p.isHuman ? 2.8 : 1.8;
+        gctx.beginPath();
+        game.history.forEach((snap, idx) => {
+            const x = padL + (idx / n) * plotW;
+            const v = snap.players[p.id]?.[metric] || 0;
+            const y = padT + plotH - (v / maxVal) * plotH;
+            if (idx === 0) gctx.moveTo(x, y); else gctx.lineTo(x, y);
+        });
+        gctx.stroke();
+    }
+    gctx.fillStyle = '#ffd166';
+    gctx.fillText(`Year ${game.history[0]?.year || 2000}`, padL, H - 7);
+    gctx.fillText(`Year ${game.year}`, W - 70, H - 7);
+
+    // Compare Players Table
+    const tbody = document.getElementById('comparePlayersBody');
+    tbody.innerHTML = game.players.map(p => {
+        const t = p.techLevels;
+        return `<tr>
+            <td style="color:${p.color};font-weight:700;">${p.name}</td>
+            <td>${p.isHuman ? 'Human' : `${p.personality} (${p.skill})`}</td>
+            <td>${game.getOwnedStars(p.id).length}</td>
+            <td>${game.getShipPower(p.id).toLocaleString()}</td>
+            <td style="font-family:monospace;">${t.range}/${t.speed}/${t.weapons}/${t.shields}/${t.mini}</td>
+            <td>${p.alive ? 'Active' : 'Eliminated'}</td>
+        </tr>`;
+    }).join('');
+}
+
+function openBattleReplay(battleId) {
+    const b = game.battles.find(x => x.id === battleId);
+    if (!b) return;
+    const human = game.getHumanPlayer();
+    const masked = human && b.round1WipeFor.includes(human.id);
+    document.getElementById('battleTitle').textContent = `Battle at ${b.starName} (Year ${b.year})`;
+    document.getElementById('battleSummaryBox').innerHTML = masked
+        ? `<strong style="color:var(--danger);">Annihilated in Round 1!</strong> Telemetry lost before enemy fleet counts could be transmitted.`
+        : `Rounds: <strong>${b.rounds.length}</strong> &bull; Debris Metal: <strong style="color:var(--gold);">${b.debrisMetal.toLocaleString()} Fe</strong>${b.planetDestroyed ? ` &bull; <strong style="color:var(--danger);">Colony Wiped Out (${b.popKilled} Pop lost)!</strong>` : ''}`;
+
+    openModal('battleModal');
+    const bc = document.getElementById('battleCanvas');
+    const bctx = bc.getContext('2d');
+    let frame = 0;
+    const maxFrames = Math.max(40, b.rounds.length * 16 + 30);
+
+    function drawFrame() {
+        bctx.fillStyle = '#030611';
+        bctx.fillRect(0, 0, bc.width, bc.height);
+        // Star in center
+        bctx.fillStyle = b.planetDestroyed ? '#662222' : '#2a5a99';
+        bctx.beginPath(); bctx.arc(320, 130, 32, 0, Math.PI * 2); bctx.fill();
+
+        const roundIdx = Math.min(b.rounds.length - 1, Math.floor(frame / 16));
+        const sides = {};
+        b.participants.forEach((pt, idx) => {
+            const left = idx % 2 === 0;
+            const px = left ? 95 : 545;
+            const py = 55 + Math.floor(idx / 2) * 52;
+            sides[pt.ownerId] = { x: px, y: py, color: pt.color };
+            bctx.fillStyle = pt.color;
+            bctx.beginPath(); bctx.arc(px, py, 12, 0, Math.PI * 2); bctx.fill();
+            bctx.fillStyle = '#fff'; bctx.font = 'bold 11px Consolas, monospace';
+            bctx.textAlign = left ? 'left' : 'right';
+            const cnt = (masked && pt.ownerId !== human.id) ? '???' : `${pt.initialCount}→${pt.survivingCount}`;
+            bctx.fillText(`${pt.ownerName}: ${pt.designName} (${cnt})`, left ? px + 18 : px - 18, py + 4);
+        });
+
+        // Animate laser volleys for current round
+        if (!masked && b.rounds[roundIdx]) {
+            for (const sh of b.rounds[roundIdx].shots) {
+                const a = sides[sh.fromOwner], t = sides[sh.toOwner];
+                if (!a || !t) continue;
+                bctx.strokeStyle = a.color;
+                bctx.lineWidth = 2;
+                bctx.beginPath(); bctx.moveTo(a.x, a.y); bctx.lineTo(t.x, t.y); bctx.stroke();
+                if (sh.killed > 0 && frame % 16 > 8) {
+                    bctx.fillStyle = 'rgba(255, 180, 60, 0.75)';
+                    bctx.beginPath(); bctx.arc(t.x, t.y, 16, 0, Math.PI * 2); bctx.fill();
                 }
             }
-            updateUI();
-            render();
         }
+        frame++;
+        if (frame < maxFrames) ui.battleAnimRaf = requestAnimationFrame(drawFrame);
+    }
+    cancelAnimationFrame(ui.battleAnimRaf);
+    drawFrame();
+}
 
-        function handleMouseMove(event) {
-            const { x: canvasX, y: canvasY } = getCanvasCoords(event);
-            const fleetOnTooltip = game.findFleetAt(canvasX, canvasY);
-            const planetOnTooltip = !fleetOnTooltip ? game.findPlanetAt(canvasX, canvasY) : null;
+function showVictoryModal() {
+    const w = game.getPlayer(game.winnerId);
+    const human = game.getHumanPlayer();
+    const humanWon = w && human && (w.id === human.id || game.areAllied(w.id, human.id));
+    document.getElementById('victoryTitle').textContent = humanWon ? 'GALACTIC VICTORY!' : 'EMPIRE DEFEATED';
+    document.getElementById('victoryBody').innerHTML = `
+        <p style="font-size:14px;color:var(--gold);margin:0;">${game.victorySummary}</p>
+        <p class="hint">Turns Played: <strong>${game.turn}</strong> &bull; Year: <strong>${game.year}</strong> &bull; Battles Fought: <strong>${game.battles.length}</strong></p>
+    `;
+    openModal('victoryModal');
+}
 
-            if (fleetOnTooltip) {
-                tooltipEl.innerHTML = `Fleet: ${fleetOnTooltip.id} (${fleetOnTooltip.type})<br>Owner: ${fleetOnTooltip.owner.name}<br>W:${fleetOnTooltip.weaponPower}, S:${fleetOnTooltip.shieldPower}`;
-                positionTooltip(event.clientX, event.clientY);
-                tooltipEl.classList.remove('hidden');
-            } else if (planetOnTooltip) {
-                tooltipEl.innerHTML = `Planet: ${planetOnTooltip.name}<br>Owner: ${planetOnTooltip.owner ? planetOnTooltip.owner.name : 'Unowned'}<br>Metal: ${planetOnTooltip.metalRemaining}`;
-                positionTooltip(event.clientX, event.clientY);
-                tooltipEl.classList.remove('hidden');
-            } else {
-                tooltipEl.classList.add('hidden');
-            }
+// --- Selection, Turn & Auto Play ---
+function selectStar(starId) {
+    ui.selectedStarId = starId;
+    const p = game.getHumanPlayer();
+    const myFleets = p ? game.getStationedFleets(starId, p.id).filter(f => game.getDesign(f.designId)?.hullClass !== 'Satellite') : [];
+    ui.selectedFleetId = myFleets[0]?.id || null;
+    refreshAllUI();
+}
 
-            if (draggingFleet && isMouseDown) {
-                mouseDragPath.endX = canvasX;
-                mouseDragPath.endY = canvasY;
-                const targetPlanet = game.findPlanetAt(canvasX, canvasY);
-                mouseDragPath.isValidTarget = Boolean(targetPlanet && game.isValidFleetTarget(draggingFleet, targetPlanet));
-                render();
+function endTurnAndRefresh() {
+    if (game.gameOver) return;
+    game.endTurn();
+    refreshAllUI();
+}
+
+function setAutoPlay(enabled) {
+    ui.autoPlay = Boolean(enabled) && !game.gameOver;
+    const p = game.getHumanPlayer();
+    if (p) p.autoPlay = ui.autoPlay;
+    const btn = document.getElementById('btnAutoPlay');
+    btn.textContent = ui.autoPlay ? 'Auto: ON' : 'Auto: Off';
+    btn.classList.toggle('active', ui.autoPlay);
+    autoBanner.style.display = ui.autoPlay ? 'block' : 'none';
+    clearTimeout(ui.autoTimer);
+    if (ui.autoPlay) scheduleNextAutoStep();
+    refreshAllUI();
+}
+function stopAutoPlay() {
+    ui.autoPlay = false;
+    const p = game.getHumanPlayer();
+    if (p) p.autoPlay = false;
+    clearTimeout(ui.autoTimer);
+    const btn = document.getElementById('btnAutoPlay');
+    btn.textContent = 'Auto: Off';
+    btn.classList.remove('active');
+    autoBanner.style.display = 'none';
+}
+function scheduleNextAutoStep() {
+    clearTimeout(ui.autoTimer);
+    if (!ui.autoPlay || game.gameOver) return;
+    const delay = Number(document.getElementById('autoSpeed').value) || 220;
+    ui.autoTimer = setTimeout(() => {
+        if (!ui.autoPlay || game.gameOver) return;
+        endTurnAndRefresh();
+        if (ui.autoPlay && !game.gameOver) scheduleNextAutoStep();
+    }, delay);
+}
+
+function switchTab(tabName) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
+    document.querySelectorAll('.drawer-pane').forEach(p => p.classList.toggle('active', p.id === `pane-${tabName}`));
+}
+
+// --- Event Wiring ---
+document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', closeAllModals));
+
+document.getElementById('btnEndTurn').addEventListener('click', endTurnAndRefresh);
+document.getElementById('btnAutoPlay').addEventListener('click', () => setAutoPlay(!ui.autoPlay));
+document.getElementById('btnPaths').addEventListener('click', (e) => { ui.showPaths = !ui.showPaths; e.currentTarget.classList.toggle('active', ui.showPaths); render(); });
+document.getElementById('btnMute').addEventListener('click', (e) => {
+    sfx.muted = !sfx.muted;
+    e.currentTarget.textContent = sfx.muted ? 'SFX: Off' : 'SFX: On';
+    e.currentTarget.classList.toggle('active', sfx.muted);
+});
+document.getElementById('btnBudgetScale').addEventListener('click', (e) => {
+    ui.budgetLogScale = !ui.budgetLogScale;
+    e.currentTarget.textContent = ui.budgetLogScale ? 'Scale: Log' : 'Scale: Linear';
+    refreshAllUI();
+});
+
+document.getElementById('drawerSplitSlider').addEventListener('input', (e) => {
+    if (!ui.selectedStarId) return;
+    game.setPlanetLocalSplit(game.getHumanPlayer().id, ui.selectedStarId, Number(e.target.value));
+    refreshAllUI();
+});
+document.getElementById('topSplitSlider').addEventListener('input', (e) => {
+    if (!ui.selectedStarId) return;
+    game.setPlanetLocalSplit(game.getHumanPlayer().id, ui.selectedStarId, 100 - Number(e.target.value));
+    refreshAllUI();
+});
+
+document.getElementById('btnQuickShipyard').addEventListener('click', openShipyardModal);
+document.getElementById('dockShipyard').addEventListener('click', openShipyardModal);
+document.getElementById('dockStars').addEventListener('click', openStarsModal);
+document.getElementById('dockDiplo').addEventListener('click', openDiploModal);
+document.getElementById('dockGraphs').addEventListener('click', openGraphsModal);
+document.getElementById('btnAbandonColony').addEventListener('click', () => {
+    if (!ui.selectedStarId) return;
+    game.abandonColony(game.getHumanPlayer().id, ui.selectedStarId);
+    refreshAllUI();
+});
+
+document.getElementById('desHull').addEventListener('change', syncShipDesignerLimits);
+['desRange', 'desSpeed', 'desWeapons', 'desShields', 'desMini'].forEach(id => {
+    document.getElementById(id).addEventListener('input', updateDesignerCostPreview);
+});
+document.getElementById('btnDesignAndBuild').addEventListener('click', () => {
+    const p = game.getHumanPlayer();
+    const hull = document.getElementById('desHull').value;
+    const des = game.createShipDesign(p.id, {
+        name: document.getElementById('desName').value || `${hull} Mk${game.nextDesignId}`,
+        hullClass: hull,
+        range: Number(document.getElementById('desRange').value),
+        speed: Number(document.getElementById('desSpeed').value),
+        weapons: Number(document.getElementById('desWeapons').value),
+        shields: Number(document.getElementById('desShields').value),
+        mini: Number(document.getElementById('desMini').value)
+    });
+    const starId = document.getElementById('shipyardStarSelect').value;
+    const res = game.buildShips(p.id, starId, des.id, 1);
+    document.getElementById('shipyardMsg').textContent = res.ok
+        ? `Designed & built prototype ${des.name} at ${game.getStar(starId).name}!`
+        : res.reason;
+    document.getElementById('desName').value = '';
+    renderShipyardExisting(p);
+    refreshAllUI();
+});
+
+document.querySelectorAll('#starsModal th[data-sort]').forEach(th => {
+    th.addEventListener('click', () => {
+        const k = th.dataset.sort;
+        if (ui.starSortKey === k) ui.starSortAsc = !ui.starSortAsc;
+        else { ui.starSortKey = k; ui.starSortAsc = k === 'name' || k === 'owner'; }
+        renderStarListTable();
+    });
+});
+
+document.getElementById('btnSendDiploMsg').addEventListener('click', () => {
+    const to = document.getElementById('diploMsgTarget').value;
+    const mid = document.getElementById('diploMsgSelect').value;
+    if (!to) return;
+    game.sendMessage(game.getHumanPlayer().id, to, mid);
+    document.getElementById('diploStatusMsg').textContent = 'Message transmitted!';
+    renderDiploModal(); refreshAllUI();
+});
+document.getElementById('btnSendDiploGift').addEventListener('click', () => {
+    const to = document.getElementById('diploGiftTarget').value;
+    const m = Number(document.getElementById('diploGiftMoney').value) || 0;
+    const fe = Number(document.getElementById('diploGiftMetal').value) || 0;
+    const res = game.sendGift(game.getHumanPlayer().id, to, m, fe);
+    document.getElementById('diploStatusMsg').textContent = res.ok ? `Gift sent to ${game.getPlayer(to).name}!` : res.reason;
+    renderDiploModal(); refreshAllUI();
+});
+
+document.querySelectorAll('.graph-metric').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('.graph-metric').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        ui.graphMetric = btn.dataset.metric;
+        renderGraphsModal();
+    });
+});
+
+document.getElementById('btnSave').addEventListener('click', () => {
+    try { localStorage.setItem(SAVE_KEY, game.serializeState()); hoverHud.textContent = `Galaxy saved (Year ${game.year})!`; } catch (_) {}
+});
+document.getElementById('btnLoad').addEventListener('click', () => {
+    try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) { hoverHud.textContent = 'No saved galaxy found.'; return; }
+        stopAutoPlay();
+        game.loadState(raw);
+        selectStar(game.getHumanPlayer()?.homeStarId || null);
+        centerOnHome();
+        hoverHud.textContent = `Loaded Year ${game.year} galaxy!`;
+    } catch (e) { hoverHud.textContent = `Load error: ${e.message}`; }
+});
+
+document.getElementById('btnNewGalaxy').addEventListener('click', () => openModal('newGalaxyModal'));
+document.getElementById('btnVictoryNew').addEventListener('click', () => openModal('newGalaxyModal'));
+document.getElementById('cfgAiCount').addEventListener('input', (e) => {
+    document.getElementById('cfgAiCountVal').textContent = `${e.target.value} AI${e.target.value === '1' ? '' : 's'}`;
+});
+document.getElementById('btnLaunchGalaxy').addEventListener('click', () => {
+    stopAutoPlay();
+    const allAI = document.getElementById('cfgAllAI').checked;
+    game.reset({
+        seed: Math.floor(Date.now() % 100000),
+        humanName: document.getElementById('cfgHumanName').value,
+        aiCount: Number(document.getElementById('cfgAiCount').value),
+        galaxySize: document.getElementById('cfgSize').value,
+        mapStyle: document.getElementById('cfgStyle').value,
+        humanSkill: document.getElementById('cfgHumanSkill').value,
+        aiSkill: document.getElementById('cfgAiSkill').value,
+        novaEnabled: document.getElementById('cfgNova').checked,
+        allAI
+    });
+    closeAllModals();
+    selectStar(game.getHumanPlayer()?.homeStarId || null);
+    if (allAI) { fitGalaxy(); setAutoPlay(true); }
+    else centerOnHome();
+});
+
+// Camera & Canvas Interactions (Click Star, Double-Click Shipyard/Battle, Drag Fleet or Pan Map)
+document.getElementById('btnZoomIn').addEventListener('click', () => { const { w, h } = getViewSize(); zoomAt(1.25, w / 2, h / 2); });
+document.getElementById('btnZoomOut').addEventListener('click', () => { const { w, h } = getViewSize(); zoomAt(0.8, w / 2, h / 2); });
+document.getElementById('btnFit').addEventListener('click', fitGalaxy);
+document.getElementById('btnHome').addEventListener('click', centerOnHome);
+
+viewport.addEventListener('mousedown', (e) => {
+    if (e.target !== canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const wp = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+    const star = game.findStarAt(wp.x, wp.y, 24);
+    const p = game.getHumanPlayer();
+
+    ui.mouseDown = true;
+    ui.panMoved = false;
+    ui.dragStartScreenX = e.clientX;
+    ui.dragStartScreenY = e.clientY;
+    ui.dragCamX = ui.camX;
+    ui.dragCamY = ui.camY;
+    ui.dragCurWorldX = wp.x;
+    ui.dragCurWorldY = wp.y;
+
+    if (star && p && !ui.autoPlay) {
+        const mobileHere = game.getStationedFleets(star.id, p.id).filter(f => game.getDesign(f.designId)?.hullClass !== 'Satellite');
+        if (mobileHere.length > 0) {
+            const pick = mobileHere.find(f => f.id === ui.selectedFleetId) || mobileHere[0];
+            ui.selectedStarId = star.id;
+            ui.selectedFleetId = pick.id;
+            ui.dragFleetId = pick.id;
+            ui.isPanning = false;
+            refreshAllUI();
+            return;
+        }
+    }
+    ui.dragFleetId = null;
+    ui.isPanning = true;
+    viewport.classList.add('dragging');
+});
+
+window.addEventListener('mousemove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+    const wp = screenToWorld(sx, sy);
+
+    if (ui.mouseDown && ui.dragFleetId) {
+        if (Math.hypot(e.clientX - ui.dragStartScreenX, e.clientY - ui.dragStartScreenY) > 6) ui.panMoved = true;
+        ui.dragCurWorldX = wp.x;
+        ui.dragCurWorldY = wp.y;
+        render();
+        return;
+    }
+    if (ui.mouseDown && ui.isPanning) {
+        const dx = e.clientX - ui.dragStartScreenX, dy = e.clientY - ui.dragStartScreenY;
+        if (Math.hypot(dx, dy) > 4) ui.panMoved = true;
+        ui.camX = ui.dragCamX - dx / ui.zoom;
+        ui.camY = ui.dragCamY - dy / ui.zoom;
+        clampCamera();
+        render();
+        return;
+    }
+    if (sx >= 0 && sy >= 0 && sx <= rect.width && sy <= rect.height) {
+        const st = game.findStarAt(wp.x, wp.y, 24);
+        if (st && st.id !== ui.hoveredStarId) {
+            ui.hoveredStarId = st.id;
+            const p = game.getHumanPlayer();
+            const intel = p?.explored[st.id];
+            hoverHud.textContent = intel
+                ? `${st.name} • ${intel.temperature.toFixed(1)}°F • ${intel.gravity.toFixed(2)}G • ${intel.metal.toLocaleString()} Fe${intel.ownerId ? ` • ${game.getPlayer(intel.ownerId)?.name}` : ''}`
+                : `${st.name} • Unexplored (?)`;
+        } else if (!st && ui.hoveredStarId) {
+            ui.hoveredStarId = null;
+        }
+    }
+});
+
+window.addEventListener('mouseup', (e) => {
+    if (!ui.mouseDown) return;
+    ui.mouseDown = false;
+    viewport.classList.remove('dragging');
+    const rect = canvas.getBoundingClientRect();
+    const wp = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+
+    if (ui.dragFleetId) {
+        const fid = ui.dragFleetId;
+        ui.dragFleetId = null;
+        if (ui.panMoved) {
+            const target = game.findStarAt(wp.x, wp.y, 26);
+            const fl = game.getFleet(fid);
+            if (target && fl) {
+                const res = game.orderFleetMove(game.getHumanPlayer().id, fid, target.id);
+                if (!res.ok) hoverHud.textContent = res.reason;
+                else if (res.cancelled) hoverHud.textContent = 'Fleet move order cancelled ("Whoa!").';
+                else hoverHud.textContent = `Course set to ${target.name} (ETA ${res.eta}t${res.roundTrip ? ', Round-Trip' : ', One-Way!'}).`;
             }
         }
+        refreshAllUI();
+        return;
+    }
 
-        function handleMouseUp(event) {
-            if (!isMouseDown) return;
-            isMouseDown = false;
-            if (draggingFleet) {
-                const { x, y } = getCanvasCoords(event);
-                const targetPlanet = game.findPlanetAt(x, y);
-                if (targetPlanet && game.isValidFleetTarget(draggingFleet, targetPlanet)) {
-                    game.orderFleetMove(draggingFleet, targetPlanet);
-                } else {
-                    game.log(`Move order for Fleet ${draggingFleet.id} cancelled or invalid target.`);
-                }
-                draggingFleet = null;
-                updateUI();
-                render();
-            }
+    if (ui.isPanning && !ui.panMoved) {
+        const star = game.findStarAt(wp.x, wp.y, 24);
+        selectStar(star ? star.id : null);
+    }
+    ui.isPanning = false;
+});
+
+viewport.addEventListener('dblclick', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const wp = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+    const star = game.findStarAt(wp.x, wp.y, 24);
+    if (!star) return;
+    selectStar(star.id);
+    if (star.ownerId === game.getHumanPlayer()?.id) {
+        openShipyardModal();
+    } else {
+        const b = game.battles.find(x => x.starId === star.id);
+        if (b) openBattleReplay(b.id);
+    }
+});
+
+viewport.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    zoomAt(e.deltaY < 0 ? 1.16 : 1 / 1.16, e.clientX - rect.left, e.clientY - rect.top);
+}, { passive: false });
+
+let mmDragging = false;
+function jumpMinimap(e) {
+    const r = mmCanvas.getBoundingClientRect();
+    centerOnWorld(((e.clientX - r.left) / mmCanvas.width) * CANVAS_WIDTH, ((e.clientY - r.top) / mmCanvas.height) * CANVAS_HEIGHT);
+}
+mmCanvas.addEventListener('mousedown', (e) => { mmDragging = true; jumpMinimap(e); });
+window.addEventListener('mousemove', (e) => { if (mmDragging) jumpMinimap(e); });
+window.addEventListener('mouseup', () => { mmDragging = false; });
+
+window.addEventListener('keydown', (e) => {
+    if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+    if (e.key === 'a' || e.key === 'A') { setAutoPlay(!ui.autoPlay); return; }
+    if (e.key === 'm' || e.key === 'M') { document.getElementById('btnMute').click(); return; }
+    if (e.key === 'Escape') { closeAllModals(); return; }
+    if (e.key === 'Tab' && ui.selectedStarId) {
+        e.preventDefault();
+        const fleets = game.getStationedFleets(ui.selectedStarId, game.getHumanPlayer().id).filter(f => game.getDesign(f.designId)?.hullClass !== 'Satellite');
+        if (fleets.length > 1) {
+            const idx = fleets.findIndex(f => f.id === ui.selectedFleetId);
+            ui.selectedFleetId = fleets[(idx + 1) % fleets.length].id;
+            refreshAllUI();
         }
+        return;
+    }
+    if (e.key === ' ' && !document.querySelector('.modal-backdrop.open')) {
+        e.preventDefault();
+        endTurnAndRefresh();
+        return;
+    }
+    const step = 75 / ui.zoom;
+    if (e.key === 'ArrowLeft') { ui.camX -= step; clampCamera(); render(); }
+    else if (e.key === 'ArrowRight') { ui.camX += step; clampCamera(); render(); }
+    else if (e.key === 'ArrowUp') { ui.camY -= step; clampCamera(); render(); }
+    else if (e.key === 'ArrowDown') { ui.camY += step; clampCamera(); render(); }
+    else if (e.key === '+' || e.key === '=') { const { w, h } = getViewSize(); zoomAt(1.2, w / 2, h / 2); }
+    else if (e.key === '-' || e.key === '_') { const { w, h } = getViewSize(); zoomAt(0.83, w / 2, h / 2); }
+});
 
-        function startNewGame() {
-            draggingFleet = null;
-            isMouseDown = false;
-            game.setup();
-            syncResearchSliders();
-            const humanPlayer = game.getCurrentHumanPlayer();
-            if (humanPlayer && humanPlayer.planets.length > 0) {
-                const startPlanet = humanPlayer.planets[0];
-                mapPanel.scrollLeft = Math.max(0, startPlanet.x - mapPanel.clientWidth / 2);
-                mapPanel.scrollTop = Math.max(0, startPlanet.y - mapPanel.clientHeight / 2);
-            } else {
-                mapPanel.scrollLeft = 0;
-                mapPanel.scrollTop = 0;
-            }
-            updateUI();
-            render();
-        }
+window.addEventListener('resize', resizeCanvas);
 
-        [rangeTechSlider, speedTechSlider, weaponsTechSlider, shieldsTechSlider].forEach(slider => {
-            slider.addEventListener('input', syncResearchSliders);
-        });
+window.__spacewardApp = {
+    game,
+    ui,
+    sfx,
+    selectStar,
+    endTurnAndRefresh,
+    setAutoPlay,
+    stopAutoPlay,
+    openModal,
+    openShipyardModal,
+    openStarsModal,
+    openDiploModal,
+    openGraphsModal,
+    openBattleReplay,
+    closeAllModals,
+    refreshAllUI,
+    fitGalaxy,
+    centerOnHome
+};
 
-        window.addEventListener('resize', render);
-        canvas.addEventListener('mousedown', handleMouseDown);
-        canvas.addEventListener('mousemove', handleMouseMove);
-        canvas.addEventListener('mouseup', handleMouseUp);
-        canvas.addEventListener('mouseleave', () => {
-            tooltipEl.classList.add('hidden');
-            if (isMouseDown && draggingFleet) {
-                isMouseDown = false;
-                draggingFleet = null;
-                game.log('Fleet move cancelled: mouse left map.');
-                updateUI();
-                render();
-            }
-        });
-        mapPanel.addEventListener('scroll', drawMinimap);
-
-        minimapCanvas.addEventListener('mousedown', (e) => {
-            isMinimapDragging = true;
-            panFromMinimap(e);
-        });
-        window.addEventListener('mousemove', (e) => {
-            if (isMinimapDragging) panFromMinimap(e);
-        });
-        window.addEventListener('mouseup', () => {
-            isMinimapDragging = false;
-        });
-
-        nextTurnBtn.addEventListener('click', () => {
-            game.nextTurn();
-            syncResearchSliders();
-            render();
-        });
-
-        newGameBtn.addEventListener('click', startNewGame);
-
-        buildScoutBtn.addEventListener('click', () => {
-            const humanPlayer = game.getCurrentHumanPlayer();
-            if (game.selectedPlanet && game.selectedPlanet.owner === humanPlayer) {
-                game.buildShip(humanPlayer, game.selectedPlanet, 'Scout');
-                syncResearchSliders();
-                render();
-            }
-        });
-
-        buildFighterBtn.addEventListener('click', () => {
-            const humanPlayer = game.getCurrentHumanPlayer();
-            if (game.selectedPlanet && game.selectedPlanet.owner === humanPlayer) {
-                game.buildShip(humanPlayer, game.selectedPlanet, 'Fighter');
-                syncResearchSliders();
-                render();
-            }
-        });
-
-        buildColonyBtn.addEventListener('click', () => {
-            const humanPlayer = game.getCurrentHumanPlayer();
-            if (game.selectedPlanet && game.selectedPlanet.owner === humanPlayer) {
-                game.buildShip(humanPlayer, game.selectedPlanet, 'ColonyShip');
-                syncResearchSliders();
-                render();
-            }
-        });
-
-        toggleMiningBtn.addEventListener('click', () => {
-            const humanPlayer = game.getCurrentHumanPlayer();
-            if (game.selectedPlanet && game.selectedPlanet.owner === humanPlayer) {
-                game.selectedPlanet.toggleMining(humanPlayer, msg => game.log(msg));
-                updateUI();
-                render();
-            }
-        });
-
-        startNewGame();
-    </script>
+resizeCanvas();
+selectStar(game.getHumanPlayer()?.homeStarId || null);
+centerOnHome();
+</script>
 </body>
 </html>

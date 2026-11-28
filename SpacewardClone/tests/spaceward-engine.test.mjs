@@ -2,161 +2,204 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     SpacewardGame,
-    Player,
-    Planet,
-    Fleet,
-    SHIP_SPECS,
-    createSeededRng
+    GALAXY_SIZES,
+    MAP_STYLES,
+    TECH_TYPES,
+    computeHabitability,
+    computePlanetIncome,
+    calculateDesignCosts,
+    computeWeaponDamage
 } from '../spaceward-engine.js';
 
-test('setup creates 2 players, 28 planets with homeworlds colonized, and non-overlapping extra worlds', () => {
-    const game = new SpacewardGame({ rng: createSeededRng(42) }).setup();
-    assert.equal(game.players.length, 2);
-    assert.equal(game.planets.length, 28);
-
-    const human = game.getCurrentHumanPlayer();
-    const ai = game.players.find(p => p.isAI);
-    assert.equal(human.name, 'Player 1');
-    assert.equal(human.planets.length, 1);
-    assert.equal(human.planets[0].name, 'Earth');
-    assert.equal(human.planets[0].population, 100);
-
-    assert.equal(ai.name, 'Klingon Empire');
-    assert.equal(ai.planets.length, 1);
-    assert.equal(ai.planets[0].name, "Qo'noS");
-    assert.equal(ai.planets[0].population, 80);
-});
-
-test('research budget normalization caps total spending at maxBudget and levels up tech', () => {
-    const p = new Player(1, 'Tester', 'blue');
-    p.money = 1000; // maxBudget = 200
-    assert.equal(p.getMaxResearchBudget(), 200);
-
-    const alloc = p.allocateResearch({ range: 100, speed: 100, weapons: 100, shields: 100 });
-    const total = alloc.spending.range + alloc.spending.speed + alloc.spending.weapons + alloc.spending.shields;
-    assert.ok(total <= 200, `Total spending ${total} must not exceed maxBudget 200`);
-    assert.equal(alloc.spending.range, 50);
-
-    // Advance range tech all the way to level 2 (base cost = 500)
-    p.money = 2000;
-    p.techSpending = { range: 500, speed: 0, weapons: 0, shields: 0 };
-    const logs = [];
-    p.researchTurn(msg => logs.push(msg), true);
-    assert.equal(p.technologies.range, 2);
-    assert.equal(p.techProgress.range, 0);
-    assert.equal(p.money, 1500);
-    assert.ok(logs.some(l => l.includes('Range Tech advanced to Level 2')));
-});
-
-test('building ships deducts resources, stations fleets, and rejects insufficient funds', () => {
-    const game = new SpacewardGame({ rng: createSeededRng(7) }).setup();
-    const human = game.getCurrentHumanPlayer();
-    const earth = human.planets[0];
-
-    const scout = game.buildShip(human, earth, 'Scout');
-    assert.ok(scout);
-    assert.equal(human.money, 1000 - SHIP_SPECS.Scout.costMoney);
-    assert.equal(human.metal, 500 - SHIP_SPECS.Scout.costMetal);
-    assert.ok(earth.fleetsStationed.includes(scout));
-
-    const fighter = game.buildShip(human, earth, 'Fighter');
-    assert.ok(fighter);
-    assert.equal(fighter.weaponPower, 10);
-    assert.equal(fighter.shieldPower, 8);
-
-    // Drain funds and ensure ColonyShip fails cleanly
-    human.money = 50;
-    const failed = game.buildShip(human, earth, 'ColonyShip');
-    assert.equal(failed, null);
-});
-
-test('fleet movement, range validation, and ColonyShip colonization work across turns', () => {
-    const game = new SpacewardGame({ extraPlanetCount: 0, rng: createSeededRng(99) }).setup();
-    const human = game.getCurrentHumanPlayer();
-    const earth = game.planets[0]; // (150, 200)
-    const vulcan = game.planets[1]; // (400, 150) dist ~255
-    const qonos = game.planets[3];  // far away
-
-    // Build scout (range 300) and verify far target rejected, Vulcan accepted
-    const scout = game.buildShip(human, earth, 'Scout');
-    assert.equal(game.isValidFleetTarget(scout, qonos), false);
-    assert.equal(game.orderFleetMove(scout, qonos), false);
-    assert.equal(game.isValidFleetTarget(scout, vulcan), true);
-    assert.equal(game.orderFleetMove(scout, vulcan), true);
-    assert.equal(scout.planetLocation, null);
-    assert.equal(scout.destinationPlanet, vulcan);
-
-    // Build ColonyShip and increase range tech so it can reach Vulcan (200 * 1.5 = 300)
-    human.technologies.range = 3;
-    const colony = game.buildShip(human, earth, 'ColonyShip');
-    assert.ok(colony);
-    assert.equal(game.orderFleetMove(colony, vulcan), true);
-
-    for (let i = 0; i < 10; i++) {
-        game.nextTurn();
+test('galaxy generation supports 1..7 AI opponents, all 4 topologies & sizes, and Fog of War homeworlds', () => {
+    for (const style of MAP_STYLES) {
+        const g = new SpacewardGame({ seed: 101, galaxySize: 'Small', mapStyle: style, aiCount: 5 });
+        assert.equal(g.players.length, 6, `Expected 1 human + 5 AIs in ${style}`);
+        assert.equal(g.stars.length, GALAXY_SIZES.Small);
+        const human = g.getHumanPlayer();
+        assert.equal(human.isHuman, true);
+        assert.equal(g.getOwnedStars(human.id).length, 1);
+        const home = g.getStar(human.homeStarId);
+        assert.equal(home.temperature, 72.0);
+        assert.equal(home.gravity, 1.0);
+        assert.equal(Object.keys(human.explored).length, 1, 'Only homeworld should be explored Turn 0 (Fog of War)');
     }
-
-    assert.equal(vulcan.owner, human);
-    assert.ok(human.planets.includes(vulcan));
-    assert.ok(vulcan.population >= 10);
-    assert.equal(human.fleets.includes(colony), false, 'ColonyShip should be consumed upon colonization');
-    assert.equal(vulcan.fleetsStationed.includes(colony), false, 'Consumed ColonyShip should not remain stationed');
-    assert.equal(scout.planetLocation, vulcan);
 });
 
-test('combat removes defeated fleet from both owner.fleets and planet.fleetsStationed (including stalemate)', () => {
-    const game = new SpacewardGame({ extraPlanetCount: 0, rng: createSeededRng(123) }).setup();
-    const human = game.getCurrentHumanPlayer();
-    const ai = game.players.find(p => p.isAI);
-    const bajor = game.planets[5];
+test('proportional 100% Global Budget Allocator, diminishing returns Terraforming/Mining, overflow & Colony Abandonment', () => {
+    const g = new SpacewardGame({ seed: 202, galaxySize: 'Small', aiCount: 1 });
+    const p1 = g.getHumanPlayer();
+    g.setGlobalBudgetBar(p1.id, 'shipSavings', 40);
+    g.setGlobalBudgetBar(p1.id, 'tech', 30);
+    const totalPct = p1.budgetAllocation.shipSavings + p1.budgetAllocation.tech +
+        Object.values(p1.budgetAllocation.planets).reduce((a, b) => a + b, 0);
+    assert.ok(Math.abs(totalPct - 100) < 0.2, `Budget sum must remain 100%, got ${totalPct}`);
 
-    // Fighter (W:10, S:8) vs Scout (W:5, S:4) -> Fighter wins decisively
-    const aiScout = new Fleet('AI-1', ai, 'Scout', 1, bajor, game.rng);
-    ai.fleets.push(aiScout);
-    const humanFighter = new Fleet('H-1', human, 'Fighter', 1, game.planets[0], game.rng);
-    human.fleets.push(humanFighter);
+    // Colonize an unowned arid planet and verify terraforming moves toward 72°F & mining extracts metal
+    const target = g.stars.find(s => !s.ownerId);
+    target.ownerId = p1.id;
+    target.temperature = 140.0;
+    target.gravity = 1.05;
+    target.metal = 4000;
+    target.population = 50;
+    target.localSplit = { mining: 50, terraforming: 50 };
+    p1.budgetAllocation.planets[target.id] = 40;
+    g._normalizeGlobalBudget(p1);
 
-    humanFighter.destinationPlanet = bajor;
-    humanFighter.arrive(game);
+    const startTemp = target.temperature;
+    const startMetal = target.metal;
+    const startReserve = p1.reserveMetal;
+    g.endTurn();
 
-    assert.equal(ai.fleets.includes(aiScout), false);
-    assert.equal(bajor.fleetsStationed.includes(aiScout), false);
-    assert.equal(human.fleets.includes(humanFighter), true);
-    assert.equal(bajor.fleetsStationed.includes(humanFighter), true);
+    assert.ok(target.temperature < startTemp, 'Terraforming must move temperature closer to 72°F');
+    assert.ok(target.metal < startMetal, 'Mining must deplete planetary metal');
+    assert.ok(p1.reserveMetal > startReserve, 'Mined metal must enter global Reserve Metal');
 
-    // Equal strength stalemate (Scout vs Scout) -> loser MUST be removed from BOTH lists
-    const aiScout2 = new Fleet('AI-2', ai, 'Scout', 1, bajor, game.rng);
-    ai.fleets.push(aiScout2);
-    // Clear fighter first so it's pure Scout vs Scout
-    game.removeFleet(humanFighter);
-    const humanScout = new Fleet('H-2', human, 'Scout', 1, game.planets[0], game.rng);
-    human.fleets.push(humanScout);
-    humanScout.destinationPlanet = bajor;
-    humanScout.arrive(game);
-
-    const aliveCount = (ai.fleets.includes(aiScout2) ? 1 : 0) + (human.fleets.includes(humanScout) ? 1 : 0);
-    assert.equal(aliveCount, 1, 'Exactly one fleet should survive a stalemate');
-    assert.equal(bajor.fleetsStationed.length, 1, 'Planet stationed list must not retain ghost fleet');
+    // Abandon colony cleanly
+    const ab = g.abandonColony(p1.id, target.id);
+    assert.equal(ab.ok, true);
+    assert.equal(target.ownerId, null);
+    assert.equal(target.population, 0);
 });
 
-test('mining toggle pauses and resumes metal extraction', () => {
-    const game = new SpacewardGame({ extraPlanetCount: 0, rng: createSeededRng(5) }).setup();
-    const human = game.getCurrentHumanPlayer();
-    const earth = human.planets[0];
-    const startMetal = earth.metalRemaining;
+test('6-track tech, Miniaturization cost curve, Custom Ship Designer, Prototype fee, Split/Merge & Scrap conservation', () => {
+    const g = new SpacewardGame({ seed: 303, galaxySize: 'Small', aiCount: 1 });
+    const p1 = g.getHumanPlayer();
+    const home = g.getStar(p1.homeStarId);
+    p1.techLevels = { range: 5, speed: 4, weapons: 5, shields: 4, mini: 3, radical: 0 };
+    p1.shipSavings = 200000;
+    p1.reserveMetal = 50000;
 
-    assert.equal(earth.isMiningActive, true);
-    assert.ok(earth.miningRatePerTurn > 0);
-    earth.toggleMining(human, msg => game.log(msg));
-    assert.equal(earth.isMiningActive, false);
-    assert.equal(earth.miningRatePerTurn, 0);
+    // Miniaturization reduces Fighter metal cost & increases Money cost
+    const lowMini = calculateDesignCosts('Fighter', { range: 4, speed: 3, weapons: 4, shields: 4, mini: 0 });
+    const highMini = calculateDesignCosts('Fighter', { range: 4, speed: 3, weapons: 4, shields: 4, mini: 3 });
+    assert.ok(highMini.metalCost < lowMini.metalCost, 'Higher Mini must reduce Metal cost');
+    assert.ok(highMini.moneyCost > lowMini.moneyCost, 'Higher Mini must increase Money cost');
 
-    const minedWhileOff = earth.mineMetal();
-    assert.equal(minedWhileOff, 0);
-    assert.equal(earth.metalRemaining, startMetal);
+    // Scout gets +2 Range bonus and -1 max Weapons/Shields
+    const scoutMax = g.getMaxAllowedStats(p1.id, 'Scout');
+    assert.equal(scoutMax.range, 7);
+    assert.equal(scoutMax.weapons, 4);
+    assert.equal(scoutMax.shields, 3);
 
-    earth.toggleMining(human, msg => game.log(msg));
-    const minedWhileOn = earth.mineMetal();
-    assert.ok(minedWhileOn > 0);
-    assert.equal(earth.metalRemaining, startMetal - minedWhileOn);
+    // Create custom Fighter design and build 4 ships -> first build charges Prototype fee
+    const des = g.createShipDesign(p1.id, { name: 'Dreadnought', hullClass: 'Fighter', range: 5, speed: 4, weapons: 5, shields: 4, mini: 2 });
+    const b1 = g.buildShips(p1.id, home.id, des.id, 4);
+    assert.equal(b1.ok, true);
+    assert.equal(b1.protoPaid, des.protoFee);
+    assert.equal(b1.fleet.count, 4);
+
+    // Split 4 ships into 2 + 2, then merge back to 4
+    const sp = g.splitFleet(p1.id, b1.fleet.id, 2);
+    assert.equal(sp.ok, true);
+    assert.equal(b1.fleet.count, 2);
+    assert.equal(sp.newFleet.count, 2);
+    const mg = g.mergeStationedFleets(p1.id, home.id, des.id);
+    assert.equal(mg.ok, true);
+    assert.equal(mg.fleet.count, 4);
+
+    // Scrap fleet over owned homeworld -> 75% metal returned on End Turn
+    const expectedRecycle = Math.round(des.metalCost * 4 * 0.75);
+    const metalBefore = p1.reserveMetal;
+    g.toggleScrapFleet(p1.id, mg.fleet.id);
+    g._processScrapping();
+    assert.equal(p1.reserveMetal, metalBefore + expectedRecycle, 'Scrapping over owned planet recycles 75% metal');
+});
+
+test('multi-round Speed-initiative combat, exponential Weapon-Shield scaling, Planetary Bombardment & Debris metal', () => {
+    // Exponential damage check: W8 vs S4 >> W4 vs S8
+    assert.ok(computeWeaponDamage(8, 4) > computeWeaponDamage(4, 8) * 30);
+
+    const g = new SpacewardGame({ seed: 404, galaxySize: 'Small', aiCount: 1 });
+    const p1 = g.players[0];
+    const p2 = g.players[1];
+    const enemyHome = g.getStar(p2.homeStarId);
+    const startMetal = enemyHome.metal;
+
+    // Clear enemy ships except 1 weak Satellite, send strong Fighter fleet to obliterate defense & bombard colony!
+    g.fleets = g.fleets.filter(f => f.ownerId !== p2.id);
+    const weakSat = g.createShipDesign(p2.id, { name: 'OldSat', hullClass: 'Satellite', weapons: 1, shields: 1, mini: 0 }, true);
+    g._spawnFleet(p2, weakSat, 1, enemyHome);
+
+    p1.techLevels = { range: 6, speed: 5, weapons: 6, shields: 6, mini: 0, radical: 0 };
+    const eliteFtr = g.createShipDesign(p1.id, { name: 'Titan', hullClass: 'Fighter', range: 6, speed: 5, weapons: 6, shields: 6, mini: 0 }, true);
+    g._spawnFleet(p1, eliteFtr, 6, enemyHome);
+
+    g._resolveStarCombat(enemyHome.id);
+    assert.equal(enemyHome.ownerId, null, 'Planetary bombardment must wipe out enemy colony');
+    assert.equal(enemyHome.population, 0);
+    assert.ok(enemyHome.metal > startMetal, 'Destroyed ship metal debris must fall onto the star');
+    assert.equal(enemyHome.battleScar, true);
+    assert.ok(g.battles.length >= 1, 'Battle replay record must be stored');
+
+    g._checkVictory();
+    assert.equal(g.gameOver, true, 'Eliminating last enemy colony must trigger Galactic Victory');
+    assert.equal(g.winnerId, p1.id);
+});
+
+test('Diplomacy: mutual Alliance prevents combat & allows shared refueling; betrayal breaks alliance', () => {
+    const g = new SpacewardGame({ seed: 505, galaxySize: 'Small', aiCount: 2 });
+    const p1 = g.players[0];
+    const p2 = g.players[1];
+    const p2Home = g.getStar(p2.homeStarId);
+
+    // Form mutual alliance
+    g.setLikePlayer(p1.id, p2.id, true);
+    g.setLikePlayer(p2.id, p1.id, true);
+    assert.equal(g.areAllied(p1.id, p2.id), true);
+
+    // Station p1 Fighter at p2's homeworld -> NO combat & fleet refuels!
+    const ftr = g.shipDesigns.find(d => d.ownerId === p1.id && d.hullClass === 'Fighter');
+    const flt = g._spawnFleet(p1, ftr, 2, p2Home);
+    flt.fuel = 0.5;
+    g._resolveStarCombat(p2Home.id);
+    assert.equal(p2Home.ownerId, p2.id, 'Allies must NOT fight each other');
+    assert.equal(flt.count, 2);
+
+    // Gift money & metal boosts relation
+    p1.shipSavings = 20000;
+    p1.reserveMetal = 5000;
+    const giftRes = g.sendGift(p1.id, p2.id, 5000, 500);
+    assert.equal(giftRes.ok, true);
+    assert.ok(giftRes.relation > 0);
+
+    // Betray alliance -> distrust recorded & alliance severed
+    g.setLikePlayer(p1.id, p2.id, false);
+    assert.equal(g.areAllied(p1.id, p2.id), false);
+    assert.ok(p2.betrayedBy.includes(p1.id));
+});
+
+test('optional Nova anti-snowball calamity & JSON Save/Load full state round-trip', () => {
+    const g = new SpacewardGame({ seed: 606, galaxySize: 'Small', aiCount: 2, novaEnabled: true });
+    const p1 = g.players[0];
+    g.turn = 14;
+    // Give p1 6 colonies vs 1 each to trigger Nova
+    const extras = g.stars.filter(s => !s.ownerId).slice(0, 5);
+    for (const s of extras) { s.ownerId = p1.id; s.population = 400; }
+    const hit = g._checkNovaEvent();
+    assert.equal(hit, true, 'Nova should strike overwhelming runaway leader');
+    assert.equal(g.novaCount, 1);
+    assert.equal(g.getOwnedStars(p1.id).length, 5, 'One runaway frontier colony should be scorched by Nova');
+
+    const saved = g.serializeState();
+    const restored = new SpacewardGame({ seed: 1, galaxySize: 'Small', aiCount: 1 });
+    restored.loadState(saved);
+    assert.equal(restored.players.length, 3);
+    assert.equal(restored.novaEnabled, true);
+    assert.equal(restored.novaCount, 1);
+    assert.equal(restored.turn, g.turn);
+    assert.equal(restored.stars.length, g.stars.length);
+});
+
+test('full 4-empire AI-vs-AI Auto-Play simulation expands, researches, fights & progresses cleanly', () => {
+    const g = new SpacewardGame({ seed: 777, galaxySize: 'Small', mapStyle: 'Ring', aiCount: 3, allAI: true, aiSkill: 'Smart' });
+    for (let t = 0; t < 25 && !g.gameOver; t++) {
+        g.endTurn();
+    }
+    const totalColonies = g.stars.filter(s => s.ownerId !== null).length;
+    const maxTech = Math.max(...g.players.map(p => p.techLevels.weapons + p.techLevels.range + p.techLevels.shields));
+    assert.ok(totalColonies > 4, `Expected AI empires to colonize new stars (got ${totalColonies})`);
+    assert.ok(maxTech > 8, `Expected AI empires to advance tech (max sum ${maxTech})`);
+    assert.ok(g.history.length >= 10, 'History graph snapshots should be recorded each turn');
+    assert.ok(g.fleets.length > 0 || g.gameOver);
 });

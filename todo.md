@@ -8,15 +8,15 @@ Master done-ness tracker across all **36 active games and tools** in `D:\Arlene\
 
 | Category | Count | Projects |
 | :--- | :---: | :--- |
-| **Complete (v1 Shipped, Polished & Verified)** | **26** | `Hockey`, `RobotChase`, `bcqft`, `Bernio`, `BilesToad`, `Broadsides`, `Choplifter`, `CityChase`, `CoptsnRobbers`, `DART`, `Gorgon`, `JSnakes`, `kanban`, `Match`, `myna`, `Sabotage`, `SnakeChase`, `SpaceEggs`, `SpaceParanoids`, `StrategicConquest`, `Sudoku`, `SuperPaint`, `Theogny`, `Trebuchet`, `trumpman`, `WizardsQuest` |
-| **Work-in-Progress / Incomplete** | **10** | `Choplifter3D`, `ColossalCave`, `Firebug`, `fishao`, `Obsidian`, `ProjectVelocity`, `ShadowsOverSahran`, `SpacewardClone`, `StickmanStreetFight`, `TreasureChest` |
-| **Needs Formal Requirements / Design Spec** | **10** | All **10** remaining WIP / Incomplete projects below (plus optional v2 expansion specs if extending `WizardsQuest`, `BilesToad`, `Broadsides`, `Gorgon`, `Trebuchet`, `kanban`, `Match`, or `myna`) |
+| **Complete (v1 Shipped, Polished & Verified)** | **27** | `Hockey`, `RobotChase`, `bcqft`, `Bernio`, `BilesToad`, `Broadsides`, `Choplifter`, `CityChase`, `CoptsnRobbers`, `DART`, `Gorgon`, `JSnakes`, `kanban`, `Match`, `myna`, `Sabotage`, `SnakeChase`, `SpaceEggs`, `SpaceParanoids`, `SpacewardClone`, `StrategicConquest`, `Sudoku`, `SuperPaint`, `Theogny`, `Trebuchet`, `trumpman`, `WizardsQuest` |
+| **Work-in-Progress / Incomplete** | **9** | `Choplifter3D`, `ColossalCave`, `Firebug`, `fishao`, `Obsidian`, `ProjectVelocity`, `ShadowsOverSahran`, `StickmanStreetFight`, `TreasureChest` |
+| **Needs Formal Requirements / Design Spec** | **9** | All **9** remaining WIP / Incomplete projects below (plus optional v2 expansion specs if extending `WizardsQuest`, `BilesToad`, `Broadsides`, `Gorgon`, `Trebuchet`, `kanban`, `Match`, or `myna`) |
 
-> **Per-project `todo.md` convention**: A `<Project>/todo.md` file now exists **only** inside the 10 projects that are still genuinely Work-in-Progress / Incomplete. All 26 complete projects have passed full bug-fixing, offline hardening, UX polish, procedural Web Audio SFX, unit tests, and Chromium CDP browser smoke tests.
+> **Per-project `todo.md` convention**: A `<Project>/todo.md` file now exists **only** inside the 9 projects that are still genuinely Work-in-Progress / Incomplete. All 27 complete projects have passed full bug-fixing, offline hardening, UX polish, procedural Web Audio SFX, unit tests, and Chromium CDP browser smoke tests.
 
 ---
 
-## 1. Work-in-Progress / Incomplete (10 Projects — All Need Requirements/Design Spec)
+## 1. Work-in-Progress / Incomplete (9 Projects — All Need Requirements/Design Spec)
 
 | Project | Type | Needs Spec? | Key Gaps / Why It's Not Done | Per-Project TODO |
 | :--- | :--- | :---: | :--- | :--- |
@@ -27,13 +27,12 @@ Master done-ness tracker across all **36 active games and tools** in `D:\Arlene\
 | **Obsidian** | Game | **Yes** | 1 single 9×9 floor, dead gold economy (no shop/inn cost), dead gear/traits/spells, no combat targeting or Victory screen | [Obsidian/todo.md](Obsidian/todo.md) |
 | **ProjectVelocity** | Tool | **Yes** | Uninterpolated `[Ticker Symbol]`, mock `XYZ`/`ABC` tickers, no real Action Log, Tailwind CDN breaks offline, stub `spec.md` | [ProjectVelocity/todo.md](ProjectVelocity/todo.md) |
 | **ShadowsOverSahran** | Game | **Yes** | Single-skirmish Act 1 demo; cover doesn't affect combat/LOS, enemies ignore Acid Pools, Boss lacks unique kit, silent | [ShadowsOverSahran/todo.md](ShadowsOverSahran/todo.md) |
-| **SpacewardClone** | Game | **Yes** | **Unwinnable/unlosable**: 0 planetary bombardment/capture, `game.winner` unused in UI, no Fog of War/terraforming, weak AI | [SpacewardClone/todo.md](SpacewardClone/todo.md) |
 | **StickmanStreetFight** | Game + Tool | **Yes** | Flat endless sandbox (no waves/bosses/win), 0-frame undodgeable mob attacks, touch soft-lock on Game Over/Pause | [StickmanStreetFight/todo.md](StickmanStreetFight/todo.md) |
 | **TreasureChest** | Tool | **Yes** | 244-line SVG animation study: sliders disconnected from animated chest, 1-way open only, lid overlap, mismatched art, no export | [TreasureChest/todo.md](TreasureChest/todo.md) |
 
 ---
 
-## 2. Complete (26 Projects — Fixed, Polished, Offline-Ready & Tested)
+## 2. Complete (27 Projects — Fixed, Polished, Offline-Ready & Tested)
 
 | Project | Type | Audio / SFX | Highlights & Completed Polish |
 | :--- | :--- | :---: | :--- |
@@ -56,6 +55,7 @@ Master done-ness tracker across all **36 active games and tools** in `D:\Arlene\
 | **SnakeChase** | Game | Web Audio + Mute | Start/Ready overlay (no auto-crash), Pause (`P`), flood-fill dead-end + next-head AI lookahead, Speed/AI-count selectors, touch D-pad/swipe, `localStorage` High Score & Wins |
 | **SpaceEggs** | Game | Web Audio + Mute | 60Hz fixed-timestep accumulator, per-wave formation/bob/dive scaling, `window.blur` cleanup, 100% offline CSS/fonts, Title/Start overlay, `localStorage` High Score |
 | **SpaceParanoids** | Game | Web Audio + Mute | Grid-corridor Recognizer patrol & flanking AI, HP-based wireframe color shift + hit flash, Start/Pause overlays, Score/Time + `localStorage` records, `window.blur` cleanup, 100% offline fonts |
+| **SpacewardClone** | Game | Web Audio + Mute | Full-featured *Spaceward Ho!* 4X strategy for 1 Human vs 1–7 AIs: 4 galaxy sizes/topologies, Fog of War, procedural planets with Cowboy & Antagonist Hats + Allied Halos, global Money/Metal & Savings/Debt, 100% proportional Budget & Mine/Terra pie-slider (`sqrt` diminishing returns), 6 Tech tracks (Mini & Radical), Custom Ship Designer, multi-round combat + Planetary Bombardment + Animated Battle Replays, Diplomacy/Alliances/Gifts, 1,000-Yr History Graph, optional Solar Novas, Save/Load & **Auto Play (`A`)** |
 | **StrategicConquest** | Game | Web Audio + Mute | Fair-Fog AI (`exploredByAI` filtering), dedicated Carrier mobile-airbase standoff AI, mutual zero-city Draw handling, 100% offline inline CSS |
 | **Sudoku** | Game | Web Audio + Mute | Guaranteed unique-solution generator (`countSolutions === 1`), full board randomization, early non-blocking dead-end warning, manual Pencil Notes (`N`) + Undo, Solve Timer & Best Times, 100% offline CSS |
 | **SuperPaint** | Tool | N/A | Clean `window` `mouseup`/`blur` selection commit, palette swatch live preview committing on `'change'`, blank `+ Frame`, consistent Animation Mode resize/crop + per-frame Undo history, `.gif` filename fallback |
