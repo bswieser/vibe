@@ -50,6 +50,7 @@ Pure deterministic ES module (seeded PRNG, zero DOM dependencies, serializable J
 ## 5. Playable UI, Renderer & Audio (`index.html`)
 - Offline Canvas renderer baking `2034 × 1570` Color & Classic Mac B&W maps, Fog of War shroud, Presiding God Tile + Regional Aura, fanned tiny faction flags (`flag1..10`), dominant stack sprites with troop-count pills & Relic stars, clickable minimap, and 49-icon Gallery modal.
 - **Auto Play (`A`)** toggle with `1x / 2x / 4x` speed selector (automatically steps both Human and AI turns — usable mid-game or as a full spectator/stress-test mode).
+- **Dev Mode / Classic Map Explorer (`D`)**: Collapsible sandbox mode preserving the pre-game hex explorer view (Clean Map View, Hex & 6-Neighbor Inspector, 23 City / 25 Region Jump menus, A* Land/Sea/Divine Flight Pathfinder, Instant 18-God Summon, Freehand Unit/Multi-Flag/Relic/Building Painter integrated with the 49-Icon Gallery, Reveal All Relics, and `+50 Pts`).
 - Self-contained procedural Web Audio synthesizer (`TheognyAudio`) with Mute (`M`), plus `localStorage` Save/Load (`theogny_campaign_save_v1`).
 
 ## 6. Verification

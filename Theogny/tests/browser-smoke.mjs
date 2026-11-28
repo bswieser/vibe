@@ -147,5 +147,29 @@ await runBrowserSmoke('/Theogny/index.html', async ({ cdp }) => {
     assert.ok(afterAuto.logEntries > 5);
     assert.equal(afterAuto.autoPlayStopped, true);
 
-    console.log(`PASS: Theogny browser smoke test passed (2034x1570 map, 49 icons, Petition/Delegation, Save/Load, Auto Play to R${afterAuto.round} with ${afterAuto.totalOwnedCities} cities & 0 errors).`);
+    // 4. Test Dev Mode (D) — Classic Hex Map Explorer, A* Pathfinder, Instant God Summon & Painted Pieces
+    const devCheck = await cdp.eval(`(() => {
+        const app = window.__theognyApp;
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }));
+        const devOpen = app.ui.devMode === true && document.getElementById('devSidebar').style.display === 'flex';
+        const cities = Object.values(app.game.cities);
+        const athens = cities.find(c => c.name === 'ATHENS');
+        const sparta = cities.find(c => c.name === 'SPARTA');
+        app.summonDevGod('poseidon', athens.hexId);
+        app.runDevPathfinding(sparta.hexId, athens.hexId);
+        const pathSteps = app.ui.devPathResult?.steps || 0;
+        const devPiecesCount = app.ui.devPieces.length;
+        const summoned = app.game.activeGod?.id;
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }));
+        const devClosed = app.ui.devMode === false && document.getElementById('gameSidebar').style.display === 'flex';
+        return { devOpen, summoned, pathSteps, devPiecesCount, devClosed };
+    })()`);
+
+    assert.equal(devCheck.devOpen, true, 'Pressing D should open Classic Hex Explorer Dev Mode');
+    assert.equal(devCheck.summoned, 'poseidon');
+    assert.ok(devCheck.pathSteps > 10, 'Dev Mode A* pathfinder should route Sparta -> Athens');
+    assert.ok(devCheck.devPiecesCount >= 5, 'Dev Mode should retain seeded demo pieces');
+    assert.equal(devCheck.devClosed, true, 'Pressing D again should return to playable Game Mode');
+
+    console.log(`PASS: Theogny browser smoke test passed (2034x1570 map, 49 icons, Petition/Delegation, Save/Load, Auto Play to R${afterAuto.round}, Dev Mode A* ${devCheck.pathSteps} steps & 0 errors).`);
 });

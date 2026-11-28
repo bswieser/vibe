@@ -139,6 +139,56 @@
         z-index: 12;
         box-shadow: 0 3px 12px rgba(0, 0, 0, 0.5);
     }
+    #devBanner {
+        position: absolute;
+        left: 50%;
+        top: 42px;
+        transform: translateX(-50%);
+        padding: 4px 11px;
+        border-radius: 12px;
+        background: rgba(74, 163, 223, 0.92);
+        color: #08121d;
+        font-weight: 700;
+        font-size: 11.5px;
+        display: none;
+        z-index: 12;
+        box-shadow: 0 3px 12px rgba(0, 0, 0, 0.5);
+    }
+    .kv {
+        display: grid;
+        grid-template-columns: 82px 1fr;
+        row-gap: 4px;
+        column-gap: 6px;
+        font-size: 11.5px;
+    }
+    .kv .k { color: var(--muted); }
+    .kv .v { color: var(--text); font-weight: 500; word-break: break-word; }
+    .neighbors {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 4px;
+        margin-top: 6px;
+    }
+    .nb-btn {
+        text-align: left;
+        font-size: 11px;
+        padding: 3px 6px;
+        background: rgba(15, 20, 25, 0.6);
+    }
+    .nb-btn span { color: var(--gold); font-weight: 600; margin-right: 4px; }
+    .path-summary {
+        margin-top: 6px;
+        padding: 6px 8px;
+        border-radius: 5px;
+        background: rgba(74, 163, 223, 0.14);
+        border: 1px solid rgba(74, 163, 223, 0.4);
+        font-size: 11.5px;
+    }
+    .path-summary.unreachable {
+        background: rgba(224, 108, 117, 0.14);
+        border-color: rgba(224, 108, 117, 0.45);
+        color: #f3a6ad;
+    }
     #minimapWrap {
         position: absolute;
         left: 10px;
@@ -355,6 +405,7 @@
             <button id="btnGrid" title="Toggle Hex Grid">Grid</button>
             <button id="btnRegions" title="Toggle 25 Greek Regions">Regions</button>
             <button id="btnGallery" title="View all 49 retro pixel icons">Icons (49)</button>
+            <button id="btnDevMode" title="Toggle Classic Map Explorer &amp; Dev Mode (D)">Dev (D)</button>
             <button id="btnMute" title="Toggle Sound (M)">SFX: On</button>
             <button id="btnSave" title="Save Campaign to Browser">Save</button>
             <button id="btnLoad" title="Load Saved Campaign">Load</button>
@@ -367,6 +418,7 @@
             <canvas id="mapCanvas"></canvas>
             <div id="hoverHud">Loading Ancient Greece...</div>
             <div id="autoBanner">AUTO PLAY ACTIVE — Press A or click Auto Play to pause</div>
+            <div id="devBanner">DEV MODE (D) — Classic Hex Map Explorer &amp; Sandbox</div>
             <div id="minimapWrap"><canvas id="minimapCanvas" width="204" height="157"></canvas></div>
             <div class="map-zoom-controls">
                 <button id="btnZoomOut" title="Zoom Out (-)">&minus;</button>
@@ -378,34 +430,136 @@
         </div>
 
         <aside id="sidebar">
-            <div class="card">
-                <h2>Factions &amp; Standings</h2>
-                <table class="standings-table">
-                    <thead><tr><th>Polis</th><th>Cities</th><th>Relics</th><th>Pts</th><th>Role</th></tr></thead>
-                    <tbody id="standingsBody"></tbody>
-                </table>
-            </div>
+            <div id="gameSidebar" style="display:flex;flex-direction:column;gap:8px;">
+                <div class="card">
+                    <h2>Factions &amp; Standings</h2>
+                    <table class="standings-table">
+                        <thead><tr><th>Polis</th><th>Cities</th><th>Relics</th><th>Pts</th><th>Role</th></tr></thead>
+                        <tbody id="standingsBody"></tbody>
+                    </table>
+                </div>
 
-            <div class="card">
-                <h2>Presiding God (1 Active) <button id="btnOpenPetition" style="padding:2px 7px;font-size:10.5px;">Petition</button></h2>
-                <div id="activeGodBox"></div>
-            </div>
+                <div class="card">
+                    <h2>Presiding God (1 Active) <button id="btnOpenPetition" style="padding:2px 7px;font-size:10.5px;">Petition</button></h2>
+                    <div id="activeGodBox"></div>
+                </div>
 
-            <div class="card" id="selectionCard">
-                <h2 id="selectionTitle">Command &amp; Orders <span id="selectionBadge" style="color:var(--muted);font-weight:normal;">—</span></h2>
-                <div id="selectionContent">
-                    <div class="hint">Click your <strong>Army Stack</strong> (to move, attack, split, or Divine) or an owned <strong>City-State</strong> (to allocate Points to units &amp; buildings).</div>
+                <div class="card" id="selectionCard">
+                    <h2 id="selectionTitle">Command &amp; Orders <span id="selectionBadge" style="color:var(--muted);font-weight:normal;">—</span></h2>
+                    <div id="selectionContent">
+                        <div class="hint">Click your <strong>Army Stack</strong> (to move, attack, split, or Divine) or an owned <strong>City-State</strong> (to allocate Points to units &amp; buildings).</div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h2>Diplomacy &amp; Delegations <button id="btnSendDelegation" style="padding:2px 7px;font-size:10.5px;">Send Envoy</button></h2>
+                    <div id="diplomacyBox" class="hint" style="margin-top:0;">No active alliances or pending delegations.</div>
+                </div>
+
+                <div class="card">
+                    <h2>Chronicle of Hellas</h2>
+                    <div class="chronicle" id="chronicleLog"></div>
                 </div>
             </div>
 
-            <div class="card">
-                <h2>Diplomacy &amp; Delegations <button id="btnSendDelegation" style="padding:2px 7px;font-size:10.5px;">Send Envoy</button></h2>
-                <div id="diplomacyBox" class="hint" style="margin-top:0;">No active alliances or pending delegations.</div>
-            </div>
+            <!-- Classic Hex Map Explorer & Dev Sandbox Drawer (Toggled via D) -->
+            <div id="devSidebar" style="display:none;flex-direction:column;gap:8px;">
+                <div class="card" style="border-color:var(--accent);">
+                    <h2>Dev Mode &amp; Map View <button id="btnDevExit" style="padding:2px 7px;font-size:10.5px;">Exit (D)</button></h2>
+                    <div class="row" style="margin-top:0;">
+                        <button id="btnDevCleanMap" class="active" title="Show pure classic hex map explorer without game stacks/fog">Clean Map View</button>
+                        <button id="btnDevCities" class="active" title="Toggle City-State labels">Cities: On</button>
+                        <button id="btnDevPieces" class="active" title="Toggle painted Dev pieces">Pieces: On</button>
+                    </div>
+                    <div class="row">
+                        <button id="btnDevOneToOne" title="Crisp 1:1 pixel zoom">1:1 Zoom</button>
+                        <button id="btnDevRevealRelics" title="Show all hidden Mythic Relics on the map">Reveal Relics</button>
+                        <button id="btnDevGivePts" title="Grant +50 Points to active faction">+50 Pts</button>
+                    </div>
+                    <div class="hint">Press <strong>D</strong> anytime to switch between the playable game and this classic Hex Map Explorer / Sandbox.</div>
+                </div>
 
-            <div class="card">
-                <h2>Chronicle of Hellas</h2>
-                <div class="chronicle" id="chronicleLog"></div>
+                <div class="card">
+                    <h2>Presiding God Sandbox <button id="btnDevDismissGod" style="padding:2px 6px;font-size:10px;">Dismiss</button></h2>
+                    <div id="devGodBox"></div>
+                    <div class="row">
+                        <select id="devGodSelect" aria-label="Summon Presiding God"></select>
+                        <button id="btnDevPlaceGod">Summon</button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h2>Jump To Location</h2>
+                    <div class="row" style="margin-top:0;">
+                        <select id="devCitySelect" aria-label="Jump to City-State">
+                            <option value="">City-States (23)...</option>
+                        </select>
+                    </div>
+                    <div class="row">
+                        <select id="devRegionSelect" aria-label="Jump to Historical Region">
+                            <option value="">Regions (25)...</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h2>Hex Inspector <span id="devSelectedHexBadge" style="color:var(--muted);font-weight:normal;">None</span></h2>
+                    <div class="kv" id="devInspectorKv">
+                        <span class="k">Status</span><span class="v">Click any hex on the map</span>
+                    </div>
+                    <div class="row" id="devInspectorActions" style="display:none;">
+                        <button id="btnDevHighlightRegion">Highlight Region</button>
+                        <button id="btnDevCenterSelected">Center</button>
+                    </div>
+                    <div class="neighbors" id="devNeighborsList"></div>
+                </div>
+
+                <div class="card">
+                    <h2>Paint Units, Flags &amp; Relics</h2>
+                    <div class="action-grid" id="devUnitPaletteBar"></div>
+                    <div class="row">
+                        <select id="devFlagVariant" aria-label="Flag Faction">
+                            <option value="flag1">Flag 1 (Stack)</option>
+                            <option value="flag2">Flag 2 (Stack)</option>
+                            <option value="flag3">Flag 3 (Stack)</option>
+                            <option value="flag4">Flag 4 (Stack)</option>
+                            <option value="flag5">Flag 5 (Stack)</option>
+                            <option value="flag6">Flag 6 (Stack)</option>
+                            <option value="flag7">Flag 7 (Stack)</option>
+                            <option value="flag8">Flag 8 (Stack)</option>
+                            <option value="flag9">Flag 9 (Stack)</option>
+                            <option value="flag10">Flag 10 (Stack)</option>
+                        </select>
+                        <button id="btnDevPlaceFlag">Place Flag</button>
+                    </div>
+                    <div class="row">
+                        <select id="devRelicSelect" aria-label="Mythic Relic"></select>
+                        <button id="btnDevPlaceRelic">Place Relic</button>
+                    </div>
+                    <div class="row">
+                        <select id="devBuildingSelect" aria-label="City Building"></select>
+                        <button id="btnDevPlaceBuilding">Place Bldg</button>
+                    </div>
+                    <div class="row">
+                        <button id="btnDevClearPieces" style="width:100%;">Clear Painted Pieces</button>
+                    </div>
+                    <div class="hint" id="devPieceHint">Pick a sprite (or click any icon in <strong>Icons (49)</strong>), then click hexes to paint them.</div>
+                </div>
+
+                <div class="card">
+                    <h2>A* Hex Pathfinder</h2>
+                    <div class="row" style="margin-top:0;">
+                        <select id="devPathMode" aria-label="Movement Mode">
+                            <option value="land">Land (Plains/Trees/Mtns)</option>
+                            <option value="land_no_mtn">Land (No Mountains)</option>
+                            <option value="sea">Sea (Water &amp; Ports)</option>
+                            <option value="any">Divine Flight (Any)</option>
+                        </select>
+                        <button id="btnDevClearPath">Clear</button>
+                    </div>
+                    <div class="hint">Click a start hex, then <strong>Shift+Click</strong> any target hex to route across Greece.</div>
+                    <div id="devPathOutput"></div>
+                </div>
             </div>
         </aside>
     </main>
@@ -555,6 +709,8 @@ import {
     K_WATER,
     REGION_NAMES,
     REGIONS,
+    findHexPath,
+    getAllCities,
     getDrawOrder,
     getHexCenter,
     getHexPolygon,
@@ -564,6 +720,7 @@ import {
     getTileSpriteKey,
     getRegionHexes,
     getRegionCenter,
+    hexDistance,
     hexIdToCoord,
     pixelToHex
 } from './theogny-map.js';
@@ -652,9 +809,11 @@ const minimapCanvas = document.getElementById('minimapCanvas');
 const minimapCtx = minimapCanvas.getContext('2d');
 const hoverHud = document.getElementById('hoverHud');
 const autoBanner = document.getElementById('autoBanner');
+const devBanner = document.getElementById('devBanner');
 const zoomLabel = document.getElementById('zoomLabel');
 
 const DRAW_ORDER = getDrawOrder();
+const CITIES = getAllCities();
 const REGION_COLORS = REGION_NAMES.map((_, i) => `hsla(${Math.round((i * 137.508) % 360)}, 70%, 56%, 0.28)`);
 
 const ui = {
@@ -676,6 +835,17 @@ const ui = {
     autoTimer: null,
     selectedPetitionGod: null,
     activeIncomingDelegationId: null,
+    // Dev Mode (Classic Hex Explorer & Sandbox — toggled via D)
+    devMode: false,
+    devCleanMap: true,
+    devShowCities: true,
+    devShowPieces: true,
+    devRevealRelics: false,
+    devHighlightRegion: -1,
+    devPlaceTool: null,
+    devPieces: [],
+    devPathStartId: null,
+    devPathResult: null,
     isDragging: false,
     dragMoved: false,
     dragStartX: 0,
@@ -797,7 +967,8 @@ async function loadAllSprites() {
     ui.baseMapCanvas.color = bakeBaseMap('color');
     ui.baseMapCanvas.bw = bakeBaseMap('bw');
     ui.spritesLoaded = true;
-    hoverHud.textContent = 'Click your Army Stack to march, or a City-State to recruit & build.';
+    initDevControls();
+    hoverHud.textContent = 'Click your Army Stack to march, or a City-State to recruit & build. (Press D for Dev Map Explorer)';
     centerOnCapital();
     refreshAllUI();
 }
@@ -913,7 +1084,7 @@ function render() {
     // 1. Pre-baked Ancient Greece Map
     ctx.drawImage(baseCanvas, 0, 0);
 
-    // 2. Optional 25 Region Tints
+    // 2. Optional 25 Region Tints (+ Dev Mode Highlighted Region)
     if (ui.showRegions) {
         for (let r = 0; r < REGIONS.length; r++) {
             ctx.fillStyle = REGION_COLORS[r];
@@ -922,6 +1093,17 @@ function render() {
                 drawHexPoly(ctx, getHexPolygon(col, row));
                 ctx.fill();
             }
+        }
+    }
+    if (ui.devMode && ui.devHighlightRegion >= 0) {
+        const rHexes = getRegionHexes(ui.devHighlightRegion);
+        ctx.fillStyle = 'rgba(230, 184, 92, 0.25)';
+        ctx.strokeStyle = 'rgba(230, 184, 92, 0.88)';
+        ctx.lineWidth = 1.6;
+        for (const hx of rHexes) {
+            drawHexPoly(ctx, getHexPolygon(hx.col, hx.row));
+            ctx.fill();
+            ctx.stroke();
         }
     }
 
@@ -957,32 +1139,37 @@ function render() {
         }
     }
 
-    // 5. Reachable Move / Attack / Embark Highlights for Selected Stack
-    for (const [hexId, entry] of ui.reachable.entries()) {
-        const { col, row } = hexIdToCoord(hexId);
-        drawHexPoly(ctx, getHexPolygon(col, row));
-        if (entry.isAttack) {
-            ctx.fillStyle = 'rgba(224, 85, 85, 0.42)';
-            ctx.strokeStyle = '#ff6b6b';
-        } else if (entry.isEmbark || entry.isDisembark) {
-            ctx.fillStyle = 'rgba(74, 180, 235, 0.4)';
-            ctx.strokeStyle = '#66d9ff';
-        } else {
-            ctx.fillStyle = 'rgba(76, 195, 138, 0.34)';
-            ctx.strokeStyle = '#5ee6a8';
+    const cleanExplorer = ui.devMode && ui.devCleanMap;
+
+    // 5. Reachable Move / Attack / Embark Highlights for Selected Stack (Game Layer)
+    if (!cleanExplorer) {
+        for (const [hexId, entry] of ui.reachable.entries()) {
+            const { col, row } = hexIdToCoord(hexId);
+            drawHexPoly(ctx, getHexPolygon(col, row));
+            if (entry.isAttack) {
+                ctx.fillStyle = 'rgba(224, 85, 85, 0.42)';
+                ctx.strokeStyle = '#ff6b6b';
+            } else if (entry.isEmbark || entry.isDisembark) {
+                ctx.fillStyle = 'rgba(74, 180, 235, 0.4)';
+                ctx.strokeStyle = '#66d9ff';
+            } else {
+                ctx.fillStyle = 'rgba(76, 195, 138, 0.34)';
+                ctx.strokeStyle = '#5ee6a8';
+            }
+            ctx.lineWidth = 2;
+            ctx.fill();
+            ctx.stroke();
         }
-        ctx.lineWidth = 2;
-        ctx.fill();
-        ctx.stroke();
     }
 
     // 6. City Flags, Walls, Revealed Relic Sparkles & Labels
     const persp = getPerspectiveFaction();
+    const showCities = !ui.devMode || ui.devShowCities;
     for (const city of Object.values(game.cities)) {
         const c = getHexCenter(city.col, city.row);
-        const vis = isHexVisible(city.hexId);
+        const vis = cleanExplorer || ui.devMode || isHexVisible(city.hexId);
 
-        if (vis && city.ownerId) {
+        if (!cleanExplorer && vis && city.ownerId) {
             const owner = game.getFaction(city.ownerId);
             // Faction color hex ring
             drawHexPoly(ctx, getHexPolygon(city.col, city.row));
@@ -1003,56 +1190,89 @@ function render() {
             }
         }
 
-        // Revealed hidden Relic marker (Oracle / Apollo!)
-        if (city.hiddenRelicId && persp && persp.revealedRelicCities.includes(city.hexId)) {
+        // Revealed hidden Relic marker (Oracle / Apollo — or Dev Reveal Relics!)
+        if (city.hiddenRelicId && ((ui.devMode && ui.devRevealRelics) || (!cleanExplorer && persp && persp.revealedRelicCities.includes(city.hexId)))) {
             const rSpr = sprites[city.hiddenRelicId];
             if (rSpr) ctx.drawImage(rSpr, Math.round(c.x + 8), Math.round(c.y - 22), 18, 18);
         }
 
         // City Name Tag
-        ctx.save();
-        ctx.font = 'bold 11.5px Georgia, serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        const lx = c.x, ly = c.y + 15;
-        const tw = ctx.measureText(city.name).width;
-        ctx.fillStyle = 'rgba(10, 15, 22, 0.8)';
-        ctx.fillRect(lx - tw / 2 - 4, ly - 1, tw + 8, 14);
-        ctx.fillStyle = (vis && city.ownerId) ? game.getFaction(city.ownerId).color : '#e2cfa0';
-        ctx.fillText(city.name, lx, ly + 1);
-        ctx.restore();
+        if (showCities) {
+            ctx.save();
+            ctx.font = 'bold 11.5px Georgia, serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'top';
+            const lx = c.x, ly = c.y + 15;
+            const tw = ctx.measureText(city.name).width;
+            ctx.fillStyle = 'rgba(10, 15, 22, 0.8)';
+            ctx.fillRect(lx - tw / 2 - 4, ly - 1, tw + 8, 14);
+            ctx.fillStyle = (!cleanExplorer && vis && city.ownerId) ? game.getFaction(city.ownerId).color : '#e2cfa0';
+            ctx.fillText(city.name, lx, ly + 1);
+            ctx.restore();
+        }
     }
 
-    // 7. Army Stacks (Icon + Troop Count Badge + Relic Star)
-    for (const stack of game.stacks) {
-        if (!isHexVisible(stack.hexId)) continue;
-        const owner = game.getFaction(stack.ownerId);
-        const { col, row } = hexIdToCoord(stack.hexId);
-        const c = getHexCenter(col, row);
-        const sprKey = getDominantSpriteForStack(stack);
-        const spr = sprites[sprKey];
-        if (spr) {
-            ctx.drawImage(spr, Math.round(c.x - spr.width / 2), Math.round(c.y - spr.height / 2 - 2));
-        }
+    // 7. Army Stacks (Game Layer)
+    if (!cleanExplorer) {
+        for (const stack of game.stacks) {
+            if (!ui.devMode && !isHexVisible(stack.hexId)) continue;
+            const owner = game.getFaction(stack.ownerId);
+            const { col, row } = hexIdToCoord(stack.hexId);
+            const c = getHexCenter(col, row);
+            const sprKey = getDominantSpriteForStack(stack);
+            const spr = sprites[sprKey];
+            if (spr) {
+                ctx.drawImage(spr, Math.round(c.x - spr.width / 2), Math.round(c.y - spr.height / 2 - 2));
+            }
 
-        // Crisp troop-count pill
-        const total = totalAllUnits(stack.units);
-        const label = stack.relics.length > 0 ? `★${total}` : `${total}`;
-        ctx.save();
-        ctx.font = 'bold 10.5px Consolas, monospace';
-        const bw = Math.max(18, ctx.measureText(label).width + 8);
-        const bx = c.x + 12 - bw / 2;
-        const by = c.y + 2;
-        ctx.fillStyle = owner ? owner.color : '#888';
-        ctx.fillRect(bx, by, bw, 13);
-        ctx.strokeStyle = stack.mpLeft > 0 && stack.ownerId === game.getCurrentFaction().id ? '#ffe066' : '#0f1419';
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(bx, by, bw, 13);
-        ctx.fillStyle = '#0c1016';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(label, bx + bw / 2, by + 7);
-        ctx.restore();
+            // Crisp troop-count pill
+            const total = totalAllUnits(stack.units);
+            const label = stack.relics.length > 0 ? `★${total}` : `${total}`;
+            ctx.save();
+            ctx.font = 'bold 10.5px Consolas, monospace';
+            const bw = Math.max(18, ctx.measureText(label).width + 8);
+            const bx = c.x + 12 - bw / 2;
+            const by = c.y + 2;
+            ctx.fillStyle = owner ? owner.color : '#888';
+            ctx.fillRect(bx, by, bw, 13);
+            ctx.strokeStyle = stack.mpLeft > 0 && stack.ownerId === game.getCurrentFaction().id ? '#ffe066' : '#0f1419';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(bx, by, bw, 13);
+            ctx.fillStyle = '#0c1016';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(label, bx + bw / 2, by + 7);
+            ctx.restore();
+        }
+    }
+
+    // 7b. Dev Mode Painted Pieces (Fanned Multi-Flags, Units, Relics, Buildings)
+    if (ui.devMode && ui.devShowPieces && ui.devPieces.length > 0) {
+        const flagsByHex = new Map();
+        for (const p of ui.devPieces) {
+            if (p.sprite.startsWith('flag')) {
+                if (!flagsByHex.has(p.hexId)) flagsByHex.set(p.hexId, []);
+                flagsByHex.get(p.hexId).push(p);
+                continue;
+            }
+            const spr = sprites[p.sprite];
+            if (!spr) continue;
+            const { col, row } = hexIdToCoord(p.hexId);
+            const c = getHexCenter(col, row);
+            ctx.drawImage(spr, Math.round(c.x - spr.width / 2), Math.round(c.y - spr.height / 2 - 3));
+        }
+        for (const [hexId, fList] of flagsByHex.entries()) {
+            const { col, row } = hexIdToCoord(hexId);
+            const c = getHexCenter(col, row);
+            const count = fList.length;
+            const step = 7;
+            const startX = c.x - ((count - 1) * step) / 2;
+            fList.forEach((p, idx) => {
+                const spr = sprites[p.sprite];
+                if (!spr) return;
+                ctx.drawImage(spr, Math.round(startX + idx * step - spr.width / 2), Math.round(c.y - spr.height / 2 - 8));
+            });
+        }
     }
 
     // 8. Presiding God Sprite on top
@@ -1065,8 +1285,36 @@ function render() {
         }
     }
 
-    // 9. Fog of War Shroud (unexplored hexes)
-    if (game.fogOfWar && !ui.autoPlay && !game.gameOver) {
+    // 8b. Dev Mode A* Pathfinding Route Overlay
+    if (ui.devMode && ui.devPathResult && ui.devPathResult.reachable && ui.devPathResult.path.length > 0) {
+        const pts = ui.devPathResult.path.map(node => {
+            if (node && node.center) return node.center;
+            const coord = typeof node === 'number' ? hexIdToCoord(node) : node;
+            return getHexCenter(coord.col, coord.row);
+        });
+        ctx.save();
+        ctx.strokeStyle = '#38d9ff';
+        ctx.lineWidth = 4;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        for (let i = 0; i < pts.length; i++) {
+            ctx.fillStyle = i === 0 ? '#4cc38a' : (i === pts.length - 1 ? '#ff6b6b' : '#38d9ff');
+            ctx.beginPath();
+            ctx.arc(pts[i].x, pts[i].y, i === 0 || i === pts.length - 1 ? 6 : 3.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#09121a';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    // 9. Fog of War Shroud (skipped in Dev Mode)
+    if (!ui.devMode && game.fogOfWar && !ui.autoPlay && !game.gameOver) {
         ctx.fillStyle = 'rgba(7, 11, 18, 0.58)';
         for (const tile of DRAW_ORDER) {
             if (!isHexVisible(tile.hexId)) {
@@ -1171,6 +1419,7 @@ function refreshAllUI() {
     renderSelectionPanel();
     renderDiplomacyBox();
     renderChronicle();
+    if (ui.devMode) renderDevPanels();
     render();
 
     if (game.gameOver) {
@@ -1615,6 +1864,17 @@ function renderGalleryModal() {
             tile.className = `icon-tile${style === 'bw' ? ' bw-bg' : ''}`;
             const label = SPRITE_META[id]?.label || id.toUpperCase();
             tile.innerHTML = `<img src="${ui.spriteUrls[style][id]}" alt="${label}"><div class="iname">${label}</div>`;
+            tile.title = ui.devMode ? `Click to paint/summon ${label} on the map` : label;
+            tile.addEventListener('click', () => {
+                if (!ui.devMode) return;
+                document.getElementById('galleryModal').classList.remove('open');
+                if (GOD_IDS.includes(id)) {
+                    document.getElementById('devGodSelect').value = id;
+                    setDevPlaceTool(`god:${id}`);
+                } else {
+                    setDevPlaceTool(id);
+                }
+            });
             grid.appendChild(tile);
         }
         body.appendChild(div);
@@ -1755,6 +2015,306 @@ document.getElementById('btnZoomOut').addEventListener('click', () => { const { 
 document.getElementById('btnFit').addEventListener('click', fitMapToViewport);
 document.getElementById('btnCenterCap').addEventListener('click', centerOnCapital);
 
+// --- Classic Hex Explorer & Dev Sandbox Mode (Toggled via D) ---
+function initDevControls() {
+    // Populate 18 Gods
+    const godSel = document.getElementById('devGodSelect');
+    godSel.innerHTML = '';
+    for (const gid of GOD_IDS) {
+        const opt = document.createElement('option');
+        opt.value = gid;
+        opt.textContent = GOD_DEFS[gid].name;
+        godSel.appendChild(opt);
+    }
+
+    // Populate 23 Cities
+    const citySel = document.getElementById('devCitySelect');
+    for (const c of [...CITIES].sort((a, b) => a.cityName.localeCompare(b.cityName))) {
+        const opt = document.createElement('option');
+        opt.value = String(c.hexId);
+        opt.textContent = `${c.cityName} (#${c.hexId})`;
+        citySel.appendChild(opt);
+    }
+
+    // Populate 25 Regions
+    const rgnSel = document.getElementById('devRegionSelect');
+    REGION_NAMES.forEach((name, idx) => {
+        const opt = document.createElement('option');
+        opt.value = String(idx);
+        opt.textContent = `${name} (${REGIONS[idx].length} hexes)`;
+        rgnSel.appendChild(opt);
+    });
+
+    // Populate 8 Relics & 5 Buildings
+    const relicSel = document.getElementById('devRelicSelect');
+    for (const rid of RELIC_IDS) {
+        const opt = document.createElement('option');
+        opt.value = rid;
+        opt.textContent = SPRITE_META[rid].label;
+        relicSel.appendChild(opt);
+    }
+    const bldgSel = document.getElementById('devBuildingSelect');
+    for (const bid of BUILDING_IDS) {
+        const opt = document.createElement('option');
+        opt.value = bid;
+        opt.textContent = SPRITE_META[bid].label;
+        bldgSel.appendChild(opt);
+    }
+
+    // Seed classic demo pieces (same vintage units/flags placed on the pre-game explorer)
+    if (ui.devPieces.length === 0) {
+        const byName = Object.fromEntries(CITIES.map(c => [c.cityName, c.hexId]));
+        if (byName.ATHENS) ui.devPieces.push({ hexId: byName.ATHENS, sprite: 'hoplite' }, { hexId: byName.ATHENS, sprite: 'flag1' }, { hexId: byName.ATHENS, sprite: 'flag1' });
+        if (byName.SPARTA) ui.devPieces.push({ hexId: byName.SPARTA, sprite: 'horse' }, { hexId: byName.SPARTA, sprite: 'flag2' }, { hexId: byName.SPARTA, sprite: 'flag2' }, { hexId: byName.SPARTA, sprite: 'flag2' });
+        if (byName.THEBES) ui.devPieces.push({ hexId: byName.THEBES, sprite: 'archer' }, { hexId: byName.THEBES, sprite: 'golden_fleece' });
+        if (byName.PIRAEUS) ui.devPieces.push({ hexId: byName.PIRAEUS, sprite: 'boat' });
+        if (byName.CORINTH) ui.devPieces.push({ hexId: byName.CORINTH, sprite: 'wagon' });
+    }
+    renderDevUnitPalette();
+}
+
+function renderDevUnitPalette() {
+    const bar = document.getElementById('devUnitPaletteBar');
+    if (!bar) return;
+    bar.innerHTML = '';
+    for (const uid of UNIT_IDS) {
+        const btn = document.createElement('button');
+        btn.className = 'unit-btn' + (ui.devPlaceTool === uid ? ' active' : '');
+        btn.dataset.devUnit = uid;
+        btn.innerHTML = `<img src="${ui.spriteUrls[ui.style][uid] || ''}" alt="${SPRITE_META[uid].label}"><span>${SPRITE_META[uid].label}</span>`;
+        btn.addEventListener('click', () => setDevPlaceTool(ui.devPlaceTool === uid ? null : uid));
+        bar.appendChild(btn);
+    }
+}
+
+function setDevPlaceTool(tool) {
+    ui.devPlaceTool = tool;
+    document.getElementById('btnDevPlaceGod').classList.toggle('active', Boolean(tool && tool.startsWith('god:')));
+    document.getElementById('btnDevPlaceFlag').classList.toggle('active', Boolean(tool && tool.startsWith('flag')));
+    document.getElementById('btnDevPlaceRelic').classList.toggle('active', Boolean(tool && RELIC_IDS.includes(tool)));
+    document.getElementById('btnDevPlaceBuilding').classList.toggle('active', Boolean(tool && BUILDING_IDS.includes(tool)));
+    renderDevUnitPalette();
+    const hint = document.getElementById('devPieceHint');
+    if (!tool) {
+        hint.innerHTML = 'Pick a sprite (or click any icon in <strong>Icons (49)</strong>), then click hexes to paint them.';
+    } else if (tool.startsWith('god:')) {
+        const gid = tool.slice(4);
+        hint.innerHTML = `<strong>Click any hex</strong> to summon <strong>${GOD_DEFS[gid].name}</strong> (replaces current Presiding God).`;
+    } else {
+        hint.innerHTML = `<strong>Click any hex</strong> to paint <strong>${SPRITE_META[tool]?.label || tool.toUpperCase()}</strong> (Esc to cancel).`;
+    }
+}
+
+function getEffectiveRegionForHexId(hexId) {
+    const coord = hexIdToCoord(hexId);
+    const info = getHexInfo(coord.col, coord.row);
+    if (info && info.regionIndex >= 0) return info.regionIndex;
+    for (const nb of getHexNeighbors(coord.col, coord.row)) {
+        const nInfo = getHexInfo(nb.col, nb.row);
+        if (nInfo && nInfo.regionIndex >= 0) return nInfo.regionIndex;
+    }
+    return -1;
+}
+
+function summonDevGod(godId, hexId) {
+    if (!GOD_DEFS[godId]) return;
+    const regionIdx = getEffectiveRegionForHexId(hexId);
+    game.activeGod = {
+        id: godId,
+        hexId,
+        regionIndex: regionIdx,
+        turnsLeft: 3,
+        petitionerId: game.getCurrentFaction()?.id || null
+    };
+    refreshAllUI();
+}
+
+function runDevPathfinding(fromHexId, toHexId) {
+    const mode = document.getElementById('devPathMode').value;
+    const res = findHexPath(fromHexId, toHexId, mode);
+    ui.devPathStartId = fromHexId;
+    ui.devPathResult = res;
+    const out = document.getElementById('devPathOutput');
+    const a = hexIdToCoord(fromHexId), b = hexIdToCoord(toHexId);
+    const direct = hexDistance(a.col, a.row, b.col, b.row);
+    if (res.reachable) {
+        out.innerHTML = `<div class="path-summary"><strong>#${fromHexId} &rarr; #${toHexId}</strong> (${mode})<br>Steps: <strong>${res.steps}</strong> &bull; Cost: <strong>${res.cost}</strong> &bull; Crow-flies: <strong>${direct}</strong></div>`;
+    } else {
+        out.innerHTML = `<div class="path-summary unreachable">Unreachable from #${fromHexId} to #${toHexId} in <strong>${mode}</strong> mode.</div>`;
+    }
+    render();
+}
+
+function renderDevPanels() {
+    // 1. Presiding God Sandbox card
+    const godBox = document.getElementById('devGodBox');
+    if (game.activeGod) {
+        const g = GOD_DEFS[game.activeGod.id];
+        const city = game.getCity(game.activeGod.hexId);
+        const loc = city ? city.name : `Hex #${game.activeGod.hexId}`;
+        const rgn = game.activeGod.regionIndex >= 0 ? REGION_NAMES[game.activeGod.regionIndex] : 'Aegean Sea';
+        godBox.innerHTML = `
+            <div class="god-banner">
+                <img src="${ui.spriteUrls[ui.style][g.id] || ''}" alt="${g.name}">
+                <div>
+                    <div class="gtitle">${g.name} at ${loc}</div>
+                    <div class="gsub"><strong>Tile:</strong> ${g.tileDesc}</div>
+                    <div class="gsub"><strong>Region (${rgn}):</strong> ${g.regionDesc}</div>
+                </div>
+            </div>`;
+    } else {
+        godBox.innerHTML = `<div class="hint" style="margin-top:0;">No Presiding God on board. Pick one below and click <strong>Summon</strong>.</div>`;
+    }
+
+    // 2. Hex Inspector & 6-Way Neighbors
+    const badge = document.getElementById('devSelectedHexBadge');
+    const kv = document.getElementById('devInspectorKv');
+    const actions = document.getElementById('devInspectorActions');
+    const nbList = document.getElementById('devNeighborsList');
+    if (!ui.selectedHexId) {
+        badge.textContent = 'None';
+        kv.innerHTML = `<span class="k">Status</span><span class="v">Click any hex on the map</span>`;
+        actions.style.display = 'none';
+        nbList.innerHTML = '';
+    } else {
+        const coord = hexIdToCoord(ui.selectedHexId);
+        const info = getHexInfo(coord.col, coord.row);
+        const city = game.getCity(ui.selectedHexId);
+        const effRgn = getEffectiveRegionForHexId(ui.selectedHexId);
+        badge.textContent = `#${info.hexId}`;
+        kv.innerHTML = `
+            <span class="k">Hex / Grid</span><span class="v">#${info.hexId} &bull; (${info.col}, ${info.row})</span>
+            <span class="k">Terrain</span><span class="v">${info.baseTerrainName} (raw ${info.rawType})</span>
+            <span class="k">City-State</span><span class="v">${info.cityName || '—'}</span>
+            <span class="k">Region</span><span class="v">${info.regionName || (effRgn >= 0 ? `${REGION_NAMES[effRgn]} (adj)` : 'Open Sea')}</span>
+            <span class="k">Hidden Relic</span><span class="v">${city && city.hiddenRelicId ? RELIC_DEFS[city.hiddenRelicId].name : '—'}</span>
+        `;
+        actions.style.display = 'flex';
+        document.getElementById('btnDevHighlightRegion').disabled = effRgn < 0;
+        nbList.innerHTML = '';
+        for (const nb of getHexNeighbors(coord.col, coord.row)) {
+            const btn = document.createElement('button');
+            btn.className = 'nb-btn';
+            btn.innerHTML = `<span>${nb.dir}</span>#${nb.hexId} ${nb.terrainName}`;
+            btn.addEventListener('click', () => {
+                ui.selectedHexId = nb.hexId;
+                const c = getHexCenter(nb.col, nb.row);
+                centerOnMapPoint(c.x, c.y);
+                refreshAllUI();
+            });
+            nbList.appendChild(btn);
+        }
+    }
+    renderDevUnitPalette();
+}
+
+function toggleDevMode(forceState = null) {
+    ui.devMode = forceState === null ? !ui.devMode : Boolean(forceState);
+    document.getElementById('btnDevMode').classList.toggle('active', ui.devMode);
+    document.getElementById('gameSidebar').style.display = ui.devMode ? 'none' : 'flex';
+    document.getElementById('devSidebar').style.display = ui.devMode ? 'flex' : 'none';
+    devBanner.style.display = ui.devMode ? 'block' : 'none';
+    if (!ui.devMode) {
+        setDevPlaceTool(null);
+    }
+    refreshAllUI();
+}
+
+document.getElementById('btnDevMode').addEventListener('click', () => toggleDevMode());
+document.getElementById('btnDevExit').addEventListener('click', () => toggleDevMode(false));
+document.getElementById('btnDevCleanMap').addEventListener('click', (e) => {
+    ui.devCleanMap = !ui.devCleanMap;
+    e.currentTarget.classList.toggle('active', ui.devCleanMap);
+    e.currentTarget.textContent = ui.devCleanMap ? 'Clean Map View' : 'Overlay on Game';
+    render();
+});
+document.getElementById('btnDevCities').addEventListener('click', (e) => {
+    ui.devShowCities = !ui.devShowCities;
+    e.currentTarget.classList.toggle('active', ui.devShowCities);
+    e.currentTarget.textContent = ui.devShowCities ? 'Cities: On' : 'Cities: Off';
+    render();
+});
+document.getElementById('btnDevPieces').addEventListener('click', (e) => {
+    ui.devShowPieces = !ui.devShowPieces;
+    e.currentTarget.classList.toggle('active', ui.devShowPieces);
+    e.currentTarget.textContent = ui.devShowPieces ? 'Pieces: On' : 'Pieces: Off';
+    render();
+});
+document.getElementById('btnDevOneToOne').addEventListener('click', () => {
+    const { w, h } = getViewSize();
+    const center = screenToMap(w / 2, h / 2);
+    centerOnMapPoint(center.x, center.y, 1.0);
+});
+document.getElementById('btnDevRevealRelics').addEventListener('click', (e) => {
+    ui.devRevealRelics = !ui.devRevealRelics;
+    e.currentTarget.classList.toggle('active', ui.devRevealRelics);
+    render();
+});
+document.getElementById('btnDevGivePts').addEventListener('click', () => {
+    const cur = game.getCurrentFaction();
+    if (cur) { cur.points += 50; refreshAllUI(); }
+});
+document.getElementById('btnDevPlaceGod').addEventListener('click', () => {
+    const gid = document.getElementById('devGodSelect').value;
+    const tool = `god:${gid}`;
+    setDevPlaceTool(ui.devPlaceTool === tool ? null : tool);
+});
+document.getElementById('btnDevDismissGod').addEventListener('click', () => {
+    game.activeGod = null;
+    refreshAllUI();
+});
+document.getElementById('devCitySelect').addEventListener('change', (e) => {
+    const id = Number(e.target.value);
+    if (!id) return;
+    ui.selectedHexId = id;
+    const { col, row } = hexIdToCoord(id);
+    const c = getHexCenter(col, row);
+    centerOnMapPoint(c.x, c.y, Math.max(ui.zoom, 0.95));
+    refreshAllUI();
+});
+document.getElementById('devRegionSelect').addEventListener('change', (e) => {
+    if (e.target.value === '') { ui.devHighlightRegion = -1; render(); return; }
+    const idx = Number(e.target.value);
+    ui.devHighlightRegion = idx;
+    const c = getRegionCenter(idx);
+    if (c) centerOnMapPoint(c.x, c.y, Math.max(ui.zoom, 0.85));
+    render();
+});
+document.getElementById('btnDevHighlightRegion').addEventListener('click', () => {
+    if (!ui.selectedHexId) return;
+    const r = getEffectiveRegionForHexId(ui.selectedHexId);
+    ui.devHighlightRegion = ui.devHighlightRegion === r ? -1 : r;
+    render();
+});
+document.getElementById('btnDevCenterSelected').addEventListener('click', () => {
+    if (!ui.selectedHexId) return;
+    const { col, row } = hexIdToCoord(ui.selectedHexId);
+    const c = getHexCenter(col, row);
+    centerOnMapPoint(c.x, c.y, Math.max(ui.zoom, 1.0));
+});
+document.getElementById('btnDevPlaceFlag').addEventListener('click', () => {
+    const f = document.getElementById('devFlagVariant').value;
+    setDevPlaceTool(ui.devPlaceTool === f ? null : f);
+});
+document.getElementById('btnDevPlaceRelic').addEventListener('click', () => {
+    const r = document.getElementById('devRelicSelect').value;
+    setDevPlaceTool(ui.devPlaceTool === r ? null : r);
+});
+document.getElementById('btnDevPlaceBuilding').addEventListener('click', () => {
+    const b = document.getElementById('devBuildingSelect').value;
+    setDevPlaceTool(ui.devPlaceTool === b ? null : b);
+});
+document.getElementById('btnDevClearPieces').addEventListener('click', () => {
+    ui.devPieces = [];
+    render();
+});
+document.getElementById('btnDevClearPath').addEventListener('click', () => {
+    ui.devPathStartId = null;
+    ui.devPathResult = null;
+    document.getElementById('devPathOutput').innerHTML = '';
+    render();
+});
+
 // Canvas Pan / Zoom / Command Click
 viewport.addEventListener('mousedown', (e) => {
     if (e.target !== canvas) return;
@@ -1808,6 +2368,27 @@ window.addEventListener('mouseup', (e) => {
     const hx = pixelToHex(mp.x, mp.y);
     if (!hx) return;
 
+    // Dev Mode map click: Paint pieces, Summon God, Shift+Click A* Pathfinder, or Inspect Hex
+    if (ui.devMode) {
+        if (ui.devPlaceTool) {
+            if (ui.devPlaceTool.startsWith('god:')) {
+                summonDevGod(ui.devPlaceTool.slice(4), hx.hexId);
+                setDevPlaceTool(null);
+            } else {
+                ui.devPieces.push({ hexId: hx.hexId, sprite: ui.devPlaceTool });
+                render();
+            }
+            return;
+        }
+        if (e.shiftKey && ui.selectedHexId && ui.selectedHexId !== hx.hexId) {
+            runDevPathfinding(ui.selectedHexId, hx.hexId);
+            return;
+        }
+        ui.selectedHexId = hx.hexId;
+        refreshAllUI();
+        return;
+    }
+
     // If a friendly stack is selected and the clicked hex is reachable -> Execute Move / Attack!
     if (ui.selectedStackId && ui.reachable.has(hx.hexId) && !ui.autoPlay && !game.getCurrentFaction().isAI) {
         const res = game.moveOrAttackStack(ui.selectedStackId, hx.hexId);
@@ -1845,15 +2426,17 @@ window.addEventListener('mouseup', () => { minimapDragging = false; });
 
 window.addEventListener('keydown', (e) => {
     if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+    if (e.key === 'd' || e.key === 'D') { toggleDevMode(); return; }
     if (e.key === 'a' || e.key === 'A') { setAutoPlay(!ui.autoPlay); return; }
     if (e.key === 'g' || e.key === 'G') { game.fogOfWar = !game.fogOfWar; refreshAllUI(); return; }
     if (e.key === 'm' || e.key === 'M') { document.getElementById('btnMute').click(); return; }
     if (e.key === ' ' || e.key === 'Enter') {
-        if (!document.querySelector('.modal-backdrop.open')) { e.preventDefault(); handleEndTurn(); }
+        if (!ui.devMode && !document.querySelector('.modal-backdrop.open')) { e.preventDefault(); handleEndTurn(); }
         return;
     }
     if (e.key === 'Escape') {
         document.querySelectorAll('.modal-backdrop.open').forEach(m => m.classList.remove('open'));
+        setDevPlaceTool(null);
         ui.selectedStackId = null; ui.reachable = new Map(); render();
         return;
     }
@@ -1876,6 +2459,9 @@ window.__theognyApp = {
     handleEndTurn,
     setAutoPlay,
     stopAutoPlay,
+    toggleDevMode,
+    summonDevGod,
+    runDevPathfinding,
     refreshAllUI,
     fitMapToViewport,
     centerOnCapital
