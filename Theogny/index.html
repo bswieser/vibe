@@ -363,7 +363,7 @@
 
     .setup-row {
         display: grid;
-        grid-template-columns: 30px 1fr 110px 100px;
+        grid-template-columns: 24px 112px 1fr 104px;
         gap: 8px;
         align-items: center;
         padding: 5px 8px;
@@ -567,18 +567,22 @@
 
 <!-- New Game / Setup Modal -->
 <div class="modal-backdrop" id="setupModal" role="dialog" aria-modal="true" aria-label="New Campaign Setup">
-    <div class="modal-box" style="max-width:560px;">
+    <div class="modal-box" style="max-width:640px;">
         <div class="modal-head">
             <h2>New Campaign — War of the Greek Poleis</h2>
             <button id="btnCloseSetup">Close</button>
         </div>
         <div class="modal-body">
             <div class="row" style="margin-top:0;">
-                <button id="preset4P" class="primary">4-Player (You = Athens)</button>
-                <button id="preset2P">2-Player Duel</button>
-                <button id="preset6P">6-Faction Hellas</button>
+                <button id="presetBalanced" class="primary" title="Spread capitals across Greece (Athens, Sparta, Delphi, Olympia)">4P Balanced</button>
+                <button id="preset4P" title="Classic Athens, Sparta, Thebes, Corinth">4P Classic</button>
+                <button id="preset2P">2P Duel</button>
+                <button id="presetHotseat" title="2 Human players + 2 AI (local pass-and-play)">2-Human Hotseat</button>
+                <button id="preset6P">6-Faction</button>
                 <button id="presetWatchAI">Watch AI vs AI</button>
+                <button id="presetRandomCaps" title="Randomize starting City-States across all 23 poleis">Random Cities</button>
             </div>
+            <div class="hint" style="margin-top:0;">Choose any of the <strong>23 Greek City-States</strong> as each player's starting capital (ports marked &#9875;). Set multiple slots to <strong>Human</strong> for hotseat play.</div>
             <div id="setupFactionsList" style="display:flex;flex-direction:column;gap:6px;"></div>
             <div class="row">
                 <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
@@ -1699,40 +1703,106 @@ function handleEndTurn() {
 }
 
 // --- Modals (Setup, Petition, Split, Diplomacy, Gallery, Victory) ---
-let setupConfig = FACTION_PRESETS.slice(0, 4).map((p, i) => ({ ...p, enabled: true, isAI: i > 0 }));
+const BALANCED_CAPITALS = ['ATHENS', 'SPARTA', 'DELPHI', 'OLYMPIA', 'CHALCIS', 'ANACTORIUM'];
+let setupConfig = FACTION_PRESETS.map((p, i) => ({
+    ...p,
+    capital: BALANCED_CAPITALS[i] || p.capital,
+    enabled: i < 4,
+    isAI: i > 0
+}));
+
+function formatCityTitle(upperName) {
+    return upperName.charAt(0) + upperName.slice(1).toLowerCase();
+}
+
+function getAllCityOptionsSorted() {
+    return [...CITIES].sort((a, b) => a.cityName.localeCompare(b.cityName)).map(c => {
+        const coastal = getHexNeighbors(c.col, c.row).some(n => n.baseType === K_WATER);
+        return { name: c.cityName, label: `${formatCityTitle(c.cityName)}${coastal ? ' ⚓' : ''}` };
+    });
+}
 
 function renderSetupModal() {
     const list = document.getElementById('setupFactionsList');
     list.innerHTML = '';
-    FACTION_PRESETS.forEach((p, idx) => {
-        const cfg = setupConfig.find(c => c.id === p.id) || { ...p, enabled: false, isAI: true };
+    const cityOpts = getAllCityOptionsSorted();
+
+    setupConfig.forEach((cfg, idx) => {
         const row = document.createElement('div');
         row.className = 'setup-row';
+        const flagSrc = ui.spriteUrls[ui.style][cfg.flag] || '';
+        const optionsHtml = cityOpts.map(opt =>
+            `<option value="${opt.name}" ${cfg.capital === opt.name ? 'selected' : ''}>${opt.label}</option>`
+        ).join('');
         row.innerHTML = `
-            <input type="checkbox" data-sid="${p.id}" ${cfg.enabled ? 'checked' : ''}>
-            <span style="color:${p.color};font-weight:700;">${p.name} <span style="color:var(--muted);font-weight:normal;">(${p.capital})</span></span>
-            <select data-srole="${p.id}">
+            <input type="checkbox" data-sid="${cfg.id}" ${cfg.enabled ? 'checked' : ''}>
+            <span style="display:flex;align-items:center;gap:5px;color:${cfg.color};font-weight:700;overflow:hidden;white-space:nowrap;">
+                ${flagSrc ? `<img src="${flagSrc}" style="image-rendering:pixelated;" alt="">` : ''}
+                <span>P${idx + 1}: ${formatCityTitle(cfg.capital)}</span>
+            </span>
+            <select data-scapital="${cfg.id}" aria-label="Starting City for Player ${idx + 1}">
+                ${optionsHtml}
+            </select>
+            <select data-srole="${cfg.id}" aria-label="Role for Player ${idx + 1}">
                 <option value="human" ${!cfg.isAI ? 'selected' : ''}>Human</option>
                 <option value="ai" ${cfg.isAI ? 'selected' : ''}>AI Rival</option>
             </select>
-            <span style="color:var(--muted);font-size:11px;">${p.flag.toUpperCase()}</span>
         `;
+        row.querySelector(`[data-sid="${cfg.id}"]`).addEventListener('change', (e) => {
+            cfg.enabled = e.target.checked;
+        });
+        row.querySelector(`[data-srole="${cfg.id}"]`).addEventListener('change', (e) => {
+            cfg.isAI = e.target.value === 'ai';
+        });
+        row.querySelector(`[data-scapital="${cfg.id}"]`).addEventListener('change', (e) => {
+            const newCap = e.target.value;
+            const prevCap = cfg.capital;
+            const conflict = setupConfig.find(other => other.id !== cfg.id && other.capital === newCap);
+            if (conflict) conflict.capital = prevCap;
+            cfg.capital = newCap;
+            renderSetupModal();
+        });
         list.appendChild(row);
     });
 }
 
-function applySetupPreset(count, allAI = false) {
-    setupConfig = FACTION_PRESETS.map((p, i) => ({ ...p, enabled: i < count, isAI: allAI ? true : i > 0 }));
+function applySetupPreset(count, { allAI = false, humanCount = 1, capitals = null } = {}) {
+    setupConfig = FACTION_PRESETS.map((p, i) => ({
+        ...p,
+        capital: (capitals && capitals[i]) ? capitals[i] : p.capital,
+        enabled: i < count,
+        isAI: allAI ? true : i >= humanCount
+    }));
+    renderSetupModal();
+}
+
+function randomizeSetupCapitals() {
+    const pool = CITIES.map(c => c.cityName);
+    for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    setupConfig.forEach((cfg, idx) => { cfg.capital = pool[idx % pool.length]; });
     renderSetupModal();
 }
 
 function launchFromSetup() {
     const selected = [];
-    FACTION_PRESETS.forEach(p => {
-        const cb = document.querySelector(`[data-sid="${p.id}"]`);
-        const role = document.querySelector(`[data-srole="${p.id}"]`);
+    const usedCapitals = new Set();
+    setupConfig.forEach(cfg => {
+        const cb = document.querySelector(`[data-sid="${cfg.id}"]`);
+        const capSel = document.querySelector(`[data-scapital="${cfg.id}"]`);
+        const role = document.querySelector(`[data-srole="${cfg.id}"]`);
         if (cb && cb.checked) {
-            selected.push({ ...p, isAI: role.value === 'ai' });
+            const cap = capSel ? capSel.value : cfg.capital;
+            if (usedCapitals.has(cap)) return;
+            usedCapitals.add(cap);
+            selected.push({
+                ...cfg,
+                capital: cap,
+                name: formatCityTitle(cap),
+                isAI: role.value === 'ai'
+            });
         }
     });
     if (selected.length < 2) return;
@@ -1953,10 +2023,13 @@ document.getElementById('btnLoad').addEventListener('click', () => {
 
 document.getElementById('btnNewGame').addEventListener('click', () => { renderSetupModal(); document.getElementById('setupModal').classList.add('open'); });
 document.getElementById('btnCloseSetup').addEventListener('click', () => document.getElementById('setupModal').classList.remove('open'));
-document.getElementById('preset4P').addEventListener('click', () => applySetupPreset(4, false));
-document.getElementById('preset2P').addEventListener('click', () => applySetupPreset(2, false));
-document.getElementById('preset6P').addEventListener('click', () => applySetupPreset(6, false));
-document.getElementById('presetWatchAI').addEventListener('click', () => applySetupPreset(4, true));
+document.getElementById('presetBalanced').addEventListener('click', () => applySetupPreset(4, { capitals: BALANCED_CAPITALS }));
+document.getElementById('preset4P').addEventListener('click', () => applySetupPreset(4));
+document.getElementById('preset2P').addEventListener('click', () => applySetupPreset(2));
+document.getElementById('presetHotseat').addEventListener('click', () => applySetupPreset(4, { humanCount: 2, capitals: BALANCED_CAPITALS }));
+document.getElementById('preset6P').addEventListener('click', () => applySetupPreset(6, { capitals: BALANCED_CAPITALS }));
+document.getElementById('presetWatchAI').addEventListener('click', () => applySetupPreset(4, { allAI: true, capitals: BALANCED_CAPITALS }));
+document.getElementById('presetRandomCaps').addEventListener('click', randomizeSetupCapitals);
 document.getElementById('btnStartCampaign').addEventListener('click', launchFromSetup);
 
 document.getElementById('btnOpenPetition').addEventListener('click', openPetitionModal);

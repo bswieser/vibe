@@ -749,7 +749,8 @@ export class TheognyGame {
         }
         const regions = this.getControlledRegions(factionId);
         for (const rIdx of regions) {
-            gross += MAJOR_REGIONS.has(REGION_NAMES[rIdx]) ? 5 : 3;
+            const citiesInRgn = Object.values(this.cities).filter(c => c.regionIndex === rIdx).length;
+            gross += citiesInRgn >= 3 ? 6 : (citiesInRgn === 2 ? 3 : 1);
         }
         // Relic income bonuses
         const heldRelics = new Set(f.securedRelics);

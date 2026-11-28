@@ -171,5 +171,35 @@ await runBrowserSmoke('/Theogny/index.html', async ({ cdp }) => {
     assert.ok(devCheck.devPiecesCount >= 5, 'Dev Mode should retain seeded demo pieces');
     assert.equal(devCheck.devClosed, true, 'Pressing D again should return to playable Game Mode');
 
-    console.log(`PASS: Theogny browser smoke test passed (2034x1570 map, 49 icons, Petition/Delegation, Save/Load, Auto Play to R${afterAuto.round}, Dev Mode A* ${devCheck.pathSteps} steps & 0 errors).`);
+    // 5. Test New Game custom Starting City selection (e.g. Player 1 starts at DELPHI, Player 2 Human at OLYMPIA)
+    const customStart = await cdp.eval(`(() => {
+        const app = window.__theognyApp;
+        document.getElementById('btnNewGame').click();
+        const capSelect1 = document.querySelector('[data-scapital="athens"]');
+        const capSelect2 = document.querySelector('[data-scapital="sparta"]');
+        const roleSelect2 = document.querySelector('[data-srole="sparta"]');
+        const cityOptionCount = capSelect1.options.length;
+        capSelect1.value = 'DELPHI';
+        capSelect1.dispatchEvent(new Event('change'));
+        document.querySelector('[data-scapital="sparta"]').value = 'OLYMPIA';
+        document.querySelector('[data-scapital="sparta"]').dispatchEvent(new Event('change'));
+        document.querySelector('[data-srole="sparta"]').value = 'human';
+        document.querySelector('[data-srole="sparta"]').dispatchEvent(new Event('change'));
+        document.getElementById('btnStartCampaign').click();
+        return {
+            cityOptionCount,
+            p1Capital: app.game.factions[0].capitalName,
+            p1Name: app.game.factions[0].name,
+            p2Capital: app.game.factions[1].capitalName,
+            p2IsHuman: app.game.factions[1].isAI === false
+        };
+    })()`);
+
+    assert.equal(customStart.cityOptionCount, 23, 'Every player should be able to choose from all 23 Greek City-States');
+    assert.equal(customStart.p1Capital, 'DELPHI');
+    assert.equal(customStart.p1Name, 'Delphi');
+    assert.equal(customStart.p2Capital, 'OLYMPIA');
+    assert.equal(customStart.p2IsHuman, true, 'Should support multiple Human players cleanly');
+
+    console.log(`PASS: Theogny browser smoke test passed (2034x1570 map, 49 icons, Petition/Delegation, Save/Load, Auto Play to R${afterAuto.round}, Dev Mode A* ${devCheck.pathSteps} steps, 23-city picker & 0 errors).`);
 });
