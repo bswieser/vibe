@@ -185,13 +185,16 @@ await runBrowserSmoke('/Theogny/index.html', async ({ cdp }) => {
         document.querySelector('[data-scapital="sparta"]').dispatchEvent(new Event('change'));
         document.querySelector('[data-srole="sparta"]').value = 'human';
         document.querySelector('[data-srole="sparta"]').dispatchEvent(new Event('change'));
+        document.getElementById('setupBalanced').checked = true;
         document.getElementById('btnStartCampaign').click();
         return {
             cityOptionCount,
             p1Capital: app.game.factions[0].capitalName,
             p1Name: app.game.factions[0].name,
             p2Capital: app.game.factions[1].capitalName,
-            p2IsHuman: app.game.factions[1].isAI === false
+            p2IsHuman: app.game.factions[1].isAI === false,
+            balancedMode: app.game.balancedMode === true,
+            p1StartRegions: app.game.getControlledRegions(app.game.factions[0].id).length
         };
     })()`);
 
@@ -200,6 +203,8 @@ await runBrowserSmoke('/Theogny/index.html', async ({ cdp }) => {
     assert.equal(customStart.p1Name, 'Delphi');
     assert.equal(customStart.p2Capital, 'OLYMPIA');
     assert.equal(customStart.p2IsHuman, true, 'Should support multiple Human players cleanly');
+    assert.equal(customStart.balancedMode, true, 'Balanced Rules option should apply cleanly');
+    assert.equal(customStart.p1StartRegions, 0, 'No starting city should begin with a free controlled region');
 
     console.log(`PASS: Theogny browser smoke test passed (2034x1570 map, 49 icons, Petition/Delegation, Save/Load, Auto Play to R${afterAuto.round}, Dev Mode A* ${devCheck.pathSteps} steps, 23-city picker & 0 errors).`);
 });

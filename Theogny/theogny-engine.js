@@ -157,6 +157,7 @@ export class TheognyGame {
         this.nextDelegationId = 1;
 
         this.fogOfWar = options.fogOfWar ?? true;
+        this.balancedMode = Boolean(options.balancedMode ?? false);
         this.maxTurns = options.maxTurns ?? DEFAULT_MAX_TURNS;
         this.round = 1;
         this.currentFactionIndex = 0;
@@ -226,9 +227,9 @@ export class TheognyGame {
                 searched: Boolean(ownerFaction),
                 hiddenRelicId: null,
                 garrison: ownerFaction ? emptyCounts() : {
-                    hoplite: 2 + Math.floor(this.rng() * 2),
+                    hoplite: this.balancedMode ? 2 : (2 + Math.floor(this.rng() * 2)),
                     horse: 0,
-                    archer: 1 + (this.rng() < 0.45 ? 1 : 0),
+                    archer: this.balancedMode ? 1 : (1 + (this.rng() < 0.45 ? 1 : 0)),
                     boat: 0,
                     wagon: 0,
                     hero: 0,
@@ -261,7 +262,7 @@ export class TheognyGame {
             this._createStack(f.id, f.capitalHexId, {
                 hoplite: 4, horse: 1, archer: 2, hero: 1
             });
-            if (cap.isCoastal) {
+            if (cap.isCoastal && !this.balancedMode) {
                 const waterNb = getHexNeighbors(cap.col, cap.row).find(n => n.baseType === K_WATER);
                 if (waterNb) {
                     this._createStack(f.id, waterNb.hexId, { boat: 1 });
@@ -321,10 +322,15 @@ export class TheognyGame {
     }
 
     getControlledRegions(factionId) {
+        const f = this.getFaction(factionId);
         const controlled = [];
         for (let r = 0; r < REGION_NAMES.length; r++) {
             const regionCities = Object.values(this.cities).filter(c => c.regionIndex === r);
             if (regionCities.length > 0) {
+                // Every faction must conquer territory: never grant a free region for a 1-city Home Capital
+                if (regionCities.length === 1 && f && regionCities[0].hexId === f.capitalHexId) {
+                    continue;
+                }
                 if (regionCities.every(c => c.ownerId === factionId)) {
                     controlled.push(r);
                 }
@@ -749,8 +755,12 @@ export class TheognyGame {
         }
         const regions = this.getControlledRegions(factionId);
         for (const rIdx of regions) {
-            const citiesInRgn = Object.values(this.cities).filter(c => c.regionIndex === rIdx).length;
-            gross += citiesInRgn >= 3 ? 6 : (citiesInRgn === 2 ? 3 : 1);
+            if (this.balancedMode) {
+                const citiesInRgn = Object.values(this.cities).filter(c => c.regionIndex === rIdx).length;
+                gross += citiesInRgn >= 3 ? 6 : (citiesInRgn === 2 ? 3 : 2);
+            } else {
+                gross += MAJOR_REGIONS.has(REGION_NAMES[rIdx]) ? 5 : 3;
+            }
         }
         // Relic income bonuses
         const heldRelics = new Set(f.securedRelics);
@@ -1674,6 +1684,7 @@ export class TheognyGame {
             version: 1,
             seed: this.seed,
             fogOfWar: this.fogOfWar,
+            balancedMode: this.balancedMode,
             maxTurns: this.maxTurns,
             round: this.round,
             currentFactionIndex: this.currentFactionIndex,
@@ -1702,6 +1713,7 @@ export class TheognyGame {
         this.seed = data.seed ?? 480;
         this.rng = createSeededRng(this.seed + (data.round || 1) * 97);
         this.fogOfWar = Boolean(data.fogOfWar);
+        this.balancedMode = Boolean(data.balancedMode);
         this.maxTurns = data.maxTurns ?? DEFAULT_MAX_TURNS;
         this.round = data.round ?? 1;
         this.currentFactionIndex = data.currentFactionIndex ?? 0;

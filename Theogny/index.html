@@ -588,7 +588,10 @@
                 <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
                     <input type="checkbox" id="setupFog" checked> Fog of War
                 </label>
-                <label style="display:flex;align-items:center;gap:6px;margin-left:12px;">
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-left:10px;" title="Scales conquered province income fairly by size, equalizes neutral garrisons, and removes free coastal Trireme head-starts">
+                    <input type="checkbox" id="setupBalanced"> Balanced Rules
+                </label>
+                <label style="display:flex;align-items:center;gap:6px;margin-left:10px;">
                     Turn Limit:
                     <input type="number" id="setupMaxTurns" value="40" min="0" max="100" style="width:64px;">
                     <span class="hint" style="margin:0;">(0 = unlimited)</span>
@@ -1766,13 +1769,17 @@ function renderSetupModal() {
     });
 }
 
-function applySetupPreset(count, { allAI = false, humanCount = 1, capitals = null } = {}) {
+function applySetupPreset(count, { allAI = false, humanCount = 1, capitals = null, balanced = null } = {}) {
     setupConfig = FACTION_PRESETS.map((p, i) => ({
         ...p,
         capital: (capitals && capitals[i]) ? capitals[i] : p.capital,
         enabled: i < count,
         isAI: allAI ? true : i >= humanCount
     }));
+    if (balanced !== null) {
+        const bEl = document.getElementById('setupBalanced');
+        if (bEl) bEl.checked = Boolean(balanced);
+    }
     renderSetupModal();
 }
 
@@ -1808,9 +1815,10 @@ function launchFromSetup() {
     if (selected.length < 2) return;
     stopAutoPlay();
     const fog = document.getElementById('setupFog').checked;
+    const balancedMode = document.getElementById('setupBalanced').checked;
     const maxTurns = Number(document.getElementById('setupMaxTurns').value) || 0;
     const seed = Math.floor(Date.now() % 100000);
-    game.reset({ seed, factions: selected, fogOfWar: fog, maxTurns });
+    game.reset({ seed, factions: selected, fogOfWar: fog, balancedMode, maxTurns });
     ui.selectedHexId = null;
     ui.selectedStackId = null;
     ui.reachable = new Map();
@@ -2023,10 +2031,10 @@ document.getElementById('btnLoad').addEventListener('click', () => {
 
 document.getElementById('btnNewGame').addEventListener('click', () => { renderSetupModal(); document.getElementById('setupModal').classList.add('open'); });
 document.getElementById('btnCloseSetup').addEventListener('click', () => document.getElementById('setupModal').classList.remove('open'));
-document.getElementById('presetBalanced').addEventListener('click', () => applySetupPreset(4, { capitals: BALANCED_CAPITALS }));
-document.getElementById('preset4P').addEventListener('click', () => applySetupPreset(4));
+document.getElementById('presetBalanced').addEventListener('click', () => applySetupPreset(4, { capitals: BALANCED_CAPITALS, balanced: true }));
+document.getElementById('preset4P').addEventListener('click', () => applySetupPreset(4, { balanced: false }));
 document.getElementById('preset2P').addEventListener('click', () => applySetupPreset(2));
-document.getElementById('presetHotseat').addEventListener('click', () => applySetupPreset(4, { humanCount: 2, capitals: BALANCED_CAPITALS }));
+document.getElementById('presetHotseat').addEventListener('click', () => applySetupPreset(4, { humanCount: 2, capitals: BALANCED_CAPITALS, balanced: true }));
 document.getElementById('preset6P').addEventListener('click', () => applySetupPreset(6, { capitals: BALANCED_CAPITALS }));
 document.getElementById('presetWatchAI').addEventListener('click', () => applySetupPreset(4, { allAI: true, capitals: BALANCED_CAPITALS }));
 document.getElementById('presetRandomCaps').addEventListener('click', randomizeSetupCapitals);

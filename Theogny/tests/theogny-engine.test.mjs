@@ -25,6 +25,27 @@ test('initial 4-faction setup seeds capitals, 6 hidden relics (including Golden 
     assert.equal(game.getOwnedCities('athens').length, 1);
     const athensStacks = game.stacks.filter(s => s.ownerId === 'athens');
     assert.ok(athensStacks.length >= 1);
+
+    // No faction starts with a free Regional Control Bonus (every city must conquer territory!)
+    for (const f of game.factions) {
+        assert.equal(game.getControlledRegions(f.id).length, 0, `${f.name} must start with 0 controlled regions`);
+        assert.equal(game.calculateFactionIncome(f.id).net, 5, `${f.name} must start at 5 Pts/turn before conquering`);
+    }
+});
+
+test('balancedMode option equalizes garrisons, scales province bonuses, and round-trips in Save/Load', () => {
+    const bal = new TheognyGame({ seed: 555, playerCount: 4, balancedMode: true });
+    assert.equal(bal.balancedMode, true);
+    for (const c of Object.values(bal.cities)) {
+        if (!c.ownerId) {
+            assert.equal(c.garrison.hoplite, 2, 'Balanced mode equalizes neutral hoplite garrisons');
+            assert.equal(c.garrison.archer, 1, 'Balanced mode equalizes neutral archer garrisons');
+        }
+    }
+    const saved = bal.serializeState();
+    const restored = new TheognyGame({ seed: 1, playerCount: 2, balancedMode: false });
+    restored.loadState(saved);
+    assert.equal(restored.balancedMode, true, 'Save/Load must preserve balancedMode option');
 });
 
 test('city building, unit recruitment, and Point income & upkeep work accurately', () => {
