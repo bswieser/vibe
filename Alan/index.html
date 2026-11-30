@@ -1349,6 +1349,66 @@
       o2.stop(t + dur + 0.08);
     }
 
+    function playKarplusStrong(ctx, dest, freq, t, dur = 0.55) {
+      // Stabilized Karplus-Strong plucked string from alan (4).zip:
+      // 80 Hz dcBlocker prevents DC feedback explosion; impulseGain = 0.2 avoids clipping.
+      const safeFreq = Math.max(70, Math.min(1800, freq));
+      const period = 1 / safeFreq;
+      const bufLen = Math.max(16, Math.floor(ctx.sampleRate * period));
+      const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < bufLen; i++) data[i] = (Math.random() * 2 - 1) * 0.2;
+
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const delay = ctx.createDelay(0.1);
+      delay.delayTime.setValueAtTime(period, t);
+      const damp = ctx.createBiquadFilter();
+      damp.type = 'lowpass';
+      damp.frequency.setValueAtTime(2400, t);
+      const dcBlocker = ctx.createBiquadFilter();
+      dcBlocker.type = 'highpass';
+      dcBlocker.frequency.setValueAtTime(80, t);
+      const fb = ctx.createGain();
+      fb.gain.setValueAtTime(0.92, t);
+      fb.gain.linearRampToValueAtTime(0.01, t + dur);
+      const outGain = ctx.createGain();
+      outGain.gain.setValueAtTime(0.32, t);
+      outGain.gain.exponentialRampToValueAtTime(0.004, t + dur);
+
+      src.connect(delay);
+      delay.connect(damp);
+      damp.connect(dcBlocker);
+      dcBlocker.connect(fb);
+      fb.connect(delay);
+      dcBlocker.connect(outGain);
+      outGain.connect(dest);
+
+      src.start(t);
+      src.stop(t + period + 0.01);
+      setTimeout(() => { try { fb.disconnect(); dcBlocker.disconnect(); } catch (_) {} }, (dur + 0.15) * 1000);
+    }
+
+    function playBrass(ctx, dest, freq, t, dur = 0.5) {
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, t);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(320, t);
+      filter.frequency.linearRampToValueAtTime(2200, t + Math.min(0.12, dur * 0.3));
+      filter.frequency.exponentialRampToValueAtTime(500, t + dur);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.24, t + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.005, t + dur);
+      osc.connect(filter);
+      filter.connect(g);
+      g.connect(dest);
+      osc.start(t);
+      osc.stop(t + dur + 0.05);
+    }
+
     function playFlute(ctx, dest, freq, t, dur = 0.5) {
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
@@ -1394,6 +1454,8 @@
       if (n.includes('snare') || n.includes('clap')) return playSnare(ctx, dest, t);
       if (n.includes('hat') || n.includes('cymbal') || n.includes('perc')) return playHiHat(ctx, dest, t, n.includes('open'));
       if (n.includes('glitch') || n.includes('distort')) return playGlitchBurst(ctx, dest, freq, t, Math.min(0.22, dur));
+      if (n.includes('guitar') || n.includes('sitar') || n.includes('harp') || n.includes('ukulele') || n.includes('banjo')) return playKarplusStrong(ctx, dest, freq, t, dur);
+      if (n.includes('brass') || n.includes('trumpet') || n.includes('horn') || n.includes('sax') || n.includes('tuba')) return playBrass(ctx, dest, freq, t, dur);
       if (n.includes('bass')) return playSubtractive(ctx, dest, Math.max(55, freq * 0.5), t, dur, 'bass');
       if (n.includes('pad') || n.includes('cello') || n.includes('string') || n.includes('ambient')) return playSubtractive(ctx, dest, freq, t, dur, 'pad');
       if (n.includes('flute') || n.includes('wind') || n.includes('vocal')) return playFlute(ctx, dest, freq, t, dur);
