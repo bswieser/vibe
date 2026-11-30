@@ -1,0 +1,1583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2D / 3D Floorplan Editor</title>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; }
+        :root {
+            --bg-app: #f1f5f9;
+            --bg-panel: #ffffff;
+            --bg-canvas: #f8fafc;
+            --border: #e2e8f0;
+            --border-soft: #f1f5f9;
+            --text-main: #1e293b;
+            --text-muted: #64748b;
+            --text-subtle: #94a3b8;
+            --indigo: #4f46e5;
+            --indigo-hover: #4338ca;
+            --indigo-soft: #eef2ff;
+            --emerald: #059669;
+            --emerald-hover: #047857;
+            --green: #16a34a;
+            --green-hover: #15803d;
+            --red: #dc2626;
+            --red-hover: #b91c1c;
+            --amber: #d97706;
+            --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+            --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+            --shadow-xl: 0 12px 28px rgba(15, 23, 42, 0.14);
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            width: 100%;
+            overflow: hidden;
+            user-select: none;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            color: var(--text-main);
+            background: var(--bg-app);
+        }
+
+        .app-shell {
+            display: flex;
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+        }
+
+        /* Left Toolbar */
+        .toolbar {
+            width: 64px;
+            background: var(--bg-panel);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 12px 0;
+            gap: 8px;
+            z-index: 10;
+            box-shadow: var(--shadow-sm);
+            flex-shrink: 0;
+            overflow-y: auto;
+        }
+
+        .tool-btn {
+            width: 46px;
+            height: 46px;
+            border: none;
+            background: transparent;
+            border-radius: 12px;
+            font-size: 22px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: background-color 0.15s, color 0.15s, transform 0.1s;
+            color: var(--text-main);
+        }
+
+        .tool-btn:hover:not(:disabled) { background: #f1f5f9; }
+        .tool-btn:active:not(:disabled) { transform: scale(0.95); }
+        .tool-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+        .tool-btn.wall:hover { background: #eef2ff; }
+        .tool-btn.door:hover { background: #fffbeb; }
+        .tool-btn.window:hover { background: #eff6ff; }
+        .tool-btn.fireplace:hover { background: #fef2f2; }
+        .tool-btn.region:hover { background: #f5f3ff; }
+        .tool-btn.camera:hover { background: #ecfdf5; }
+
+        .tool-btn.btn-3d {
+            background: var(--indigo-soft);
+            color: #4338ca;
+            font-size: 20px;
+            box-shadow: var(--shadow-sm);
+        }
+        .tool-btn.btn-3d:hover { background: #e0e7ff; }
+        .tool-btn.btn-3d.active {
+            background: var(--indigo);
+            color: #ffffff;
+        }
+
+        .tool-btn.small-icon { font-size: 18px; }
+
+        .tool-divider {
+            width: 32px;
+            height: 1px;
+            background: var(--border);
+            margin: 2px 0;
+            flex-shrink: 0;
+        }
+
+        /* Main Canvas */
+        #canvas-container {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+            background-color: var(--bg-canvas);
+            background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+            background-size: 20px 20px;
+            touch-action: none;
+        }
+
+        #svg-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            cursor: crosshair;
+        }
+
+        .handle {
+            fill: #ffffff;
+            stroke: #3b82f6;
+            stroke-width: 2;
+        }
+        .handle:hover { fill: #eff6ff; }
+        .cursor-nwse { cursor: nwse-resize; }
+        .cursor-nesw { cursor: nesw-resize; }
+        .cursor-ns { cursor: ns-resize; }
+        .cursor-ew { cursor: ew-resize; }
+        .cursor-grab { cursor: grab; }
+        .cursor-grabbing { cursor: grabbing; }
+
+        .canvas-hint {
+            position: absolute;
+            bottom: 16px;
+            left: 16px;
+            background: rgba(255, 255, 255, 0.92);
+            padding: 8px 12px;
+            border-radius: 10px;
+            font-size: 12px;
+            font-weight: 500;
+            color: #475569;
+            box-shadow: var(--shadow-md);
+            border: 1px solid var(--border);
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .canvas-hint kbd {
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            padding: 0 5px;
+            font-family: inherit;
+            font-size: 11px;
+        }
+
+        .canvas-status-pill {
+            position: absolute;
+            top: 14px;
+            left: 14px;
+            background: rgba(255, 255, 255, 0.92);
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            padding: 5px 12px;
+            font-size: 12px;
+            font-weight: 600;
+            color: #475569;
+            box-shadow: var(--shadow-sm);
+            pointer-events: none;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #10b981;
+        }
+
+        .toast {
+            position: absolute;
+            bottom: 16px;
+            right: 16px;
+            background: #0f172a;
+            color: #f8fafc;
+            padding: 8px 14px;
+            border-radius: 10px;
+            font-size: 12px;
+            font-weight: 600;
+            box-shadow: var(--shadow-md);
+            opacity: 0;
+            transform: translateY(6px);
+            transition: opacity 0.2s, transform 0.2s;
+            pointer-events: none;
+            z-index: 40;
+        }
+        .toast.visible { opacity: 1; transform: translateY(0); }
+
+        /* 3D Viewer Overlay */
+        #view-3d-container {
+            position: absolute;
+            inset: 0;
+            background: #0f172a;
+            z-index: 20;
+            display: flex;
+            flex-direction: column;
+        }
+        #view-3d-container.hidden { display: none; }
+
+        .viewer-3d-topbar {
+            position: absolute;
+            top: 16px;
+            left: 16px;
+            right: 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            pointer-events: none;
+            z-index: 30;
+        }
+
+        .viewer-3d-controls {
+            background: rgba(30, 41, 59, 0.92);
+            color: #ffffff;
+            padding: 8px 14px;
+            border-radius: 12px;
+            box-shadow: var(--shadow-xl);
+            border: 1px solid #334155;
+            pointer-events: auto;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .viewer-3d-title {
+            font-weight: 700;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .viewer-3d-sep {
+            width: 1px;
+            height: 16px;
+            background: #475569;
+        }
+
+        .mode-btn {
+            font-size: 12px;
+            font-weight: 600;
+            padding: 5px 10px;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            background: transparent;
+            color: #cbd5e1;
+            transition: background-color 0.15s, color 0.15s;
+        }
+        .mode-btn:hover { background: #334155; color: #ffffff; }
+        .mode-btn.active-iso { background: var(--indigo); color: #ffffff; }
+        .mode-btn.active-cam { background: var(--emerald); color: #ffffff; }
+
+        .btn-close-3d {
+            background: var(--red);
+            color: #ffffff;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 12px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            pointer-events: auto;
+            box-shadow: var(--shadow-xl);
+            transition: background-color 0.15s;
+        }
+        .btn-close-3d:hover { background: var(--red-hover); }
+
+        #viewer-3d-mount {
+            width: 100%;
+            height: 100%;
+            flex: 1;
+            cursor: move;
+        }
+
+        .viewer-3d-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .help-3d-bar {
+            position: absolute;
+            bottom: 16px;
+            left: 16px;
+            background: rgba(15, 23, 42, 0.88);
+            color: #e2e8f0;
+            padding: 8px 13px;
+            border-radius: 10px;
+            font-size: 12px;
+            font-weight: 500;
+            pointer-events: none;
+            border: 1px solid #334155;
+            box-shadow: var(--shadow-md);
+        }
+
+        /* Right Sidebar */
+        .sidebar {
+            width: 320px;
+            background: var(--bg-panel);
+            border-left: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            box-shadow: var(--shadow-xl);
+            z-index: 10;
+            flex-shrink: 0;
+        }
+
+        .sidebar-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border-soft);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .sidebar-header h2 {
+            margin: 0;
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--text-main);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .count-badge {
+            font-size: 11px;
+            font-weight: 700;
+            background: #f1f5f9;
+            color: #475569;
+            padding: 3px 8px;
+            border-radius: 999px;
+        }
+
+        #properties-panel {
+            flex: 1;
+            overflow-y: auto;
+            padding: 18px 20px;
+        }
+
+        #no-selection {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: var(--text-subtle);
+            text-align: center;
+            font-size: 13px;
+            padding: 16px;
+            gap: 8px;
+        }
+
+        .hidden { display: none !important; }
+
+        #editor-form {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .form-top-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .type-badge {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: #f1f5f9;
+            color: #475569;
+        }
+        .type-badge.wall { background: #f1f5f9; color: #475569; }
+        .type-badge.door { background: #fef3c7; color: #b45309; }
+        .type-badge.window { background: #dbeafe; color: #1d4ed8; }
+        .type-badge.fireplace { background: #fee2e2; color: #b91c1c; }
+        .type-badge.region { background: #f3e8ff; color: #7e22ce; }
+        .type-badge.camera { background: #d1fae5; color: #047857; }
+
+        .form-actions {
+            display: flex;
+            gap: 4px;
+        }
+
+        .icon-action-btn {
+            border: none;
+            background: transparent;
+            padding: 6px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background-color 0.15s;
+        }
+        .icon-action-btn:hover { background: #eef2ff; }
+        .icon-action-btn.danger:hover { background: #fef2f2; }
+
+        .field-label {
+            display: block;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+        }
+
+        .field-label.accent {
+            color: var(--indigo);
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            font-weight: 700;
+            font-size: 11px;
+        }
+
+        .field-label.emerald {
+            color: var(--emerald);
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            font-weight: 700;
+            font-size: 11px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .field-input, .field-select {
+            width: 100%;
+            background: #f8fafc;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 10px;
+            font-size: 13px;
+            color: var(--text-main);
+            outline: none;
+            transition: border-color 0.15s, box-shadow 0.15s;
+        }
+        .field-input:focus, .field-select:focus {
+            border-color: var(--indigo);
+            box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15);
+            background: #ffffff;
+        }
+
+        .grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        .section-divider {
+            padding-top: 12px;
+            border-top: 1px solid var(--border-soft);
+        }
+
+        .unit-wrap {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .unit-tag {
+            font-size: 12px;
+            color: var(--text-subtle);
+            font-weight: 500;
+        }
+
+        .checkbox-label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--indigo);
+            cursor: pointer;
+        }
+
+        .checkbox-label input {
+            width: 16px;
+            height: 16px;
+            accent-color: var(--indigo);
+            cursor: pointer;
+        }
+
+        .range-input {
+            width: 100%;
+            accent-color: var(--emerald);
+            cursor: pointer;
+        }
+
+        .cam-section {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        /* Export & Persistence Footer */
+        .sidebar-footer {
+            padding: 16px 20px;
+            border-top: 1px solid var(--border-soft);
+            background: #f8fafc;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .btn {
+            width: 100%;
+            border: none;
+            border-radius: 10px;
+            padding: 9px 12px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.15s, transform 0.1s;
+            box-shadow: var(--shadow-sm);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+        .btn:active { transform: scale(0.98); }
+
+        .btn-green { background: var(--green); color: #ffffff; }
+        .btn-green:hover { background: var(--green-hover); }
+
+        .btn-indigo { background: var(--indigo); color: #ffffff; }
+        .btn-indigo:hover { background: var(--indigo-hover); }
+
+        .btn-emerald { background: var(--emerald); color: #ffffff; padding: 7px 10px; font-size: 12px; }
+        .btn-emerald:hover { background: var(--emerald-hover); }
+
+        .btn-outline {
+            background: #ffffff;
+            color: #334155;
+            border: 1px solid var(--border);
+        }
+        .btn-outline:hover { background: #f1f5f9; }
+
+        .btn-reset {
+            background: #fff7ed;
+            color: #c2410c;
+            border: 1px solid #fed7aa;
+            font-size: 12px;
+            padding: 7px 10px;
+        }
+        .btn-reset:hover { background: #ffedd5; }
+
+        .btn-row {
+            display: flex;
+            gap: 8px;
+        }
+        .btn-row .btn { width: 50%; padding: 8px 6px; }
+    </style>
+</head>
+<body>
+    <div class="app-shell">
+        <!-- Left Sidebar - Toolbar -->
+        <aside class="toolbar" aria-label="Floorplan tools">
+            <button type="button" class="tool-btn wall" data-add="wall" title="Add Wall">🧱</button>
+            <button type="button" class="tool-btn door" data-add="door" title="Add Door">🚪</button>
+            <button type="button" class="tool-btn window" data-add="window" title="Add Window" aria-label="Add Window">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="18" height="18" rx="2" fill="#dbeafe"/>
+                    <line x1="12" y1="3" x2="12" y2="21"/>
+                    <line x1="3" y1="12" x2="21" y2="12"/>
+                </svg>
+            </button>
+            <button type="button" class="tool-btn fireplace" data-add="fireplace" title="Add Fireplace">🔥</button>
+
+            <div class="tool-divider"></div>
+            <button type="button" class="tool-btn region" data-add="region" title="Add Region / Joint">🔲</button>
+            <button type="button" class="tool-btn camera" data-add="camera" title="Add 3D Camera">📷</button>
+
+            <div class="tool-divider"></div>
+            <button type="button" id="btn-3d" class="tool-btn btn-3d" title="Toggle 3D / Iso View">🧊</button>
+            <button type="button" id="btn-zoom-in" class="tool-btn small-icon" title="Zoom In">➕</button>
+            <button type="button" id="btn-zoom-out" class="tool-btn small-icon" title="Zoom Out">➖</button>
+            <button type="button" id="btn-reset-view" class="tool-btn small-icon" title="Fit / Reset View">🏠</button>
+
+            <div class="tool-divider"></div>
+            <button type="button" id="btn-undo" class="tool-btn small-icon" title="Undo (Ctrl+Z)" disabled>↩️</button>
+            <button type="button" id="btn-redo" class="tool-btn small-icon" title="Redo (Ctrl+Y)" disabled>↪️</button>
+        </aside>
+
+        <!-- Main Canvas -->
+        <main id="canvas-container">
+            <svg id="svg-canvas">
+                <g id="transform-group">
+                    <g id="elements-layer"></g>
+                    <g id="selection-layer"></g>
+                </g>
+            </svg>
+
+            <div class="canvas-status-pill">
+                <span class="status-dot"></span>
+                <span id="status-summary">Offline • Auto-saved</span>
+            </div>
+
+            <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+            <div class="canvas-hint">
+                <span>Hold <kbd>Ctrl</kbd> while dragging a wall to stretch connected walls. Objects snap automatically.</span>
+                <span>Drag background or middle-click to Pan • <kbd>Ctrl</kbd>+Scroll to Zoom • Arrows to nudge.</span>
+            </div>
+
+            <!-- 100% Offline Pure-Canvas 3D Viewer -->
+            <div id="view-3d-container" class="hidden">
+                <div class="viewer-3d-topbar">
+                    <div class="viewer-3d-controls">
+                        <span class="viewer-3d-title">🧊 3D Viewer</span>
+                        <div class="viewer-3d-sep"></div>
+                        <button type="button" id="mode-iso-btn" class="mode-btn active-iso">Orbit / Iso</button>
+                        <button type="button" id="mode-cam-btn" class="mode-btn">📷 Camera POV</button>
+                    </div>
+                    <button type="button" id="btn-close-3d" class="btn-close-3d">✕ Close 3D</button>
+                </div>
+                <div id="viewer-3d-mount"></div>
+                <div id="3d-help-text" class="help-3d-bar">
+                    Left-click + drag to orbit • Right-click to pan • Scroll to zoom • Arrows/WASD to move • Click any door to swing open/close!
+                </div>
+            </div>
+        </main>
+
+        <!-- Right Sidebar - Properties & Export -->
+        <aside class="sidebar" aria-label="Properties and exports">
+            <div class="sidebar-header">
+                <h2>⚙️ Properties</h2>
+                <span id="element-count-badge" class="count-badge">0 items</span>
+            </div>
+
+            <div id="properties-panel">
+                <div id="no-selection">
+                    <p>Select an element on the floorplan to edit its dimensions, elevation, swing, or camera FOV.</p>
+                </div>
+
+                <div id="editor-form" class="hidden">
+                    <div class="form-top-row">
+                        <span id="prop-type-badge" class="type-badge wall">WALL</span>
+                        <div class="form-actions">
+                            <button type="button" id="btn-flip" class="icon-action-btn" title="Flip / Rotate 90°">🔄</button>
+                            <button type="button" id="btn-delete" class="icon-action-btn danger" title="Delete (Del)">🗑️</button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="field-label" for="prop-label">Label</label>
+                        <input type="text" id="prop-label" class="field-input">
+                    </div>
+
+                    <div class="grid-2">
+                        <div>
+                            <label class="field-label" for="prop-x">X Position</label>
+                            <input type="number" id="prop-x" class="field-input">
+                        </div>
+                        <div>
+                            <label class="field-label" for="prop-y">Y Position</label>
+                            <input type="number" id="prop-y" class="field-input">
+                        </div>
+                    </div>
+
+                    <div class="grid-2">
+                        <div>
+                            <label class="field-label" for="prop-w">Length (W)</label>
+                            <input type="number" id="prop-w" class="field-input">
+                        </div>
+                        <div>
+                            <label class="field-label" for="prop-h">Depth (H)</label>
+                            <input type="number" id="prop-h" class="field-input">
+                        </div>
+                    </div>
+
+                    <div class="grid-2 section-divider">
+                        <div>
+                            <label class="field-label accent" for="prop-zh" title="How tall the object is">Vert. Height</label>
+                            <div class="unit-wrap">
+                                <input type="number" id="prop-zh" class="field-input">
+                                <span class="unit-tag">in</span>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="field-label accent" for="prop-z" title="Distance from floor">Elevation</label>
+                            <div class="unit-wrap">
+                                <input type="number" id="prop-z" class="field-input">
+                                <span class="unit-tag">in</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="prop-joint-container" class="hidden section-divider">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="prop-joint">
+                            Acts as Connecting Joint
+                        </label>
+                    </div>
+
+                    <div id="prop-door-container" class="hidden section-divider">
+                        <label class="field-label accent" for="prop-door-type">Door Type / Swing</label>
+                        <select id="prop-door-type" class="field-select">
+                            <option value="open">Open / Passage / Pocket</option>
+                            <option value="in-left">Swing In (Left Hinge)</option>
+                            <option value="in-right">Swing In (Right Hinge)</option>
+                            <option value="out-left">Swing Out (Left Hinge)</option>
+                            <option value="out-right">Swing Out (Right Hinge)</option>
+                            <option value="double-in">Double Door (Swing In)</option>
+                            <option value="double-out">Double Door (Swing Out)</option>
+                        </select>
+                    </div>
+
+                    <div id="prop-camera-container" class="hidden section-divider cam-section">
+                        <div>
+                            <label class="field-label emerald" for="prop-cam-angle">
+                                <span>View Angle (Yaw)</span>
+                                <span id="cam-angle-val">0°</span>
+                            </label>
+                            <input type="range" id="prop-cam-angle" class="range-input" min="0" max="360" step="5">
+                        </div>
+                        <div>
+                            <label class="field-label emerald" for="prop-cam-fov">
+                                <span>Field of View (FOV)</span>
+                                <span id="cam-fov-val">60°</span>
+                            </label>
+                            <input type="range" id="prop-cam-fov" class="range-input" min="30" max="110" step="5">
+                        </div>
+                        <button type="button" id="btn-look-cam" class="btn btn-emerald">👁️ Look Through Camera</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sidebar-footer">
+                <button type="button" id="btn-export-csv" class="btn btn-green">📊 Export Takeoff (CSV)</button>
+                <button type="button" id="btn-export-svg" class="btn btn-indigo">🖼️ Export SVG</button>
+                <div class="btn-row">
+                    <button type="button" id="btn-load-json" class="btn btn-outline" title="Load Local JSON">📂 Load JSON</button>
+                    <button type="button" id="btn-save-json" class="btn btn-outline" title="Save Local JSON">💾 Save JSON</button>
+                </div>
+                <button type="button" id="btn-reset-saved" class="btn btn-reset" title="Restore the embedded saved floorplan">🔄 Reset to Saved Floorplan</button>
+                <input type="file" id="json-upload" accept=".json" class="hidden">
+            </div>
+        </aside>
+    </div>
+
+    <script type="module">
+        import {
+            STORAGE_KEY,
+            cloneElements,
+            getDefaultElements,
+            normalizeDoorType,
+            createElement,
+            moveElement,
+            resizeElement,
+            nudgeElement,
+            flipElement,
+            deleteElement,
+            updateElementProps,
+            getBounds,
+            getElementColors,
+            getDoorSwingPath,
+            getCameraConePath,
+            createHistory,
+            commitHistory,
+            undoHistory,
+            redoHistory,
+            serializeJSON,
+            parseJSON,
+            exportTakeoffCSV,
+            exportFloorplanSVG
+        } from './floorplan-engine.js';
+        import { Floorplan3DViewer } from './floorplan-3d.js';
+
+        // --- State ---
+        function loadInitialElements() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) return parseJSON(raw);
+            } catch (_) {
+                // Fall back cleanly to embedded saved floorplan
+            }
+            return getDefaultElements();
+        }
+
+        let elements = loadInitialElements();
+        let selectedId = null;
+        let history = createHistory();
+        let nudgeTimeout = null;
+        let toastTimeout = null;
+
+        let dragState = {
+            active: false,
+            action: null,
+            id: null,
+            startX: 0,
+            startY: 0,
+            initialElements: []
+        };
+
+        let viewState = {
+            x: 0,
+            y: 0,
+            scale: 1,
+            isPanning: false,
+            startPanX: 0,
+            startPanY: 0
+        };
+
+        // --- DOM References ---
+        const container = document.getElementById('canvas-container');
+        const svg = document.getElementById('svg-canvas');
+        const transformGroup = document.getElementById('transform-group');
+        const elLayer = document.getElementById('elements-layer');
+        const selLayer = document.getElementById('selection-layer');
+        const countBadge = document.getElementById('element-count-badge');
+        const statusSummary = document.getElementById('status-summary');
+        const toastEl = document.getElementById('toast');
+
+        const btnUndo = document.getElementById('btn-undo');
+        const btnRedo = document.getElementById('btn-redo');
+        const btn3D = document.getElementById('btn-3d');
+        const view3DContainer = document.getElementById('view-3d-container');
+        const modeIsoBtn = document.getElementById('mode-iso-btn');
+        const modeCamBtn = document.getElementById('mode-cam-btn');
+        const help3DText = document.getElementById('3d-help-text');
+
+        const inputs = {
+            label: document.getElementById('prop-label'),
+            x: document.getElementById('prop-x'),
+            y: document.getElementById('prop-y'),
+            w: document.getElementById('prop-w'),
+            h: document.getElementById('prop-h'),
+            zh: document.getElementById('prop-zh'),
+            z: document.getElementById('prop-z')
+        };
+
+        const propJoint = document.getElementById('prop-joint');
+        const propDoorType = document.getElementById('prop-door-type');
+        const propCamAngle = document.getElementById('prop-cam-angle');
+        const propCamFov = document.getElementById('prop-cam-fov');
+        const camAngleVal = document.getElementById('cam-angle-val');
+        const camFovVal = document.getElementById('cam-fov-val');
+
+        // --- 3D Viewer Instance ---
+        const viewer3D = new Floorplan3DViewer({
+            mountEl: document.getElementById('viewer-3d-mount'),
+            getElements: () => elements,
+            getSelectedId: () => selectedId,
+            onCameraChanged: () => {
+                updatePropertiesPanel();
+                render();
+                persistLocal();
+            },
+            onModeChanged: (mode) => {
+                if (mode === 'iso') {
+                    modeIsoBtn.className = 'mode-btn active-iso';
+                    modeCamBtn.className = 'mode-btn';
+                    help3DText.textContent =
+                        'Left-click + drag to orbit • Right-click to pan • Scroll to zoom • Arrows/WASD to move • Click any door to swing open/close!';
+                } else {
+                    modeCamBtn.className = 'mode-btn active-cam';
+                    modeIsoBtn.className = 'mode-btn';
+                    help3DText.textContent =
+                        'POV Walk Mode: Arrows or WASD to walk • Drag mouse to look around • Click any door to swing open/close!';
+                }
+            }
+        });
+
+        // --- Helpers ---
+        function showToast(msg) {
+            toastEl.textContent = msg;
+            toastEl.classList.add('visible');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => toastEl.classList.remove('visible'), 2200);
+        }
+
+        function persistLocal() {
+            try {
+                localStorage.setItem(STORAGE_KEY, serializeJSON(elements));
+                statusSummary.textContent = `Offline • Saved (${elements.length})`;
+            } catch (_) {
+                statusSummary.textContent = 'Offline • Memory only';
+            }
+        }
+
+        function updateUndoRedoButtons() {
+            btnUndo.disabled = history.past.length === 0;
+            btnRedo.disabled = history.future.length === 0;
+        }
+
+        function pushUndoSnapshot(snapshot = elements) {
+            history = commitHistory(history, snapshot);
+            updateUndoRedoButtons();
+        }
+
+        function updateTransform() {
+            transformGroup.setAttribute(
+                'transform',
+                `translate(${viewState.x}, ${viewState.y}) scale(${viewState.scale})`
+            );
+            const bgSize = 20 * viewState.scale;
+            container.style.backgroundSize = `${bgSize}px ${bgSize}px`;
+            container.style.backgroundPosition = `${viewState.x}px ${viewState.y}px`;
+        }
+
+        function handleZoom(delta) {
+            const cw = container.clientWidth || 800;
+            const ch = container.clientHeight || 600;
+            const oldScale = viewState.scale;
+            const newScale = Math.max(0.2, Math.min(5, oldScale + delta));
+            const cx = (cw / 2 - viewState.x) / oldScale;
+            const cy = (ch / 2 - viewState.y) / oldScale;
+            viewState.scale = newScale;
+            viewState.x = cw / 2 - cx * newScale;
+            viewState.y = ch / 2 - cy * newScale;
+            updateTransform();
+            render();
+        }
+
+        function resetView() {
+            const cw = container.clientWidth || 800;
+            const ch = container.clientHeight || 600;
+            const bounds = getBounds(elements);
+            const pad = 80;
+            const fitScale = Math.min((cw - pad * 2) / bounds.width, (ch - pad * 2) / bounds.height);
+            const scale = Math.max(0.35, Math.min(1.35, Number.isFinite(fitScale) ? fitScale : 1));
+            viewState = {
+                x: cw / 2 - bounds.cx * scale,
+                y: ch / 2 - bounds.cy * scale,
+                scale,
+                isPanning: false,
+                startPanX: 0,
+                startPanY: 0
+            };
+            updateTransform();
+            render();
+        }
+
+        function getCoords(e) {
+            const pt = svg.createSVGPoint();
+            if (e.touches && e.touches.length > 0) {
+                pt.x = e.touches[0].clientX;
+                pt.y = e.touches[0].clientY;
+            } else {
+                pt.x = e.clientX;
+                pt.y = e.clientY;
+            }
+            const ctm = transformGroup.getScreenCTM();
+            if (!ctm) return { x: 0, y: 0 };
+            return pt.matrixTransform(ctm.inverse());
+        }
+
+        // --- 2D SVG Rendering ---
+        const SVG_NS = 'http://www.w3.org/2000/svg';
+
+        function render() {
+            elLayer.innerHTML = '';
+            selLayer.innerHTML = '';
+            countBadge.textContent = `${elements.length} items`;
+
+            const sorted = [...elements].sort((a, b) => (a.type === 'wall' ? -1 : b.type === 'wall' ? 1 : 0));
+
+            for (const el of sorted) {
+                const isSelected = el.id === selectedId;
+                const c = getElementColors(el.type);
+
+                const g = document.createElementNS(SVG_NS, 'g');
+                g.setAttribute('data-id', el.id);
+                g.setAttribute('data-type', el.type);
+                g.setAttribute('transform', `translate(${el.x}, ${el.y})`);
+
+                const rect = document.createElementNS(SVG_NS, 'rect');
+                rect.setAttribute('width', Math.max(1, el.w));
+                rect.setAttribute('height', Math.max(1, el.h));
+                rect.setAttribute('fill', c.fill);
+                rect.setAttribute('stroke', isSelected ? '#3b82f6' : c.stroke);
+                rect.setAttribute('stroke-width', isSelected ? '2' : '1');
+                rect.setAttribute('class', isSelected ? 'cursor-grabbing' : 'cursor-grab');
+                if (el.type === 'region') rect.setAttribute('stroke-dasharray', '6 4');
+                if (el.type === 'camera') rect.setAttribute('rx', el.w / 2);
+                rect.addEventListener('pointerdown', e => startDrag(e, el.id, 'move'));
+                g.appendChild(rect);
+
+                if (el.type === 'camera') {
+                    const cone = document.createElementNS(SVG_NS, 'path');
+                    cone.setAttribute('d', getCameraConePath(el, 85));
+                    cone.setAttribute('fill', 'rgba(16, 185, 129, 0.22)');
+                    cone.setAttribute('stroke', '#10b981');
+                    cone.setAttribute('stroke-width', '1');
+                    cone.setAttribute('stroke-dasharray', '3 3');
+                    cone.setAttribute('pointer-events', 'none');
+                    g.insertBefore(cone, rect);
+                }
+
+                if (el.type === 'door') {
+                    const swingD = getDoorSwingPath(el);
+                    if (swingD) {
+                        const swingPath = document.createElementNS(SVG_NS, 'path');
+                        swingPath.setAttribute('d', swingD);
+                        swingPath.setAttribute('fill', 'rgba(245, 158, 11, 0.22)');
+                        swingPath.setAttribute('stroke', '#d97706');
+                        swingPath.setAttribute('stroke-width', '1');
+                        swingPath.setAttribute('stroke-dasharray', '3 2');
+                        swingPath.setAttribute('pointer-events', 'none');
+                        g.appendChild(swingPath);
+                    }
+                }
+
+                if (el.label) {
+                    const txt = document.createElementNS(SVG_NS, 'text');
+                    txt.setAttribute('x', el.w / 2);
+                    txt.setAttribute('y', el.h / 2);
+                    txt.setAttribute('fill', '#ffffff');
+                    txt.setAttribute('font-size', Math.min(12, Math.max(6, Math.min(el.w, el.h) * 0.8)));
+                    txt.setAttribute('text-anchor', 'middle');
+                    txt.setAttribute('dominant-baseline', 'central');
+                    txt.setAttribute('pointer-events', 'none');
+                    txt.textContent = el.label.charAt(0);
+                    g.appendChild(txt);
+                }
+
+                const wTxt = document.createElementNS(SVG_NS, 'text');
+                wTxt.setAttribute('x', el.w / 2);
+                wTxt.setAttribute('y', -4);
+                wTxt.setAttribute('fill', '#64748b');
+                wTxt.setAttribute('font-size', '9');
+                wTxt.setAttribute('text-anchor', 'middle');
+                wTxt.setAttribute('pointer-events', 'none');
+                wTxt.textContent = Math.round(el.w);
+                g.appendChild(wTxt);
+
+                const hTxt = document.createElementNS(SVG_NS, 'text');
+                hTxt.setAttribute('x', el.w + 4);
+                hTxt.setAttribute('y', el.h / 2);
+                hTxt.setAttribute('fill', '#64748b');
+                hTxt.setAttribute('font-size', '9');
+                hTxt.setAttribute('dominant-baseline', 'central');
+                hTxt.setAttribute('pointer-events', 'none');
+                hTxt.textContent = Math.round(el.h);
+                g.appendChild(hTxt);
+
+                elLayer.appendChild(g);
+
+                if (isSelected) {
+                    const sg = document.createElementNS(SVG_NS, 'g');
+                    sg.setAttribute('transform', `translate(${el.x}, ${el.y})`);
+
+                    const hs = 8 / viewState.scale;
+                    const ho = hs / 2;
+                    const sWidth = 2 / viewState.scale;
+
+                    const out = document.createElementNS(SVG_NS, 'rect');
+                    out.setAttribute('width', el.w + 6 / viewState.scale);
+                    out.setAttribute('height', el.h + 6 / viewState.scale);
+                    out.setAttribute('x', -(3 / viewState.scale));
+                    out.setAttribute('y', -(3 / viewState.scale));
+                    out.setAttribute('fill', 'none');
+                    out.setAttribute('stroke', '#3b82f6');
+                    out.setAttribute('stroke-width', sWidth);
+                    out.setAttribute('stroke-dasharray', `${4 / viewState.scale} ${2 / viewState.scale}`);
+                    out.setAttribute('pointer-events', 'none');
+                    sg.appendChild(out);
+
+                    const handles = [
+                        { x: -ho, y: -ho, c: 'cursor-nwse', a: 'resize-nw' },
+                        { x: el.w - ho, y: -ho, c: 'cursor-nesw', a: 'resize-ne' },
+                        { x: -ho, y: el.h - ho, c: 'cursor-nesw', a: 'resize-sw' },
+                        { x: el.w - ho, y: el.h - ho, c: 'cursor-nwse', a: 'resize-se' },
+                        { x: el.w / 2 - ho, y: -ho, c: 'cursor-ns', a: 'resize-n' },
+                        { x: el.w / 2 - ho, y: el.h - ho, c: 'cursor-ns', a: 'resize-s' },
+                        { x: -ho, y: el.h / 2 - ho, c: 'cursor-ew', a: 'resize-w' },
+                        { x: el.w - ho, y: el.h / 2 - ho, c: 'cursor-ew', a: 'resize-e' }
+                    ];
+
+                    for (const h of handles) {
+                        const r = document.createElementNS(SVG_NS, 'rect');
+                        r.setAttribute('x', h.x);
+                        r.setAttribute('y', h.y);
+                        r.setAttribute('width', hs);
+                        r.setAttribute('height', hs);
+                        r.setAttribute('stroke-width', sWidth);
+                        r.setAttribute('class', `handle ${h.c}`);
+                        r.setAttribute('data-handle', h.a);
+                        r.addEventListener('pointerdown', e => startDrag(e, el.id, h.a));
+                        sg.appendChild(r);
+                    }
+
+                    selLayer.appendChild(sg);
+                }
+            }
+        }
+
+        // --- Properties Panel Sync ---
+        function updatePropertiesPanel() {
+            const el = elements.find(e => e.id === selectedId);
+            const noSel = document.getElementById('no-selection');
+            const frm = document.getElementById('editor-form');
+            const badge = document.getElementById('prop-type-badge');
+            const jointCont = document.getElementById('prop-joint-container');
+            const doorCont = document.getElementById('prop-door-container');
+            const camCont = document.getElementById('prop-camera-container');
+
+            if (!el) {
+                noSel.classList.remove('hidden');
+                frm.classList.add('hidden');
+                return;
+            }
+
+            noSel.classList.add('hidden');
+            frm.classList.remove('hidden');
+
+            badge.textContent = el.type;
+            badge.className = `type-badge ${el.type}`;
+
+            if (el.type === 'region') {
+                jointCont.classList.remove('hidden');
+                propJoint.checked = el.isJoint !== false;
+            } else {
+                jointCont.classList.add('hidden');
+            }
+
+            if (el.type === 'door') {
+                doorCont.classList.remove('hidden');
+                propDoorType.value = normalizeDoorType(el.doorType, 'open');
+            } else {
+                doorCont.classList.add('hidden');
+            }
+
+            if (el.type === 'camera') {
+                camCont.classList.remove('hidden');
+                propCamAngle.value = el.angle || 0;
+                camAngleVal.textContent = `${Math.round(el.angle || 0)}°`;
+                propCamFov.value = el.fov || 60;
+                camFovVal.textContent = `${Math.round(el.fov || 60)}°`;
+            } else {
+                camCont.classList.add('hidden');
+            }
+
+            if (document.activeElement !== inputs.label) inputs.label.value = el.label || '';
+            if (document.activeElement !== inputs.x) inputs.x.value = Math.round(el.x);
+            if (document.activeElement !== inputs.y) inputs.y.value = Math.round(el.y);
+            if (document.activeElement !== inputs.w) inputs.w.value = Math.round(el.w);
+            if (document.activeElement !== inputs.h) inputs.h.value = Math.round(el.h);
+            if (document.activeElement !== inputs.zh) inputs.zh.value = el.zHeight || 0;
+            if (document.activeElement !== inputs.z) inputs.z.value = el.elevation || 0;
+        }
+
+        // --- Core Actions ---
+        function selectElement(id) {
+            selectedId = elements.some(e => e.id === id) ? id : null;
+            updatePropertiesPanel();
+            render();
+        }
+
+        function addElement(type) {
+            pushUndoSnapshot(elements);
+            const cw = container.clientWidth || 800;
+            const ch = container.clientHeight || 600;
+            const spawnX = (cw / 2 - viewState.x) / viewState.scale;
+            const spawnY = (ch / 2 - viewState.y) / viewState.scale;
+            const created = createElement(type, { x: spawnX, y: spawnY });
+            elements = [...elements, created];
+            selectedId = created.id;
+            updatePropertiesPanel();
+            render();
+            persistLocal();
+            return created;
+        }
+
+        function deleteSelected() {
+            if (!selectedId) return false;
+            pushUndoSnapshot(elements);
+            elements = deleteElement(elements, selectedId);
+            selectedId = null;
+            updatePropertiesPanel();
+            render();
+            persistLocal();
+            return true;
+        }
+
+        function flipSelected() {
+            if (!selectedId) return false;
+            pushUndoSnapshot(elements);
+            elements = flipElement(elements, selectedId);
+            updatePropertiesPanel();
+            render();
+            persistLocal();
+            return true;
+        }
+
+        function undo() {
+            const res = undoHistory(history, elements);
+            if (!res.changed) return false;
+            history = res.history;
+            elements = res.elements;
+            if (selectedId && !elements.some(e => e.id === selectedId)) selectedId = null;
+            updateUndoRedoButtons();
+            updatePropertiesPanel();
+            render();
+            persistLocal();
+            return true;
+        }
+
+        function redo() {
+            const res = redoHistory(history, elements);
+            if (!res.changed) return false;
+            history = res.history;
+            elements = res.elements;
+            if (selectedId && !elements.some(e => e.id === selectedId)) selectedId = null;
+            updateUndoRedoButtons();
+            updatePropertiesPanel();
+            render();
+            persistLocal();
+            return true;
+        }
+
+        function resetToSaved() {
+            pushUndoSnapshot(elements);
+            elements = getDefaultElements();
+            selectedId = null;
+            updatePropertiesPanel();
+            resetView();
+            persistLocal();
+            showToast(`Restored saved floorplan (${elements.length} elements)`);
+        }
+
+        function toggle3DView() {
+            if (viewer3D.isOpen) {
+                viewer3D.close();
+                view3DContainer.classList.add('hidden');
+                btn3D.classList.remove('active');
+            } else {
+                view3DContainer.classList.remove('hidden');
+                btn3D.classList.add('active');
+                viewer3D.open();
+            }
+        }
+
+        function set3DMode(mode) {
+            viewer3D.setMode(mode);
+        }
+
+        function openCameraPOV() {
+            if (!viewer3D.isOpen) {
+                view3DContainer.classList.remove('hidden');
+                btn3D.classList.add('active');
+                viewer3D.open('camera');
+            } else {
+                viewer3D.setMode('camera');
+            }
+        }
+
+        function downloadFile(filename, mime, content) {
+            const blob = new Blob([content], { type: mime });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
+        function loadJSONText(text) {
+            const parsed = parseJSON(text);
+            pushUndoSnapshot(elements);
+            elements = parsed;
+            selectedId = null;
+            updatePropertiesPanel();
+            resetView();
+            persistLocal();
+            showToast(`Loaded ${elements.length} elements from JSON`);
+            return elements.length;
+        }
+
+        // --- Pointer / Drag Handling ---
+        function startDrag(e, id, action) {
+            e.stopPropagation();
+            if (e.button === 1) return;
+            pushUndoSnapshot(elements);
+            selectedId = id;
+            updatePropertiesPanel();
+            render();
+
+            const coords = getCoords(e);
+            dragState = {
+                active: true,
+                action,
+                id,
+                startX: coords.x,
+                startY: coords.y,
+                initialElements: cloneElements(elements)
+            };
+        }
+
+        svg.addEventListener('pointerdown', e => {
+            if (e.button === 1 || e.target === svg) {
+                selectedId = null;
+                updatePropertiesPanel();
+                render();
+
+                viewState.isPanning = true;
+                viewState.startPanX = e.clientX - viewState.x;
+                viewState.startPanY = e.clientY - viewState.y;
+                svg.style.cursor = 'grabbing';
+            }
+        });
+
+        window.addEventListener('pointermove', e => {
+            if (viewState.isPanning) {
+                viewState.x = e.clientX - viewState.startPanX;
+                viewState.y = e.clientY - viewState.startPanY;
+                updateTransform();
+                return;
+            }
+            if (!dragState.active || !dragState.id) return;
+
+            const coords = getCoords(e);
+            const dx = coords.x - dragState.startX;
+            const dy = coords.y - dragState.startY;
+
+            if (dragState.action === 'move') {
+                elements = moveElement(dragState.initialElements, dragState.id, dx, dy, {
+                    ctrlKey: e.ctrlKey
+                });
+            } else if (dragState.action.startsWith('resize')) {
+                elements = resizeElement(dragState.initialElements, dragState.id, dragState.action, dx, dy);
+            }
+
+            render();
+            updatePropertiesPanel();
+        });
+
+        window.addEventListener('pointerup', () => {
+            if (dragState.active) {
+                dragState.active = false;
+                persistLocal();
+            }
+            if (viewState.isPanning) {
+                viewState.isPanning = false;
+                svg.style.cursor = 'crosshair';
+            }
+        });
+
+        container.addEventListener(
+            'wheel',
+            e => {
+                if (viewer3D.isOpen) return;
+                if (e.ctrlKey) {
+                    e.preventDefault();
+                    handleZoom(e.deltaY > 0 ? -0.15 : 0.15);
+                }
+            },
+            { passive: false }
+        );
+
+        // --- Property Form Bindings ---
+        let inputFocusState = null;
+        Object.keys(inputs).forEach(key => {
+            inputs[key].addEventListener('focus', () => {
+                inputFocusState = cloneElements(elements);
+            });
+            inputs[key].addEventListener('keydown', e => {
+                if (e.key === 'Enter') e.target.blur();
+            });
+            inputs[key].addEventListener('blur', () => {
+                if (inputFocusState && JSON.stringify(inputFocusState) !== JSON.stringify(elements)) {
+                    pushUndoSnapshot(inputFocusState);
+                    persistLocal();
+                }
+                inputFocusState = null;
+            });
+            inputs[key].addEventListener('input', e => {
+                if (!selectedId) return;
+                const val = e.target.value;
+                const patch = {};
+                if (key === 'label') patch.label = val;
+                else if (key === 'zh') patch.zHeight = parseFloat(val) || 0;
+                else if (key === 'z') patch.elevation = parseFloat(val) || 0;
+                else patch[key] = parseFloat(val) || 0;
+                elements = updateElementProps(elements, selectedId, patch);
+                render();
+                persistLocal();
+            });
+        });
+
+        propJoint.addEventListener('change', e => {
+            if (!selectedId) return;
+            pushUndoSnapshot(elements);
+            elements = updateElementProps(elements, selectedId, { isJoint: e.target.checked });
+            render();
+            persistLocal();
+        });
+
+        propDoorType.addEventListener('change', e => {
+            if (!selectedId) return;
+            pushUndoSnapshot(elements);
+            elements = updateElementProps(elements, selectedId, { doorType: e.target.value });
+            render();
+            persistLocal();
+        });
+
+        propCamAngle.addEventListener('input', e => {
+            if (!selectedId) return;
+            const angle = parseFloat(e.target.value) || 0;
+            elements = updateElementProps(elements, selectedId, { angle });
+            camAngleVal.textContent = `${Math.round(angle)}°`;
+            render();
+            viewer3D.syncFromCameraElement();
+        });
+        propCamAngle.addEventListener('change', () => persistLocal());
+
+        propCamFov.addEventListener('input', e => {
+            if (!selectedId) return;
+            const fov = parseFloat(e.target.value) || 60;
+            elements = updateElementProps(elements, selectedId, { fov });
+            camFovVal.textContent = `${Math.round(fov)}°`;
+            render();
+            viewer3D.syncFromCameraElement();
+        });
+        propCamFov.addEventListener('change', () => persistLocal());
+
+        // --- Button Wiring ---
+        document.querySelectorAll('[data-add]').forEach(btn => {
+            btn.addEventListener('click', () => addElement(btn.getAttribute('data-add')));
+        });
+        btn3D.addEventListener('click', toggle3DView);
+        document.getElementById('btn-close-3d').addEventListener('click', toggle3DView);
+        modeIsoBtn.addEventListener('click', () => set3DMode('iso'));
+        modeCamBtn.addEventListener('click', () => set3DMode('camera'));
+        document.getElementById('btn-look-cam').addEventListener('click', openCameraPOV);
+        document.getElementById('btn-zoom-in').addEventListener('click', () => handleZoom(0.2));
+        document.getElementById('btn-zoom-out').addEventListener('click', () => handleZoom(-0.2));
+        document.getElementById('btn-reset-view').addEventListener('click', resetView);
+        btnUndo.addEventListener('click', undo);
+        btnRedo.addEventListener('click', redo);
+        document.getElementById('btn-flip').addEventListener('click', flipSelected);
+        document.getElementById('btn-delete').addEventListener('click', deleteSelected);
+        document.getElementById('btn-reset-saved').addEventListener('click', resetToSaved);
+
+        document.getElementById('btn-export-csv').addEventListener('click', () => {
+            downloadFile('takeoff.csv', 'text/csv;charset=utf-8', exportTakeoffCSV(elements));
+            showToast('Exported takeoff.csv');
+        });
+        document.getElementById('btn-export-svg').addEventListener('click', () => {
+            downloadFile('floorplan.svg', 'image/svg+xml;charset=utf-8', exportFloorplanSVG(elements));
+            showToast('Exported floorplan.svg');
+        });
+        document.getElementById('btn-save-json').addEventListener('click', () => {
+            downloadFile('floorplan.json', 'application/json;charset=utf-8', serializeJSON(elements));
+            showToast('Saved floorplan.json');
+        });
+        document.getElementById('btn-load-json').addEventListener('click', () => {
+            document.getElementById('json-upload').click();
+        });
+        document.getElementById('json-upload').addEventListener('change', e => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = ev => {
+                try {
+                    loadJSONText(String(ev.target.result || ''));
+                } catch (err) {
+                    showToast(err.message || 'Invalid JSON file');
+                }
+                e.target.value = '';
+            };
+            reader.readAsText(file);
+        });
+
+        // --- Keyboard Shortcuts ---
+        window.addEventListener('keydown', e => {
+            if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA')) {
+                return;
+            }
+            if (e.key === 'Escape') {
+                if (viewer3D.isOpen) {
+                    toggle3DView();
+                } else if (selectedId) {
+                    selectedId = null;
+                    updatePropertiesPanel();
+                    render();
+                }
+                return;
+            }
+            if (viewer3D.isOpen) return;
+
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+                if (!selectedId) return;
+                e.preventDefault();
+                if (!nudgeTimeout) pushUndoSnapshot(elements);
+                clearTimeout(nudgeTimeout);
+                nudgeTimeout = setTimeout(() => {
+                    nudgeTimeout = null;
+                    persistLocal();
+                }, 400);
+
+                const step = e.shiftKey ? 10 : 1;
+                const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+                const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+                elements = nudgeElement(elements, selectedId, dx, dy);
+                render();
+                updatePropertiesPanel();
+                return;
+            }
+
+            if (e.ctrlKey || e.metaKey) {
+                const k = e.key.toLowerCase();
+                if (k === 'z') {
+                    e.preventDefault();
+                    if (e.shiftKey) redo();
+                    else undo();
+                } else if (k === 'y') {
+                    e.preventDefault();
+                    redo();
+                }
+            } else if (e.key === 'Delete' || e.key === 'Backspace') {
+                deleteSelected();
+            }
+        });
+
+        // --- Public Smoke-Test & Automation Hook ---
+        window.__floorplanApp = {
+            getElements: () => cloneElements(elements),
+            getSelectedId: () => selectedId,
+            selectElement,
+            addElement,
+            deleteSelected,
+            flipSelected,
+            undo,
+            redo,
+            resetToSaved,
+            resetView,
+            handleZoom,
+            toggle3DView,
+            set3DMode,
+            openCameraPOV,
+            toggleDoor: id => viewer3D.toggleDoor(id),
+            getDoorState: id => viewer3D.getDoorState(id),
+            is3DOpen: () => viewer3D.isOpen,
+            get3DMode: () => viewer3D.mode,
+            get3DStats: () => ({ ...viewer3D.lastStats }),
+            exportCSVText: () => exportTakeoffCSV(elements),
+            exportSVGText: () => exportFloorplanSVG(elements),
+            exportJSONText: () => serializeJSON(elements),
+            loadJSONText
+        };
+
+        // --- Initial Mount ---
+        resetView();
+        updatePropertiesPanel();
+        updateUndoRedoButtons();
+        statusSummary.textContent = `Offline • Loaded (${elements.length})`;
+    </script>
+</body>
+</html>

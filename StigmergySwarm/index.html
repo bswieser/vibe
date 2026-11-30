@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stigmergy &amp; Liquid Nets Simulation</title>
+    <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-body: #030712;
+            --bg-panel: #111827;
+            --bg-card: #030712;
+            --border-gray-800: #1f2937;
+            --border-gray-700: #374151;
+            --text-white: #ffffff;
+            --text-gray-200: #e5e7eb;
+            --text-gray-400: #9ca3af;
+            --text-gray-500: #6b7280;
+            --emerald-400: #34d399;
+            --emerald-700: #047857;
+            --blue-200: #bfdbfe;
+            --blue-300: #93c5fd;
+            --blue-400: #60a5fa;
+            --cyan-400: #22d3ee;
+            --red-400: #f87171;
+            --amber-300: #fcd34d;
+            --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            --font-mono: 'Cascadia Code', 'Fira Code', Consolas, 'Courier New', monospace;
+        }
+
+        html, body {
+            height: 100%;
+            width: 100%;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: var(--bg-body);
+            color: var(--text-gray-200);
+            font-family: var(--font-sans);
+            -webkit-font-smoothing: antialiased;
+        }
+
+        body {
+            display: flex;
+            height: 100vh;
+        }
+
+        /* Simulation Stage */
+        .stage {
+            flex: 1;
+            min-width: 0;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+
+        .hud-overlay {
+            position: absolute;
+            top: 24px;
+            left: 24px;
+            z-index: 10;
+            background: rgba(17, 24, 39, 0.9);
+            padding: 20px;
+            border-radius: 12px;
+            border: 1px solid var(--border-gray-800);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.65);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            pointer-events: none;
+        }
+
+        .hud-title {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: var(--text-white);
+            margin: 0 0 4px 0;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .stats-row {
+            display: flex;
+            gap: 24px;
+            margin-top: 16px;
+        }
+
+        .stat-col {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .stat-label {
+            color: var(--text-gray-500);
+            text-transform: uppercase;
+            font-size: 0.625rem;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+        }
+
+        .stat-value {
+            font-size: 1.875rem;
+            line-height: 1.15;
+            font-family: var(--font-mono);
+            font-weight: 600;
+        }
+
+        .stat-food { color: var(--emerald-400); }
+        .stat-ants { color: var(--blue-400); }
+
+        .legend {
+            margin-top: 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            font-size: 0.75rem;
+            color: var(--text-gray-400);
+            font-weight: 500;
+        }
+
+        .legend-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .swatch {
+            width: 16px;
+            height: 16px;
+            border-radius: 4px;
+            display: inline-block;
+            flex-shrink: 0;
+        }
+
+        .swatch-recruit {
+            background-color: #9ca3af;
+            border: 1px solid #4b5563;
+        }
+
+        .swatch-scout {
+            background-color: rgba(6, 182, 212, 0.8);
+            border: 1px solid var(--cyan-400);
+            box-shadow: 0 0 10px rgba(6, 182, 212, 0.5);
+        }
+
+        .swatch-aura {
+            background-color: rgba(30, 58, 138, 0.8);
+            border: 1px solid #2563eb;
+        }
+
+        .hud-hint {
+            margin-top: 12px;
+            padding-top: 10px;
+            border-top: 1px solid rgba(55, 65, 81, 0.6);
+            font-size: 0.7rem;
+            color: var(--text-gray-500);
+            font-style: italic;
+        }
+
+        #simCanvas {
+            display: block;
+            max-width: 100%;
+            max-height: 100%;
+            width: auto;
+            height: auto;
+            border-radius: 16px;
+            box-shadow: 0 0 40px rgba(0, 0, 0, 0.8);
+            border: 1px solid var(--border-gray-800);
+            cursor: crosshair;
+            background-color: #000000;
+            image-rendering: pixelated;
+        }
+
+        /* Sidebar Analytics */
+        .sidebar {
+            width: 420px;
+            flex-shrink: 0;
+            background-color: var(--bg-panel);
+            border-left: 1px solid var(--border-gray-800);
+            display: flex;
+            flex-direction: column;
+            box-shadow: -8px 0 24px rgba(0, 0, 0, 0.45);
+            z-index: 20;
+            height: 100%;
+        }
+
+        .sidebar-top {
+            padding: 24px;
+            border-bottom: 1px solid var(--border-gray-800);
+            flex-shrink: 0;
+        }
+
+        .sidebar-title {
+            font-size: 1.125rem;
+            font-weight: 600;
+            color: var(--text-white);
+            margin: 0 0 8px 0;
+        }
+
+        .sidebar-intro {
+            font-size: 0.75rem;
+            color: var(--text-gray-400);
+            line-height: 1.6;
+            margin: 0 0 16px 0;
+        }
+
+        .ode-box {
+            background-color: rgba(23, 37, 84, 0.35);
+            padding: 14px 16px;
+            border-radius: 8px;
+            border: 1px solid rgba(30, 58, 138, 0.55);
+            font-family: var(--font-mono);
+            font-size: 0.68rem;
+            color: var(--blue-300);
+            line-height: 1.45;
+        }
+
+        .ode-heading {
+            color: var(--blue-200);
+            font-weight: 700;
+            margin-bottom: 3px;
+        }
+
+        .ode-heading.spaced {
+            margin-top: 8px;
+        }
+
+        .btn-stack {
+            margin-top: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .btn-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            width: 100%;
+            padding: 9px 14px;
+            border-radius: 6px;
+            font-family: var(--font-sans);
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        .btn svg {
+            width: 16px;
+            height: 16px;
+            flex-shrink: 0;
+        }
+
+        .btn-reset {
+            background-color: rgba(6, 95, 70, 0.42);
+            border: 1px solid var(--emerald-700);
+            color: #d1fae5;
+        }
+
+        .btn-reset:hover {
+            background-color: rgba(4, 120, 87, 0.55);
+        }
+
+        .btn-secondary {
+            background-color: rgba(31, 41, 55, 0.7);
+            border: 1px solid var(--border-gray-700);
+            color: var(--text-gray-200);
+        }
+
+        .btn-secondary:hover {
+            background-color: rgba(55, 65, 81, 0.8);
+        }
+
+        .btn-secondary.active-amber {
+            background-color: rgba(180, 83, 9, 0.35);
+            border-color: #d97706;
+            color: var(--amber-300);
+        }
+
+        .btn-secondary.active-cyan {
+            background-color: rgba(8, 145, 178, 0.35);
+            border-color: #06b6d4;
+            color: #a5f3fc;
+            box-shadow: 0 0 12px rgba(6, 182, 212, 0.25);
+        }
+
+        .cards-scroll {
+            flex: 1;
+            overflow-y: auto;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .info-card {
+            padding: 16px;
+            border-radius: 12px;
+            border: 1px solid var(--border-gray-800);
+            background-color: var(--bg-card);
+            box-shadow: inset 0 2px 4px 0 rgba(0, 0, 0, 0.35);
+        }
+
+        .card-title {
+            display: block;
+            font-size: 0.875rem;
+            font-weight: 700;
+            margin-bottom: 6px;
+        }
+
+        .card-cyan { color: var(--cyan-400); }
+        .card-emerald { color: var(--emerald-400); }
+        .card-red { color: var(--red-400); }
+
+        .card-body {
+            margin: 0;
+            font-size: 0.75rem;
+            color: var(--text-gray-500);
+            line-height: 1.6;
+        }
+
+        .highlight-cyan {
+            color: var(--cyan-400);
+            font-weight: 600;
+        }
+
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #4b5563; }
+
+        @media (max-width: 1024px) {
+            body {
+                flex-direction: column;
+                overflow-y: auto;
+            }
+            .sidebar {
+                width: 100%;
+                height: auto;
+                border-left: none;
+                border-top: 1px solid var(--border-gray-800);
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Simulation Canvas Area -->
+    <div class="stage">
+        <!-- Floating Stats Overlay -->
+        <div class="hud-overlay">
+            <h1 class="hud-title">&#128028; LNN &amp; Heterogeneous Swarm</h1>
+            <div class="stats-row">
+                <div class="stat-col">
+                    <span class="stat-label">Food Secured</span>
+                    <span id="stat-food" class="stat-value stat-food">0</span>
+                </div>
+                <div class="stat-col">
+                    <span class="stat-label">Active Swarm</span>
+                    <span id="stat-ants" class="stat-value stat-ants">0</span>
+                </div>
+            </div>
+
+            <div class="legend">
+                <div class="legend-row"><span class="swatch swatch-recruit"></span> Recruit Ant (Exploits Trails)</div>
+                <div class="legend-row"><span class="swatch swatch-scout"></span> Scout Ant (Ignores Trails)</div>
+                <div class="legend-row"><span class="swatch swatch-aura"></span> Concentric Queen's Aura</div>
+            </div>
+            <div class="hud-hint">Click anywhere on the arena to drop a new food source.</div>
+        </div>
+
+        <canvas id="simCanvas" width="800" height="600"></canvas>
+    </div>
+
+    <!-- Sidebar Analytics -->
+    <aside class="sidebar">
+        <div class="sidebar-top">
+            <h2 class="sidebar-title">Liquid Brain Architecture</h2>
+            <p class="sidebar-intro">
+                This simulation uses <strong>Liquid Time-Constant (LTC) Networks</strong> and <strong>Behavioral Heterogeneity</strong> to completely eliminate local optima traps.
+            </p>
+            <div class="ode-box">
+                <div class="ode-heading">ODE State Update:</div>
+                <div>dx/dt = -(1/&tau; + w*f(x))*x + ...</div>
+                <div class="ode-heading spaced">Dynamic Time Constant:</div>
+                <div>&tau;_eff = &tau;_base / (1 + sensory_influx)</div>
+            </div>
+            <div class="btn-stack">
+                <button id="resetBtn" class="btn btn-reset" type="button">
+                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                    Restart Swarm
+                </button>
+                <div class="btn-row">
+                    <button id="pauseBtn" class="btn btn-secondary" type="button" aria-pressed="false">Pause</button>
+                    <button id="speedBtn" class="btn btn-secondary" type="button" aria-pressed="false">Speed: 1x</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="cards-scroll">
+            <div class="info-card">
+                <strong class="card-title card-cyan">Scouts vs Recruits</strong>
+                <p class="card-body">
+                    Notice the <span class="highlight-cyan">Cyan</span> ants. These are <strong>Scouts</strong>. Their neural threshold for food trails is intentionally suppressed. They will literally step over a perfectly good green highway to explore empty space, guaranteeing the swarm never gets trapped in a local optimum. The gray <strong>Recruits</strong> rely on the trails.
+                </p>
+            </div>
+            <div class="info-card">
+                <strong class="card-title card-emerald">Liquid Time-Constant (LTC)</strong>
+                <p class="card-body">
+                    Ants no longer use rigid turning math. They use a continuous ODE. When sensory input is high (hitting a trail), the mathematical time constant (&tau;) shrinks, causing instant reactivity to snap to the trail. In empty corridors, &tau; grows, creating a long fading memory buffer that smoothly maintains forward inertia!
+                </p>
+            </div>
+            <div class="info-card">
+                <strong class="card-title card-red">Fluid Mechanics</strong>
+                <p class="card-body">
+                    Because of the continuous-time LNN updates, the sharp zig-zags have been replaced by beautiful, fluid, organic curves that tighten sharply around trails and straighten out organically in empty space.
+                </p>
+            </div>
+        </div>
+    </aside>
+
+<script type="module">
+    import {
+        COLS,
+        HEIGHT,
+        NUM_ANTS,
+        ROWS,
+        StigmergySwarmSimulation,
+        WIDTH
+    } from './swarm-engine.js';
+
+    const canvas = document.getElementById('simCanvas');
+    const statFood = document.getElementById('stat-food');
+    const statAnts = document.getElementById('stat-ants');
+    const resetBtn = document.getElementById('resetBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const speedBtn = document.getElementById('speedBtn');
+
+    canvas.width = WIDTH;
+    canvas.height = HEIGHT;
+    const ctx = canvas.getContext('2d', { alpha: false });
+
+    const tmpCanvas = document.createElement('canvas');
+    tmpCanvas.width = COLS;
+    tmpCanvas.height = ROWS;
+    const tmpCtx = tmpCanvas.getContext('2d');
+    const pheromoneImageData = ctx.createImageData(COLS, ROWS);
+
+    const sim = new StigmergySwarmSimulation();
+    let paused = false;
+    let speedMultiplier = 1;
+    let animationId = null;
+
+    function updateUI(activeCount) {
+        statFood.textContent = String(sim.foodCollected);
+        statAnts.textContent = String(activeCount || NUM_ANTS);
+    }
+
+    function syncPauseButton() {
+        pauseBtn.classList.toggle('active-amber', paused);
+        pauseBtn.setAttribute('aria-pressed', String(paused));
+        pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+    }
+
+    function syncSpeedButton() {
+        const isFast = speedMultiplier === 2;
+        speedBtn.classList.toggle('active-cyan', isFast);
+        speedBtn.setAttribute('aria-pressed', String(isFast));
+        speedBtn.textContent = `Speed: ${speedMultiplier}x`;
+    }
+
+    function render() {
+        ctx.fillStyle = '#0a0a0a';
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+        sim.fillPheromoneRGBA(pheromoneImageData.data);
+        tmpCtx.putImageData(pheromoneImageData, 0, 0);
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(tmpCanvas, 0, 0, WIDTH, HEIGHT);
+
+        // Obstacles
+        ctx.fillStyle = '#1F2937';
+        ctx.strokeStyle = '#374151';
+        ctx.lineWidth = 2;
+        for (let i = 0; i < sim.obstacles.length; i++) {
+            const obs = sim.obstacles[i];
+            ctx.fillRect(obs.x, obs.y, obs.width, obs.height);
+            ctx.strokeRect(obs.x, obs.y, obs.width, obs.height);
+        }
+
+        // Nest
+        ctx.beginPath();
+        ctx.arc(sim.nest.x, sim.nest.y, sim.nest.radius, 0, Math.PI * 2);
+        ctx.fillStyle = '#1E3A8A';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#3B82F6';
+        ctx.stroke();
+
+        // Food Sources
+        for (let i = 0; i < sim.foodSources.length; i++) {
+            const food = sim.foodSources[i];
+            ctx.beginPath();
+            const renderRadius = Math.max(4, food.radius * (food.amount / 5000));
+            ctx.arc(food.x, food.y, renderRadius, 0, Math.PI * 2);
+            ctx.fillStyle = '#059669';
+            ctx.fill();
+            ctx.strokeStyle = '#10B981';
+            ctx.stroke();
+        }
+
+        // Ants
+        for (let i = 0; i < sim.ants.length; i++) {
+            const ant = sim.ants[i];
+            if (ant.energy <= 0 || ant.spawnDelay > 0) continue;
+
+            ctx.save();
+            ctx.translate(ant.x, ant.y);
+            ctx.rotate(ant.angle);
+
+            if (ant.hasFood) {
+                ctx.fillStyle = '#10B981';
+            } else if (ant.energy < 20) {
+                ctx.fillStyle = '#EF4444';
+            } else if (ant.role === 'SCOUT') {
+                ctx.fillStyle = '#06B6D4';
+            } else {
+                ctx.fillStyle = '#9CA3AF';
+            }
+
+            ctx.fillRect(-3, -1, 6, 2);
+
+            if (ant.sharingEnergy > 0) {
+                ctx.beginPath();
+                ctx.arc(0, 0, 6, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(192, 132, 252, 0.8)';
+                ctx.fill();
+            }
+
+            if (ant.communicating > 0) {
+                ctx.beginPath();
+                ctx.arc(0, 0, 5, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(250, 204, 21, 0.9)';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+    }
+
+    function resetSimulation() {
+        sim.reset();
+        updateUI(0);
+        render();
+    }
+
+    canvas.addEventListener('click', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const x = (e.clientX - rect.left) * (canvas.width / rect.width);
+        const y = (e.clientY - rect.top) * (canvas.height / rect.height);
+        sim.addFoodSource(x, y, 25, 5000);
+        if (paused) render();
+    });
+
+    resetBtn.addEventListener('click', resetSimulation);
+
+    pauseBtn.addEventListener('click', () => {
+        paused = !paused;
+        syncPauseButton();
+    });
+
+    speedBtn.addEventListener('click', () => {
+        speedMultiplier = speedMultiplier === 1 ? 2 : 1;
+        syncSpeedButton();
+    });
+
+    function renderLoop() {
+        if (!paused) {
+            let lastResult = null;
+            for (let s = 0; s < speedMultiplier; s++) {
+                lastResult = sim.step();
+            }
+            if (lastResult && (sim.frameCount % 30 < speedMultiplier || sim.frameCount <= speedMultiplier)) {
+                updateUI(lastResult.activeCount);
+            }
+        }
+        render();
+        animationId = requestAnimationFrame(renderLoop);
+    }
+
+    window.__swarmApp = {
+        sim,
+        get paused() { return paused; },
+        setPaused(val) {
+            paused = Boolean(val);
+            syncPauseButton();
+        },
+        get speed() { return speedMultiplier; },
+        setSpeed(val) {
+            speedMultiplier = val === 2 ? 2 : 1;
+            syncSpeedButton();
+        },
+        reset: resetSimulation,
+        render
+    };
+
+    updateUI(0);
+    syncPauseButton();
+    syncSpeedButton();
+    cancelAnimationFrame(animationId);
+    renderLoop();
+</script>
+</body>
+</html>

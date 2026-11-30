@@ -328,6 +328,86 @@
     .lane-delete-btn:focus-visible { opacity: 1; }
     .lane-delete-btn:hover { color: #ef4444; background: #e5e7eb; }
 
+    .lane-settings-btn {
+      padding: 0.32rem;
+      color: #6b7280;
+      border-radius: 0.375rem;
+      opacity: 0.72;
+      transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .lane-header:hover .lane-settings-btn,
+    .lane-settings-btn:focus-visible,
+    .lane-settings-btn.active { opacity: 1; }
+    .lane-settings-btn:hover { color: #1f2937; background: #e5e7eb; }
+    .lane-settings-btn.active { color: #2563eb; background: #dbeafe; }
+
+    .lane-settings-panel {
+      margin: 0 0.75rem 0.6rem;
+      padding: 0.65rem 0.75rem;
+      background: #ffffff;
+      border: 1px solid #d1d5db;
+      border-radius: 0.5rem;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+      font-size: 0.8rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+      animation: fadeIn 0.12s ease-out forwards;
+    }
+    .lane-settings-toggle {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-weight: 500;
+      color: #374151;
+      cursor: pointer;
+    }
+    .lane-settings-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding-left: 1.35rem;
+      font-size: 0.75rem;
+      color: #4b5563;
+    }
+    .lane-settings-row.disabled { opacity: 0.45; pointer-events: none; }
+    .lane-old-threshold-input {
+      width: 3.75rem;
+      padding: 0.22rem 0.35rem;
+      border: 1px solid #d1d5db;
+      border-radius: 0.3rem;
+      text-align: center;
+      font-size: 0.78rem;
+      color: #1f2937;
+      background: #f9fafb;
+    }
+    .lane-hidden-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin: 0 0.75rem 0.5rem;
+      padding: 0.3rem 0.6rem;
+      border-radius: 0.4rem;
+      background: rgba(255, 255, 255, 0.7);
+      border: 1px dashed #cbd5e1;
+      font-size: 0.74rem;
+      font-weight: 500;
+      color: #475569;
+    }
+    .lane-unhide-btn {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: #2563eb;
+      padding: 0.12rem 0.4rem;
+      border-radius: 0.25rem;
+    }
+    .lane-unhide-btn:hover { background: #dbeafe; }
+
     .lane-cards {
       flex: 1;
       overflow-y: auto;
@@ -366,23 +446,33 @@
       line-height: 1.375;
       color: #374151;
       word-break: break-word;
-      padding-right: 1.5rem;
+      padding-right: 3.2rem;
     }
-    .card-edit-btn {
+    .card-quick-actions {
       position: absolute;
-      top: 0.5rem;
-      right: 0.5rem;
-      padding: 0.25rem;
-      color: #9ca3af;
-      border-radius: 0.25rem;
-      opacity: 0;
-      transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
+      top: 0.45rem;
+      right: 0.45rem;
       display: flex;
       align-items: center;
+      gap: 0.2rem;
+      opacity: 0;
+      transition: opacity 0.15s ease;
     }
-    .card:hover .card-edit-btn,
-    .card-edit-btn:focus-visible { opacity: 1; }
-    .card-edit-btn:hover { background: #f3f4f6; color: #374151; }
+    .card:hover .card-quick-actions,
+    .card:focus-within .card-quick-actions { opacity: 1; }
+    .card-edit-btn,
+    .card-delete-btn {
+      padding: 0.26rem;
+      color: #9ca3af;
+      border-radius: 0.25rem;
+      background: rgba(255, 255, 255, 0.88);
+      transition: background 0.15s ease, color 0.15s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .card-edit-btn:hover { background: #f3f4f6; color: #2563eb; }
+    .card-delete-btn:hover { background: #fee2e2; color: #dc2626; }
 
     .card-indicators {
       display: flex;
@@ -702,18 +792,43 @@
       font-size: 0.9rem;
     }
     .text-input:focus { box-shadow: 0 0 0 2px #3b82f6; border-color: transparent; }
-    .presets-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.5rem; margin-top: 0.75rem; }
+    .presets-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.45rem; margin-top: 0.75rem; }
     .preset-btn {
-      aspect-ratio: 16 / 9;
+      aspect-ratio: 16 / 10;
       border-radius: 0.375rem;
       overflow: hidden;
       border: 2px solid transparent;
       background-size: cover;
       background-position: center;
+      position: relative;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
       transition: transform 0.15s ease, border-color 0.15s ease;
     }
     .preset-btn:hover { transform: scale(1.05); }
     .preset-btn.selected { border-color: #3b82f6; transform: scale(1.05); box-shadow: 0 4px 6px rgba(0,0,0,0.18); }
+    .preset-dark-tag {
+      font-size: 0.6rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #e2e8f0;
+      background: rgba(15, 23, 42, 0.75);
+      padding: 0.08rem 0.3rem;
+      border-radius: 0.2rem;
+      margin-bottom: 0.2rem;
+    }
+    .card-meta-timestamps {
+      margin-top: 1rem;
+      padding-top: 0.75rem;
+      border-top: 1px solid #e5e7eb;
+      font-size: 0.72rem;
+      color: #6b7280;
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
 
     .date-rules-card {
       border: 1px solid #e5e7eb;
@@ -766,6 +881,99 @@
       to { opacity: 1; transform: scale(1); }
     }
     .hidden { display: none !important; }
+
+    /* Dark Slate (Trello) Pure-CSS Surface Theme */
+    #app.theme-dark-slate .bg-overlay { background: rgba(2, 6, 23, 0.35); }
+    #app.theme-dark-slate .top-nav { background: rgba(15, 23, 42, 0.88); border-bottom-color: #334155; }
+    #app.theme-dark-slate .lane {
+      background: rgba(30, 41, 59, 0.92);
+      border: 1px solid rgba(71, 85, 105, 0.55);
+      color: #e2e8f0;
+    }
+    #app.theme-dark-slate .lane.drag-over {
+      background: rgba(30, 58, 138, 0.45);
+      box-shadow: 0 0 0 2px #60a5fa, 0 10px 15px -3px rgba(0, 0, 0, 0.35);
+    }
+    #app.theme-dark-slate .lane-title { color: #f1f5f9; }
+    #app.theme-dark-slate .lane-count-badge { background: #334155; color: #cbd5e1; }
+    #app.theme-dark-slate .lane-move-btn,
+    #app.theme-dark-slate .lane-settings-btn,
+    #app.theme-dark-slate .lane-delete-btn { color: #94a3b8; }
+    #app.theme-dark-slate .lane-move-btn:hover:not(:disabled),
+    #app.theme-dark-slate .lane-settings-btn:hover,
+    #app.theme-dark-slate .lane-delete-btn:hover { background: #334155; color: #f8fafc; }
+    #app.theme-dark-slate .lane-settings-btn.active { background: rgba(37, 99, 235, 0.35); color: #93c5fd; }
+    #app.theme-dark-slate .lane-delete-btn:hover { color: #f87171; }
+    #app.theme-dark-slate .lane-title-input { background: #0f172a; color: #f8fafc; border-color: #3b82f6; }
+    #app.theme-dark-slate .lane-settings-panel {
+      background: #0f172a;
+      border-color: #334155;
+      color: #e2e8f0;
+    }
+    #app.theme-dark-slate .lane-settings-toggle { color: #e2e8f0; }
+    #app.theme-dark-slate .lane-settings-row { color: #94a3b8; }
+    #app.theme-dark-slate .lane-old-threshold-input { background: #1e293b; border-color: #475569; color: #f8fafc; }
+    #app.theme-dark-slate .lane-hidden-banner {
+      background: rgba(15, 23, 42, 0.65);
+      border-color: #475569;
+      color: #cbd5e1;
+    }
+    #app.theme-dark-slate .lane-unhide-btn { color: #60a5fa; }
+    #app.theme-dark-slate .lane-unhide-btn:hover { background: rgba(59, 130, 246, 0.25); }
+    #app.theme-dark-slate .card {
+      background: #334155;
+      border-color: #475569;
+      color: #e2e8f0;
+    }
+    #app.theme-dark-slate .card:hover { border-color: #60a5fa; background: #3b4b63; }
+    #app.theme-dark-slate .card-title { color: #f1f5f9; }
+    #app.theme-dark-slate .card-edit-btn,
+    #app.theme-dark-slate .card-delete-btn { background: rgba(15, 23, 42, 0.85); color: #94a3b8; }
+    #app.theme-dark-slate .card-edit-btn:hover { background: #1e293b; color: #60a5fa; }
+    #app.theme-dark-slate .card-delete-btn:hover { background: #450a0a; color: #f87171; }
+    #app.theme-dark-slate .card-indicators { color: #cbd5e1; }
+    #app.theme-dark-slate .due-badge.normal { background: #1e293b; color: #cbd5e1; }
+    #app.theme-dark-slate .add-card-trigger { color: #94a3b8; }
+    #app.theme-dark-slate .add-card-trigger:hover { background: #334155; color: #f1f5f9; }
+    #app.theme-dark-slate .add-card-textarea,
+    #app.theme-dark-slate .add-lane-input { background: #0f172a; color: #f1f5f9; border-color: #3b82f6; }
+    #app.theme-dark-slate .add-lane-form { background: #1e293b; border: 1px solid #334155; }
+    #app.theme-dark-slate .btn-icon-cancel { color: #94a3b8; }
+    #app.theme-dark-slate .btn-icon-cancel:hover { background: #334155; color: #f1f5f9; }
+    #app.theme-dark-slate .custom-scrollbar::-webkit-scrollbar-thumb { background-color: #475569; }
+    #app.theme-dark-slate .empty-filter-note { color: #94a3b8; }
+    #app.theme-dark-slate .modal-box { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
+    #app.theme-dark-slate .modal-card { background: #0f172a; }
+    #app.theme-dark-slate .modal-card-header,
+    #app.theme-dark-slate .modal-card-footer,
+    #app.theme-dark-slate .modal-settings-footer { background: #1e293b; border-color: #334155; }
+    #app.theme-dark-slate .modal-settings-header { border-color: #334155; }
+    #app.theme-dark-slate .modal-settings-header h2,
+    #app.theme-dark-slate .modal-confirm h3,
+    #app.theme-dark-slate .section-heading,
+    #app.theme-dark-slate .modal-card-title-input,
+    #app.theme-dark-slate .field-label,
+    #app.theme-dark-slate .date-rules-title { color: #f1f5f9; }
+    #app.theme-dark-slate .modal-confirm p,
+    #app.theme-dark-slate .modal-card-subtitle,
+    #app.theme-dark-slate .sidebar-label,
+    #app.theme-dark-slate .date-rules-label,
+    #app.theme-dark-slate .date-rules-hint,
+    #app.theme-dark-slate .card-meta-timestamps { color: #94a3b8; }
+    #app.theme-dark-slate .card-desc-textarea,
+    #app.theme-dark-slate .date-input,
+    #app.theme-dark-slate .text-input { background: #0f172a; border-color: #475569; color: #f1f5f9; }
+    #app.theme-dark-slate .date-rules-card { background: #0f172a; border-color: #334155; }
+    #app.theme-dark-slate .delete-card-btn { background: #334155; color: #e2e8f0; }
+    #app.theme-dark-slate .delete-card-btn:hover { background: #7f1d1d; color: #fecaca; }
+    #app.theme-dark-slate .btn-ghost { color: #cbd5e1; }
+    #app.theme-dark-slate .btn-ghost:hover { background: #334155; }
+    #app.theme-dark-slate .project-menu { background: #1e293b; color: #e2e8f0; border-color: #334155; }
+    #app.theme-dark-slate .project-menu-item:hover,
+    #app.theme-dark-slate .project-menu-item.active { background: #334155; color: #60a5fa; }
+    #app.theme-dark-slate .project-menu-footer { border-color: #334155; }
+    #app.theme-dark-slate .create-project-btn { color: #60a5fa; }
+    #app.theme-dark-slate .create-project-btn:hover { background: #334155; }
   </style>
 </head>
 <body>
@@ -810,6 +1018,10 @@
       </div>
 
       <div class="nav-right">
+        <button id="export-csv-btn" class="nav-action-btn" type="button" title="Export current board as CSV">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="16" y2="17"></line></svg>
+          <span>Export CSV</span>
+        </button>
         <button id="export-json-btn" class="nav-action-btn" type="button" title="Export all boards as JSON backup">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
           <span>Export JSON</span>
@@ -837,21 +1049,26 @@
   <script type="module">
     import {
       STORAGE_KEY,
+      DARK_SLATE_BG,
       PRESET_BACKGROUNDS,
       KanbanStore,
       formatDate,
       getRelativeDateISO,
       getDueDateStatus,
       getFallbackGradient,
+      isDarkThemeBg,
+      exportProjectCsv,
       exportBackupJson,
       parseBackupJson,
       cardMatchesFilter,
+      isCardHiddenByAge,
       selectProject,
       createProject,
       updateProject,
       deleteProject,
       addLane,
       updateLaneTitle,
+      updateLaneSettings,
       deleteLane,
       reorderLane,
       addCard,
@@ -868,7 +1085,8 @@
       trash: (s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>`,
       alignLeft: (s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="21" y1="6" x2="3" y2="6"></line><line x1="15" y1="12" x2="3" y2="12"></line><line x1="17" y1="18" x2="3" y2="18"></line></svg>`,
       checkSquare: (s = 22) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>`,
-      calendar: (s = 14) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>`
+      calendar: (s = 14) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>`,
+      clock: (s = 14) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>`
     };
 
     const store = new KanbanStore(window.localStorage, STORAGE_KEY);
@@ -879,6 +1097,7 @@
       isAddingLane: false,
       addingCardLaneId: null,
       editingLaneTitleId: null,
+      openLaneSettingsId: null,
       draggingCardId: null,
       editingCard: null, // { laneId, cardId }
       closeCardModal: null, // callback invoked on Escape / X / backdrop / Save
@@ -896,6 +1115,7 @@
     const projectMenuListEl = document.getElementById('project-menu-list');
     const createProjectBtn = document.getElementById('create-project-btn');
     const projectSettingsBtn = document.getElementById('project-settings-btn');
+    const exportCsvBtn = document.getElementById('export-csv-btn');
     const exportJsonBtn = document.getElementById('export-json-btn');
     const importJsonBtn = document.getElementById('import-json-btn');
     const importJsonInput = document.getElementById('import-json-input');
@@ -907,7 +1127,11 @@
     const confirmRoot = document.getElementById('confirm-root');
     const toastRoot = document.getElementById('toast-root');
 
-    window.__kanban = { store, ui, handleImportText };
+    function exportCurrentProjectCsv() {
+      return exportProjectCsv(store.getCurrentProject());
+    }
+
+    window.__kanban = { store, ui, handleImportText, exportCurrentProjectCsv };
 
     function showToast(message, isError = false) {
       const el = document.createElement('div');
@@ -925,9 +1149,16 @@
         .replace(/"/g, '&quot;');
     }
 
+    function formatTimestampShort(ts) {
+      if (!Number.isFinite(ts)) return '';
+      return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    }
+
     function applyBackground(project) {
       const gradient = getFallbackGradient(project.bgUrl);
-      if (project.bgUrl && project.bgUrl.trim()) {
+      const isDark = isDarkThemeBg(project.bgUrl);
+      appEl.classList.toggle('theme-dark-slate', isDark);
+      if (project.bgUrl && project.bgUrl.trim() && !project.bgUrl.startsWith('theme:')) {
         appEl.style.backgroundImage = `url("${project.bgUrl.replace(/"/g, '%22')}"), ${gradient}`;
       } else {
         appEl.style.backgroundImage = gradient;
@@ -1000,8 +1231,13 @@
       const titleP = document.createElement('p');
       titleP.className = 'card-title';
       titleP.textContent = card.title;
+
+      const quickActions = document.createElement('div');
+      quickActions.className = 'card-quick-actions';
+
       const editBtn = document.createElement('button');
       editBtn.className = 'card-edit-btn';
+      editBtn.type = 'button';
       editBtn.title = 'Edit Card';
       editBtn.setAttribute('aria-label', `Edit ${card.title}`);
       editBtn.innerHTML = SVG.edit(13);
@@ -1010,7 +1246,26 @@
         ui.editingCard = { laneId: lane.id, cardId: card.id };
         renderModals();
       });
-      top.append(titleP, editBtn);
+
+      const quickDeleteBtn = document.createElement('button');
+      quickDeleteBtn.className = 'card-delete-btn';
+      quickDeleteBtn.type = 'button';
+      quickDeleteBtn.title = 'Delete Card';
+      quickDeleteBtn.setAttribute('aria-label', `Delete ${card.title}`);
+      quickDeleteBtn.innerHTML = SVG.trash(13);
+      quickDeleteBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        ui.confirmDialog = {
+          title: 'Delete Card?',
+          message: `Are you sure you want to delete "${card.title}"? This action cannot be undone.`,
+          confirmLabel: 'Confirm Delete',
+          onConfirm: () => store.dispatch(s => deleteCard(s, lane.id, card.id))
+        };
+        renderConfirmDialog();
+      });
+
+      quickActions.append(editBtn, quickDeleteBtn);
+      top.append(titleP, quickActions);
       el.appendChild(top);
 
       if (card.description || card.dueDate) {
@@ -1043,10 +1298,14 @@
       laneEl.className = 'lane';
       laneEl.dataset.laneId = lane.id;
 
+      const nowMs = Date.now();
+      const nonOldCards = lane.cards.filter(card => !isCardHiddenByAge(card, lane, nowMs));
+      const ageHiddenCount = lane.cards.length - nonOldCards.length;
+
       const isFiltering = Boolean(ui.searchQuery.trim() || ui.dueSoonOnly);
       const visibleCards = isFiltering
-        ? lane.cards.filter(card => cardMatchesFilter(card, { query: ui.searchQuery, dueSoonOnly: ui.dueSoonOnly }, dateSettings))
-        : lane.cards;
+        ? nonOldCards.filter(card => cardMatchesFilter(card, { query: ui.searchQuery, dueSoonOnly: ui.dueSoonOnly }, dateSettings))
+        : nonOldCards;
 
       laneEl.addEventListener('dragover', (e) => {
         e.preventDefault();
@@ -1142,6 +1401,19 @@
         store.dispatch(s => reorderLane(s, lane.id, laneIndex + 1));
       });
 
+      const settingsBtn = document.createElement('button');
+      settingsBtn.className = `lane-settings-btn${lane.hideOldCards || ui.openLaneSettingsId === lane.id ? ' active' : ''}`;
+      settingsBtn.type = 'button';
+      settingsBtn.title = 'Auto-hide old cards settings';
+      settingsBtn.setAttribute('aria-label', `Auto-hide settings for ${lane.title}`);
+      settingsBtn.setAttribute('aria-expanded', String(ui.openLaneSettingsId === lane.id));
+      settingsBtn.innerHTML = SVG.clock(14);
+      settingsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        ui.openLaneSettingsId = ui.openLaneSettingsId === lane.id ? null : lane.id;
+        renderBoard();
+      });
+
       const delBtn = document.createElement('button');
       delBtn.className = 'lane-delete-btn';
       delBtn.type = 'button';
@@ -1159,8 +1431,67 @@
         renderConfirmDialog();
       });
 
-      headerActions.append(moveLeftBtn, moveRightBtn, delBtn);
+      headerActions.append(moveLeftBtn, moveRightBtn, settingsBtn, delBtn);
       header.appendChild(headerActions);
+
+      // Optional per-lane auto-hide settings popover
+      let settingsPanel = null;
+      if (ui.openLaneSettingsId === lane.id) {
+        settingsPanel = document.createElement('div');
+        settingsPanel.className = 'lane-settings-panel';
+        settingsPanel.addEventListener('click', (e) => e.stopPropagation());
+
+        const toggleLabel = document.createElement('label');
+        toggleLabel.className = 'lane-settings-toggle';
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.className = 'lane-hide-old-checkbox';
+        checkbox.checked = Boolean(lane.hideOldCards);
+        checkbox.addEventListener('change', () => {
+          store.dispatch(s => updateLaneSettings(s, lane.id, { hideOldCards: checkbox.checked }));
+        });
+        toggleLabel.append(checkbox, document.createTextNode('Hide old inactive cards'));
+
+        const row = document.createElement('div');
+        row.className = `lane-settings-row${lane.hideOldCards ? '' : ' disabled'}`;
+        const rowText = document.createElement('span');
+        rowText.textContent = 'Older than';
+        const inputWrap = document.createElement('span');
+        inputWrap.style.cssText = 'display:inline-flex;align-items:center;gap:0.35rem;';
+        const daysInput = document.createElement('input');
+        daysInput.type = 'number';
+        daysInput.min = '1';
+        daysInput.className = 'lane-old-threshold-input';
+        daysInput.value = String(lane.oldCardThreshold || 30);
+        daysInput.setAttribute('aria-label', 'Days before hiding old cards');
+        daysInput.addEventListener('change', () => {
+          const val = Math.max(1, parseInt(daysInput.value, 10) || 30);
+          store.dispatch(s => updateLaneSettings(s, lane.id, { oldCardThreshold: val }));
+        });
+        inputWrap.append(daysInput, document.createTextNode('days'));
+        row.append(rowText, inputWrap);
+
+        settingsPanel.append(toggleLabel, row);
+      }
+
+      // Optional "X old hidden" banner with quick Show toggle
+      let hiddenBanner = null;
+      if (ageHiddenCount > 0) {
+        hiddenBanner = document.createElement('div');
+        hiddenBanner.className = 'lane-hidden-banner';
+        const txt = document.createElement('span');
+        txt.className = 'lane-hidden-count-text';
+        txt.textContent = `${ageHiddenCount} old hidden`;
+        const showBtn = document.createElement('button');
+        showBtn.type = 'button';
+        showBtn.className = 'lane-unhide-btn';
+        showBtn.textContent = 'Show all';
+        showBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          store.dispatch(s => updateLaneSettings(s, lane.id, { hideOldCards: false }));
+        });
+        hiddenBanner.append(txt, showBtn);
+      }
 
       // Cards container
       const cardsEl = document.createElement('div');
@@ -1230,7 +1561,10 @@
         footer.appendChild(trigger);
       }
 
-      laneEl.append(header, cardsEl, footer);
+      laneEl.appendChild(header);
+      if (settingsPanel) laneEl.appendChild(settingsPanel);
+      if (hiddenBanner) laneEl.appendChild(hiddenBanner);
+      laneEl.append(cardsEl, footer);
       return laneEl;
     }
 
@@ -1395,6 +1729,11 @@
                       ${SVG.trash(15)}<span>Delete Card</span>
                     </button>
                   </div>
+                  ${card.createdAt || card.updatedAt ? `
+                  <div class="card-meta-timestamps">
+                    ${card.createdAt ? `<span>Created: ${escapeHtml(formatTimestampShort(card.createdAt))}</span>` : ''}
+                    ${card.updatedAt ? `<span>Updated: ${escapeHtml(formatTimestampShort(card.updatedAt))}</span>` : ''}
+                  </div>` : ''}
                 </div>
               </div>
               <div class="modal-card-footer">
@@ -1546,8 +1885,16 @@
             const btn = document.createElement('button');
             btn.className = `preset-btn${selectedBg === preset.url ? ' selected' : ''}`;
             btn.title = preset.label;
+            btn.dataset.presetLabel = preset.label;
             btn.setAttribute('aria-label', `Preset ${idx + 1}: ${preset.label}`);
-            btn.style.backgroundImage = `url("${preset.url}"), ${preset.fallbackGradient}`;
+            if (preset.url && !preset.url.startsWith('theme:')) {
+              btn.style.backgroundImage = `url("${preset.url}"), ${preset.fallbackGradient}`;
+            } else {
+              btn.style.backgroundImage = preset.fallbackGradient;
+              if (preset.isDark) {
+                btn.innerHTML = '<span class="preset-dark-tag">Dark</span>';
+              }
+            }
             btn.addEventListener('click', () => {
               selectedBg = preset.url;
               bgInput.value = preset.url;
@@ -1651,6 +1998,22 @@
       renderBoard();
     });
 
+    exportCsvBtn.addEventListener('click', () => {
+      const project = store.getCurrentProject();
+      const csv = exportProjectCsv(project);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const safeName = (project.title || 'kanban').replace(/[\s\W]+/g, '_');
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${safeName}_export.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast('Exported Kanban board CSV.');
+    });
+
     exportJsonBtn.addEventListener('click', () => {
       const json = exportBackupJson(store.state);
       const blob = new Blob([json], { type: 'application/json' });
@@ -1712,6 +2075,7 @@
         else { ui.editingCard = null; renderModals(); }
       }
       else if (ui.isSettingsOpen) { ui.isSettingsOpen = false; renderModals(); }
+      else if (ui.openLaneSettingsId) { ui.openLaneSettingsId = null; renderBoard(); }
       else if (ui.isProjectMenuOpen) { ui.isProjectMenuOpen = false; renderProjectMenu(); }
     });
 

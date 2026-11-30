@@ -1,0 +1,15 @@
+# 2D / 3D Floorplan Editor — Version Archaeology (`vers.md`)
+
+| Version | Location | Date | Notes |
+| :--- | :--- | :--- | :--- |
+| **v0.1–v0.4 TSX Prototypes** | `turf/floorplan_editor.tsx`, `turf/floorplan_editor (1)-(4).tsx` | 2026-11-30 | Early React/TSX drafts (19 KB–34 KB) establishing the 2D wall/door/window/fireplace layout, snapping, and properties panel. |
+| **v0.5–v0.8 Standalone HTML Drafts** | `turf/floorplan_editor.html`, `turf/floorplan_editor (1)-(7).html` | 2026-11-30 | Progressive single-file HTML iterations adding regions/joints, camera FOV cones, door swing arcs, undo/redo, CSV/SVG/JSON export, and Three.js 3D preview. |
+| **v0.9 Winning Pre-Promotion Prototype** | `turf/floorplan_editor (8).html` + `turf/floorplan (9).json` | 2026-11-30 | Most complete pre-promotion draft (83.5 KB HTML + 10.6 KB latest saved floorplan containing **41 elements**: 9 walls, 6 doors A/B/C/Garage I/Double J/Door K, 4 windows D/E/F/G, Fireplace H, 1 camera, and 20 regions/joints). Depended on three external CDNs (`cdn.tailwindcss.com`, `three.min.js`, and `gstatic.com/firebasejs`). |
+| **v1.0 Canonical Offline Modular Build** | `index.html`, `floorplan-engine.js`, `floorplan-3d.js`, `floorplan.json` | Current | Promoted standalone 100% offline Vibe project. Extracted pure zero-DOM engine (`floorplan-engine.js`) with all 41 preserved elements embedded as `DEFAULT_ELEMENTS`, replaced Three.js with a pure-Canvas 3D software renderer (`floorplan-3d.js`), replaced Tailwind/Firebase CDNs with self-contained CSS + `localStorage` persistence, and added full unit & CDP browser smoke tests. |
+
+## Improvements & Fixes from `turf/floorplan_editor (8).html`
+1. **100% Offline Architecture**: Removed `cdn.tailwindcss.com`, `cdnjs.cloudflare.com/.../three.min.js`, and all `gstatic.com/firebasejs` imports. Replaced cloud persistence with automatic local `localStorage` (`vibe-floorplan-v1`) plus a one-click **Reset to Saved Floorplan** button.
+2. **Pure-Canvas 3D Renderer (`floorplan-3d.js`)**: Replaced WebGL/Three.js with a zero-dependency software 3D renderer featuring near-plane Sutherland-Hodgman polygon/segment clipping, directional + ambient face shading, subdivided wall painter sorting, carved wall door/window cutouts (`computeWallSegments`), Orbit/Iso and first-person Camera POV modes, WASD/Arrow navigation, and clickable animated swinging doors.
+3. **Preserved & Cleaned Floorplan Data (`floorplan.json`)**: Preserved all 41 elements from `floorplan (9).json` verbatim while stripping the accidental Three.js `Object3D.toJSON` `userDataMesh` serialization blob from `camera-1792272590509` and normalizing legacy `z`/`zh` duplicate keys.
+4. **Expanded Undo/Redo & Fit-to-View**: Increased undo depth from 5 to 50 snapshots, added toolbar Undo/Redo buttons alongside `Ctrl+Z`/`Ctrl+Y`, and auto-centered the floorplan viewport on initial load and **Reset View**.
+5. **Headless Testability**: Separated all state mutations, snapping, Ctrl-stretch wall math, 3D opening carving, and CSV/SVG/JSON export into `floorplan-engine.js` with full `node:test` unit coverage and a headless Chromium CDP smoke suite.

@@ -38,6 +38,50 @@ await runBrowserSmoke('/kanban/index.html', async ({ cdp }) => {
     assert.equal(dueSoonCount, 1, 'Starter card due in +5 days should match Overdue / Due Soon filter');
     await cdp.eval(`document.getElementById('filter-due-btn').click()`);
 
+    // Verify CSV Export button triggers cleanly and produces valid CSV
+    const csvCheck = await cdp.eval(`(() => {
+        const btn = document.getElementById('export-csv-btn');
+        btn.click();
+        const csv = window.__kanban.exportCurrentProjectCsv();
+        return { hasBtn: Boolean(btn), csv };
+    })()`);
+    assert.equal(csvCheck.hasBtn, true, 'Expected Export CSV button in top nav');
+    assert.ok(csvCheck.csv.startsWith('"Project Name","List Name","Card ID"'), 'CSV should start with canonical header');
+    assert.ok(csvCheck.csv.includes('User authentication'), 'CSV should include starter cards');
+
+    // Verify Per-Lane Auto-Hide Old Cards toggle hides the 40-day-old Done card and shows "1 old hidden"
+    await cdp.eval(`(() => {
+        const doneLane = document.querySelector('.lane[data-lane-id="lane-3"]');
+        doneLane.querySelector('.lane-settings-btn').click();
+    })()`);
+    await cdp.eval(`(() => {
+        const doneLane = document.querySelector('.lane[data-lane-id="lane-3"]');
+        const cb = doneLane.querySelector('.lane-hide-old-checkbox');
+        cb.checked = true;
+        cb.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    const hiddenCheck = await cdp.eval(`(() => {
+        const doneLane = document.querySelector('.lane[data-lane-id="lane-3"]');
+        return {
+            banner: doneLane.querySelector('.lane-hidden-count-text')?.textContent,
+            cardsInDone: doneLane.querySelectorAll('.card').length
+        };
+    })()`);
+    assert.equal(hiddenCheck.banner, '1 old hidden', 'Done lane should show "1 old hidden" banner');
+    assert.equal(hiddenCheck.cardsInDone, 0, '40-day-old card in Done should be hidden');
+    // Click "Show all" to restore visibility for subsequent assertions
+    await cdp.eval(`document.querySelector('.lane[data-lane-id="lane-3"] .lane-unhide-btn').click()`);
+    assert.equal(await cdp.eval(`document.querySelectorAll('.lane[data-lane-id="lane-3"] .card').length`), 1, 'Show all should reveal hidden card');
+
+    // Verify Dark Slate (Trello) theme preset in Project Settings applies pure-CSS dark surface
+    await cdp.eval(`(() => {
+        document.getElementById('project-settings-btn').click();
+        document.querySelector('.preset-btn[data-preset-label="Dark Slate (Trello)"]').click();
+        document.getElementById('settings-save-btn').click();
+    })()`);
+    const isDarkActive = await cdp.eval(`document.getElementById('app').classList.contains('theme-dark-slate')`);
+    assert.equal(isDarkActive, true, 'Selecting Dark Slate (Trello) preset should activate dark-slate theme class');
+
     // Add a new list inline
     await cdp.eval(`(() => {
         document.getElementById('add-lane-btn').click();
@@ -111,6 +155,30 @@ await runBrowserSmoke('/kanban/index.html', async ({ cdp }) => {
     assert.equal(cardDeleteConfirm, true, 'Deleting a card must open confirm dialog');
     await cdp.eval(`document.getElementById('confirm-cancel-btn').click()`);
     assert.equal(await cdp.eval(`document.querySelectorAll('.card').length`), 5, 'Cancelling card delete should keep card');
+    await cdp.eval(`document.getElementById('card-modal-close').click()`);
+
+    // Clicking Quick Hover Delete icon on a card must open confirmation dialog directly without opening Card Modal
+    await cdp.eval(`(() => {
+        const cards = Array.from(document.querySelectorAll('.card'));
+        const target = cards.find(c => c.textContent.includes('Smoke Test Card Edited'));
+        target.querySelector('.card-delete-btn').click();
+    })()`);
+    const quickDeleteState = await cdp.eval(`({
+        confirmOpen: Boolean(document.getElementById('confirm-modal-overlay')),
+        cardModalOpen: Boolean(document.getElementById('card-modal-overlay'))
+    })`);
+    assert.equal(quickDeleteState.confirmOpen, true, 'Quick hover Delete button must open confirmation dialog');
+    assert.equal(quickDeleteState.cardModalOpen, false, 'Quick hover Delete should not open Card Details modal');
+    await cdp.eval(`document.getElementById('confirm-cancel-btn').click()`);
+    assert.equal(await cdp.eval(`document.querySelectorAll('.card').length`), 5, 'Cancelling quick delete should keep card');
+
+    // Clicking Quick Hover Edit icon opens Card Modal
+    await cdp.eval(`(() => {
+        const cards = Array.from(document.querySelectorAll('.card'));
+        const target = cards.find(c => c.textContent.includes('Smoke Test Card Edited'));
+        target.querySelector('.card-edit-btn').click();
+    })()`);
+    assert.equal(await cdp.eval(`Boolean(document.getElementById('card-modal-overlay'))`), true, 'Quick hover Edit button should open Card Modal');
     await cdp.eval(`document.getElementById('card-modal-close').click()`);
 
     // Create a second project via project menu and verify switch

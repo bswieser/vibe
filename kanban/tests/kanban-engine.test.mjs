@@ -2,6 +2,10 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     STORAGE_KEY,
+    DAY_MS,
+    DARK_SLATE_BG,
+    PRESET_BACKGROUNDS,
+    isDarkThemeBg,
     createInitialState,
     getCurrentProject,
     selectProject,
@@ -10,6 +14,7 @@ import {
     deleteProject,
     addLane,
     updateLaneTitle,
+    updateLaneSettings,
     deleteLane,
     reorderLane,
     addCard,
@@ -18,12 +23,14 @@ import {
     moveCard,
     findCard,
     cardMatchesFilter,
+    isCardHiddenByAge,
     parseLocalDate,
     getRelativeDateISO,
     formatDate,
     getDueDateStatus,
     serializeState,
     deserializeState,
+    exportProjectCsv,
     exportBackupJson,
     parseBackupJson,
     KanbanStore
@@ -265,5 +272,109 @@ describe('Kanban Engine - Due Dates & Persistence', () => {
         assert.equal(cardMatchesFilter(overdueCard, { dueSoonOnly: true }, settings, ref), true);
         assert.equal(cardMatchesFilter(soonCard, { dueSoonOnly: true }, settings, ref), true);
         assert.equal(cardMatchesFilter(farCard, { dueSoonOnly: true }, settings, ref), false);
+    });
+});
+
+describe('Kanban Engine - Timestamps, Auto-Hide Old Cards, CSV Export & Dark Slate Theme', () => {
+    it('tracks createdAt/updatedAt on cards and auto-migrates legacy kanban-v1 cards', () => {
+        const t0 = 1_700_000_000_000;
+        const t1 = t0 + 5000;
+        const t2 = t0 + 10000;
+
+        let state = createInitialState(new Date(t0));
+        state = addCard(state, 'lane-1', 'Timestamped task', { id: 'card-ts', now: t0 });
+        const added = findCard(state, 'card-ts').card;
+        assert.equal(added.createdAt, t0);
+        assert.equal(added.updatedAt, t0);
+
+        state = updateCard(state, 'lane-1', 'card-ts', { description: 'Edited', updatedAt: t1 });
+        const edited = findCard(state, 'card-ts').card;
+        assert.equal(edited.createdAt, t0, 'createdAt should be preserved on edit');
+        assert.equal(edited.updatedAt, t1, 'updatedAt should advance on edit');
+
+        state = moveCard(state, 'card-ts', 'lane-1', 'lane-2', 0, { now: t2 });
+        const moved = findCard(state, 'card-ts').card;
+        assert.equal(moved.createdAt, t0, 'createdAt should be preserved on move');
+        assert.equal(moved.updatedAt, t2, 'updatedAt should update when moved');
+
+        // Legacy kanban-v1 JSON without timestamps or lane hideOldCards auto-migrates cleanly
+        const legacyJson = JSON.stringify({
+            currentProjectId: 'legacy-1',
+            projects: [{
+                id: 'legacy-1',
+                title: 'Legacy Board',
+                lanes: [{ id: 'l1', title: 'Old List', cards: [{ id: 'c1', title: 'Old Card' }] }]
+            }]
+        });
+        const migrated = deserializeState(legacyJson);
+        const migratedLane = migrated.projects[0].lanes[0];
+        const migratedCard = migratedLane.cards[0];
+        assert.equal(migratedLane.hideOldCards, false);
+        assert.equal(migratedLane.oldCardThreshold, 30);
+        assert.equal(typeof migratedCard.createdAt, 'number');
+        assert.equal(typeof migratedCard.updatedAt, 'number');
+    });
+
+    it('evaluates per-lane auto-hide old cards via updateLaneSettings and isCardHiddenByAge', () => {
+        const now = 1_750_000_000_000;
+        let state = createInitialState(new Date(now));
+        // Starter lane-3 ("Done") card-4 is 40 days old
+        const lane3Before = getCurrentProject(state).lanes[2];
+        assert.equal(lane3Before.hideOldCards, false);
+        assert.equal(lane3Before.oldCardThreshold, 30);
+        assert.equal(isCardHiddenByAge(lane3Before.cards[0], lane3Before, now), false);
+
+        // Enable hideOldCards on lane-3 with threshold 30 days
+        state = updateLaneSettings(state, 'lane-3', { hideOldCards: true, oldCardThreshold: 30 });
+        const lane3After = getCurrentProject(state).lanes[2];
+        assert.equal(lane3After.hideOldCards, true);
+        assert.equal(isCardHiddenByAge(lane3After.cards[0], lane3After, now), true, '40-day-old card should be hidden at 30-day threshold');
+
+        // Raising threshold to 45 days reveals the 40-day-old card
+        state = updateLaneSettings(state, 'lane-3', { oldCardThreshold: 45 });
+        const lane3Relaxed = getCurrentProject(state).lanes[2];
+        assert.equal(isCardHiddenByAge(lane3Relaxed.cards[0], lane3Relaxed, now), false);
+
+        // Recent card (5 days old) is not hidden at 30 days
+        const recentCard = { id: 'c-new', title: 'Fresh', createdAt: now - 5 * DAY_MS, updatedAt: now - 5 * DAY_MS };
+        assert.equal(isCardHiddenByAge(recentCard, { hideOldCards: true, oldCardThreshold: 30 }, now), false);
+    });
+
+    it('exports a project to RFC 4180 CSV with escaped quotes, commas, and timestamps', () => {
+        const ts = Date.UTC(2026, 4, 15, 12, 0, 0);
+        const project = {
+            id: 'p1',
+            title: 'Q3 "Launch", Core',
+            lanes: [
+                {
+                    id: 'l1',
+                    title: 'In Progress',
+                    cards: [
+                        {
+                            id: 'c1',
+                            title: 'Ship "CSV", now',
+                            description: 'Line 1\nLine 2',
+                            dueDate: '2026-06-01',
+                            createdAt: ts,
+                            updatedAt: ts
+                        }
+                    ]
+                }
+            ]
+        };
+        const csv = exportProjectCsv(project);
+        const lines = csv.split('\n');
+        assert.equal(lines[0], '"Project Name","List Name","Card ID","Title","Description","Due Date","Created At","Updated At"');
+        assert.ok(csv.includes('"Q3 ""Launch"", Core"'), 'Project title quotes should be doubled');
+        assert.ok(csv.includes('"Ship ""CSV"", now"'), 'Card title quotes should be doubled');
+        assert.ok(csv.includes('"2026-05-15T12:00:00.000Z"'), 'ISO timestamps should be exported');
+    });
+
+    it('includes Dark Slate (Trello) theme preset and identifies dark backgrounds', () => {
+        const darkPreset = PRESET_BACKGROUNDS.find(p => p.label === 'Dark Slate (Trello)');
+        assert.ok(darkPreset, 'Expected Dark Slate (Trello) preset in PRESET_BACKGROUNDS');
+        assert.equal(darkPreset.url, DARK_SLATE_BG);
+        assert.equal(isDarkThemeBg(DARK_SLATE_BG), true);
+        assert.equal(isDarkThemeBg(PRESET_BACKGROUNDS[0].url), false);
     });
 });

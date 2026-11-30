@@ -1,0 +1,16 @@
+# ALAN (Audio Listening & Affective Network) — Version Archaeology (`vers.md`)
+
+| Version | Location | Size / Date | Notes |
+| :--- | :--- | :--- | :--- |
+| **v0.1 Vite Prototype** | `turf/alan.zip` | 61 KB (2026-11-30) | Initial React + Vite + TypeScript app (`ALAN-Muse`) with `Face.tsx`, 5 canvas visualizers (`WaveVisualizer.tsx`), `MetricsPanel.tsx`, basic `DreamSynthesizer`, and Gemini cloud audio chunk analysis (`geminiService.ts`). Required Tailwind CDN, `aistudiocdn.com` importmap, and `GEMINI_API_KEY`. |
+| **v0.2 Synth Iteration** | `turf/alan (1).zip` | 66 KB (2026-11-30) | Expanded procedural instrument synthesis voices (FM keys, subtractive bass/pads, Karplus-Strong strings, brass, flute) and refined visualizers. |
+| **v0.3 Layout & Metrics Update** | `turf/alan (2).zip` | 73 KB (2026-11-30) | Tuned `Face.tsx` emotion micro-expressions, vocal presence meter, and component isolator wave scaling. |
+| **v0.4 Shadow Memory & NLP** | `turf/alan (3).zip` | 88 KB (2026-11-30) | Added `ShadowMemory` audio sampling & pitch detection (`createShadowMemory`, `isSynthesizable`), Instrument Memory Bank UI, and Web Speech `SpeechRecognition` transcript log. |
+| **v0.5 Refined Prototype** | `turf/alan (4).zip` | 90 KB (2026-11-30) | Winning pre-promotion React/Vite snapshot with gain-stabilized Karplus-Strong strings, DynamicsCompressor safety limiter, rate-limit handling, and 3-column dashboard layout. |
+| **v1.0 Canonical Offline Build** | `index.html` + `alan-engine.js` | Current | Zero-CDN, 100% offline HTML5 Web Audio & ES module port. Extracted pure DSP, heuristic affective classifier, face physics solver, and Shadow Memory / Dream sequence logic into `alan-engine.js`. Replaced Gemini API requirement with offline `analyzeAcousticFrame()` heuristic engine and added 4 built-in procedural Demo Synth Tracks routed through a live Web Audio `AnalyserNode`. |
+
+## Key Fixes & Improvements from `turf/alan (4).zip`
+1. **100% Offline, Zero-CDN, Zero-API-Key Architecture**: Removed Tailwind CDN, `aistudiocdn.com` importmaps, Vite build step, and `@google/genai` cloud dependency. Implemented a deterministic offline heuristic Music-Emotion & Instrument Classifier (`analyzeAcousticFrame`) that reacts in real time to spectral energy, flux, entropy, band balance, and rolling history.
+2. **Instant Built-In Demo Synth Tracks**: Added 4 playable procedural Web Audio demo tracks (*Upbeat Synth Pop*, *Ambient Dream Pad*, *Jazz Bass & Rhodes*, *Chaotic Glitch*) routed through a real `AnalyserNode`, so ALAN works immediately without requiring a microphone.
+3. **Pure Headless Engine Extraction**: Ported DSP utilities (`calculateEnergy`, `calculateSpectralFlux`, `calculateSpectralEntropy`, `getDominantFrequency`, `getNoteFromFrequency`, `isSynthesizable`), `Face.tsx` physics (`computeFaceState`, `getFaceSvgPaths`), and Shadow Memory / Dream sequencing (`rememberInstruments`, `clearMemory`, `generateDreamSequence`) into `alan-engine.js` with full Node unit tests.
+4. **Defensive Mic & Headless Audio Guarding**: Guarded `navigator.mediaDevices.getUserMedia` gracefully when unavailable or denied, and added resilient visualization fallback when running in audio-less headless environments.

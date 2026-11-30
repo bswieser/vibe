@@ -20,9 +20,11 @@ import {
     resolveScreenshotPath
 } from './cdp-harness.mjs';
 
-// All 38 projects/tools listed in vibe.htm
+// All 44 projects/tools listed in vibe.htm
 const TARGETS = [
     { path: 'SpacewardClone/index.html', shots: 3, custom: 'spaceward' },
+    { path: 'Floorplan/index.html', shots: 3, custom: 'floorplan' },
+    { path: 'Alan/index.html', shots: 2, custom: 'alan' },
     { path: 'Theogny/index.html', shots: 3, custom: 'theogny' },
     { path: 'StrategicConquest/stratcon-rf3.htm', shots: 3, custom: 'stratcon' },
     { path: 'WizardsQuest/index.html', shots: 3, custom: 'wizards' },
@@ -36,6 +38,8 @@ const TARGETS = [
     { path: 'StickmanStreetFight/index.html', shots: 2 },
     { path: 'Broadsides/index.html', shots: 2 },
     { path: 'DART/index.html', shots: 2 },
+    { path: 'ApeAscend/index.html', shots: 2 },
+    { path: 'SpaceWars/index.html', shots: 2 },
     { path: 'Gorgon/index.html', shots: 2 },
     { path: 'SpaceEggs/index.html', shots: 2 },
     { path: 'SpaceParanoids/index.html', shots: 2 },
@@ -54,6 +58,8 @@ const TARGETS = [
     { path: 'Sudoku/index.html', shots: 2 },
     { path: 'SuperPaint/index.html', shots: 2 },
     { path: 'Bernio/index.html', shots: 2 },
+    { path: 'LiquidNN/index.html', shots: 2 },
+    { path: 'StigmergySwarm/index.html', shots: 2 },
     { path: 'Trebuchet/index.html', shots: 2 },
     { path: 'myna/index.html', shots: 2 },
     { path: 'TreasureChest/index.html', shots: 2 },
@@ -170,6 +176,39 @@ async function runCustomCapture(cdp, target) {
         await new Promise(r => setTimeout(r, 200));
         await captureJpg(cdp, out3);
         return 3;
+    }
+
+    if (target.custom === 'floorplan') {
+        await cdp.waitForCondition(`window.__floorplanApp`, 6000);
+        await new Promise(r => setTimeout(r, 300));
+        await captureJpg(cdp, out1); // 2D SVG blueprint (41 elements)
+        await cdp.eval(`(() => { document.getElementById('btn-3d')?.click(); })()`);
+        await new Promise(r => setTimeout(r, 350));
+        await captureJpg(cdp, out2); // 3D Orbit / Iso View
+        await cdp.eval(`(() => { document.getElementById('mode-cam-btn')?.click(); })()`);
+        await new Promise(r => setTimeout(r, 350));
+        await captureJpg(cdp, out3); // 3D Camera POV View
+        return 3;
+    }
+
+    if (target.custom === 'alan') {
+        await cdp.waitForCondition(`window.__alanApp`, 6000);
+        await cdp.eval(`(() => {
+            const btn = document.querySelector('[data-track], button');
+            if (window.__alanApp?.startDemo) window.__alanApp.startDemo(0);
+            else if (btn) btn.click();
+        })()`);
+        await new Promise(r => setTimeout(r, 500));
+        await captureJpg(cdp, out1);
+        await cdp.eval(`(() => {
+            const tabs = Array.from(document.querySelectorAll('[data-viz], .viz-tab'));
+            if (tabs[1]) tabs[1].click();
+            const dreamBtn = Array.from(document.querySelectorAll('button')).find(b => /dream/i.test(b.textContent || ''));
+            if (dreamBtn) dreamBtn.click();
+        })()`);
+        await new Promise(r => setTimeout(r, 500));
+        await captureJpg(cdp, out2);
+        return 2;
     }
 
     if (target.custom === 'theogny') {

@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Liquid Neural Network (LNN) Interactive Demo</title>
+    <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-slate-900: #0f172a;
+            --bg-slate-800: #1e293b;
+            --border-slate-700: #334155;
+            --border-slate-600: #475569;
+            --text-slate-100: #f1f5f9;
+            --text-slate-200: #e2e8f0;
+            --text-slate-300: #cbd5e1;
+            --text-slate-400: #94a3b8;
+            --sky-300: #7dd3fc;
+            --sky-400: #38bdf8;
+            --sky-500: #0ea5e9;
+            --green-400: #4ade80;
+            --pink-400: #f472b6;
+            --amber-400: #fbbf24;
+            --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            --font-mono: 'Cascadia Code', 'Fira Code', 'JetBrains Mono', Consolas, 'Courier New', monospace;
+        }
+
+        html, body {
+            height: 100%;
+            width: 100%;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            font-family: var(--font-sans);
+            background-color: var(--bg-slate-900);
+            color: var(--text-slate-200);
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .mono {
+            font-family: var(--font-mono);
+        }
+
+        #app-container {
+            display: flex;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        #env-panel {
+            flex: 1;
+            min-width: 0;
+            position: relative;
+            background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+            cursor: crosshair;
+        }
+
+        #nn-panel {
+            width: 450px;
+            flex-shrink: 0;
+            background-color: rgba(15, 23, 42, 0.95);
+            border-left: 1px solid var(--border-slate-700);
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            z-index: 10;
+            box-shadow: -10px 0 25px rgba(0, 0, 0, 0.5);
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.72);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        /* Environment Overlay Controls */
+        .env-overlay {
+            position: absolute;
+            top: 24px;
+            left: 24px;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.55);
+            max-width: 380px;
+            pointer-events: none;
+        }
+
+        .env-title {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--sky-400);
+            margin: 0 0 8px 0;
+            letter-spacing: -0.025em;
+            line-height: 1.2;
+        }
+
+        .env-desc {
+            font-size: 0.875rem;
+            color: var(--text-slate-300);
+            margin: 0 0 16px 0;
+            line-height: 1.55;
+        }
+
+        .controls-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            pointer-events: auto;
+        }
+
+        .control-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            background: rgba(30, 41, 59, 0.55);
+            padding: 10px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--border-slate-700);
+        }
+
+        .control-label {
+            font-size: 0.85rem;
+            font-weight: 500;
+            color: var(--text-slate-200);
+        }
+
+        .action-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 2px;
+        }
+
+        .ctrl-btn {
+            padding: 6px 14px;
+            border-radius: 6px;
+            border: 1px solid var(--border-slate-600);
+            background: rgba(15, 23, 42, 0.6);
+            color: var(--text-slate-200);
+            font-family: var(--font-sans);
+            font-size: 0.82rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+        }
+
+        .ctrl-btn:hover {
+            background-color: var(--border-slate-700);
+            border-color: #64748b;
+        }
+
+        .ctrl-btn.active {
+            background-color: var(--sky-500);
+            color: #ffffff;
+            border-color: var(--sky-400);
+            box-shadow: 0 0 15px rgba(14, 165, 233, 0.4);
+        }
+
+        .ctrl-btn.paused {
+            background-color: rgba(245, 158, 11, 0.2);
+            border-color: var(--amber-400);
+            color: #fde68a;
+        }
+
+        .ctrl-btn.full {
+            width: 100%;
+            padding: 8px 12px;
+        }
+
+        .hints {
+            font-size: 0.75rem;
+            color: var(--text-slate-400);
+            font-style: italic;
+            margin: 4px 0 0 0;
+            line-height: 1.5;
+        }
+
+        /* Legend */
+        .env-legend {
+            position: absolute;
+            bottom: 24px;
+            left: 24px;
+            border-radius: 12px;
+            padding: 14px 18px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.45);
+            pointer-events: none;
+            display: flex;
+            align-items: center;
+            gap: 24px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.75rem;
+        }
+
+        .dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 9999px;
+            flex-shrink: 0;
+        }
+
+        .dot-agent {
+            background-color: var(--sky-400);
+            box-shadow: 0 0 8px #38bdf8;
+        }
+
+        .dot-target {
+            background-color: var(--green-400);
+            box-shadow: 0 0 8px #4ade80;
+        }
+
+        /* Neural Network Side Panel */
+        .nn-header {
+            padding: 20px;
+            border-bottom: 1px solid var(--border-slate-700);
+            background: rgba(30, 41, 59, 0.32);
+            flex-shrink: 0;
+        }
+
+        .nn-title {
+            font-size: 1.125rem;
+            font-weight: 600;
+            color: var(--text-slate-100);
+            margin: 0;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .nn-title svg {
+            color: var(--sky-400);
+            flex-shrink: 0;
+        }
+
+        .nn-subtitle {
+            font-size: 0.75rem;
+            color: var(--text-slate-400);
+            margin: 4px 0 0 0;
+        }
+
+        .nn-stage {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+            min-height: 0;
+        }
+
+        .equation-card {
+            position: absolute;
+            bottom: 16px;
+            left: 16px;
+            right: 16px;
+            border-radius: 8px;
+            padding: 14px 16px;
+        }
+
+        .equation-label {
+            font-size: 0.65rem;
+            color: var(--sky-300);
+            font-weight: 700;
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+        }
+
+        .equation-box {
+            font-size: 0.76rem;
+            color: var(--text-slate-200);
+            background-color: var(--bg-slate-900);
+            padding: 8px 10px;
+            border-radius: 6px;
+            border: 1px solid var(--border-slate-700);
+            overflow-x: auto;
+            white-space: nowrap;
+        }
+
+        .equation-note {
+            font-size: 0.68rem;
+            color: var(--text-slate-400);
+            margin: 8px 0 0 0;
+            line-height: 1.4;
+        }
+
+        .text-pink {
+            color: var(--pink-400);
+        }
+
+        .font-bold {
+            font-weight: 700;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+
+        @media (max-width: 960px) {
+            #app-container {
+                flex-direction: column;
+            }
+            #nn-panel {
+                width: 100%;
+                height: 44vh;
+                border-left: none;
+                border-top: 1px solid var(--border-slate-700);
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div id="app-container">
+    <!-- Environment / Physics Panel -->
+    <div id="env-panel">
+        <canvas id="envCanvas"></canvas>
+
+        <!-- Environment Overlay Controls -->
+        <div class="env-overlay glass-panel">
+            <h1 class="env-title">Liquid Neural Net</h1>
+            <p class="env-desc">
+                Watch a biologically-inspired continuous-time neural network adapt in real-time. Unlike standard AI, LNN synapses adjust dynamically based on incoming signals.
+            </p>
+            <div class="controls-stack">
+                <div class="control-row">
+                    <span class="control-label">Environmental Currents (Noise)</span>
+                    <button id="btnWind" class="ctrl-btn" type="button" aria-pressed="false">Toggle</button>
+                </div>
+                <div class="control-row">
+                    <span class="control-label">Show Vector Field</span>
+                    <button id="btnVectors" class="ctrl-btn" type="button" aria-pressed="false">Toggle</button>
+                </div>
+                <div class="action-row">
+                    <button id="btnPause" class="ctrl-btn full" type="button" aria-pressed="false">Pause</button>
+                    <button id="btnReset" class="ctrl-btn full" type="button">Reset Network</button>
+                </div>
+                <p class="hints">
+                    * Drag the green target.<br>
+                    * Click anywhere to push the agent.
+                </p>
+            </div>
+        </div>
+
+        <!-- Legend -->
+        <div class="env-legend glass-panel">
+            <div class="legend-item">
+                <div class="dot dot-agent"></div>
+                <span class="mono">Agent (C. elegans)</span>
+            </div>
+            <div class="legend-item">
+                <div class="dot dot-target"></div>
+                <span class="mono">Target (Food)</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Neural Network Visualization Panel -->
+    <div id="nn-panel">
+        <div class="nn-header">
+            <h2 class="nn-title">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                LNN Internal State
+            </h2>
+            <p class="nn-subtitle">Real-time dynamic synapses and node potentials.</p>
+        </div>
+
+        <div class="nn-stage" id="nn-stage">
+            <canvas id="nnCanvas"></canvas>
+
+            <!-- Equation Overlay -->
+            <div class="equation-card glass-panel">
+                <div class="equation-label">Core LTC Equation</div>
+                <div class="equation-box mono">
+                    dv<sub>i</sub>/dt = -v<sub>i</sub> + &Sigma; <span class="text-pink">w<sub>ji</sub>&middot;&sigma;(v<sub>j</sub>)</span> &middot; (E<sub>ji</sub> - v<sub>i</sub>)
+                </div>
+                <p class="equation-note">
+                    Notice the <span class="text-pink font-bold">highlighted term</span>. The synaptic weight varies continuously based on the activation of the pre-synaptic neuron, creating an adaptive, "liquid" time-constant.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    import {
+        LAYOUT_NODES,
+        LnnSimulation,
+        activation,
+        lerp
+    } from './lnn-engine.js';
+
+    const envPanel = document.getElementById('env-panel');
+    const nnStage = document.getElementById('nn-stage');
+    const envCanvas = document.getElementById('envCanvas');
+    const envCtx = envCanvas.getContext('2d', { alpha: false });
+    const nnCanvas = document.getElementById('nnCanvas');
+    const nnCtx = nnCanvas.getContext('2d');
+
+    const btnWind = document.getElementById('btnWind');
+    const btnVectors = document.getElementById('btnVectors');
+    const btnPause = document.getElementById('btnPause');
+    const btnReset = document.getElementById('btnReset');
+
+    const sim = new LnnSimulation({ width: 0, height: 0 });
+    let nnWidth = 450;
+    let nnHeight = 500;
+    let paused = false;
+    let rafId = null;
+
+    function resize() {
+        const w = Math.max(200, envPanel.clientWidth);
+        const h = Math.max(200, envPanel.clientHeight);
+        envCanvas.width = w;
+        envCanvas.height = h;
+        sim.resize(w, h);
+
+        nnWidth = Math.max(200, nnStage.clientWidth);
+        nnHeight = Math.max(200, nnStage.clientHeight);
+        nnCanvas.width = nnWidth;
+        nnCanvas.height = nnHeight;
+    }
+
+    window.addEventListener('resize', resize);
+
+    // --- Pointer / Mouse Interactions ---
+    function getCanvasPoint(e) {
+        const rect = envCanvas.getBoundingClientRect();
+        return {
+            x: e.clientX - rect.left,
+            y: e.clientY - rect.top
+        };
+    }
+
+    envCanvas.addEventListener('mousedown', (e) => {
+        const { x, y } = getCanvasPoint(e);
+        if (sim.isPointOnTarget(x, y, 30)) {
+            sim.target.isDragging = true;
+        } else {
+            sim.applyPush(x, y);
+        }
+    });
+
+    window.addEventListener('mouseup', () => {
+        sim.target.isDragging = false;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+        if (!sim.target.isDragging) return;
+        const { x, y } = getCanvasPoint(e);
+        sim.setTarget(x, y);
+    });
+
+    envCanvas.addEventListener('touchstart', (e) => {
+        if (!e.touches.length) return;
+        const { x, y } = getCanvasPoint(e.touches[0]);
+        if (sim.isPointOnTarget(x, y, 36)) {
+            sim.target.isDragging = true;
+            e.preventDefault();
+        } else {
+            sim.applyPush(x, y);
+        }
+    }, { passive: false });
+
+    window.addEventListener('touchmove', (e) => {
+        if (!sim.target.isDragging || !e.touches.length) return;
+        const { x, y } = getCanvasPoint(e.touches[0]);
+        sim.setTarget(x, y);
+        e.preventDefault();
+    }, { passive: false });
+
+    window.addEventListener('touchend', () => {
+        sim.target.isDragging = false;
+    });
+
+    // --- UI Controls ---
+    function syncWindButton() {
+        btnWind.classList.toggle('active', sim.windEnabled);
+        btnWind.setAttribute('aria-pressed', String(sim.windEnabled));
+        btnWind.textContent = sim.windEnabled ? 'Active' : 'Toggle';
+    }
+
+    function syncVectorsButton() {
+        btnVectors.classList.toggle('active', sim.vectorsEnabled);
+        btnVectors.setAttribute('aria-pressed', String(sim.vectorsEnabled));
+        btnVectors.textContent = sim.vectorsEnabled ? 'Visible' : 'Toggle';
+    }
+
+    function syncPauseButton() {
+        btnPause.classList.toggle('paused', paused);
+        btnPause.setAttribute('aria-pressed', String(paused));
+        btnPause.textContent = paused ? 'Resume' : 'Pause';
+    }
+
+    btnWind.addEventListener('click', () => {
+        sim.windEnabled = !sim.windEnabled;
+        syncWindButton();
+    });
+
+    btnVectors.addEventListener('click', () => {
+        sim.vectorsEnabled = !sim.vectorsEnabled;
+        syncVectorsButton();
+    });
+
+    btnPause.addEventListener('click', () => {
+        paused = !paused;
+        syncPauseButton();
+    });
+
+    btnReset.addEventListener('click', () => {
+        sim.reset({ reinitWeights: true });
+        render();
+    });
+
+    // --- Rendering ---
+    function drawEnvironment() {
+        const { width, height } = sim;
+
+        // Base background
+        envCtx.fillStyle = '#0f172a';
+        envCtx.fillRect(0, 0, width, height);
+
+        // Vector field (when both vectors & currents are active)
+        if (sim.vectorsEnabled && sim.windEnabled) {
+            envCtx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+            envCtx.lineWidth = 1;
+            const vectors = sim.sampleVectorField(40);
+            for (let i = 0; i < vectors.length; i++) {
+                const v = vectors[i];
+                if (v.len > 0.1) {
+                    const ex = v.x + Math.cos(v.angle) * v.len;
+                    const ey = v.y + Math.sin(v.angle) * v.len;
+                    envCtx.beginPath();
+                    envCtx.moveTo(v.x, v.y);
+                    envCtx.lineTo(ex, ey);
+                    envCtx.stroke();
+                    // Arrow head
+                    envCtx.beginPath();
+                    envCtx.moveTo(ex, ey);
+                    envCtx.lineTo(ex - Math.cos(v.angle - 0.5) * 3, ey - Math.sin(v.angle - 0.5) * 3);
+                    envCtx.stroke();
+                }
+            }
+        }
+
+        // Target (Food)
+        envCtx.shadowBlur = 15;
+        envCtx.shadowColor = '#4ade80';
+        envCtx.fillStyle = '#22c55e';
+        envCtx.beginPath();
+        envCtx.arc(sim.target.x, sim.target.y, 8 + Math.sin(sim.time * 0.005) * 2, 0, Math.PI * 2);
+        envCtx.fill();
+        envCtx.shadowBlur = 0;
+
+        // Agent trail
+        const hist = sim.agent.history;
+        if (hist.length > 1) {
+            envCtx.beginPath();
+            envCtx.moveTo(hist[0].x, hist[0].y);
+            for (let i = 1; i < hist.length; i++) {
+                envCtx.lineTo(hist[i].x, hist[i].y);
+            }
+            envCtx.strokeStyle = 'rgba(56, 189, 248, 0.3)';
+            envCtx.lineWidth = 4;
+            envCtx.lineCap = 'round';
+            envCtx.stroke();
+        }
+
+        // Agent core
+        const ax = sim.agent.x;
+        const ay = sim.agent.y;
+
+        envCtx.shadowBlur = 20;
+        envCtx.shadowColor = '#0ea5e9';
+        envCtx.fillStyle = '#bae6fd';
+        envCtx.beginPath();
+        envCtx.arc(ax, ay, 6, 0, Math.PI * 2);
+        envCtx.fill();
+
+        // Velocity heading vector
+        const velMag = Math.sqrt(sim.agent.vx ** 2 + sim.agent.vy ** 2);
+        if (velMag > 0.1) {
+            envCtx.strokeStyle = '#ffffff';
+            envCtx.lineWidth = 2;
+            envCtx.beginPath();
+            envCtx.moveTo(ax, ay);
+            envCtx.lineTo(ax + (sim.agent.vx / velMag) * 15, ay + (sim.agent.vy / velMag) * 15);
+            envCtx.stroke();
+        }
+        envCtx.shadowBlur = 0;
+
+        // Push bursts
+        for (let i = 0; i < sim.bursts.length; i++) {
+            const b = sim.bursts[i];
+            envCtx.beginPath();
+            envCtx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+            envCtx.strokeStyle = `rgba(255, 255, 255, ${b.alpha})`;
+            envCtx.lineWidth = 2;
+            envCtx.stroke();
+        }
+    }
+
+    function drawNetwork() {
+        nnCtx.clearRect(0, 0, nnWidth, nnHeight);
+        const lnn = sim.lnn;
+        const usableHeight = Math.max(180, nnHeight - 135);
+
+        const getScreenPos = (n) => ({
+            x: n.x * nnWidth,
+            y: n.y * usableHeight + 10
+        });
+
+        // 1. Synapses (Dynamic Edges)
+        for (let i = 0; i < lnn.totalNodes; i++) {
+            for (let j = 0; j < lnn.totalNodes; j++) {
+                const wBase = lnn.W[i * lnn.totalNodes + j];
+                if (wBase === 0) continue;
+
+                const start = getScreenPos(LAYOUT_NODES[i]);
+                const end = getScreenPos(LAYOUT_NODES[j]);
+                const wDynamic = lnn.getDynamicWeight(i, j);
+
+                const isExc = lnn.E[i * lnn.totalNodes + j] > 0;
+                const alpha = Math.min(Math.abs(wDynamic) * 0.8, 1.0) + 0.1;
+                const thickness = Math.max(Math.abs(wDynamic) * 3, 0.5);
+
+                nnCtx.strokeStyle = isExc
+                    ? `rgba(244, 114, 182, ${alpha})`
+                    : `rgba(56, 189, 248, ${alpha})`;
+                nnCtx.lineWidth = thickness;
+
+                nnCtx.beginPath();
+                if (i === j) {
+                    nnCtx.arc(start.x, start.y - 15, 15, 0, Math.PI * 2);
+                } else if (Math.abs(LAYOUT_NODES[i].x - LAYOUT_NODES[j].x) < 0.1) {
+                    // Lateral connections within the same layer
+                    const cx = start.x + (i > j ? 32 : -32);
+                    const cy = (start.y + end.y) / 2;
+                    nnCtx.moveTo(start.x, start.y);
+                    nnCtx.quadraticCurveTo(cx, cy, end.x, end.y);
+                } else {
+                    const cp1x = start.x + (end.x - start.x) / 2;
+                    const cp1y = start.y;
+                    const cp2x = start.x + (end.x - start.x) / 2;
+                    const cp2y = end.y;
+                    nnCtx.moveTo(start.x, start.y);
+                    nnCtx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, end.x, end.y);
+                }
+                nnCtx.stroke();
+
+                // Signal animation pulse dot
+                if (Math.abs(wDynamic) > 0.1) {
+                    const t = (sim.time * 0.001 * Math.abs(wDynamic)) % 1;
+                    const dx = lerp(start.x, end.x, t);
+                    const dy = lerp(start.y, end.y, t);
+                    nnCtx.fillStyle = '#ffffff';
+                    nnCtx.beginPath();
+                    nnCtx.arc(dx, dy, 1.5, 0, Math.PI * 2);
+                    nnCtx.fill();
+                }
+            }
+        }
+
+        // 2. Nodes (Neurons)
+        nnCtx.font = "10px system-ui, -apple-system, 'Segoe UI', sans-serif";
+        nnCtx.textAlign = 'center';
+        nnCtx.textBaseline = 'middle';
+
+        for (let i = 0; i < lnn.totalNodes; i++) {
+            const pos = getScreenPos(LAYOUT_NODES[i]);
+            const v = lnn.v[i];
+            const act = activation(v);
+            const radius = 10 + act * 6;
+
+            const nodeColor = i < lnn.numInputs
+                ? '#4ade80'
+                : i >= lnn.totalNodes - lnn.numOutputs
+                    ? '#facc15'
+                    : '#a855f7';
+
+            nnCtx.shadowBlur = 15 * act;
+            nnCtx.shadowColor = nodeColor;
+
+            nnCtx.fillStyle = '#1e293b';
+            nnCtx.beginPath();
+            nnCtx.arc(pos.x, pos.y, radius, 0, Math.PI * 2);
+            nnCtx.fill();
+
+            nnCtx.fillStyle = nodeColor;
+            nnCtx.globalAlpha = 0.2 + act * 0.8;
+            nnCtx.beginPath();
+            nnCtx.arc(pos.x, pos.y, radius * act, 0, Math.PI * 2);
+            nnCtx.fill();
+            nnCtx.globalAlpha = 1.0;
+            nnCtx.shadowBlur = 0;
+
+            nnCtx.strokeStyle = '#475569';
+            nnCtx.lineWidth = 2;
+            nnCtx.beginPath();
+            nnCtx.arc(pos.x, pos.y, radius, 0, Math.PI * 2);
+            nnCtx.stroke();
+
+            nnCtx.fillStyle = '#cbd5e1';
+            nnCtx.fillText(LAYOUT_NODES[i].label, pos.x, pos.y - 24);
+
+            nnCtx.fillStyle = '#94a3b8';
+            nnCtx.fillText(v.toFixed(2), pos.x, pos.y + 24);
+        }
+    }
+
+    function render() {
+        drawEnvironment();
+        drawNetwork();
+    }
+
+    function loop() {
+        if (!paused) {
+            sim.step(16);
+        }
+        render();
+        rafId = requestAnimationFrame(loop);
+    }
+
+    // Expose hook for smoke tests & console inspection
+    window.__lnnApp = {
+        sim,
+        get lnn() { return sim.lnn; },
+        get paused() { return paused; },
+        setPaused(val) {
+            paused = Boolean(val);
+            syncPauseButton();
+        },
+        resetNetwork() {
+            sim.reset({ reinitWeights: true });
+            render();
+        },
+        render
+    };
+
+    resize();
+    syncWindButton();
+    syncVectorsButton();
+    syncPauseButton();
+    loop();
+</script>
+</body>
+</html>

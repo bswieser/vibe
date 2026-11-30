@@ -6,6 +6,10 @@
 
 export const STORAGE_KEY = 'kanban-v1';
 
+export const DAY_MS = 24 * 60 * 60 * 1000;
+export const DEFAULT_OLD_CARD_THRESHOLD = 30;
+export const DARK_SLATE_BG = 'theme:dark-slate';
+
 export const DEFAULT_DATE_SETTINGS = Object.freeze({
     warningThreshold: 30,
     dangerThreshold: 0
@@ -36,11 +40,27 @@ export const PRESET_BACKGROUNDS = Object.freeze([
         label: 'Ocean Horizon',
         url: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1920&q=80',
         fallbackGradient: 'linear-gradient(135deg, #0c4a6e 0%, #0284c7 50%, #38bdf8 100%)'
+    }),
+    Object.freeze({
+        label: 'Dark Slate (Trello)',
+        url: DARK_SLATE_BG,
+        fallbackGradient: 'linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #0f172a 100%)',
+        isDark: true
     })
 ]);
 
 export const DEFAULT_BG = PRESET_BACKGROUNDS[0].url;
 export const NEW_PROJECT_BG = PRESET_BACKGROUNDS[1].url;
+
+/**
+ * Returns true if the given background setting represents a dark-surface theme preset.
+ * @param {string} bgUrl
+ */
+export function isDarkThemeBg(bgUrl) {
+    if (bgUrl === DARK_SLATE_BG) return true;
+    const match = PRESET_BACKGROUNDS.find(p => p.url === bgUrl);
+    return Boolean(match?.isDark);
+}
 
 /**
  * Generates a short random identifier.
@@ -142,6 +162,7 @@ export function getRelativeDateISO(offsetDays = 0, referenceDate = new Date()) {
  * @param {Date} [referenceDate]
  */
 export function createDefaultProjects(referenceDate = new Date()) {
+    const now = referenceDate.getTime();
     return [
         {
             id: 'proj-1',
@@ -152,23 +173,29 @@ export function createDefaultProjects(referenceDate = new Date()) {
                 {
                     id: 'lane-1',
                     title: 'Backlog',
+                    hideOldCards: false,
+                    oldCardThreshold: DEFAULT_OLD_CARD_THRESHOLD,
                     cards: [
-                        { id: 'card-1', title: 'User authentication', description: 'Implement JWT based auth.', dueDate: getRelativeDateISO(5, referenceDate) },
-                        { id: 'card-2', title: 'Payment Gateway', description: 'Stripe integration for subscriptions.', dueDate: '' }
+                        { id: 'card-1', title: 'User authentication', description: 'Implement JWT based auth.', dueDate: getRelativeDateISO(5, referenceDate), createdAt: now - (10 * DAY_MS), updatedAt: now - (2 * DAY_MS) },
+                        { id: 'card-2', title: 'Payment Gateway', description: 'Stripe integration for subscriptions.', dueDate: '', createdAt: now - (15 * DAY_MS), updatedAt: now - (15 * DAY_MS) }
                     ]
                 },
                 {
                     id: 'lane-2',
                     title: 'In Progress',
+                    hideOldCards: false,
+                    oldCardThreshold: DEFAULT_OLD_CARD_THRESHOLD,
                     cards: [
-                        { id: 'card-3', title: 'Kanban Drag & Drop', description: 'Build native HTML5 DnD.', dueDate: '' }
+                        { id: 'card-3', title: 'Kanban Drag & Drop', description: 'Build native HTML5 DnD.', dueDate: '', createdAt: now - (5 * DAY_MS), updatedAt: now - (1 * DAY_MS) }
                     ]
                 },
                 {
                     id: 'lane-3',
                     title: 'Done',
+                    hideOldCards: false,
+                    oldCardThreshold: DEFAULT_OLD_CARD_THRESHOLD,
                     cards: [
-                        { id: 'card-4', title: 'Project setup', description: 'Initial project and styling setup.', dueDate: '' }
+                        { id: 'card-4', title: 'Project setup', description: 'Initial project and styling setup.', dueDate: '', createdAt: now - (45 * DAY_MS), updatedAt: now - (40 * DAY_MS) }
                     ]
                 }
             ]
@@ -194,41 +221,61 @@ function normalizeDateSettings(ds) {
     return { warningThreshold: warning, dangerThreshold: danger };
 }
 
-function normalizeCard(card, index) {
+function normalizeTimestamp(val, fallback) {
+    if (typeof val === 'number' && Number.isFinite(val) && val > 0) return val;
+    if (typeof val === 'string' && val.trim()) {
+        const parsed = Date.parse(val);
+        if (Number.isFinite(parsed)) return parsed;
+    }
+    return fallback;
+}
+
+function normalizeCard(card, index, now = Date.now()) {
+    const createdAt = normalizeTimestamp(card?.createdAt, now);
+    const updatedAt = normalizeTimestamp(card?.updatedAt, createdAt);
     return {
         id: typeof card?.id === 'string' && card.id ? card.id : `card-${index + 1}`,
         title: typeof card?.title === 'string' && card.title.trim() ? card.title : 'Untitled Card',
         description: typeof card?.description === 'string' ? card.description : '',
-        dueDate: typeof card?.dueDate === 'string' ? card.dueDate : ''
+        dueDate: typeof card?.dueDate === 'string' ? card.dueDate : '',
+        createdAt,
+        updatedAt
     };
 }
 
-function normalizeLane(lane, index) {
+function normalizeOldCardThreshold(val) {
+    const n = Number(val);
+    return Number.isFinite(n) && n >= 1 ? Math.trunc(n) : DEFAULT_OLD_CARD_THRESHOLD;
+}
+
+function normalizeLane(lane, index, now = Date.now()) {
     return {
         id: typeof lane?.id === 'string' && lane.id ? lane.id : `lane-${index + 1}`,
         title: typeof lane?.title === 'string' && lane.title.trim() ? lane.title : `List ${index + 1}`,
-        cards: Array.isArray(lane?.cards) ? lane.cards.map(normalizeCard) : []
+        hideOldCards: Boolean(lane?.hideOldCards),
+        oldCardThreshold: normalizeOldCardThreshold(lane?.oldCardThreshold),
+        cards: Array.isArray(lane?.cards) ? lane.cards.map((c, i) => normalizeCard(c, i, now)) : []
     };
 }
 
-export function normalizeProject(project, index = 0) {
+export function normalizeProject(project, index = 0, now = Date.now()) {
     return {
         id: typeof project?.id === 'string' && project.id ? project.id : `proj-${index + 1}`,
         title: typeof project?.title === 'string' && project.title.trim() ? project.title : `Project ${index + 1}`,
         bgUrl: typeof project?.bgUrl === 'string' ? project.bgUrl : DEFAULT_BG,
         dateSettings: normalizeDateSettings(project?.dateSettings),
-        lanes: Array.isArray(project?.lanes) ? project.lanes.map(normalizeLane) : []
+        lanes: Array.isArray(project?.lanes) ? project.lanes.map((l, i) => normalizeLane(l, i, now)) : []
     };
 }
 
 /**
  * Validates and normalizes persisted state; falls back to defaults if invalid or empty.
  */
-export function normalizeState(raw) {
+export function normalizeState(raw, now = Date.now()) {
     if (!raw || !Array.isArray(raw.projects) || raw.projects.length === 0) {
         return createInitialState();
     }
-    const projects = raw.projects.map(normalizeProject);
+    const projects = raw.projects.map((p, i) => normalizeProject(p, i, now));
     const hasCurrent = projects.some(p => p.id === raw.currentProjectId);
     return {
         projects,
@@ -246,6 +293,45 @@ export function serializeState(state) {
 /**
  * Produces a formatted JSON backup string suitable for file download.
  */
+/**
+ * Escapes a single CSV field per RFC 4180 (always wraps in double quotes and doubles internal quotes).
+ * @param {unknown} val
+ */
+function csvCell(val) {
+    const str = val === null || val === undefined ? '' : String(val);
+    return `"${str.replace(/"/g, '""')}"`;
+}
+
+/**
+ * Exports all lanes and cards of a Kanban project into a CSV string.
+ * @param {object} project
+ * @returns {string}
+ */
+export function exportProjectCsv(project) {
+    const headers = ['Project Name', 'List Name', 'Card ID', 'Title', 'Description', 'Due Date', 'Created At', 'Updated At'];
+    const rows = [headers.map(csvCell).join(',')];
+    if (!project || !Array.isArray(project.lanes)) return rows.join('\n');
+
+    for (const lane of project.lanes) {
+        const cards = Array.isArray(lane?.cards) ? lane.cards : [];
+        for (const card of cards) {
+            const createdIso = Number.isFinite(card?.createdAt) ? new Date(card.createdAt).toISOString() : '';
+            const updatedIso = Number.isFinite(card?.updatedAt) ? new Date(card.updatedAt).toISOString() : '';
+            rows.push([
+                project.title || '',
+                lane.title || '',
+                card.id || '',
+                card.title || '',
+                card.description || '',
+                card.dueDate || '',
+                createdIso,
+                updatedIso
+            ].map(csvCell).join(','));
+        }
+    }
+    return rows.join('\n');
+}
+
 export function exportBackupJson(state) {
     return JSON.stringify({
         version: 1,
@@ -308,9 +394,9 @@ export function createProject(state, options = {}) {
         bgUrl: typeof options.bgUrl === 'string' ? options.bgUrl : NEW_PROJECT_BG,
         dateSettings: normalizeDateSettings(options.dateSettings),
         lanes: [
-            { id: generateId('lane', rng), title: 'To Do', cards: [] },
-            { id: generateId('lane', rng), title: 'In Progress', cards: [] },
-            { id: generateId('lane', rng), title: 'Done', cards: [] }
+            { id: generateId('lane', rng), title: 'To Do', hideOldCards: false, oldCardThreshold: DEFAULT_OLD_CARD_THRESHOLD, cards: [] },
+            { id: generateId('lane', rng), title: 'In Progress', hideOldCards: false, oldCardThreshold: DEFAULT_OLD_CARD_THRESHOLD, cards: [] },
+            { id: generateId('lane', rng), title: 'Done', hideOldCards: false, oldCardThreshold: DEFAULT_OLD_CARD_THRESHOLD, cards: [] }
         ]
     };
     return {
@@ -372,6 +458,8 @@ export function addLane(state, title, options = {}) {
     const newLane = {
         id: options.id || generateId('lane', rng),
         title: trimmed,
+        hideOldCards: Boolean(options.hideOldCards),
+        oldCardThreshold: normalizeOldCardThreshold(options.oldCardThreshold),
         cards: []
     };
     return mapCurrentProject(state, proj => ({
@@ -390,6 +478,46 @@ export function updateLaneTitle(state, laneId, newTitle) {
             lanes: proj.lanes.map(l => l.id === laneId ? { ...l, title: trimmed } : l)
         };
     });
+}
+
+/**
+ * Updates per-lane auto-hide settings (`hideOldCards`, `oldCardThreshold`) immutably.
+ */
+export function updateLaneSettings(state, laneId, updates) {
+    if (!updates || typeof updates !== 'object') return state;
+    return mapCurrentProject(state, proj => {
+        if (!proj.lanes.some(l => l.id === laneId)) return proj;
+        return {
+            ...proj,
+            lanes: proj.lanes.map(l => {
+                if (l.id !== laneId) return l;
+                return {
+                    ...l,
+                    hideOldCards: typeof updates.hideOldCards === 'boolean' ? updates.hideOldCards : Boolean(l.hideOldCards),
+                    oldCardThreshold: updates.oldCardThreshold !== undefined
+                        ? normalizeOldCardThreshold(updates.oldCardThreshold)
+                        : normalizeOldCardThreshold(l.oldCardThreshold)
+                };
+            })
+        };
+    });
+}
+
+/**
+ * Returns true if a card should be hidden by its parent lane's auto-hide-old-cards rule.
+ * Uses `card.updatedAt` (falling back to `card.createdAt`).
+ * @param {object} card
+ * @param {object} lane
+ * @param {number} [now=Date.now()]
+ */
+export function isCardHiddenByAge(card, lane, now = Date.now()) {
+    if (!lane?.hideOldCards) return false;
+    const threshold = normalizeOldCardThreshold(lane.oldCardThreshold);
+    const refTime = Number.isFinite(card?.updatedAt)
+        ? card.updatedAt
+        : (Number.isFinite(card?.createdAt) ? card.createdAt : now);
+    const daysOld = Math.floor((now - refTime) / DAY_MS);
+    return daysOld > threshold;
 }
 
 export function deleteLane(state, laneId) {
@@ -442,11 +570,16 @@ export function addCard(state, laneId, title, options = {}) {
     const trimmed = typeof title === 'string' ? title.trim() : '';
     if (!trimmed) return state;
     const rng = options.rng || Math.random;
+    const now = Number.isFinite(options.now) ? options.now : Date.now();
+    const createdAt = Number.isFinite(options.createdAt) ? options.createdAt : now;
+    const updatedAt = Number.isFinite(options.updatedAt) ? options.updatedAt : createdAt;
     const newCard = {
         id: options.id || generateId('card', rng),
         title: trimmed,
         description: typeof options.description === 'string' ? options.description : '',
-        dueDate: typeof options.dueDate === 'string' ? options.dueDate : ''
+        dueDate: typeof options.dueDate === 'string' ? options.dueDate : '',
+        createdAt,
+        updatedAt
     };
     return mapCurrentProject(state, proj => {
         if (!proj.lanes.some(l => l.id === laneId)) return proj;
@@ -459,6 +592,7 @@ export function addCard(state, laneId, title, options = {}) {
 
 export function updateCard(state, laneId, cardId, updates) {
     if (!updates || typeof updates !== 'object') return state;
+    const now = Number.isFinite(updates.updatedAt) ? updates.updatedAt : Date.now();
     return mapCurrentProject(state, proj => {
         let touched = false;
         const lanes = proj.lanes.map(l => {
@@ -470,7 +604,9 @@ export function updateCard(state, laneId, cardId, updates) {
                     ...c,
                     title: typeof updates.title === 'string' && updates.title.trim() ? updates.title : c.title,
                     description: typeof updates.description === 'string' ? updates.description : c.description,
-                    dueDate: typeof updates.dueDate === 'string' ? updates.dueDate : c.dueDate
+                    dueDate: typeof updates.dueDate === 'string' ? updates.dueDate : c.dueDate,
+                    createdAt: Number.isFinite(c.createdAt) ? c.createdAt : now,
+                    updatedAt: now
                 };
             });
             return touched ? { ...l, cards } : l;
@@ -501,7 +637,8 @@ export function deleteCard(state, laneId, cardId) {
  * When moving within the same lane to a specific targetIndex (e.g. dropping onto card at index `i`),
  * places the card before that target position consistently (even for the last card).
  */
-export function moveCard(state, cardId, sourceLaneId, targetLaneId, targetIndex = -1) {
+export function moveCard(state, cardId, sourceLaneId, targetLaneId, targetIndex = -1, options = {}) {
+    const now = Number.isFinite(options?.now) ? options.now : Date.now();
     return mapCurrentProject(state, proj => {
         const sLaneIdx = proj.lanes.findIndex(l => l.id === sourceLaneId);
         const tLaneIdx = proj.lanes.findIndex(l => l.id === targetLaneId);
@@ -512,7 +649,12 @@ export function moveCard(state, cardId, sourceLaneId, targetLaneId, targetIndex 
         if (cardIdx === -1) return proj;
 
         const sameLane = sLaneIdx === tLaneIdx;
-        const [card] = sourceCards.splice(cardIdx, 1);
+        const [rawCard] = sourceCards.splice(cardIdx, 1);
+        const card = {
+            ...rawCard,
+            createdAt: Number.isFinite(rawCard.createdAt) ? rawCard.createdAt : now,
+            updatedAt: now
+        };
         const targetCards = sameLane ? sourceCards : [...proj.lanes[tLaneIdx].cards];
 
         if (targetIndex === null || targetIndex === undefined || targetIndex < 0) {

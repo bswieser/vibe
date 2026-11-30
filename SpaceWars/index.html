@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Space Wars — Vector AI Duel</title>
+    <style>
+        :root {
+            --bg: #040711;
+            --panel: #0c1222;
+            --border: #203052;
+            --p1: #38bdf8;
+            --ai: #fb7185;
+            --gold: #facc15;
+            --violet: #a78bfa;
+            --text: #e2e8f0;
+            --muted: #94a3b8;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            padding: 12px;
+            min-height: 100vh;
+            background: radial-gradient(circle at center, #0e172e 0%, var(--bg) 74%);
+            color: var(--text);
+            font-family: 'Courier New', Consolas, monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            user-select: none;
+        }
+        .crt-shell {
+            width: 100%;
+            max-width: 848px;
+            background: linear-gradient(180deg, #101930 0%, var(--panel) 100%);
+            border: 2px solid var(--border);
+            border-radius: 14px;
+            padding: 14px 16px 16px;
+            box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78), 0 0 36px rgba(56, 189, 248, 0.12);
+        }
+        .topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 10px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+        }
+        .brand {
+            display: flex;
+            align-items: baseline;
+            gap: 10px;
+        }
+        h1 {
+            margin: 0;
+            font-size: 1.45rem;
+            letter-spacing: 3px;
+            color: var(--p1);
+            text-shadow: 0 0 12px rgba(56, 189, 248, 0.55);
+        }
+        .badge {
+            font-size: 0.72rem;
+            color: var(--gold);
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+        }
+        .scoreboard {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 10px;
+            background: #060b16;
+            border: 1px solid #1d2c4a;
+            border-radius: 8px;
+            padding: 8px 14px;
+        }
+        .side {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .side.right {
+            align-items: flex-end;
+            text-align: right;
+        }
+        .side-label {
+            font-size: 0.72rem;
+            letter-spacing: 1.5px;
+            color: var(--muted);
+        }
+        .side-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .score-num {
+            font-size: 1.5rem;
+            font-weight: 700;
+        }
+        .p1-text { color: var(--p1); text-shadow: 0 0 8px rgba(56, 189, 248, 0.45); }
+        .ai-text { color: var(--ai); text-shadow: 0 0 8px rgba(251, 113, 133, 0.45); }
+        .pips {
+            display: flex;
+            gap: 5px;
+        }
+        .pip {
+            width: 11px;
+            height: 11px;
+            border-radius: 50%;
+            border: 1.5px solid #334155;
+            background: transparent;
+        }
+        .pip.p1-on {
+            border-color: var(--p1);
+            background: var(--p1);
+            box-shadow: 0 0 8px var(--p1);
+        }
+        .pip.ai-on {
+            border-color: var(--ai);
+            background: var(--ai);
+            box-shadow: 0 0 8px var(--ai);
+        }
+        .center-hud {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+        }
+        .match-tag {
+            font-size: 0.72rem;
+            color: var(--gold);
+            letter-spacing: 1.4px;
+        }
+        .hyper-wrap {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.68rem;
+            color: var(--violet);
+        }
+        .hyper-bar {
+            width: 84px;
+            height: 7px;
+            border-radius: 4px;
+            background: #172036;
+            border: 1px solid #34446b;
+            overflow: hidden;
+        }
+        .hyper-fill {
+            height: 100%;
+            width: 100%;
+            background: linear-gradient(90deg, #8b5cf6, #38bdf8);
+            transition: width 0.08s linear;
+        }
+        .viewport {
+            position: relative;
+            border: 2px solid #263b63;
+            border-radius: 10px;
+            overflow: hidden;
+            background: #03060e;
+            box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.9), 0 0 22px rgba(56, 189, 248, 0.16);
+        }
+        .viewport::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            background: repeating-linear-gradient(
+                to bottom,
+                rgba(255, 255, 255, 0.022) 0px,
+                rgba(255, 255, 255, 0.022) 1px,
+                transparent 1px,
+                transparent 3px
+            );
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: auto;
+            aspect-ratio: 4 / 3;
+        }
+        .controls-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 10px;
+        }
+        .control-group {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        button, select {
+            font-family: inherit;
+            font-size: 0.78rem;
+            font-weight: 700;
+            letter-spacing: 0.8px;
+            text-transform: uppercase;
+            padding: 7px 11px;
+            border-radius: 6px;
+            border: 1px solid #2e426c;
+            background: #131e36;
+            color: var(--text);
+            cursor: pointer;
+            transition: background 0.15s ease, border-color 0.15s ease;
+        }
+        button:hover, select:hover {
+            background: #1b2b4d;
+            border-color: var(--p1);
+        }
+        button.on {
+            background: #2e250b;
+            border-color: var(--gold);
+            color: var(--gold);
+        }
+        button.warn {
+            background: #3b1426;
+            border-color: var(--ai);
+            color: #fecdd3;
+        }
+        label.select-label {
+            font-size: 0.74rem;
+            color: var(--muted);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .hints {
+            margin-top: 8px;
+            font-size: 0.76rem;
+            color: var(--muted);
+            text-align: center;
+            line-height: 1.5;
+        }
+        .hints kbd {
+            background: #0a1020;
+            border: 1px solid #2d3e64;
+            border-radius: 4px;
+            padding: 1px 5px;
+            color: var(--text);
+            font-family: inherit;
+            font-size: 0.72rem;
+        }
+    </style>
+</head>
+<body>
+    <main class="crt-shell">
+        <header class="topbar">
+            <div class="brand">
+                <h1>SPACE WARS</h1>
+                <span class="badge">1962 VECTOR DUEL</span>
+            </div>
+            <div class="control-group">
+                <button id="btn-gravity" type="button" class="on">Gravity Star: ON</button>
+                <label class="select-label">
+                    AI:
+                    <select id="select-difficulty" aria-label="AI Difficulty">
+                        <option value="cadet">Cadet</option>
+                        <option value="commander" selected>Commander</option>
+                        <option value="ace">Ace</option>
+                    </select>
+                </label>
+                <button id="btn-pause" type="button">Pause (P)</button>
+                <button id="btn-restart" type="button">New Match (R)</button>
+                <button id="btn-mute" type="button">SFX: ON (M)</button>
+            </div>
+        </header>
+
+        <section class="scoreboard" aria-label="Match scoreboard">
+            <div class="side">
+                <span class="side-label">PLAYER NEEDLE</span>
+                <div class="side-row">
+                    <span id="p1-score" class="score-num p1-text">0</span>
+                    <div id="p1-pips" class="pips"></div>
+                </div>
+            </div>
+
+            <div class="center-hud">
+                <span id="match-status" class="match-tag">BEST OF 7 &bull; ROUND 1</span>
+                <div class="hyper-wrap">
+                    <span>HYPER</span>
+                    <div class="hyper-bar"><div id="hyper-fill" class="hyper-fill"></div></div>
+                </div>
+            </div>
+
+            <div class="side right">
+                <span id="ai-label" class="side-label">AI COMMANDER</span>
+                <div class="side-row">
+                    <div id="ai-pips" class="pips"></div>
+                    <span id="ai-score" class="score-num ai-text">0</span>
+                </div>
+            </div>
+        </section>
+
+        <div class="viewport">
+            <canvas id="gameBoard" width="800" height="600" aria-label="Space Wars vector canvas"></canvas>
+        </div>
+
+        <div class="hints">
+            <kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd> Rotate &bull;
+            <kbd>↑</kbd> / <kbd>W</kbd> Thrust &bull;
+            <kbd>Space</kbd> Fire &bull;
+            <kbd>Shift</kbd> / <kbd>H</kbd> Hyperspace &bull;
+            <kbd>G</kbd> Gravity Star &bull;
+            <kbd>P</kbd> Pause &bull;
+            <kbd>M</kbd> Mute &bull;
+            <kbd>R</kbd> / <kbd>Enter</kbd> New Match
+        </div>
+    </main>
+
+    <script type="module">
+        import {
+            SpaceWarsEngine,
+            CANVAS_WIDTH,
+            CANVAS_HEIGHT,
+            HYPERSPACE_COOLDOWN,
+            MATCH_WIN_SCORE,
+            AI_DIFFICULTIES,
+            createSeededRng
+        } from './spacewars-engine.js';
+
+        const canvas = document.getElementById('gameBoard');
+        const ctx = canvas.getContext('2d');
+
+        const elP1Score = document.getElementById('p1-score');
+        const elAiScore = document.getElementById('ai-score');
+        const elP1Pips = document.getElementById('p1-pips');
+        const elAiPips = document.getElementById('ai-pips');
+        const elAiLabel = document.getElementById('ai-label');
+        const elMatchStatus = document.getElementById('match-status');
+        const elHyperFill = document.getElementById('hyper-fill');
+
+        const btnGravity = document.getElementById('btn-gravity');
+        const selDifficulty = document.getElementById('select-difficulty');
+        const btnPause = document.getElementById('btn-pause');
+        const btnRestart = document.getElementById('btn-restart');
+        const btnMute = document.getElementById('btn-mute');
+
+        // Seeded background starfield
+        const starRng = createSeededRng(196202);
+        const stars = Array.from({ length: 95 }, () => ({
+            x: starRng() * CANVAS_WIDTH,
+            y: starRng() * CANVAS_HEIGHT,
+            size: 0.8 + starRng() * 1.6,
+            phase: starRng() * Math.PI * 2,
+            speed: 0.02 + starRng() * 0.05
+        }));
+
+        // --- Offline Web Audio Synth ---
+        let audioCtx = null;
+        let muted = false;
+
+        function ensureAudio() {
+            if (muted) return null;
+            if (!audioCtx) {
+                const Ctor = window.AudioContext || window.webkitAudioContext;
+                if (!Ctor) return null;
+                audioCtx = new Ctor();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume().catch(() => {});
+            }
+            return audioCtx;
+        }
+
+        function playSfx(name) {
+            const ac = ensureAudio();
+            if (!ac) return;
+            const now = ac.currentTime;
+
+            if (name === 'fire') {
+                const osc = ac.createOscillator();
+                const gain = ac.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(860, now);
+                osc.frequency.exponentialRampToValueAtTime(190, now + 0.09);
+                gain.gain.setValueAtTime(0.075, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+                osc.connect(gain).connect(ac.destination);
+                osc.start(now);
+                osc.stop(now + 0.11);
+            } else if (name === 'thrust') {
+                const osc = ac.createOscillator();
+                const gain = ac.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(72, now);
+                osc.frequency.linearRampToValueAtTime(52, now + 0.07);
+                gain.gain.setValueAtTime(0.05, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+                osc.connect(gain).connect(ac.destination);
+                osc.start(now);
+                osc.stop(now + 0.09);
+            } else if (name === 'hit') {
+                const osc = ac.createOscillator();
+                const gain = ac.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(160, now);
+                osc.frequency.exponentialRampToValueAtTime(34, now + 0.34);
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+                osc.connect(gain).connect(ac.destination);
+                osc.start(now);
+                osc.stop(now + 0.37);
+            } else if (name === 'hyperspace') {
+                const osc = ac.createOscillator();
+                const gain = ac.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(240, now);
+                osc.frequency.exponentialRampToValueAtTime(1320, now + 0.12);
+                osc.frequency.exponentialRampToValueAtTime(320, now + 0.24);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+                osc.connect(gain).connect(ac.destination);
+                osc.start(now);
+                osc.stop(now + 0.27);
+            } else if (name === 'victory') {
+                [440, 554.37, 659.25, 880].forEach((freq, i) => {
+                    const osc = ac.createOscillator();
+                    const gain = ac.createGain();
+                    osc.type = 'square';
+                    const t = now + i * 0.09;
+                    osc.frequency.setValueAtTime(freq, t);
+                    gain.gain.setValueAtTime(0.08, t);
+                    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+                    osc.connect(gain).connect(ac.destination);
+                    osc.start(t);
+                    osc.stop(t + 0.19);
+                });
+            }
+        }
+
+        // --- Engine & Input ---
+        const engine = new SpaceWarsEngine({
+            gravityEnabled: true,
+            difficulty: 'commander'
+        });
+
+        const input = {
+            left: false,
+            right: false,
+            thrust: false,
+            fire: false,
+            hyperspace: false
+        };
+
+        const keyMap = {
+            ArrowLeft: 'left',
+            KeyA: 'left',
+            ArrowRight: 'right',
+            KeyD: 'right',
+            ArrowUp: 'thrust',
+            KeyW: 'thrust',
+            Space: 'fire'
+        };
+
+        function clearInput() {
+            input.left = false;
+            input.right = false;
+            input.thrust = false;
+            input.fire = false;
+            input.hyperspace = false;
+        }
+
+        function toggleMute() {
+            muted = !muted;
+            btnMute.textContent = muted ? 'SFX: OFF (M)' : 'SFX: ON (M)';
+            btnMute.classList.toggle('warn', muted);
+            return muted;
+        }
+
+        function toggleGravity() {
+            const on = engine.toggleGravity();
+            syncHud();
+            return on;
+        }
+
+        function setDifficulty(level) {
+            const diff = engine.setDifficulty(level);
+            selDifficulty.value = diff;
+            syncHud();
+            return diff;
+        }
+
+        function togglePause() {
+            const st = engine.togglePause();
+            syncHud();
+            return st;
+        }
+
+        function restartMatch() {
+            clearInput();
+            engine.restartMatch();
+            syncHud();
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+                e.preventDefault();
+            }
+            ensureAudio();
+
+            if (e.code === 'KeyP') {
+                togglePause();
+                return;
+            }
+            if (e.code === 'KeyM') {
+                toggleMute();
+                return;
+            }
+            if (e.code === 'KeyG') {
+                toggleGravity();
+                return;
+            }
+            if (e.code === 'KeyR') {
+                restartMatch();
+                return;
+            }
+            if (e.code === 'Enter') {
+                if (engine.status === 'MATCH_OVER') restartMatch();
+                else if (engine.status === 'PAUSED') togglePause();
+                return;
+            }
+            if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyH') {
+                engine.triggerHyperspace();
+                return;
+            }
+
+            const action = keyMap[e.code];
+            if (action) input[action] = true;
+        });
+
+        window.addEventListener('keyup', (e) => {
+            const action = keyMap[e.code];
+            if (action) input[action] = false;
+        });
+
+        window.addEventListener('blur', clearInput);
+
+        btnGravity.addEventListener('click', toggleGravity);
+        selDifficulty.addEventListener('change', (e) => setDifficulty(e.target.value));
+        btnPause.addEventListener('click', togglePause);
+        btnRestart.addEventListener('click', restartMatch);
+        btnMute.addEventListener('click', toggleMute);
+
+        // --- Rendering ---
+        function drawStarfield(frames) {
+            for (const s of stars) {
+                const alpha = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(frames * s.speed + s.phase));
+                ctx.fillStyle = `rgba(203, 213, 225, ${alpha.toFixed(2)})`;
+                ctx.fillRect(s.x, s.y, s.size, s.size);
+            }
+        }
+
+        function drawGravityStar(star, frames) {
+            const pulse = 1 + Math.sin(frames * 0.08) * 0.12;
+
+            // Concentric vector gravity well rings
+            ctx.save();
+            ctx.translate(star.x, star.y);
+            for (let i = 1; i <= 4; i++) {
+                const r = star.radius + i * 34 + ((frames * 0.6) % 34) * -0.5;
+                if (r <= star.radius) continue;
+                ctx.strokeStyle = `rgba(250, 204, 21, ${(0.22 - i * 0.042).toFixed(3)})`;
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.arc(0, 0, r, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            // Star glow
+            const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, star.radius * 2.4 * pulse);
+            grad.addColorStop(0, '#ffffff');
+            grad.addColorStop(0.35, '#fde047');
+            grad.addColorStop(0.7, 'rgba(249, 115, 22, 0.45)');
+            grad.addColorStop(1, 'rgba(249, 115, 22, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(0, 0, star.radius * 2.4 * pulse, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Classic vector starburst spikes
+            ctx.strokeStyle = '#fef08a';
+            ctx.lineWidth = 1.6;
+            ctx.rotate(frames * 0.015);
+            const spikes = 8;
+            ctx.beginPath();
+            for (let i = 0; i < spikes; i++) {
+                const ang = (i / spikes) * Math.PI * 2;
+                const len = (i % 2 === 0 ? star.radius * 1.35 : star.radius * 0.9) * pulse;
+                ctx.moveTo(0, 0);
+                ctx.lineTo(Math.cos(ang) * len, Math.sin(ang) * len);
+            }
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawShip(ship, frames) {
+            // Draw bullets even while ship is exploding
+            for (const b of ship.bullets) {
+                ctx.save();
+                ctx.shadowColor = b.color;
+                ctx.shadowBlur = 10;
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = b.color;
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            if (!ship.alive) return;
+
+            ctx.save();
+            ctx.translate(ship.x, ship.y);
+
+            // Hyperspace arrival ring
+            if (ship.warpFlash > 0) {
+                const progress = 1 - ship.warpFlash / 24;
+                ctx.strokeStyle = `rgba(167, 139, 250, ${(1 - progress).toFixed(2)})`;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(0, 0, 12 + progress * 34, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            // Spawn shield blink
+            if (ship.invulnFrames > 0 && Math.floor(frames / 4) % 2 === 0) {
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.arc(0, 0, ship.radius + 5, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            ctx.rotate(ship.rotation);
+            ctx.shadowColor = ship.color;
+            ctx.shadowBlur = 12;
+            ctx.strokeStyle = ship.color;
+            ctx.lineWidth = 2.2;
+
+            // Classic Needle (Player) vs Wedge (AI) vector geometry
+            ctx.beginPath();
+            if (!ship.isAI) {
+                ctx.moveTo(18, 0);
+                ctx.lineTo(-10, 9);
+                ctx.lineTo(-5, 0);
+                ctx.lineTo(-10, -9);
+            } else {
+                ctx.moveTo(16, 0);
+                ctx.lineTo(-4, 11);
+                ctx.lineTo(-12, 8);
+                ctx.lineTo(-7, 0);
+                ctx.lineTo(-12, -8);
+                ctx.lineTo(-4, -11);
+            }
+            ctx.closePath();
+            ctx.stroke();
+
+            // Thruster flame
+            if (ship.thrusting) {
+                const flicker = 6 + (frames % 4) * 2.5;
+                ctx.strokeStyle = '#facc15';
+                ctx.fillStyle = '#f97316';
+                ctx.beginPath();
+                ctx.moveTo(-7, 0);
+                ctx.lineTo(-10 - flicker, 4);
+                ctx.lineTo(-10 - flicker, -4);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+            }
+
+            ctx.restore();
+        }
+
+        function drawOverlay(title, subtitle, accent) {
+            ctx.fillStyle = 'rgba(2, 6, 18, 0.65)';
+            ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+            ctx.strokeStyle = accent;
+            ctx.lineWidth = 2;
+            ctx.fillStyle = 'rgba(7, 13, 28, 0.92)';
+            ctx.fillRect(160, 210, 480, 175);
+            ctx.strokeRect(160, 210, 480, 175);
+
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = accent;
+            ctx.font = 'bold 38px Courier New, monospace';
+            ctx.fillText(title, CANVAS_WIDTH / 2, 272);
+
+            ctx.fillStyle = '#e2e8f0';
+            ctx.font = 'bold 16px Courier New, monospace';
+            ctx.fillText(subtitle, CANVAS_WIDTH / 2, 330);
+            ctx.textAlign = 'left';
+        }
+
+        function render(state) {
+            const bg = ctx.createRadialGradient(
+                CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2, 20,
+                CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2, 460
+            );
+            bg.addColorStop(0, '#0f172a');
+            bg.addColorStop(1, '#020611');
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+            drawStarfield(state.frames);
+
+            if (state.gravityEnabled) {
+                drawGravityStar(state.star, state.frames);
+            }
+
+            // Particles
+            for (const pt of state.particles) {
+                ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+                ctx.fillStyle = pt.color;
+                ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+            }
+            ctx.globalAlpha = 1;
+
+            drawShip(state.player, state.frames);
+            drawShip(state.ai, state.frames);
+
+            if (state.status === 'PAUSED') {
+                drawOverlay('PAUSED', 'PRESS P OR ENTER TO RESUME', '#38bdf8');
+            } else if (state.status === 'MATCH_OVER') {
+                const winText = state.winner === 'PLAYER' ? 'VICTORY!' : 'AI WINS MATCH';
+                const accent = state.winner === 'PLAYER' ? '#38bdf8' : '#fb7185';
+                drawOverlay(winText, `FINAL ${state.p1Score} - ${state.aiScore} • PRESS ENTER OR R`, accent);
+            }
+        }
+
+        function renderPips(container, count, cls) {
+            container.innerHTML = '';
+            for (let i = 0; i < MATCH_WIN_SCORE; i++) {
+                const dot = document.createElement('span');
+                dot.className = 'pip' + (i < count ? ` ${cls}` : '');
+                container.appendChild(dot);
+            }
+        }
+
+        function syncHud() {
+            const s = engine.getState();
+            elP1Score.textContent = String(s.p1Score);
+            elAiScore.textContent = String(s.aiScore);
+            renderPips(elP1Pips, s.p1Score, 'p1-on');
+            renderPips(elAiPips, s.aiScore, 'ai-on');
+
+            const diffLabel = (AI_DIFFICULTIES[s.difficulty]?.label || 'Commander').toUpperCase();
+            elAiLabel.textContent = `AI ${diffLabel}`;
+
+            if (s.status === 'MATCH_OVER') {
+                elMatchStatus.textContent = s.winner === 'PLAYER' ? 'MATCH COMPLETE • PLAYER WINS' : 'MATCH COMPLETE • AI WINS';
+            } else if (s.status === 'PAUSED') {
+                elMatchStatus.textContent = 'PAUSED';
+            } else {
+                elMatchStatus.textContent = `BEST OF 7 • ROUND ${s.round}`;
+            }
+
+            const hyperReadyRatio = 1 - (s.player.hyperspaceCooldown / HYPERSPACE_COOLDOWN);
+            elHyperFill.style.width = `${Math.max(0, Math.min(100, hyperReadyRatio * 100)).toFixed(0)}%`;
+
+            btnGravity.textContent = s.gravityEnabled ? 'Gravity Star: ON' : 'Gravity Star: OFF';
+            btnGravity.classList.toggle('on', s.gravityEnabled);
+
+            btnPause.textContent = s.status === 'PAUSED' ? 'Resume (P)' : 'Pause (P)';
+            btnPause.classList.toggle('warn', s.status === 'PAUSED');
+        }
+
+        // Fixed 60Hz loop
+        let lastTime = performance.now();
+        let accumulator = 0;
+        const STEP_MS = 1000 / 60;
+
+        function tickFrame(now) {
+            const dt = Math.min(100, now - lastTime);
+            lastTime = now;
+            accumulator += dt;
+
+            while (accumulator >= STEP_MS) {
+                engine.step(input);
+                const sounds = engine.drainSoundEvents();
+                for (const sfx of sounds) playSfx(sfx);
+                accumulator -= STEP_MS;
+            }
+
+            const state = engine.getState();
+            render(state);
+            syncHud();
+            requestAnimationFrame(tickFrame);
+        }
+
+        window.__spacewarsApp = {
+            engine,
+            getState: () => engine.getState(),
+            togglePause,
+            restartMatch,
+            toggleGravity,
+            setDifficulty,
+            toggleMute,
+            isMuted: () => muted,
+            setKey: (key, pressed) => {
+                if (key in input) input[key] = Boolean(pressed);
+            },
+            step: (overrideInput) => {
+                engine.step(overrideInput ?? input);
+                engine.drainSoundEvents().forEach(playSfx);
+                render(engine.getState());
+                syncHud();
+                return engine.getState();
+            }
+        };
+
+        syncHud();
+        render(engine.getState());
+        requestAnimationFrame(tickFrame);
+    </script>
+</body>
+</html>
