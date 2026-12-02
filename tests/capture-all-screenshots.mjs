@@ -61,6 +61,7 @@ const TARGETS = [
     { path: 'Sudoku/index.html', shots: 2 },
     { path: 'SuperPaint/index.html', shots: 2 },
     { path: 'Bernio/index.html', shots: 2 },
+    { path: 'MimusLTC/index.html', shots: 2 },
     { path: 'LiquidNN/index.html', shots: 2 },
     { path: 'StigmergySwarm/index.html', shots: 2 },
     { path: 'MimusLifecycle/index.html', shots: 2 },

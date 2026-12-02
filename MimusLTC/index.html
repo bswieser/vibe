@@ -1,0 +1,1533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mimus-LTC — Liquid Vocal &amp; Musical Brain</title>
+<style>
+  :root {
+    --bg: #050814;
+    --panel: rgba(13, 20, 38, 0.92);
+    --panel-alt: #0b1224;
+    --border: rgba(148, 179, 255, 0.16);
+    --border-hi: rgba(56, 189, 248, 0.45);
+    --text: #eef4ff;
+    --muted: #8fa6cf;
+    --cyan: #22d3ee;
+    --blue: #3b82f6;
+    --amber: #fbbf24;
+    --emerald: #34d399;
+    --pink: #f472b6;
+    --violet: #a855f7;
+    --danger: #f87171;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background:
+      radial-gradient(850px 460px at 14% -8%, rgba(34, 211, 238, 0.14), transparent 60%),
+      radial-gradient(750px 460px at 86% 0%, rgba(168, 85, 247, 0.14), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    overflow: hidden;
+  }
+
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  /* Top Bar */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 16px;
+    background: rgba(9, 14, 28, 0.92);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+  }
+
+  .brand-badge {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #06b6d4, #6366f1, #ec4899);
+    display: grid;
+    place-items: center;
+    font-size: 19px;
+    box-shadow: 0 0 20px rgba(34, 211, 238, 0.32);
+  }
+
+  .brand h1 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    background: linear-gradient(90deg, #67e8f9, #c4b5fd, #f9a8d4);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .brand p {
+    margin: 1px 0 0;
+    font-size: 0.7rem;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+  }
+
+  .head-tabs {
+    display: flex;
+    gap: 6px;
+    background: rgba(6, 10, 22, 0.85);
+    padding: 4px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+  }
+
+  .head-tab {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    padding: 6px 12px;
+    border-radius: 7px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+
+  .head-tab:hover { color: #fff; background: rgba(255, 255, 255, 0.05); }
+  .head-tab.active {
+    background: linear-gradient(135deg, rgba(6, 182, 212, 0.25), rgba(99, 102, 241, 0.35));
+    border-color: var(--border-hi);
+    color: #fff;
+    box-shadow: 0 0 12px rgba(34, 211, 238, 0.22);
+  }
+
+  .top-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .stage-pill {
+    font-family: var(--mono);
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.85);
+    color: var(--cyan);
+  }
+
+  .stage-pill.stage-LEARNING { color: var(--blue); border-color: rgba(59, 130, 246, 0.55); }
+  .stage-pill.stage-ELDER    { color: var(--amber); border-color: rgba(251, 191, 36, 0.65); box-shadow: 0 0 12px rgba(251, 191, 36, 0.22); }
+
+  .btn-top {
+    border: 1px solid var(--border);
+    background: rgba(20, 31, 56, 0.85);
+    color: var(--text);
+    padding: 6px 11px;
+    border-radius: 8px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .btn-top:hover { border-color: var(--cyan); }
+  .btn-top.muted { color: var(--danger); border-color: rgba(248, 113, 113, 0.45); }
+
+  /* Main Layout */
+  .main-grid {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 320px 1fr;
+    overflow: hidden;
+  }
+
+  /* Sidebar */
+  aside {
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow-y: auto;
+  }
+
+  aside::-webkit-scrollbar { width: 6px; }
+  aside::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+
+  .card {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .preset-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .preset-btn {
+    text-align: left;
+    border: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.72);
+    color: var(--text);
+    padding: 7px 9px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.14s ease;
+  }
+
+  .preset-btn:hover { border-color: rgba(56, 189, 248, 0.5); background: rgba(25, 38, 68, 0.85); }
+  .preset-btn.active {
+    border-color: var(--cyan);
+    background: rgba(14, 165, 233, 0.16);
+    box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.25);
+  }
+
+  .preset-btn .pname { font-size: 0.82rem; font-weight: 700; display: block; }
+  .preset-btn .pdesc { font-size: 0.69rem; color: var(--muted); display: block; margin-top: 2px; }
+
+  .action-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  .btn {
+    border: 1px solid var(--border);
+    background: #16223e;
+    color: var(--text);
+    padding: 8px 9px;
+    border-radius: 8px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .btn:hover:not(:disabled) { border-color: var(--cyan); filter: brightness(1.1); }
+  .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+  .btn-cyan    { background: linear-gradient(135deg, #0284c7, #0891b2); border-color: rgba(103, 232, 249, 0.4); }
+  .btn-amber   { background: linear-gradient(135deg, #d97706, #ea580c); border-color: rgba(251, 191, 36, 0.45); }
+  .btn-emerald { background: linear-gradient(135deg, #059669, #0d9488); border-color: rgba(52, 211, 153, 0.45); }
+  .btn-pink    { background: linear-gradient(135deg, #db2777, #9333ea); border-color: rgba(244, 114, 182, 0.45); }
+  .btn-danger  { background: rgba(239, 68, 68, 0.18); border-color: rgba(248, 113, 113, 0.45); color: #fecaca; }
+
+  .slider-row {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .slider-lbl {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.74rem;
+    color: var(--muted);
+  }
+
+  .slider-lbl strong {
+    font-family: var(--mono);
+    color: var(--text);
+  }
+
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--cyan);
+    cursor: pointer;
+  }
+
+  .songbook-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    max-height: 150px;
+    overflow-y: auto;
+  }
+
+  .engram-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 6px 8px;
+    border-radius: 7px;
+    background: rgba(15, 23, 42, 0.78);
+    border: 1px solid var(--border);
+    font-size: 0.74rem;
+  }
+
+  .engram-main {
+    cursor: pointer;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .engram-name { font-weight: 700; color: var(--amber); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .engram-meta { font-family: var(--mono); font-size: 0.66rem; color: var(--muted); }
+
+  .engram-del {
+    border: none;
+    background: transparent;
+    color: #64748b;
+    cursor: pointer;
+    font-size: 0.8rem;
+    padding: 2px 5px;
+  }
+  .engram-del:hover { color: var(--danger); }
+
+  .log-box {
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    color: #93c5fd;
+    background: #040711;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 7px;
+    height: 76px;
+    overflow-y: auto;
+    line-height: 1.4;
+  }
+
+  /* Workspace */
+  .workspace {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .kpi {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 8px 10px;
+  }
+
+  .kpi-lbl { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 700; }
+  .kpi-val { font-family: var(--mono); font-size: 1.15rem; font-weight: 800; color: #fff; margin-top: 2px; }
+  .kpi-sub { font-family: var(--mono); font-size: 0.66rem; color: var(--muted); }
+
+  .viz-top {
+    flex: 1;
+    min-height: 220px;
+    display: grid;
+    grid-template-columns: 1fr 1.25fr;
+    gap: 10px;
+  }
+
+  .viz-box {
+    position: relative;
+    background: #040813;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .viz-header {
+    position: absolute;
+    top: 8px;
+    left: 10px;
+    right: 10px;
+    z-index: 3;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    pointer-events: none;
+    font-family: var(--mono);
+    font-size: 0.7rem;
+  }
+
+  .viz-tag {
+    background: rgba(5, 10, 24, 0.84);
+    border: 1px solid var(--border);
+    padding: 3px 8px;
+    border-radius: 6px;
+    color: #dbeafe;
+  }
+
+  .viz-box canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .eq-pill {
+    position: absolute;
+    bottom: 8px;
+    left: 10px;
+    right: 10px;
+    background: rgba(5, 10, 24, 0.84);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 4px 9px;
+    font-family: var(--mono);
+    font-size: 0.67rem;
+    color: #a5b4fc;
+    pointer-events: none;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  /* Bottom 3-Scope Instrumentation Strip */
+  .scopes-row {
+    height: 146px;
+    flex-shrink: 0;
+    display: grid;
+    grid-template-columns: 1fr 1.35fr 84px;
+    gap: 10px;
+  }
+
+  .rms-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 18px 8px 10px;
+    gap: 6px;
+  }
+
+  .rms-track {
+    width: 24px;
+    flex: 1;
+    background: #0c1428;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .rms-fill {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 0%;
+    background: linear-gradient(to top, #34d399, #fbbf24, #f43f5e);
+    transition: height 0.05s linear;
+  }
+
+  .gate-mark {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: #fff;
+    box-shadow: 0 0 6px #fff;
+    bottom: 10%;
+  }
+
+  @media (max-width: 980px) {
+    html, body { overflow: auto; }
+    .app { height: auto; min-height: 100vh; }
+    .main-grid { grid-template-columns: 1fr; }
+    .viz-top { grid-template-columns: 1fr; min-height: 460px; }
+    .kpi-row { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="brand-badge" aria-hidden="true">🧠</div>
+      <div>
+        <h1>MIMUS-LTC // LIQUID VOCAL &amp; MUSICAL BRAIN</h1>
+        <p>64-Neuron Liquid Time-Constant Reservoir &bull; Online FORCE (RLS) Learning &bull; Whistle, Music &amp; Formant Speech</p>
+      </div>
+    </div>
+
+    <div class="head-tabs" role="tablist" aria-label="Vocal Output Head">
+      <button class="head-tab active" data-head="whistle" id="tabWhistle">🐦 Whistle / Syrinx</button>
+      <button class="head-tab" data-head="music" id="tabMusic">🎹 Music Synth</button>
+      <button class="head-tab" data-head="speech" id="tabSpeech">🗣️ Formant Speech</button>
+    </div>
+
+    <div class="top-status">
+      <span class="stage-pill" id="stagePill">STAGE: SCOUT</span>
+      <button class="btn-top" id="btnMute" title="Mute Audio (M)">SFX: ON</button>
+    </div>
+  </header>
+
+  <div class="main-grid">
+    <!-- Left Controls Sidebar -->
+    <aside>
+      <div class="card">
+        <div class="card-head">
+          <span>Tutor Presets</span>
+          <span id="presetHeadBadge" style="color:var(--cyan);">WHISTLE</span>
+        </div>
+        <div class="preset-list" id="presetList"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span>Train &amp; Perform</span>
+          <span id="activityBadge" style="color:var(--emerald);">READY</span>
+        </div>
+        <div class="action-grid">
+          <button class="btn btn-cyan" id="btnPlayTarget" title="Hear the reference target contour">▶ Play Target</button>
+          <button class="btn btn-amber" id="btnTrain" title="Train 64-neuron LTC readout via online FORCE RLS">⚡ Train LNN</button>
+          <button class="btn btn-emerald" id="btnMimic" title="Run closed-loop autonomous LTC generation">🎵 Mimic (LNN)</button>
+          <button class="btn btn-danger" id="btnStop">■ Stop</button>
+        </div>
+        <div class="action-grid">
+          <button class="btn btn-pink" id="btnRecordMic" title="Record live whistle, hum, or speech from microphone">🎙️ Record Mic</button>
+          <button class="btn" id="btnSaveEngram" title="Save learned LTC weights to Long-Term Songbook">💾 Save Engram</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span>Liquid Dynamics &amp; FORCE</span>
+          <button class="btn" id="btnReseed" style="padding:2px 7px;font-size:0.68rem;">Re-Seed</button>
+        </div>
+        <div class="slider-row" title="Warps the LTC continuous-time integration speed without altering pitch!">
+          <div class="slider-lbl"><span>&tau;-Tempo Warp</span><strong id="valTempo">1.00×</strong></div>
+          <input type="range" id="sldTempo" min="0.50" max="2.00" step="0.05" value="1.00">
+        </div>
+        <div class="slider-row" title="Injects subtle neural exploration noise during autonomous Mimic playback for creative variations">
+          <div class="slider-lbl"><span>Improvisation Drift</span><strong id="valDrift">0%</strong></div>
+          <input type="range" id="sldDrift" min="0" max="100" step="5" value="0">
+        </div>
+        <div class="slider-row">
+          <div class="slider-lbl"><span>FORCE Training Epochs</span><strong id="valEpochs">5</strong></div>
+          <input type="range" id="sldEpochs" min="1" max="10" step="1" value="5">
+        </div>
+        <div class="slider-row">
+          <div class="slider-lbl"><span>Mic Noise Gate</span><strong id="valGate">0.030</strong></div>
+          <input type="range" id="sldGate" min="0.005" max="0.120" step="0.005" value="0.030">
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span>Long-Term Songbook</span>
+          <span id="songbookCount" style="color:var(--amber);">0 saved</span>
+        </div>
+        <div class="songbook-list" id="songbookList"></div>
+      </div>
+
+      <div class="log-box" id="logBox"></div>
+    </aside>
+
+    <!-- Right Visualization Workspace -->
+    <main class="workspace">
+      <div class="kpi-row">
+        <div class="kpi">
+          <div class="kpi-lbl">Mimic Fidelity</div>
+          <div class="kpi-val" id="kpiFidelity" style="color:var(--amber);">0%</div>
+          <div class="kpi-sub" id="kpiRmse">RMSE: —</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-lbl">Live Pitch (f₀)</div>
+          <div class="kpi-val" id="kpiPitch" style="color:var(--cyan);">—</div>
+          <div class="kpi-sub" id="kpiVoicing">Voicing: —</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-lbl">Formants F₁ / F₂ / F₃</div>
+          <div class="kpi-val" id="kpiFormants" style="font-size:0.9rem;color:var(--pink);">—</div>
+          <div class="kpi-sub">Parallel vocal tract</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-lbl">Avg Liquid &tau;<sub>eff</sub></div>
+          <div class="kpi-val" id="kpiTau" style="color:var(--emerald);">0.35s</div>
+          <div class="kpi-sub">64 LTC neurons</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-lbl">FORCE Updates</div>
+          <div class="kpi-val" id="kpiSteps">0</div>
+          <div class="kpi-sub" id="kpiEpochsSub">0 epochs trained</div>
+        </div>
+      </div>
+
+      <div class="viz-top">
+        <div class="viz-box">
+          <div class="viz-header">
+            <span class="viz-tag">64-NEURON LTC LIQUID RESERVOIR</span>
+            <span class="viz-tag" id="brainModeTag" style="color:var(--cyan);">IDLE</span>
+          </div>
+          <canvas id="brainCanvas"></canvas>
+          <div class="eq-pill">
+            <span>dv<sub>i</sub>/dt = -v<sub>i</sub>/&tau; + &Sigma; W<sub>ij</sub>&sigma;(v<sub>j</sub>)(E<sub>ij</sub>-v<sub>i</sub>) + W<sup>in</sup>p(&phi;) + W<sup>fb</sup>z</span>
+            <span style="color:var(--amber);">FORCE RLS</span>
+          </div>
+        </div>
+
+        <div class="viz-box">
+          <div class="viz-header">
+            <span class="viz-tag" style="white-space:nowrap;">TARGET (CYAN) vs. LNN OUTPUT (AMBER)</span>
+            <span class="viz-tag" id="trajMetaTag" style="white-space:nowrap;">75 frames (1.5s)</span>
+          </div>
+          <canvas id="trajCanvas"></canvas>
+          <div class="eq-pill">
+            <span>Top: Pitch f₀ &amp; Envelope &bull; Bottom: Formants F₁ / F₂ / F₃ &amp; Voicing</span>
+            <span id="trajLegendRight" style="color:var(--emerald);">Closed-Loop Rollout</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="scopes-row">
+        <div class="viz-box">
+          <div class="viz-header"><span class="viz-tag">WAVEFORM (TIME DOMAIN)</span></div>
+          <canvas id="waveCanvas"></canvas>
+        </div>
+        <div class="viz-box">
+          <div class="viz-header"><span class="viz-tag">SPECTRUM &amp; FORMANT PEAKS (F₁ / F₂ / F₃)</span></div>
+          <canvas id="specCanvas"></canvas>
+        </div>
+        <div class="viz-box rms-box">
+          <div class="viz-header" style="justify-content:center;"><span class="viz-tag" style="padding:1px 6px;">RMS</span></div>
+          <div class="rms-track">
+            <div class="rms-fill" id="rmsFill"></div>
+            <div class="gate-mark" id="gateMark"></div>
+          </div>
+          <span id="rmsText" style="font-family:var(--mono);font-size:0.64rem;color:var(--muted);">0.00</span>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script type="module">
+import {
+  CONTROL_RATE_HZ,
+  TUTOR_PRESETS,
+  getPresetById,
+  decodeMotorFrame,
+  extractAcousticFrame,
+  MimusLtcBrain,
+  clamp
+} from './mimus-ltc-engine.js';
+
+const SONGBOOK_KEY = 'mimus_ltc_songbook_v1';
+
+// --- DOM Refs ---
+const presetListEl = document.getElementById('presetList');
+const presetHeadBadge = document.getElementById('presetHeadBadge');
+const stagePill = document.getElementById('stagePill');
+const activityBadge = document.getElementById('activityBadge');
+const brainModeTag = document.getElementById('brainModeTag');
+const trajMetaTag = document.getElementById('trajMetaTag');
+const songbookListEl = document.getElementById('songbookList');
+const songbookCountEl = document.getElementById('songbookCount');
+const logBox = document.getElementById('logBox');
+
+const brainCanvas = document.getElementById('brainCanvas');
+const trajCanvas = document.getElementById('trajCanvas');
+const waveCanvas = document.getElementById('waveCanvas');
+const specCanvas = document.getElementById('specCanvas');
+const rmsFill = document.getElementById('rmsFill');
+const gateMark = document.getElementById('gateMark');
+const rmsText = document.getElementById('rmsText');
+
+const brain = new MimusLtcBrain({ numNeurons: 64, seed: 2026 });
+
+const state = {
+  head: 'whistle', // 'whistle' | 'music' | 'speech'
+  activePresetId: 'cat-call',
+  targetName: 'Cat-Call Whistle',
+  targetFrames: [],
+  learnedRollout: [],
+  mode: 'idle', // 'idle' | 'play-target' | 'mimic' | 'recording'
+  playIndex: 0,
+  playTotal: 0,
+  playTimer: null,
+  tempoScale: 1.0,
+  driftNoise: 0,
+  epochs: 5,
+  noiseGate: 0.03,
+  muted: false,
+  currentMotor: decodeMotorFrame(new Float32Array([0.5, 0, 0.4, 0.45, 0.45, 1, 0.35])),
+  songbook: [],
+  micStream: null,
+  micRecFrames: []
+};
+
+// Precomputed 64-neuron spatial layout (concentric cortical rings)
+const neuronPos = Array.from({ length: brain.numNeurons }, (_, i) => {
+  const ring = i < 24 ? 0 : (i < 48 ? 1 : 2);
+  const idxInRing = ring === 0 ? i : (ring === 1 ? i - 24 : i - 48);
+  const countInRing = ring === 0 ? 24 : (ring === 1 ? 24 : 16);
+  const rad = ring === 0 ? 0.82 : (ring === 1 ? 0.56 : 0.30);
+  const ang = (idxInRing / countInRing) * Math.PI * 2 - Math.PI / 2 + ring * 0.22;
+  return { x: Math.cos(ang) * rad, y: Math.sin(ang) * rad };
+});
+
+// --- Web Audio 3-Head Vocal Synthesizer (100% Offline) ---
+class VocalTractAudio {
+  constructor() {
+    this.ctx = null;
+    this.analyser = null;
+    this.compressor = null;
+    this.masterGain = null;
+    this.noiseBuf = null;
+    this.activeVoice = null;
+    this.waveBuf = new Float32Array(1024);
+    this.freqBuf = new Uint8Array(512);
+    this.synthPhase = 0;
+  }
+
+  ensure() {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      return this.ctx;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    try {
+      this.ctx = new AC();
+      this.compressor = this.ctx.createDynamicsCompressor();
+      this.compressor.threshold.value = -14;
+      this.compressor.ratio.value = 6;
+      this.analyser = this.ctx.createAnalyser();
+      this.analyser.fftSize = 1024;
+      this.analyser.smoothingTimeConstant = 0.55;
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = state.muted ? 0 : 0.45;
+
+      this.compressor.connect(this.analyser);
+      this.analyser.connect(this.masterGain);
+      this.masterGain.connect(this.ctx.destination);
+
+      this.waveBuf = new Float32Array(this.analyser.fftSize);
+      this.freqBuf = new Uint8Array(this.analyser.frequencyBinCount);
+
+      const len = this.ctx.sampleRate * 2;
+      this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const ch = this.noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+      return this.ctx;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  setMuted(muted) {
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.45, this.ctx.currentTime, 0.02);
+    }
+  }
+
+  stopVoice() {
+    if (!this.activeVoice) return;
+    try {
+      const v = this.activeVoice;
+      const now = this.ctx?.currentTime || 0;
+      if (v.env) v.env.gain.setTargetAtTime(0, now, 0.02);
+      setTimeout(() => {
+        for (const node of v.stopList) {
+          try { node.stop(); } catch (_) {}
+          try { node.disconnect(); } catch (_) {}
+        }
+      }, 65);
+    } catch (_) {}
+    this.activeVoice = null;
+  }
+
+  startVoice(head) {
+    this.stopVoice();
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, now);
+    env.connect(this.compressor);
+    const stopList = [env];
+
+    if (head === 'whistle') {
+      // 2-operator FM syrinx + subtle breathy bandpass noise
+      const carrier = ctx.createOscillator();
+      const mod = ctx.createOscillator();
+      const modGain = ctx.createGain();
+      carrier.type = 'sine';
+      mod.type = 'sine';
+      mod.connect(modGain);
+      modGain.connect(carrier.frequency);
+      carrier.connect(env);
+
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.noiseBuf;
+      noise.loop = true;
+      const nFilter = ctx.createBiquadFilter();
+      nFilter.type = 'bandpass';
+      nFilter.Q.value = 6;
+      const nGain = ctx.createGain();
+      nGain.gain.value = 0.06;
+      noise.connect(nFilter);
+      nFilter.connect(nGain);
+      nGain.connect(env);
+
+      carrier.start(now); mod.start(now); noise.start(now);
+      stopList.push(carrier, mod, modGain, noise, nFilter, nGain);
+      this.activeVoice = { head, env, carrier, mod, modGain, nFilter, nGain, stopList };
+    } else if (head === 'music') {
+      // Warm detuned dual saw/triangle lead + FM sparkle + dynamic lowpass filter
+      const o1 = ctx.createOscillator();
+      const o2 = ctx.createOscillator();
+      const fm = ctx.createOscillator();
+      const fmGain = ctx.createGain();
+      const lp = ctx.createBiquadFilter();
+      o1.type = 'sawtooth';
+      o2.type = 'triangle';
+      fm.type = 'sine';
+      lp.type = 'lowpass';
+      lp.Q.value = 2.6;
+
+      fm.connect(fmGain);
+      fmGain.connect(o1.frequency);
+      o1.connect(lp);
+      o2.connect(lp);
+      lp.connect(env);
+
+      o1.start(now); o2.start(now); fm.start(now);
+      stopList.push(o1, o2, fm, fmGain, lp);
+      this.activeVoice = { head, env, o1, o2, fm, fmGain, lp, stopList };
+    } else {
+      // Klatt-style 3-Formant Parallel Talking-Bird Vocal Tract!
+      const glottal = ctx.createOscillator();
+      glottal.type = 'sawtooth';
+      const voiceGain = ctx.createGain();
+      voiceGain.gain.value = 0.85;
+
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.noiseBuf;
+      noise.loop = true;
+      const noiseGain = ctx.createGain();
+      noiseGain.gain.value = 0.15;
+
+      const sourceMix = ctx.createGain();
+      glottal.connect(voiceGain);
+      voiceGain.connect(sourceMix);
+      noise.connect(noiseGain);
+      noiseGain.connect(sourceMix);
+
+      // 3 Parallel Formant Resonators (F1, F2, F3)
+      const makeFormant = (freq, Q, gainVal) => {
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = freq;
+        bp.Q.value = Q;
+        const g = ctx.createGain();
+        g.gain.value = gainVal;
+        sourceMix.connect(bp);
+        bp.connect(g);
+        g.connect(env);
+        stopList.push(bp, g);
+        return bp;
+      };
+      const f1 = makeFormant(500, 5.5, 1.35);
+      const f2 = makeFormant(1500, 7.0, 1.05);
+      const f3 = makeFormant(2600, 8.5, 0.55);
+
+      glottal.start(now); noise.start(now);
+      stopList.push(glottal, voiceGain, noise, noiseGain, sourceMix);
+      this.activeVoice = { head, env, glottal, voiceGain, noiseGain, f1, f2, f3, stopList };
+    }
+  }
+
+  updateVoice(motor) {
+    if (!this.activeVoice || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const v = this.activeVoice;
+    const tc = 0.018;
+    const safePitch = clamp(motor.pitchHz, 75, 2800);
+
+    if (v.head === 'whistle') {
+      v.carrier.frequency.setTargetAtTime(safePitch, now, tc);
+      v.mod.frequency.setTargetAtTime(safePitch * 2.0, now, tc);
+      v.modGain.gain.setTargetAtTime(motor.timbre * safePitch * 0.12, now, tc);
+      v.nFilter.frequency.setTargetAtTime(safePitch, now, tc);
+      v.nGain.gain.setTargetAtTime(0.03 + (1 - motor.voicing) * 0.22, now, tc);
+      v.env.gain.setTargetAtTime(motor.amp * 0.42, now, tc);
+    } else if (v.head === 'music') {
+      v.o1.frequency.setTargetAtTime(safePitch, now, tc);
+      v.o2.frequency.setTargetAtTime(safePitch * 1.005, now, tc);
+      v.fm.frequency.setTargetAtTime(safePitch * 2.0, now, tc);
+      v.fmGain.gain.setTargetAtTime(motor.timbre * 140, now, tc);
+      v.lp.frequency.setTargetAtTime(380 + motor.timbre * 3400, now, tc);
+      v.env.gain.setTargetAtTime(motor.amp * 0.34, now, tc);
+    } else {
+      v.glottal.frequency.setTargetAtTime(clamp(safePitch, 85, 650), now, tc);
+      v.voiceGain.gain.setTargetAtTime(motor.voicing * 0.92, now, tc);
+      v.noiseGain.gain.setTargetAtTime((1 - motor.voicing) * 0.85 + 0.05, now, tc);
+      v.f1.frequency.setTargetAtTime(clamp(motor.f1Hz, 220, 1000), now, tc);
+      v.f2.frequency.setTargetAtTime(clamp(motor.f2Hz, 650, 2650), now, tc);
+      v.f3.frequency.setTargetAtTime(clamp(motor.f3Hz, 1700, 3600), now, tc);
+      v.env.gain.setTargetAtTime(motor.amp * 0.72, now, tc);
+    }
+  }
+
+  sampleScopes(motor, isActive) {
+    if (this.analyser && this.ctx && this.ctx.state === 'running' && isActive) {
+      this.analyser.getFloatTimeDomainData(this.waveBuf);
+      this.analyser.getByteFrequencyData(this.freqBuf);
+      // Fallback visual pulse if headless audio context outputs flat zeros
+      let energy = 0;
+      for (let i = 0; i < this.waveBuf.length; i += 8) energy += Math.abs(this.waveBuf[i]);
+      if (energy > 0.02) return { wave: this.waveBuf, freq: this.freqBuf };
+    }
+    // Synthetic visual oscilloscope fallback when muted or headless
+    this.synthPhase += 0.25;
+    const amp = isActive ? motor.amp * 0.75 : 0.02;
+    const freqNorm = clamp(motor.pitchHz / 1600, 0.05, 1);
+    for (let i = 0; i < this.waveBuf.length; i++) {
+      const t = i / this.waveBuf.length;
+      const tone = Math.sin((t * 14 * freqNorm * Math.PI * 2) + this.synthPhase) * motor.voicing;
+      const hiss = (Math.sin(i * 19.7 + this.synthPhase * 3) * 0.5) * (1 - motor.voicing);
+      this.waveBuf[i] = (tone + hiss) * amp;
+    }
+    this.freqBuf.fill(0);
+    if (isActive && amp > 0.03) {
+      const binHz = 44100 / (this.freqBuf.length * 2);
+      const paintPeak = (hz, height, width) => {
+        const c = Math.round(hz / binHz);
+        for (let b = Math.max(1, c - width); b < Math.min(this.freqBuf.length, c + width); b++) {
+          const d = (b - c) / Math.max(1, width);
+          this.freqBuf[b] = Math.max(this.freqBuf[b], Math.round(height * Math.exp(-d * d * 2.5)));
+        }
+      };
+      paintPeak(motor.pitchHz, 225 * amp, 4);
+      if (state.head === 'speech') {
+        paintPeak(motor.f1Hz, 210 * amp, 7);
+        paintPeak(motor.f2Hz, 180 * amp, 9);
+        paintPeak(motor.f3Hz, 130 * amp, 11);
+      } else {
+        paintPeak(motor.pitchHz * 2, 135 * amp * motor.timbre, 5);
+        paintPeak(motor.pitchHz * 3, 85 * amp * motor.timbre, 6);
+      }
+    }
+    return { wave: this.waveBuf, freq: this.freqBuf };
+  }
+}
+
+const audio = new VocalTractAudio();
+
+function log(msg) {
+  const ts = new Date().toLocaleTimeString([], { hour12: false, minute: '2-digit', second: '2-digit' });
+  const line = document.createElement('div');
+  line.textContent = `[${ts}] ${msg}`;
+  logBox.appendChild(line);
+  while (logBox.children.length > 30) logBox.removeChild(logBox.firstChild);
+  logBox.scrollTop = logBox.scrollHeight;
+}
+
+// --- Songbook Persistence ---
+function loadSongbook() {
+  try {
+    const raw = localStorage.getItem(SONGBOOK_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) state.songbook = parsed;
+    }
+  } catch (_) {}
+  renderSongbook();
+}
+
+function saveSongbook() {
+  try { localStorage.setItem(SONGBOOK_KEY, JSON.stringify(state.songbook)); } catch (_) {}
+  renderSongbook();
+}
+
+function renderSongbook() {
+  songbookCountEl.textContent = `${state.songbook.length} saved`;
+  songbookListEl.innerHTML = '';
+  if (state.songbook.length === 0) {
+    songbookListEl.innerHTML = `<div style="font-size:0.71rem;color:var(--muted);text-align:center;padding:8px;border:1px dashed var(--border);border-radius:7px;">Train an LNN pattern &amp; click <strong>Save Engram</strong> to crystallize it here.</div>`;
+    return;
+  }
+  for (const item of state.songbook) {
+    const row = document.createElement('div');
+    row.className = 'engram-item';
+    row.innerHTML = `
+      <div class="engram-main" title="Click to load &amp; mimic this crystallized engram">
+        <div class="engram-name">${item.name}</div>
+        <div class="engram-meta">${item.head.toUpperCase()} &bull; ${item.fidelity}% fidelity &bull; ${item.stage}</div>
+      </div>
+      <button class="engram-del" title="Remove engram" aria-label="Delete engram">&times;</button>
+    `;
+    row.querySelector('.engram-main').addEventListener('click', () => {
+      stopAll();
+      setHead(item.head, false);
+      brain.loadEngram(item);
+      state.targetName = item.name;
+      if (Array.isArray(item.targetPreview) && item.targetPreview.length > 0) {
+        state.targetFrames = item.targetPreview.map(arr => new Float32Array(arr));
+      }
+      state.learnedRollout = brain.generateAutonomous(item.durationSteps || state.targetFrames.length || 75, {
+        tempoScale: state.tempoScale,
+        driftNoise: state.driftNoise
+      });
+      log(`Loaded Elder engram "${item.name}" (${item.fidelity}% fidelity).`);
+      updateKpis();
+      startMimicPlayback();
+    });
+    row.querySelector('.engram-del').addEventListener('click', () => {
+      state.songbook = state.songbook.filter(e => e.id !== item.id);
+      saveSongbook();
+    });
+    songbookListEl.appendChild(row);
+  }
+}
+
+// --- Preset & Head Switching ---
+function renderPresets() {
+  presetHeadBadge.textContent = state.head.toUpperCase();
+  presetListEl.innerHTML = '';
+  const list = TUTOR_PRESETS.filter(p => p.head === state.head);
+  for (const p of list) {
+    const btn = document.createElement('button');
+    btn.className = `preset-btn${state.activePresetId === p.id ? ' active' : ''}`;
+    btn.dataset.preset = p.id;
+    btn.innerHTML = `<span class="pname">${p.name}</span><span class="pdesc">${p.desc}</span>`;
+    btn.addEventListener('click', () => selectPreset(p.id));
+    presetListEl.appendChild(btn);
+  }
+}
+
+function selectPreset(id) {
+  stopAll();
+  const preset = getPresetById(id);
+  state.activePresetId = preset.id;
+  state.head = preset.head;
+  state.targetName = preset.name;
+  state.targetFrames = preset.buildFrames();
+  state.learnedRollout = [];
+  brain.resetReadout();
+  brain.resetState();
+  syncHeadTabs();
+  renderPresets();
+  updateKpis();
+  log(`Selected tutor: "${preset.name}" (${state.targetFrames.length} frames, ${preset.durationSec}s).`);
+}
+
+function syncHeadTabs() {
+  document.querySelectorAll('.head-tab').forEach(b => b.classList.toggle('active', b.dataset.head === state.head));
+}
+
+function setHead(headId, pickFirstPreset = true) {
+  stopAll();
+  state.head = headId;
+  syncHeadTabs();
+  if (pickFirstPreset) {
+    const first = TUTOR_PRESETS.find(p => p.head === headId);
+    if (first) {
+      selectPreset(first.id);
+      return;
+    }
+  }
+  renderPresets();
+}
+
+// --- Core Actions: Play Target, Train LNN (FORCE), Closed-Loop Mimic, Live Mic ---
+function stopAll() {
+  clearInterval(state.playTimer);
+  state.playTimer = null;
+  audio.stopVoice();
+  if (state.micStream) {
+    try { state.micStream.getTracks().forEach(t => t.stop()); } catch (_) {}
+    state.micStream = null;
+  }
+  state.mode = 'idle';
+  state.playIndex = 0;
+  document.getElementById('btnRecordMic').textContent = '🎙️ Record Mic';
+  updateKpis();
+}
+
+function startTargetPlayback() {
+  stopAll();
+  if (!state.targetFrames.length) return;
+  state.mode = 'play-target';
+  state.playIndex = 0;
+  state.playTotal = state.targetFrames.length;
+  audio.startVoice(state.head);
+  log(`Playing tutor target "${state.targetName}"...`);
+
+  const intervalMs = Math.round(1000 / CONTROL_RATE_HZ);
+  state.playTimer = setInterval(() => {
+    if (state.mode !== 'play-target') return;
+    const vec = state.targetFrames[state.playIndex];
+    if (!vec) { stopAll(); return; }
+    state.currentMotor = decodeMotorFrame(vec);
+    audio.updateVoice(state.currentMotor);
+    // Passively stimulate LTC brain so user watches liquid ripples react!
+    const phase = state.playIndex / Math.max(1, state.playTotal - 1);
+    brain.step(phase, vec, { tempoScale: 1.0, driftNoise: 0 });
+    state.playIndex++;
+    if (state.playIndex >= state.playTotal) {
+      stopAll();
+    }
+  }, intervalMs);
+  updateKpis();
+}
+
+function trainLnnNow() {
+  stopAll();
+  if (!state.targetFrames.length) return;
+  const t0 = performance.now();
+  const res = brain.trainSequence(state.targetFrames, {
+    epochs: state.epochs,
+    resetBeforeTrain: true
+  });
+  const dtMs = Math.round(performance.now() - t0);
+  state.learnedRollout = res.rollout;
+  log(`FORCE trained ${state.epochs} epochs in ${dtMs}ms -> Fidelity ${res.fidelity}% (RMSE ${res.rmse.toFixed(4)}, Stage: ${res.stage}).`);
+  updateKpis();
+  return res;
+}
+
+function startMimicPlayback() {
+  stopAll();
+  if (brain.trainedEpochs === 0 && state.learnedRollout.length === 0) {
+    trainLnnNow();
+  }
+  const baseSteps = state.targetFrames.length || 75;
+  const scaledSteps = Math.max(12, Math.round(baseSteps / clamp(state.tempoScale, 0.4, 2.2)));
+  brain.resetState();
+  state.mode = 'mimic';
+  state.playIndex = 0;
+  state.playTotal = scaledSteps;
+  state.learnedRollout = [];
+  audio.startVoice(state.head);
+  log(`Closed-loop LTC Mimic (${state.tempoScale.toFixed(2)}× tempo, ${Math.round(state.driftNoise * 100)}% drift)...`);
+
+  const intervalMs = Math.round(1000 / CONTROL_RATE_HZ);
+  state.playTimer = setInterval(() => {
+    if (state.mode !== 'mimic') return;
+    const phase = state.playIndex / Math.max(1, state.playTotal - 1);
+    const outVec = brain.step(phase, null, {
+      tempoScale: state.tempoScale,
+      driftNoise: state.driftNoise
+    });
+    state.learnedRollout.push(outVec);
+    state.currentMotor = decodeMotorFrame(outVec);
+    audio.updateVoice(state.currentMotor);
+    state.playIndex++;
+    if (state.playIndex >= state.playTotal) {
+      stopAll();
+      log('Closed-loop LTC performance complete.');
+    }
+  }, intervalMs);
+  updateKpis();
+}
+
+async function toggleMicRecord() {
+  if (state.mode === 'recording') {
+    const captured = state.micRecFrames.slice();
+    stopAll();
+    if (captured.length >= 12) {
+      state.targetName = `Mic Recording (${(captured.length / CONTROL_RATE_HZ).toFixed(1)}s)`;
+      state.activePresetId = null;
+      state.targetFrames = captured;
+      state.learnedRollout = [];
+      renderPresets();
+      log(`Captured ${captured.length} acoustic frames from microphone! Training LNN...`);
+      trainLnnNow();
+    } else {
+      log('Recording too short — hold for at least 0.5s.');
+    }
+    return;
+  }
+
+  stopAll();
+  if (!navigator.mediaDevices?.getUserMedia) {
+    log('Microphone API unavailable in this browser context. Use built-in Tutor Presets!');
+    return;
+  }
+  try {
+    const ctx = audio.ensure();
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const src = ctx.createMediaStreamSource(stream);
+    const micAnalyser = ctx.createAnalyser();
+    micAnalyser.fftSize = 1024;
+    src.connect(micAnalyser);
+
+    state.micStream = stream;
+    state.micRecFrames = [];
+    state.mode = 'recording';
+    document.getElementById('btnRecordMic').textContent = '⏹ Stop & Train';
+    log('Recording from live microphone... whistle, hum, or speak a short word!');
+
+    const td = new Float32Array(micAnalyser.fftSize);
+    const fd = new Uint8Array(micAnalyser.frequencyBinCount);
+    state.playTimer = setInterval(() => {
+      if (state.mode !== 'recording') return;
+      micAnalyser.getFloatTimeDomainData(td);
+      micAnalyser.getByteFrequencyData(fd);
+      const feat = extractAcousticFrame(td, fd, ctx.sampleRate, state.noiseGate);
+      state.micRecFrames.push(feat.vector);
+      state.currentMotor = decodeMotorFrame(feat.vector);
+      if (state.micRecFrames.length >= CONTROL_RATE_HZ * 3.5) {
+        toggleMicRecord(); // auto-stop at 3.5s
+      }
+    }, Math.round(1000 / CONTROL_RATE_HZ));
+    updateKpis();
+  } catch (err) {
+    log(`Mic unavailable (${err.message}). Built-in Tutor Presets remain ready!`);
+  }
+}
+
+// --- HUD & Render Loop ---
+function updateKpis() {
+  stagePill.textContent = `STAGE: ${brain.stage}`;
+  stagePill.className = `stage-pill stage-${brain.stage}`;
+  activityBadge.textContent = state.mode === 'idle' ? 'READY' : state.mode.toUpperCase();
+  brainModeTag.textContent = state.mode === 'mimic' ? 'AUTONOMOUS CLOSED-LOOP'
+    : state.mode === 'play-target' ? 'PASSIVE LISTENING'
+    : state.mode === 'recording' ? 'LIVE MIC CAPTURE'
+    : `SEED #${brain.seed}`;
+
+  const dur = (state.targetFrames.length / CONTROL_RATE_HZ).toFixed(2);
+  trajMetaTag.textContent = `${state.targetName} (${state.targetFrames.length} frames • ${dur}s)`;
+
+  document.getElementById('kpiFidelity').textContent = `${brain.fidelity}%`;
+  document.getElementById('kpiRmse').textContent = brain.trainedEpochs > 0 ? `RMSE: ${brain.lastRmse.toFixed(4)}` : 'Untrained (Scout)';
+  document.getElementById('kpiTau').textContent = `${brain.getAverageTauEff().toFixed(2)}s`;
+  document.getElementById('kpiSteps').textContent = brain.trainedSteps.toLocaleString();
+  document.getElementById('kpiEpochsSub').textContent = `${brain.trainedEpochs} epoch${brain.trainedEpochs === 1 ? '' : 's'} trained`;
+}
+
+function resizeCanvas(c) {
+  const r = c.getBoundingClientRect();
+  if (r.width < 8 || r.height < 8) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.round(r.width * dpr);
+  const h = Math.round(r.height * dpr);
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+}
+
+function drawBrainCanvas() {
+  resizeCanvas(brainCanvas);
+  const ctx = brainCanvas.getContext('2d');
+  const w = brainCanvas.width, h = brainCanvas.height;
+  if (w < 10 || h < 10) return;
+  ctx.clearRect(0, 0, w, h);
+
+  const cx = w * 0.5, cy = h * 0.52;
+  const R = Math.min(w, h) * 0.40;
+
+  // Maturation halo ring (Scout = Cyan, Learning = Blue, Elder = Gold)
+  const haloCol = brain.stage === 'ELDER' ? 'rgba(251, 191, 36, 0.25)'
+    : brain.stage === 'LEARNING' ? 'rgba(59, 130, 246, 0.25)'
+    : 'rgba(34, 211, 238, 0.16)';
+  ctx.strokeStyle = haloCol;
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(cx, cy, R * 0.92, 0, Math.PI * 2); ctx.stroke();
+
+  // Draw active sparse LTC synapses (excitatory cyan vs inhibitory pink)
+  for (let k = 0; k < brain.synapses.length; k += 2) {
+    const syn = brain.synapses[k];
+    const act = Math.abs(brain.r[syn.from]);
+    if (act < 0.08) continue;
+    const pA = neuronPos[syn.from], pB = neuronPos[syn.to];
+    ctx.strokeStyle = syn.e > 0
+      ? `rgba(34, 211, 238, ${Math.min(0.45, act * 0.42)})`
+      : `rgba(244, 114, 182, ${Math.min(0.42, act * 0.38)})`;
+    ctx.lineWidth = 0.7 + act * 1.4;
+    ctx.beginPath();
+    ctx.moveTo(cx + pA.x * R, cy + pA.y * R);
+    ctx.lineTo(cx + pB.x * R, cy + pB.y * R);
+    ctx.stroke();
+  }
+
+  // Draw 64 LTC Neurons (ring thickness encodes dynamic tau_eff!)
+  for (let i = 0; i < brain.numNeurons; i++) {
+    const p = neuronPos[i];
+    const x = cx + p.x * R, y = cy + p.y * R;
+    const pot = brain.r[i]; // [-1..1]
+    const tauNorm = clamp(brain.tauEff[i] / brain.tauBase, 0.15, 1);
+    const rad = 3.2 + Math.abs(pot) * 4.4;
+
+    ctx.fillStyle = pot >= 0
+      ? `rgba(56, 189, 248, ${0.35 + pot * 0.65})`
+      : `rgba(244, 114, 182, ${0.35 + (-pot) * 0.65})`;
+    ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
+
+    // Dynamic liquid time-constant ring
+    ctx.strokeStyle = brain.stage === 'ELDER' ? 'rgba(251, 191, 36, 0.65)' : 'rgba(148, 163, 184, 0.38)';
+    ctx.lineWidth = 0.8 + (1 - tauNorm) * 2.2;
+    ctx.beginPath(); ctx.arc(x, y, rad + 2.5, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  // Center affective fidelity dial
+  ctx.fillStyle = 'rgba(5, 10, 24, 0.85)';
+  ctx.beginPath(); ctx.arc(cx, cy, R * 0.21, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = brain.stage === 'ELDER' ? '#fbbf24' : '#22d3ee';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, R * 0.21, -Math.PI / 2, -Math.PI / 2 + (brain.fidelity / 100) * Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = '#fff';
+  ctx.font = `bold ${Math.max(11, Math.round(R * 0.12))}px ${getComputedStyle(document.body).fontFamily}`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(`${brain.fidelity}%`, cx, cy - 3);
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = `${Math.max(8, Math.round(R * 0.065))}px monospace`;
+  ctx.fillText(brain.stage, cx, cy + R * 0.10);
+}
+
+function drawTrajCanvas() {
+  resizeCanvas(trajCanvas);
+  const ctx = trajCanvas.getContext('2d');
+  const w = trajCanvas.width, h = trajCanvas.height;
+  if (w < 10 || h < 10) return;
+  ctx.clearRect(0, 0, w, h);
+
+  const padL = 18, padR = 14, padT = 36, padB = 34;
+  const plotW = w - padL - padR;
+  const plotH = h - padT - padB;
+  const midY = padT + plotH * 0.52;
+
+  // Grid & divider
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(padL, midY); ctx.lineTo(w - padR, midY);
+  ctx.stroke();
+
+  const drawCurve = (frames, chIdx, yTop, yBot, color, dashed = false, lineWidth = 2) => {
+    if (!frames || frames.length < 2) return;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineWidth;
+    if (dashed) ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    for (let i = 0; i < frames.length; i++) {
+      const x = padL + (i / (frames.length - 1)) * plotW;
+      const val = clamp(frames[i][chIdx] ?? 0, 0, 1);
+      const y = yBot - val * (yBot - yTop);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  // Top lane: Pitch f0 + Amplitude envelope
+  const topA = padT + 6, topB = midY - 8;
+  drawCurve(state.targetFrames, 1, topA, topB, 'rgba(56, 189, 248, 0.25)', false, 1.4);
+  drawCurve(state.targetFrames, 0, topA, topB, '#22d3ee', true, 2.2);
+  if (state.learnedRollout.length > 1) {
+    drawCurve(state.learnedRollout, 1, topA, topB, 'rgba(251, 191, 36, 0.28)', false, 1.4);
+    drawCurve(state.learnedRollout, 0, topA, topB, '#fbbf24', false, 2.6);
+  }
+
+  // Bottom lane: Formants F1, F2, F3 + Voicing
+  const botA = midY + 10, botB = padT + plotH;
+  drawCurve(state.targetFrames, 2, botA, botB, 'rgba(244, 114, 182, 0.55)', true, 1.5);
+  drawCurve(state.targetFrames, 3, botA, botB, 'rgba(168, 85, 247, 0.55)', true, 1.5);
+  drawCurve(state.targetFrames, 4, botA, botB, 'rgba(52, 211, 153, 0.55)', true, 1.5);
+  if (state.learnedRollout.length > 1) {
+    drawCurve(state.learnedRollout, 2, botA, botB, '#f472b6', false, 2.0);
+    drawCurve(state.learnedRollout, 3, botA, botB, '#c084fc', false, 2.0);
+    drawCurve(state.learnedRollout, 4, botA, botB, '#34d399', false, 2.0);
+  }
+
+  // Live playhead cursor
+  if ((state.mode === 'play-target' || state.mode === 'mimic') && state.playTotal > 1) {
+    const px = padL + (state.playIndex / (state.playTotal - 1)) * plotW;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(px, padT); ctx.lineTo(px, padT + plotH); ctx.stroke();
+  }
+}
+
+function drawScopes(motor, isActive) {
+  const { wave, freq } = audio.sampleScopes(motor, isActive);
+
+  // Waveform
+  resizeCanvas(waveCanvas);
+  const wCtx = waveCanvas.getContext('2d');
+  wCtx.clearRect(0, 0, waveCanvas.width, waveCanvas.height);
+  wCtx.strokeStyle = '#34d399';
+  wCtx.lineWidth = 2;
+  wCtx.beginPath();
+  let sumSq = 0;
+  for (let i = 0; i < wave.length; i++) {
+    sumSq += wave[i] * wave[i];
+    const x = (i / (wave.length - 1)) * waveCanvas.width;
+    const y = waveCanvas.height * 0.5 - wave[i] * (waveCanvas.height * 0.40);
+    if (i === 0) wCtx.moveTo(x, y); else wCtx.lineTo(x, y);
+  }
+  wCtx.stroke();
+
+  // Spectrum + F1/F2/F3 markers
+  resizeCanvas(specCanvas);
+  const sCtx = specCanvas.getContext('2d');
+  const sw = specCanvas.width, sh = specCanvas.height;
+  sCtx.clearRect(0, 0, sw, sh);
+  const shownBins = Math.min(180, freq.length);
+  const barW = sw / shownBins;
+  for (let b = 0; b < shownBins; b++) {
+    const v = freq[b] / 255;
+    const bh = v * (sh - 26);
+    const hue = 190 + (b / shownBins) * 120;
+    sCtx.fillStyle = `hsl(${hue}, 88%, 58%)`;
+    sCtx.fillRect(b * barW, sh - bh, Math.max(1, barW - 1), bh);
+  }
+  if (state.head === 'speech') {
+    const maxHz = (shownBins / freq.length) * 22050;
+    const drawMarker = (hz, lbl, col) => {
+      const mx = clamp((hz / maxHz) * sw, 8, sw - 16);
+      sCtx.strokeStyle = col;
+      sCtx.lineWidth = 1.5;
+      sCtx.beginPath(); sCtx.moveTo(mx, 24); sCtx.lineTo(mx, sh); sCtx.stroke();
+      sCtx.fillStyle = col;
+      sCtx.font = 'bold 10px monospace';
+      sCtx.fillText(lbl, mx + 3, 36);
+    };
+    drawMarker(motor.f1Hz, 'F1', '#f472b6');
+    drawMarker(motor.f2Hz, 'F2', '#c084fc');
+    drawMarker(motor.f3Hz, 'F3', '#34d399');
+  }
+
+  // RMS & live numeric HUD
+  const rms = Math.sqrt(sumSq / Math.max(1, wave.length));
+  rmsFill.style.height = `${Math.min(100, Math.round(rms * 240))}%`;
+  gateMark.style.bottom = `${Math.min(95, Math.round(state.noiseGate * 500))}%`;
+  rmsText.textContent = rms.toFixed(2);
+
+  document.getElementById('kpiPitch').textContent = isActive && motor.amp > 0.04 ? `${Math.round(motor.pitchHz)} Hz` : '—';
+  document.getElementById('kpiVoicing').textContent = isActive ? `Voicing: ${Math.round(motor.voicing * 100)}%` : 'Standby';
+  document.getElementById('kpiFormants').textContent = `${Math.round(motor.f1Hz)} / ${Math.round(motor.f2Hz)} / ${Math.round(motor.f3Hz)}`;
+  document.getElementById('kpiTau').textContent = `${brain.getAverageTauEff().toFixed(2)}s`;
+}
+
+function renderLoop() {
+  const isActive = state.mode !== 'idle';
+  if (!isActive) {
+    // Gentle resting breath in the liquid reservoir
+    brain.step((performance.now() * 0.00018) % 1, null, { tempoScale: 0.35, driftNoise: 0 });
+  }
+  drawBrainCanvas();
+  drawTrajCanvas();
+  drawScopes(state.currentMotor, isActive);
+  requestAnimationFrame(renderLoop);
+}
+
+// --- Wiring ---
+document.querySelectorAll('.head-tab').forEach(btn => {
+  btn.addEventListener('click', () => setHead(btn.dataset.head, true));
+});
+document.getElementById('btnPlayTarget').addEventListener('click', startTargetPlayback);
+document.getElementById('btnTrain').addEventListener('click', trainLnnNow);
+document.getElementById('btnMimic').addEventListener('click', startMimicPlayback);
+document.getElementById('btnStop').addEventListener('click', stopAll);
+document.getElementById('btnRecordMic').addEventListener('click', toggleMicRecord);
+document.getElementById('btnSaveEngram').addEventListener('click', () => {
+  if (brain.trainedEpochs === 0) trainLnnNow();
+  const engram = brain.exportEngram({
+    name: state.targetName,
+    head: state.head,
+    durationSteps: state.targetFrames.length,
+    targetFrames: state.targetFrames
+  });
+  state.songbook.unshift(engram);
+  if (state.songbook.length > 20) state.songbook.length = 20;
+  saveSongbook();
+  log(`Crystallized "${engram.name}" (${engram.fidelity}%) into Long-Term Songbook.`);
+});
+document.getElementById('btnReseed').addEventListener('click', () => {
+  stopAll();
+  brain.reseed(Math.floor(Date.now() % 100000));
+  state.learnedRollout = [];
+  log(`Re-seeded 64-neuron LTC reservoir (Seed #${brain.seed}).`);
+  updateKpis();
+});
+document.getElementById('btnMute').addEventListener('click', (e) => {
+  state.muted = !state.muted;
+  audio.setMuted(state.muted);
+  e.currentTarget.textContent = state.muted ? 'SFX: OFF' : 'SFX: ON';
+  e.currentTarget.classList.toggle('muted', state.muted);
+});
+
+document.getElementById('sldTempo').addEventListener('input', (e) => {
+  state.tempoScale = Number(e.target.value);
+  document.getElementById('valTempo').textContent = `${state.tempoScale.toFixed(2)}×`;
+});
+document.getElementById('sldDrift').addEventListener('input', (e) => {
+  state.driftNoise = Number(e.target.value) / 100;
+  document.getElementById('valDrift').textContent = `${e.target.value}%`;
+});
+document.getElementById('sldEpochs').addEventListener('input', (e) => {
+  state.epochs = Number(e.target.value);
+  document.getElementById('valEpochs').textContent = String(state.epochs);
+});
+document.getElementById('sldGate').addEventListener('input', (e) => {
+  state.noiseGate = Number(e.target.value);
+  document.getElementById('valGate').textContent = state.noiseGate.toFixed(3);
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'm' || e.key === 'M') document.getElementById('btnMute').click();
+  if (e.key === 'Escape') stopAll();
+});
+
+window.__mimusLtcApp = {
+  brain,
+  state,
+  setHead,
+  selectPreset,
+  trainLnnNow,
+  startTargetPlayback,
+  startMimicPlayback,
+  stopAll
+};
+
+loadSongbook();
+selectPreset('cat-call');
+renderLoop();
+</script>
+</body>
+</html>
