@@ -242,4 +242,34 @@ describe('Anneal Engine — Solvers Convergence & Behavior', () => {
         assert.ok(isValidTour(ga.bestTour, 13), 'GA bestTour should include appended city');
         assert.ok(isValidTour(twoOpt.bestTour, 13), '2-Opt bestTour should include appended city');
     });
+
+    it('GeneticAlgorithmSolver terminates cleanly via Stagnation Patience (early stopping) and resets on city edit', () => {
+        const rng = createSeededRng(909);
+        const cities = generateCities(12, 'circle', 600, 450, rng);
+        const ga = new GeneticAlgorithmSolver(cities, {
+            populationSize: 40,
+            mutationRate: 0.25,
+            elitismCount: 2,
+            stagnationLimit: 25,
+            minImprovement: 0.05,
+            rng
+        });
+
+        ga.step(600);
+        assert.equal(ga.finished, true, 'GA must stop once stagnationLimit consecutive generations show no >= minImprovement gain');
+        assert.equal(ga.converged, true);
+        assert.equal(ga.stopReason, 'stagnation');
+        assert.equal(ga.stagnantGenerations, 25);
+
+        const stoppedGen = ga.generation;
+        ga.step(50);
+        assert.equal(ga.generation, stoppedGen, 'Finished GA must not evolve further until reset or city edit');
+
+        // Appending a city wakes the GA back up cleanly
+        cities.push({ id: 12, x: 300, y: 225 });
+        ga.updateCities(cities);
+        assert.equal(ga.finished, false);
+        assert.equal(ga.stagnantGenerations, 0);
+        assert.equal(ga.stopReason, null);
+    });
 });

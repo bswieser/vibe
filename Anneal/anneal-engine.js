@@ -621,6 +621,9 @@ export class GeneticAlgorithmSolver {
         this.elitismCount = Math.max(0, Math.min(this.populationSize, options.elitismCount ?? 2));
         this.tournamentSize = Math.max(2, Math.min(this.populationSize, options.tournamentSize ?? 4));
         this.memeticPolish = options.memeticPolish ?? false;
+        this.stagnationLimit = Math.max(0, Math.floor(options.stagnationLimit ?? 120));
+        this.minImprovement = Math.max(0, Number(options.minImprovement ?? 0.05));
+        this.maxGenerations = Math.max(0, Math.floor(options.maxGenerations ?? 3000));
         this.operators = {
             swap: options.operators?.swap ?? true,
             reverse: options.operators?.reverse ?? true,
@@ -635,6 +638,10 @@ export class GeneticAlgorithmSolver {
     reset(initialTour = null) {
         const n = this.cities.length;
         this.generation = 0;
+        this.stagnantGenerations = 0;
+        this.converged = n < 3;
+        this.finished = this.converged;
+        this.stopReason = this.converged ? 'trivial' : null;
         this.population = [];
         for (let i = 0; i < this.populationSize; i++) {
             const tour = (i === 0 && initialTour && isValidTour(initialTour, n))
@@ -647,6 +654,7 @@ export class GeneticAlgorithmSolver {
         }
         this._sortAndSyncStats();
         this.initialDistance = this.bestDistance;
+        this.lastSignificantBest = this.bestDistance;
         this.history = [{
             gen: 0,
             iter: 0,
@@ -675,6 +683,11 @@ export class GeneticAlgorithmSolver {
             this.population[i].distance = calculateTotalDistance(this.cities, this.population[i].tour);
         }
         this._sortAndSyncStats();
+        this.lastSignificantBest = this.bestDistance;
+        this.stagnantGenerations = 0;
+        this.converged = this.cities.length < 3;
+        this.finished = this.converged;
+        this.stopReason = this.converged ? 'trivial' : null;
     }
 
     updateCities(newCities) {
@@ -709,14 +722,17 @@ export class GeneticAlgorithmSolver {
     }
 
     /**
-     * Evolves the population by `count` generations.
+     * Evolves the population by `count` generations, stopping early once
+     * `stagnantGenerations >= stagnationLimit` (no improvement >= `minImprovement`)
+     * or `generation >= maxGenerations`.
      * @param {number} [count=1]
      */
     step(count = 1) {
-        if (this.cities.length < 3) return;
+        if (this.cities.length < 3 || this.finished) return;
         const elites = Math.max(0, Math.min(this.populationSize, this.elitismCount));
 
         for (let g = 0; g < count; g++) {
+            if (this.finished) break;
             const nextPop = [];
 
             // 1. Elitism: carry forward top elites verbatim
@@ -756,6 +772,23 @@ export class GeneticAlgorithmSolver {
             this.population = nextPop;
             this.generation++;
             this._sortAndSyncStats();
+
+            // Early stopping / stagnation patience check
+            if (this.bestDistance <= this.lastSignificantBest - this.minImprovement) {
+                this.lastSignificantBest = this.bestDistance;
+                this.stagnantGenerations = 0;
+            } else {
+                this.stagnantGenerations++;
+            }
+
+            if (this.stagnationLimit > 0 && this.stagnantGenerations >= this.stagnationLimit) {
+                this.converged = true;
+                this.finished = true;
+                this.stopReason = 'stagnation';
+            } else if (this.maxGenerations > 0 && this.generation >= this.maxGenerations) {
+                this.finished = true;
+                this.stopReason = 'max-generations';
+            }
 
             this.history.push({
                 gen: this.generation,

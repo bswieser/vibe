@@ -794,6 +794,13 @@
           </div>
           <input type="range" id="mutationRateSlider" min="0.02" max="0.80" step="0.01" value="0.25">
         </div>
+        <div class="control-row" title="Early stopping: halt GA after this many consecutive generations with < 0.05 px best-tour improvement">
+          <div class="control-label">
+            <span>Stagnation Patience</span>
+            <span class="control-val" id="stagnationLimitVal">120 gens</span>
+          </div>
+          <input type="range" id="stagnationLimitSlider" min="30" max="400" step="10" value="120">
+        </div>
         <label class="check-single">
           <div>
             Elitism (Top 2)
@@ -956,6 +963,8 @@ const els = {
   popSizeVal: document.getElementById('popSizeVal'),
   mutationRateSlider: document.getElementById('mutationRateSlider'),
   mutationRateVal: document.getElementById('mutationRateVal'),
+  stagnationLimitSlider: document.getElementById('stagnationLimitSlider'),
+  stagnationLimitVal: document.getElementById('stagnationLimitVal'),
   elitismCheck: document.getElementById('elitismCheck'),
   memeticCheck: document.getElementById('memeticCheck'),
 
@@ -1041,6 +1050,8 @@ function readGaOptions(initialTour) {
     populationSize: parseInt(els.popSizeSlider.value, 10),
     crossoverRate: 0.85,
     mutationRate: parseFloat(els.mutationRateSlider.value),
+    stagnationLimit: parseInt(els.stagnationLimitSlider.value, 10),
+    minImprovement: 0.05,
     elitismCount: els.elitismCheck.checked ? 2 : 0,
     memeticPolish: els.memeticCheck.checked,
     operators: readOpsConfig(),
@@ -1098,6 +1109,7 @@ function syncLiveParams() {
   }
 
   const gaMut = parseFloat(els.mutationRateSlider.value);
+  const gaStag = parseInt(els.stagnationLimitSlider.value, 10);
   const gaElite = els.elitismCheck.checked ? 2 : 0;
   const gaMemetic = els.memeticCheck.checked;
   const gaPop = parseInt(els.popSizeSlider.value, 10);
@@ -1106,6 +1118,12 @@ function syncLiveParams() {
     if (!g) continue;
     g.operators = { ...ops };
     g.mutationRate = gaMut;
+    g.stagnationLimit = gaStag;
+    if (g.finished && g.stopReason === 'stagnation' && g.stagnantGenerations < gaStag) {
+      g.finished = false;
+      g.converged = false;
+      g.stopReason = null;
+    }
     g.elitismCount = gaElite;
     g.memeticPolish = gaMemetic;
     if (g.populationSize !== gaPop) {
@@ -1154,8 +1172,9 @@ function startRunning() {
   if (app.running) return;
   // If current single solver already finished, restart fresh tour automatically
   if (app.mode === 'sa' && app.sa.finished) app.sa.reset(app.initialTour);
+  if (app.mode === 'ga' && app.ga.finished) app.ga.reset(app.initialTour);
   if (app.mode === 'twoOpt' && app.twoOpt.finished) app.twoOpt.reset(app.initialTour);
-  if (app.mode === 'race' && app.raceSa.finished) {
+  if (app.mode === 'race' && app.raceSa.finished && app.raceGa.finished) {
     app.raceSa.reset(app.initialTour);
     app.raceGa.reset(app.initialTour);
     app.raceTick = 0;
@@ -1190,7 +1209,10 @@ function updateTransportUI() {
   } else {
     els.startPauseBtn.textContent = '▶ Start';
     els.startPauseBtn.classList.remove('running');
-    const done = (app.mode === 'sa' && app.sa?.finished) || (app.mode === 'twoOpt' && app.twoOpt?.converged);
+    const done = (app.mode === 'sa' && app.sa?.finished)
+      || (app.mode === 'ga' && app.ga?.finished)
+      || (app.mode === 'twoOpt' && app.twoOpt?.converged)
+      || (app.mode === 'race' && app.raceSa?.finished && app.raceGa?.finished);
     els.statusTag.textContent = done ? 'CONVERGED' : 'PAUSED';
     els.statusTag.style.color = done ? 'var(--emerald)' : 'var(--cyan)';
   }
@@ -1207,6 +1229,9 @@ function stepOnce(fromUserClick = false) {
   } else if (app.mode === 'ga') {
     const gens = fromUserClick ? 1 : Math.max(1, Math.round(speed / 6));
     app.ga.step(gens);
+    if (app.ga.finished && app.running) {
+      stopRunning();
+    }
   } else if (app.mode === 'twoOpt') {
     const swaps = fromUserClick ? 1 : Math.max(1, Math.round(speed / 5));
     app.twoOpt.step(swaps);
@@ -1219,7 +1244,9 @@ function stepOnce(fromUserClick = false) {
     if (!app.raceSa.finished) {
       app.raceSa.step(saSteps);
     }
-    app.raceGa.step(gaGens);
+    if (!app.raceGa.finished) {
+      app.raceGa.step(gaGens);
+    }
     app.raceTick++;
     app.raceHistory.push({
       tick: app.raceTick,
@@ -1234,6 +1261,9 @@ function stepOnce(fromUserClick = false) {
         compact.push(app.raceHistory[app.raceHistory.length - 1]);
       }
       app.raceHistory = compact;
+    }
+    if (app.raceSa.finished && app.raceGa.finished && app.running) {
+      stopRunning();
     }
   }
 }
@@ -1615,10 +1645,12 @@ function updateHud() {
     els.hudIter.textContent = g.generation.toLocaleString();
     els.hudMetric4Label.textContent = 'Population';
     els.hudMetric4.textContent = String(g.populationSize);
-    els.hudMetric4Sub.textContent = `Elites: ${g.elitismCount}`;
-    els.hudMetric5Label.textContent = 'Mutation';
-    els.hudMetric5.textContent = `${Math.round(g.mutationRate * 100)}%`;
-    els.hudMetric5Sub.textContent = g.memeticPolish ? '2-Opt Polish ON' : 'Pure OX1 + Mutate';
+    els.hudMetric4Sub.textContent = `Elites: ${g.elitismCount} · Mut ${Math.round(g.mutationRate * 100)}%`;
+    els.hudMetric5Label.textContent = 'Stagnation';
+    els.hudMetric5.textContent = g.finished ? 'STOPPED' : `${g.stagnantGenerations}/${g.stagnationLimit}`;
+    els.hudMetric5Sub.textContent = g.finished
+      ? (g.stopReason === 'stagnation' ? 'Early stop (patience)' : 'Max gens reached')
+      : (g.memeticPolish ? '2-Opt Polish ON' : 'No gain < 0.05 px');
   } else if (app.mode === 'twoOpt') {
     const t = app.twoOpt;
     const saved = t.initialDistance > 0 ? ((1 - t.bestDistance / t.initialDistance) * 100) : 0;
@@ -1639,10 +1671,11 @@ function updateHud() {
     // Race mode
     const sa = app.raceSa;
     const ga = app.raceGa;
+    const bothDone = sa.finished && ga.finished;
     els.raceSaBest.textContent = sa.bestDistance.toFixed(1);
     els.raceSaMeta.textContent = `Iter ${sa.iteration} · T=${sa.temperature.toFixed(1)}${sa.finished ? ' (FROZEN)' : ''}`;
     els.raceGaBest.textContent = ga.bestDistance.toFixed(1);
-    els.raceGaMeta.textContent = `Gen ${ga.generation} · Pop ${ga.populationSize}`;
+    els.raceGaMeta.textContent = `Gen ${ga.generation} · Stag ${ga.stagnantGenerations}/${ga.stagnationLimit}${ga.finished ? ' (STOPPED)' : ''}`;
 
     els.raceSaCanvasLabel.textContent = `SA · Best ${sa.bestDistance.toFixed(1)} · T=${sa.temperature.toFixed(1)}`;
     els.raceGaCanvasLabel.textContent = `GA (OX1) · Best ${ga.bestDistance.toFixed(1)} · Gen ${ga.generation}`;
@@ -1653,15 +1686,15 @@ function updateHud() {
     const pct = (absDiff / denom) * 100;
 
     if (absDiff < 0.5) {
-      els.raceLeaderBadge.textContent = app.raceTick === 0 ? 'SYNCHRONIZED START' : 'DEAD HEAT';
+      els.raceLeaderBadge.textContent = app.raceTick === 0 ? 'SYNCHRONIZED START' : (bothDone ? 'FINAL TIE' : 'DEAD HEAT');
       els.raceLeaderBadge.className = 'race-leader-badge badge-tie';
       els.raceDeltaText.textContent = `Δ 0.0 px (0.0%)`;
     } else if (diff < 0) {
-      els.raceLeaderBadge.textContent = 'SA LEADING';
+      els.raceLeaderBadge.textContent = bothDone ? 'SA WINS!' : 'SA LEADING';
       els.raceLeaderBadge.className = 'race-leader-badge badge-sa';
       els.raceDeltaText.textContent = `SA ahead by ${absDiff.toFixed(1)} px (${pct.toFixed(1)}%)`;
     } else {
-      els.raceLeaderBadge.textContent = 'GA LEADING';
+      els.raceLeaderBadge.textContent = bothDone ? 'GA WINS!' : 'GA LEADING';
       els.raceLeaderBadge.className = 'race-leader-badge badge-ga';
       els.raceDeltaText.textContent = `GA ahead by ${absDiff.toFixed(1)} px (${pct.toFixed(1)}%)`;
     }
@@ -1874,6 +1907,11 @@ els.mutationRateSlider.addEventListener('input', () => {
   els.mutationRateVal.textContent = parseFloat(els.mutationRateSlider.value).toFixed(2);
   syncLiveParams();
 });
+els.stagnationLimitSlider.addEventListener('input', () => {
+  els.stagnationLimitVal.textContent = `${els.stagnationLimitSlider.value} gens`;
+  syncLiveParams();
+  renderAll();
+});
 els.elitismCheck.addEventListener('change', () => {
   syncLiveParams();
   renderAll();
@@ -1923,7 +1961,12 @@ window.__annealApp = {
     ga: {
       generation: app.ga.generation,
       bestDistance: app.ga.bestDistance,
-      initialDistance: app.ga.initialDistance
+      initialDistance: app.ga.initialDistance,
+      stagnantGenerations: app.ga.stagnantGenerations,
+      stagnationLimit: app.ga.stagnationLimit,
+      converged: app.ga.converged,
+      finished: app.ga.finished,
+      stopReason: app.ga.stopReason
     },
     twoOpt: {
       swapsPerformed: app.twoOpt.swapsPerformed,
