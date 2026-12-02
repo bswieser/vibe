@@ -1,0 +1,1500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mimus: Lifecycle v11 (Refit)</title>
+    <style>
+        :root {
+            --bg: #080808;
+            --panel: #111111;
+            --card: #050505;
+            --border: #2e2e2e;
+            --accent: #00ffcc;
+            --learning: #0088ff;
+            --elder: #ffaa00;
+            --danger: #ff4466;
+            --text: #eeeeee;
+            --muted: #888888;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+            overflow: hidden;
+            display: grid;
+            grid-template-columns: 320px 1fr;
+            grid-template-rows: 1fr 200px;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        /* --- UI SIDEBAR --- */
+        #ui-sidebar {
+            background: var(--panel);
+            border-right: 1px solid var(--border);
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            grid-column: 1;
+            grid-row: 1 / span 2;
+            overflow-y: auto;
+            z-index: 10;
+        }
+
+        .header-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 8px;
+        }
+
+        h1 {
+            font-size: 0.98rem;
+            color: var(--accent);
+            margin: 0;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        .legend-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 6px;
+            font-size: 0.65rem;
+            color: #bbb;
+            background: #070707;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 6px 8px;
+        }
+
+        .legend-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .dot-scout { background: #ffffff; }
+        .dot-learning { background: var(--learning); }
+        .dot-elder { background: var(--elder); }
+
+        .control-group {
+            background: #000000;
+            border: 1px solid var(--border);
+            padding: 9px 10px;
+            border-radius: 4px;
+        }
+
+        .group-title {
+            font-size: 0.65rem;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 7px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .label {
+            font-size: 0.7rem;
+            color: var(--muted);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 4px;
+        }
+
+        .value {
+            color: #ffffff;
+            font-weight: bold;
+        }
+
+        .hint {
+            margin-top: 3px;
+            font-size: 0.6rem;
+            color: #666;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            accent-color: var(--accent);
+            cursor: pointer;
+            margin: 2px 0;
+        }
+
+        button {
+            background: var(--accent);
+            color: #000000;
+            border: 1px solid transparent;
+            padding: 9px 10px;
+            font-family: inherit;
+            font-weight: bold;
+            cursor: pointer;
+            border-radius: 2px;
+            text-transform: uppercase;
+            width: 100%;
+            font-size: 0.72rem;
+            letter-spacing: 0.5px;
+            transition: background 0.15s, color 0.15s, border-color 0.15s;
+        }
+
+        button:hover:not(:disabled) {
+            background: #ffffff;
+            color: #000000;
+        }
+
+        button:disabled {
+            background: #222222;
+            color: #555555;
+            border-color: #2c2c2c;
+            cursor: not-allowed;
+        }
+
+        .btn-row {
+            display: flex;
+            gap: 6px;
+            margin-top: 6px;
+        }
+
+        .btn-secondary {
+            background: #262626;
+            color: #dddddd;
+            border-color: #3d3d3d;
+            padding: 7px 8px;
+            font-size: 0.68rem;
+        }
+
+        .btn-secondary:hover:not(:disabled) {
+            background: #3a3a3a;
+            color: #ffffff;
+        }
+
+        .btn-danger-outline {
+            background: #201216;
+            color: #ff8099;
+            border-color: #5a2230;
+            padding: 7px 8px;
+            font-size: 0.68rem;
+        }
+
+        .btn-danger-outline:hover:not(:disabled) {
+            background: #ff4466;
+            color: #000000;
+        }
+
+        .btn-mic-live {
+            background: #ff4466;
+            color: #ffffff;
+        }
+
+        .btn-mic-live:hover:not(:disabled) {
+            background: #ff6680;
+            color: #000000;
+        }
+
+        .stim-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+        }
+
+        .stim-btn {
+            background: #141414;
+            color: #cfcfcf;
+            border: 1px solid #333333;
+            padding: 8px 6px;
+            font-size: 0.67rem;
+            text-transform: uppercase;
+        }
+
+        .stim-btn:hover:not(:disabled) {
+            border-color: var(--accent);
+            background: #0d221e;
+            color: var(--accent);
+        }
+
+        .stim-btn.active {
+            background: var(--accent);
+            color: #000000;
+            border-color: var(--accent);
+            box-shadow: 0 0 10px rgba(0, 255, 204, 0.35);
+        }
+
+        /* --- MAIN VIEWPORT --- */
+        #main-viewport {
+            position: relative;
+            background: #000000;
+            grid-column: 2;
+            grid-row: 1;
+            border-bottom: 1px solid var(--border);
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        #brain-canvas {
+            cursor: pointer;
+        }
+
+        .viewport-hud {
+            position: absolute;
+            top: 10px;
+            left: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            pointer-events: none;
+            font-size: 0.68rem;
+        }
+
+        .hud-pill {
+            background: rgba(12, 12, 12, 0.85);
+            border: 1px solid var(--border);
+            color: #aaaaaa;
+            padding: 4px 8px;
+            border-radius: 3px;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+        }
+
+        .hud-pill.live {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        .viewport-hint {
+            position: absolute;
+            bottom: 10px;
+            right: 12px;
+            color: #555555;
+            font-size: 0.68rem;
+            letter-spacing: 0.6px;
+            pointer-events: none;
+        }
+
+        /* --- INSTRUMENTATION PANEL --- */
+        #instrument-panel {
+            grid-column: 2;
+            grid-row: 2;
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr 84px;
+            gap: 1px;
+            background: var(--border);
+        }
+
+        .scope-box {
+            background: #000000;
+            position: relative;
+            padding: 4px;
+            overflow: hidden;
+        }
+
+        .scope-label {
+            position: absolute;
+            top: 5px;
+            left: 6px;
+            font-size: 0.58rem;
+            color: #666666;
+            letter-spacing: 0.5px;
+            pointer-events: none;
+            z-index: 2;
+        }
+
+        .rms-box {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .rms-track {
+            width: 24px;
+            height: 76%;
+            margin-top: 14px;
+            background: #1b1b1b;
+            border: 1px solid #2d2d2d;
+            position: relative;
+            border-radius: 2px;
+            overflow: hidden;
+        }
+
+        #rms-bar {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 0%;
+            background: linear-gradient(to top, #00ff66, #ffee00, #ff2244);
+        }
+
+        #gate-line {
+            position: absolute;
+            bottom: 16%;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background: #ffffff;
+            box-shadow: 0 0 4px #ff4466;
+            z-index: 2;
+        }
+
+        #rms-readout {
+            font-size: 0.6rem;
+            color: #888888;
+        }
+
+        /* --- INDICATORS & CONSOLE --- */
+        .gate-status {
+            font-size: 0.64rem;
+            padding: 2px 6px;
+            border-radius: 2px;
+            background: #2b2b2b;
+            color: #888888;
+            font-weight: bold;
+            letter-spacing: 0.8px;
+        }
+
+        .gate-status.open {
+            background: var(--accent);
+            color: #000000;
+        }
+
+        .console {
+            flex: 1;
+            min-height: 92px;
+            max-height: 155px;
+            font-size: 0.68rem;
+            line-height: 1.38;
+            color: #00e676;
+            background: #030303;
+            border: 1px solid #242424;
+            border-radius: 3px;
+            overflow-y: auto;
+            padding: 6px 8px;
+        }
+
+        .console-line {
+            margin: 0 0 2px;
+            word-break: break-word;
+        }
+
+        .console-line.warn { color: #ffaa00; }
+        .console-line.err { color: #ff5577; }
+        .console-line.info { color: #00ffcc; }
+
+        @media (max-width: 860px) {
+            body {
+                grid-template-columns: 1fr;
+                grid-template-rows: auto 48vh 180px;
+                height: auto;
+                min-height: 100vh;
+                overflow-y: auto;
+            }
+            #ui-sidebar {
+                grid-column: 1;
+                grid-row: 1;
+                border-right: none;
+                border-bottom: 1px solid var(--border);
+            }
+            #main-viewport {
+                grid-column: 1;
+                grid-row: 2;
+            }
+            #instrument-panel {
+                grid-column: 1;
+                grid-row: 3;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<aside id="ui-sidebar">
+    <div class="header-row">
+        <h1>Mimus v11 (Refit)</h1>
+        <span id="sys-badge" class="gate-status">STANDBY</span>
+    </div>
+
+    <div class="legend-row" aria-label="Neuron Lifecycle Counts">
+        <span class="legend-item"><span class="dot dot-scout"></span>Scout <strong id="cnt-scout">16</strong></span>
+        <span class="legend-item"><span class="dot dot-learning"></span>Learn <strong id="cnt-learning">0</strong></span>
+        <span class="legend-item"><span class="dot dot-elder"></span>Elder <strong id="cnt-elder">0</strong></span>
+    </div>
+
+    <div class="control-group">
+        <div class="group-title">
+            <span>Core Audio Input</span>
+            <span id="sample-rate-label">44.1 kHz</span>
+        </div>
+        <button id="btn-start" type="button">1. Power On / Live Mic</button>
+        <div class="btn-row">
+            <button id="btn-reset" class="btn-secondary" type="button">Reset</button>
+            <button id="btn-kill" class="btn-danger-outline" type="button">Kill Silence</button>
+        </div>
+    </div>
+
+    <div class="control-group">
+        <div class="group-title">
+            <span>Built-In Test Stimuli</span>
+            <span id="stim-active-label">IDLE</span>
+        </div>
+        <div class="stim-grid" id="stim-grid">
+            <button class="stim-btn" type="button" data-stimulus="harmonic-chord">Harmonic Chord</button>
+            <button class="stim-btn" type="button" data-stimulus="rising-whistle">Rising Whistle</button>
+            <button class="stim-btn" type="button" data-stimulus="percussive-pulse">Percussive Pulse</button>
+            <button class="stim-btn" type="button" data-stimulus="dual-formant">Dual Formant</button>
+        </div>
+        <div class="btn-row">
+            <button id="btn-stop-stim" class="btn-secondary" type="button" disabled>Stop Stimulus</button>
+            <button id="btn-mute" class="btn-secondary" type="button">Speaker: ON</button>
+        </div>
+    </div>
+
+    <div class="control-group">
+        <div class="label">
+            <span>NOISE GATE <span id="val-gate" class="value">0.050</span></span>
+            <span id="gate-indicator" class="gate-status">CLOSED</span>
+        </div>
+        <input type="range" id="inp-gate" min="0.0" max="0.3" step="0.005" value="0.05">
+        <div class="hint">Raise until ambient RMS stays below white line</div>
+    </div>
+
+    <div class="control-group">
+        <div class="label">Aging Rate <span id="val-age" class="value">0.3%</span></div>
+        <input type="range" id="inp-aging" min="0.1" max="3.0" step="0.1" value="0.3">
+
+        <div class="label" style="margin-top:8px;">Novelty Threshold <span id="val-nov" class="value">0.70</span></div>
+        <input type="range" id="inp-nov" min="0.5" max="0.95" step="0.05" value="0.70">
+    </div>
+
+    <div class="console" id="log" role="log" aria-live="polite">
+        <div class="console-line">&gt; System Standby.</div>
+        <div class="console-line">&gt; Click a Built-In Test Stimulus or Power On / Live Mic.</div>
+    </div>
+</aside>
+
+<main id="main-viewport">
+    <canvas id="brain-canvas"></canvas>
+    <div class="viewport-hud">
+        <span id="hud-source" class="hud-pill">SOURCE: STANDBY</span>
+        <span id="hud-playback" class="hud-pill">PLAYBACK: READY</span>
+    </div>
+    <div class="viewport-hint">CLICK NEURON TO PLAYBACK (TOP-24 PARTIAL ADDITIVE SYNTH)</div>
+</main>
+
+<section id="instrument-panel" aria-label="4-Scope Instrumentation Panel">
+    <div class="scope-box">
+        <div class="scope-label">WAVE ANALYZER (Time Domain)</div>
+        <canvas id="scope-canvas"></canvas>
+    </div>
+
+    <div class="scope-box">
+        <div class="scope-label">SPECTRAL DECOMPOSER (Frequency Domain)</div>
+        <canvas id="spec-canvas"></canvas>
+    </div>
+
+    <div class="scope-box">
+        <div class="scope-label">AMPLITUDE HISTORY</div>
+        <canvas id="river-canvas"></canvas>
+    </div>
+
+    <div class="scope-box rms-box">
+        <div class="scope-label">RMS</div>
+        <div class="rms-track">
+            <div id="rms-bar"></div>
+            <div id="gate-line"></div>
+        </div>
+        <div id="rms-readout">0.000</div>
+    </div>
+</section>
+
+<script type="module">
+import {
+    DEFAULT_CONFIG,
+    NEURON_STATES,
+    SYNTHETIC_STIMULI,
+    MimusNetwork,
+    generateStimulusSpectrum
+} from './mimus-engine.js';
+
+// --- DOM REFERENCES ---
+const brainCanvas = document.getElementById('brain-canvas');
+const scopeCanvas = document.getElementById('scope-canvas');
+const specCanvas = document.getElementById('spec-canvas');
+const riverCanvas = document.getElementById('river-canvas');
+
+const rmsBar = document.getElementById('rms-bar');
+const gateLine = document.getElementById('gate-line');
+const rmsReadout = document.getElementById('rms-readout');
+const gateInd = document.getElementById('gate-indicator');
+const sysBadge = document.getElementById('sys-badge');
+const hudSource = document.getElementById('hud-source');
+const hudPlayback = document.getElementById('hud-playback');
+const stimActiveLabel = document.getElementById('stim-active-label');
+const sampleRateLabel = document.getElementById('sample-rate-label');
+
+const cntScout = document.getElementById('cnt-scout');
+const cntLearning = document.getElementById('cnt-learning');
+const cntElder = document.getElementById('cnt-elder');
+
+const btnStart = document.getElementById('btn-start');
+const btnReset = document.getElementById('btn-reset');
+const btnKill = document.getElementById('btn-kill');
+const btnStopStim = document.getElementById('btn-stop-stim');
+const btnMute = document.getElementById('btn-mute');
+const stimButtons = Array.from(document.querySelectorAll('.stim-btn'));
+
+const inpGate = document.getElementById('inp-gate');
+const inpAging = document.getElementById('inp-aging');
+const inpNov = document.getElementById('inp-nov');
+const valGate = document.getElementById('val-gate');
+const valAge = document.getElementById('val-age');
+const valNov = document.getElementById('val-nov');
+const logEl = document.getElementById('log');
+
+// --- LOGGER ---
+function log(msg, level = '') {
+    const line = document.createElement('div');
+    line.className = level ? `console-line ${level}` : 'console-line';
+    line.textContent = `> ${msg}`;
+    logEl.appendChild(line);
+    while (logEl.children.length > 80) {
+        logEl.removeChild(logEl.firstChild);
+    }
+    logEl.scrollTop = logEl.scrollHeight;
+}
+
+// --- AUDIO ENGINE (REAL WEB AUDIO PIPELINE + SYNTHETIC STIMULI + ADDITIVE PLAYBACK) ---
+class MimusAudioEngine {
+    constructor(network) {
+        this.network = network;
+        this.ctx = null;
+        this.highPass = null;
+        this.inputCompressor = null;
+        this.analyser = null;
+        this.outputCompressor = null;
+        this.monitorGain = null;
+
+        this.micStream = null;
+        this.micSource = null;
+
+        this.stimNodes = [];
+        this.stimTimer = null;
+        this.activeStimulus = null;
+        this.stimStartPerf = 0;
+
+        this.dataArraySpec = new Uint8Array(DEFAULT_CONFIG.fftSize / 2);
+        this.dataArrayWave = new Uint8Array(DEFAULT_CONFIG.fftSize);
+        this.dataArrayWave.fill(128);
+
+        this.active = false;
+        this.sourceMode = 'standby'; // 'standby' | 'mic' | 'stimulus'
+        this.muted = false;
+        this.rms = 0;
+        this.zeroAnalyserFrames = 0;
+    }
+
+    ensureGraph() {
+        if (this.ctx) {
+            if (this.ctx.state === 'suspended') {
+                this.ctx.resume().catch(() => {});
+            }
+            return true;
+        }
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) {
+            log('Web Audio API unavailable in this browser.', 'err');
+            return false;
+        }
+
+        this.ctx = new AudioCtx();
+        if (this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+        }
+        this.network.setConfig({ sampleRate: this.ctx.sampleRate });
+        sampleRateLabel.textContent = `${(this.ctx.sampleRate / 1000).toFixed(1)} kHz`;
+
+        // Input conditioning chain matching neuro 7.htm: Source -> HighPass (100Hz) -> Compressor -> Analyser
+        this.highPass = this.ctx.createBiquadFilter();
+        this.highPass.type = 'highpass';
+        this.highPass.frequency.value = 100;
+
+        this.inputCompressor = this.ctx.createDynamicsCompressor();
+        this.inputCompressor.threshold.value = -50;
+        this.inputCompressor.knee.value = 40;
+        this.inputCompressor.ratio.value = 12;
+        this.inputCompressor.attack.value = 0;
+        this.inputCompressor.release.value = 0.25;
+
+        this.analyser = this.ctx.createAnalyser();
+        this.analyser.fftSize = this.network.config.fftSize;
+        this.analyser.smoothingTimeConstant = 0.2;
+
+        this.highPass.connect(this.inputCompressor);
+        this.inputCompressor.connect(this.analyser);
+
+        // Output limiter for synthesis & optional stimulus monitoring
+        this.outputCompressor = this.ctx.createDynamicsCompressor();
+        this.outputCompressor.connect(this.ctx.destination);
+
+        this.monitorGain = this.ctx.createGain();
+        this.monitorGain.gain.value = this.muted ? 0 : 0.18;
+        this.monitorGain.connect(this.outputCompressor);
+
+        this.dataArraySpec = new Uint8Array(this.analyser.frequencyBinCount);
+        this.dataArrayWave = new Uint8Array(this.analyser.fftSize);
+        this.dataArrayWave.fill(128);
+        return true;
+    }
+
+    setMuted(muted) {
+        this.muted = Boolean(muted);
+        if (this.monitorGain && this.ctx) {
+            this.monitorGain.gain.setTargetAtTime(this.muted ? 0 : 0.18, this.ctx.currentTime, 0.02);
+        }
+    }
+
+    stopMic() {
+        if (this.micSource) {
+            try { this.micSource.disconnect(); } catch {}
+            this.micSource = null;
+        }
+        if (this.micStream) {
+            try { this.micStream.getTracks().forEach(t => t.stop()); } catch {}
+            this.micStream = null;
+        }
+    }
+
+    stopStimulus() {
+        if (this.stimTimer) {
+            clearInterval(this.stimTimer);
+            this.stimTimer = null;
+        }
+        for (const node of this.stimNodes) {
+            try { if (typeof node.stop === 'function') node.stop(); } catch {}
+            try { node.disconnect(); } catch {}
+        }
+        this.stimNodes = [];
+        this.activeStimulus = null;
+        this.zeroAnalyserFrames = 0;
+        if (this.sourceMode === 'stimulus') {
+            this.sourceMode = 'standby';
+        }
+    }
+
+    async startMic() {
+        if (this.sourceMode === 'mic') {
+            this.stopMic();
+            this.sourceMode = 'standby';
+            this.active = false;
+            log('Microphone offline.', 'warn');
+            return false;
+        }
+
+        this.stopStimulus();
+        if (!this.ensureGraph()) return false;
+
+        if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+            log('Microphone API unavailable here. Use a Built-In Test Stimulus.', 'warn');
+            return false;
+        }
+
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+                audio: {
+                    echoCancellation: false,
+                    noiseSuppression: false,
+                    autoGainControl: false
+                }
+            });
+            this.micStream = stream;
+            this.micSource = this.ctx.createMediaStreamSource(stream);
+            this.micSource.connect(this.highPass);
+            this.sourceMode = 'mic';
+            this.active = true;
+            this.zeroAnalyserFrames = 0;
+            log('Live Microphone Online (100 Hz HPF -> Compressor -> Analyser).', 'info');
+            return true;
+        } catch (err) {
+            log(`Mic Init Failed: ${err?.message || 'Permission denied'}. Try a Built-In Test Stimulus.`, 'err');
+            return false;
+        }
+    }
+
+    startStimulus(stimulusId) {
+        const stim = SYNTHETIC_STIMULI.find(s => s.id === stimulusId);
+        if (!stim) return false;
+
+        this.stopMic();
+        this.stopStimulus();
+        if (!this.ensureGraph()) return false;
+
+        const ctx = this.ctx;
+        const now = ctx.currentTime;
+        const bus = ctx.createGain();
+        bus.gain.setValueAtTime(0.38, now);
+        bus.connect(this.highPass);
+        bus.connect(this.monitorGain);
+        this.stimNodes.push(bus);
+
+        if (stim.type === 'chord') {
+            for (const p of stim.partials) {
+                const osc = ctx.createOscillator();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(p.freq, now);
+                const g = ctx.createGain();
+                g.gain.setValueAtTime(p.amp * 0.18, now);
+                osc.connect(g);
+                g.connect(bus);
+                osc.start(now);
+                this.stimNodes.push(osc, g);
+            }
+        } else if (stim.type === 'whistle') {
+            const osc = ctx.createOscillator();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(stim.baseFreq, now);
+            const overtone = ctx.createOscillator();
+            overtone.type = 'triangle';
+            overtone.frequency.setValueAtTime(stim.baseFreq * 1.5, now);
+
+            const gMain = ctx.createGain();
+            gMain.gain.setValueAtTime(0.45, now);
+            const gOver = ctx.createGain();
+            gOver.gain.setValueAtTime(0.14, now);
+
+            osc.connect(gMain);
+            overtone.connect(gOver);
+            gMain.connect(bus);
+            gOver.connect(bus);
+            osc.start(now);
+            overtone.start(now);
+            this.stimNodes.push(osc, overtone, gMain, gOver);
+
+            const scheduleSweep = () => {
+                if (!this.ctx || this.activeStimulus !== stimulusId) return;
+                const t = this.ctx.currentTime;
+                const half = stim.cycleSeconds / 2;
+                osc.frequency.cancelScheduledValues(t);
+                osc.frequency.setValueAtTime(stim.baseFreq, t);
+                osc.frequency.exponentialRampToValueAtTime(stim.peakFreq, t + half);
+                osc.frequency.exponentialRampToValueAtTime(stim.baseFreq, t + stim.cycleSeconds);
+
+                overtone.frequency.cancelScheduledValues(t);
+                overtone.frequency.setValueAtTime(stim.baseFreq * 1.5, t);
+                overtone.frequency.exponentialRampToValueAtTime(stim.peakFreq * 1.5, t + half);
+                overtone.frequency.exponentialRampToValueAtTime(stim.baseFreq * 1.5, t + stim.cycleSeconds);
+            };
+            scheduleSweep();
+            this.stimTimer = window.setInterval(scheduleSweep, stim.cycleSeconds * 1000);
+        } else if (stim.type === 'pulse') {
+            const beatMs = Math.round((60 / stim.bpm) * 1000);
+            const triggerPulse = () => {
+                if (!this.ctx || this.activeStimulus !== stimulusId) return;
+                const t = this.ctx.currentTime;
+                // Pitched thump
+                const kick = this.ctx.createOscillator();
+                const kGain = this.ctx.createGain();
+                kick.type = 'sine';
+                kick.frequency.setValueAtTime(190, t);
+                kick.frequency.exponentialRampToValueAtTime(110, t + 0.14);
+                kGain.gain.setValueAtTime(0.55, t);
+                kGain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+                kick.connect(kGain);
+                kGain.connect(bus);
+                kick.start(t);
+                kick.stop(t + 0.24);
+
+                // Crisp woodblock overtones
+                for (const freq of [880, 1320, 2090]) {
+                    const o = this.ctx.createOscillator();
+                    const g = this.ctx.createGain();
+                    o.type = 'triangle';
+                    o.frequency.setValueAtTime(freq, t);
+                    g.gain.setValueAtTime(0.22, t);
+                    g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+                    o.connect(g);
+                    g.connect(bus);
+                    o.start(t);
+                    o.stop(t + 0.14);
+                }
+            };
+            triggerPulse();
+            this.stimTimer = window.setInterval(triggerPulse, beatMs);
+        } else if (stim.type === 'formant') {
+            const src = ctx.createOscillator();
+            src.type = 'sawtooth';
+            src.frequency.setValueAtTime(stim.fundamental, now);
+
+            const f1 = ctx.createBiquadFilter();
+            f1.type = 'bandpass';
+            f1.frequency.setValueAtTime(stim.formants[0].f1, now);
+            f1.Q.setValueAtTime(6.5, now);
+
+            const f2 = ctx.createBiquadFilter();
+            f2.type = 'bandpass';
+            f2.frequency.setValueAtTime(stim.formants[0].f2, now);
+            f2.Q.setValueAtTime(7.5, now);
+
+            const g1 = ctx.createGain();
+            g1.gain.setValueAtTime(0.85, now);
+            const g2 = ctx.createGain();
+            g2.gain.setValueAtTime(0.75, now);
+
+            src.connect(f1);
+            src.connect(f2);
+            f1.connect(g1);
+            f2.connect(g2);
+            g1.connect(bus);
+            g2.connect(bus);
+            src.start(now);
+            this.stimNodes.push(src, f1, f2, g1, g2);
+
+            let vowelIdx = 0;
+            this.stimTimer = window.setInterval(() => {
+                if (!this.ctx || this.activeStimulus !== stimulusId) return;
+                vowelIdx = (vowelIdx + 1) % stim.formants.length;
+                const fm = stim.formants[vowelIdx];
+                const t = this.ctx.currentTime;
+                f1.frequency.setTargetAtTime(fm.f1, t, 0.08);
+                f2.frequency.setTargetAtTime(fm.f2, t, 0.08);
+            }, 1800);
+        }
+
+        this.activeStimulus = stimulusId;
+        this.stimStartPerf = performance.now();
+        this.sourceMode = 'stimulus';
+        this.active = true;
+        this.zeroAnalyserFrames = 0;
+        log(`Stimulus Active: ${stim.name} -> Live Web Audio AnalyserNode.`, 'info');
+        return true;
+    }
+
+    /**
+     * Synthesizes deterministic fallback FFT + Wave buffers ONLY when a stimulus
+     * is active in a headless/audio-less environment whose AnalyserNode stays silent.
+     */
+    fillHeadlessStimulusFallback() {
+        const stimId = this.activeStimulus;
+        if (!stimId) return;
+        const tSec = (performance.now() - this.stimStartPerf) / 1000;
+        const spec = generateStimulusSpectrum(stimId, {
+            binsUsed: this.network.config.binsUsed,
+            sampleRate: this.network.config.sampleRate,
+            fftSize: this.network.config.fftSize,
+            timeSec: tSec
+        });
+
+        this.dataArraySpec.fill(0);
+        let energy = 0;
+        for (let i = 0; i < spec.length; i++) {
+            const v = Math.min(255, Math.round(spec[i] * 240));
+            this.dataArraySpec[i] = v;
+            energy += spec[i] * spec[i];
+        }
+
+        const stim = SYNTHETIC_STIMULI.find(s => s.id === stimId);
+        const amp = energy > 0.01 ? Math.min(0.45, Math.max(0.14, stim?.expectedRms || 0.2) * 1.45) : 0;
+        const sr = this.network.config.sampleRate;
+        const binHz = sr / this.network.config.fftSize;
+
+        // Build clean additive time-domain waveform from top active spectral peaks
+        const peaks = [];
+        for (let i = 1; i < spec.length; i++) {
+            if (spec[i] > 0.25 && peaks.length < 6) {
+                peaks.push({ freq: i * binHz, amp: spec[i] });
+            }
+        }
+
+        for (let i = 0; i < this.dataArrayWave.length; i++) {
+            let sample = 0;
+            const localT = tSec + (i / sr);
+            for (const p of peaks) {
+                sample += Math.sin(2 * Math.PI * p.freq * localT) * p.amp;
+            }
+            if (peaks.length > 0) sample /= peaks.length;
+            const byte = Math.max(0, Math.min(255, Math.round(128 + sample * amp * 127 * 2.2)));
+            this.dataArrayWave[i] = byte;
+        }
+    }
+
+    update() {
+        if (!this.active || !this.analyser) return;
+
+        this.analyser.getByteFrequencyData(this.dataArraySpec);
+        this.analyser.getByteTimeDomainData(this.dataArrayWave);
+
+        let rms = MimusNetwork.computeRmsFromTimeDomain(this.dataArrayWave);
+
+        if (this.sourceMode === 'stimulus' && rms < 0.002) {
+            this.zeroAnalyserFrames++;
+            if (this.zeroAnalyserFrames >= 3) {
+                this.fillHeadlessStimulusFallback();
+                rms = MimusNetwork.computeRmsFromTimeDomain(this.dataArrayWave);
+            }
+        } else {
+            this.zeroAnalyserFrames = 0;
+        }
+
+        this.rms = rms;
+    }
+
+    /**
+     * Inverse Additive Synthesis playback of a learned neuron's top-24 spectral partials.
+     */
+    playNeuronPartials(partials) {
+        this.ensureGraph();
+        if (!this.ctx || !partials || partials.length === 0) return 0;
+        if (this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+        }
+
+        const now = this.ctx.currentTime;
+        const envelope = this.ctx.createGain();
+        envelope.connect(this.outputCompressor);
+        envelope.gain.setValueAtTime(0, now);
+        envelope.gain.linearRampToValueAtTime(this.muted ? 0.0001 : 0.42, now + 0.04);
+        envelope.gain.exponentialRampToValueAtTime(0.001, now + 0.62);
+
+        const normScale = 1 / Math.max(1, Math.sqrt(partials.length));
+        for (const p of partials) {
+            if (!Number.isFinite(p.freq) || p.freq < 20) continue;
+            const osc = this.ctx.createOscillator();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(p.freq, now);
+
+            const amp = this.ctx.createGain();
+            amp.gain.value = Math.min(1, p.amp * normScale);
+
+            osc.connect(amp);
+            amp.connect(envelope);
+            osc.start(now);
+            osc.stop(now + 0.66);
+        }
+
+        return partials.length;
+    }
+}
+
+// --- APPLICATION STATE ---
+const network = new MimusNetwork();
+const audio = new MimusAudioEngine(network);
+
+let layoutMetrics = { cx: 300, cy: 200, neuronRadius: 80, spectrumRingRadius: 104 };
+let lastPlayback = null;
+let playbackCount = 0;
+let playbackFlash = new Map(); // neuronId -> expiry timestamp
+let lastLogFrame = -999;
+
+// --- CANVAS SIZING (PRESERVES NEURON WEIGHTS ON RESIZE) ---
+function resizeCanvases() {
+    const pairs = [
+        [brainCanvas, brainCanvas.parentElement],
+        [scopeCanvas, scopeCanvas.parentElement],
+        [specCanvas, specCanvas.parentElement],
+        [riverCanvas, riverCanvas.parentElement]
+    ];
+    for (const [cv, parent] of pairs) {
+        const w = Math.max(10, Math.floor(parent.clientWidth));
+        const h = Math.max(10, Math.floor(parent.clientHeight));
+        if (cv.width !== w || cv.height !== h) {
+            cv.width = w;
+            cv.height = h;
+        }
+    }
+    layoutMetrics = network.layoutNeurons(brainCanvas.width, brainCanvas.height);
+}
+
+// --- 4 INSTRUMENTATION SCOPES ---
+function drawScope() {
+    const ctx = scopeCanvas.getContext('2d');
+    const w = scopeCanvas.width;
+    const h = scopeCanvas.height;
+    const data = audio.dataArrayWave;
+
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle center axis
+    ctx.strokeStyle = '#141414';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, h / 2);
+    ctx.lineTo(w, h / 2);
+    ctx.stroke();
+
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = '#00ff44';
+    ctx.beginPath();
+
+    const sliceWidth = w / data.length;
+    let x = 0;
+    for (let i = 0; i < data.length; i++) {
+        const v = data[i] / 128.0;
+        const y = v * (h / 2);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+        x += sliceWidth;
+    }
+    ctx.stroke();
+}
+
+function drawSpec() {
+    const ctx = specCanvas.getContext('2d');
+    const w = specCanvas.width;
+    const h = specCanvas.height;
+    const data = audio.dataArraySpec;
+    const bins = network.config.binsUsed;
+
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, w, h);
+
+    const barWidth = w / bins;
+    let x = 0;
+    for (let i = 0; i < bins; i++) {
+        const percent = (data[i] || 0) / 255;
+        const barHeight = percent * h;
+        ctx.fillStyle = `hsl(${180 + percent * 60}, 100%, 50%)`;
+        ctx.fillRect(x, h - barHeight, Math.max(1, barWidth - 0.8), barHeight);
+        x += barWidth;
+    }
+}
+
+function drawRiver() {
+    const ctx = riverCanvas.getContext('2d');
+    const w = riverCanvas.width;
+    const h = riverCanvas.height;
+    const history = network.rmsHistory;
+
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, w, h);
+
+    // Center baseline
+    ctx.beginPath();
+    ctx.moveTo(0, h / 2);
+    ctx.lineTo(w, h / 2);
+    ctx.strokeStyle = '#181818';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    if (history.length === 0) return;
+
+    const isOpen = network.isAttending;
+    const strokeCol = isOpen ? 'rgba(0, 255, 204, 1.0)' : 'rgba(120, 120, 120, 0.65)';
+    const fillCol = isOpen ? 'rgba(0, 255, 204, 0.22)' : 'rgba(120, 120, 120, 0.14)';
+
+    const step = w / network.config.maxHistory;
+    const pts = [];
+    let x = w;
+    for (let i = history.length - 1; i >= 0; i--) {
+        const height = Math.min(h / 2 - 2, (history[i] / 0.5) * (h / 2));
+        pts.push({ x, height });
+        x -= step;
+        if (x < 0) break;
+    }
+
+    ctx.beginPath();
+    for (let k = 0; k < pts.length; k++) {
+        const py = h / 2 - pts[k].height;
+        if (k === 0) ctx.moveTo(pts[k].x, py);
+        else ctx.lineTo(pts[k].x, py);
+    }
+    for (let k = pts.length - 1; k >= 0; k--) {
+        ctx.lineTo(pts[k].x, h / 2 + pts[k].height);
+    }
+
+    ctx.closePath();
+    ctx.fillStyle = fillCol;
+    ctx.strokeStyle = strokeCol;
+    ctx.lineWidth = 1.2;
+    ctx.fill();
+    ctx.stroke();
+}
+
+function drawBrain(inputSpectrum) {
+    const ctx = brainCanvas.getContext('2d');
+    const w = brainCanvas.width;
+    const h = brainCanvas.height;
+    const { cx, cy, spectrumRingRadius: rRing } = layoutMetrics;
+    const bins = network.config.binsUsed;
+    const binRad = (Math.PI * 2) / bins;
+    const nowPerf = performance.now();
+
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle reference rings
+    ctx.strokeStyle = '#141414';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rRing, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Draw outer Spectrum Ring bars
+    if (inputSpectrum) {
+        for (let i = 0; i < bins; i++) {
+            const val = inputSpectrum[i];
+            if (val < 0.04) continue;
+            const ang = i * binRad - Math.PI / 2;
+            const sx = cx + Math.cos(ang) * rRing;
+            const sy = cy + Math.sin(ang) * rRing;
+            const ex = cx + Math.cos(ang) * (rRing + val * 48);
+            const ey = cy + Math.sin(ang) * (rRing + val * 48);
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(ex, ey);
+            ctx.strokeStyle = '#00ffcc';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+    }
+
+    // Draw Neurons & Synaptic Ant Trails
+    for (const n of network.neurons) {
+        const flashUntil = playbackFlash.get(n.id) || 0;
+        const isFlashing = flashUntil > nowPerf;
+        const activeFire = n.isFiring || isFlashing;
+
+        if (activeFire || n.state === NEURON_STATES.SCOUT || n.state === NEURON_STATES.ELDER) {
+            const threshold = n.state === NEURON_STATES.SCOUT ? 0.015 : 0.2;
+            const baseAlpha = n.state === NEURON_STATES.SCOUT ? 0.05 : (n.state === NEURON_STATES.ELDER ? 0.32 : 0.45);
+
+            for (let i = 0; i < n.inputLen; i += 2) {
+                const weight = n.weights[i];
+                if (weight > threshold) {
+                    const ang = i * binRad - Math.PI / 2;
+                    const tx = cx + Math.cos(ang) * rRing;
+                    const ty = cy + Math.sin(ang) * rRing;
+
+                    ctx.beginPath();
+                    ctx.moveTo(n.x, n.y);
+                    ctx.lineTo(tx, ty);
+
+                    const alpha = activeFire ? Math.min(1.0, 0.45 + weight * 0.65) : baseAlpha * weight;
+                    let rgb = '255, 255, 255';
+                    if (n.state === NEURON_STATES.ELDER) rgb = '255, 170, 0';
+                    else if (n.state === NEURON_STATES.LEARNING) rgb = '0, 136, 255';
+
+                    ctx.strokeStyle = `rgba(${rgb}, ${alpha})`;
+                    ctx.lineWidth = n.state === NEURON_STATES.SCOUT ? 0.5 : Math.max(0.8, weight * 2.2);
+                    ctx.stroke();
+                }
+            }
+        }
+
+        let fill = '#ffffff';
+        if (n.state === NEURON_STATES.LEARNING) fill = '#0088ff';
+        else if (n.state === NEURON_STATES.ELDER) fill = '#ffaa00';
+
+        // Soma
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, activeFire ? 14 : 10, 0, Math.PI * 2);
+        ctx.fillStyle = fill;
+        if (activeFire) {
+            ctx.shadowBlur = 18;
+            ctx.shadowColor = fill;
+        }
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // Maturity Ring (1.0 - plasticity)
+        if (n.state !== NEURON_STATES.SCOUT) {
+            const pct = Math.max(0.05, 1.0 - n.plasticity);
+            ctx.beginPath();
+            ctx.arc(n.x, n.y, 17, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct);
+            ctx.strokeStyle = fill;
+            ctx.lineWidth = 2.6;
+            ctx.stroke();
+        }
+
+        // Playback ripple ring
+        if (isFlashing) {
+            const progress = 1 - (flashUntil - nowPerf) / 350;
+            ctx.beginPath();
+            ctx.arc(n.x, n.y, 18 + progress * 18, 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(0, 255, 204, ${(1 - progress) * 0.9})`;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        // Subtle neuron index
+        ctx.fillStyle = '#000000';
+        ctx.font = 'bold 9px Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(n.id), n.x, n.y + 0.5);
+    }
+}
+
+function syncUI() {
+    const stats = network.getStats();
+    cntScout.textContent = String(stats.counts.SCOUT);
+    cntLearning.textContent = String(stats.counts.LEARNING);
+    cntElder.textContent = String(stats.counts.ELDER);
+
+    const rmsPct = Math.min(100, (audio.rms / 0.3) * 100);
+    const gatePct = Math.min(98, (network.config.noiseGate / 0.3) * 100);
+    rmsBar.style.height = `${rmsPct.toFixed(1)}%`;
+    gateLine.style.bottom = `${gatePct.toFixed(1)}%`;
+    rmsReadout.textContent = audio.rms.toFixed(3);
+
+    gateInd.textContent = network.isAttending ? 'OPEN' : 'CLOSED';
+    gateInd.className = network.isAttending ? 'gate-status open' : 'gate-status';
+
+    sysBadge.textContent = audio.active ? 'ONLINE' : 'STANDBY';
+    sysBadge.className = audio.active ? 'gate-status open' : 'gate-status';
+
+    btnStart.textContent = audio.sourceMode === 'mic' ? 'Stop Live Mic' : '1. Power On / Live Mic';
+    btnStart.classList.toggle('btn-mic-live', audio.sourceMode === 'mic');
+
+    btnStopStim.disabled = audio.sourceMode !== 'stimulus';
+    btnMute.textContent = audio.muted ? 'Speaker: MUTED' : 'Speaker: ON';
+
+    for (const btn of stimButtons) {
+        btn.classList.toggle('active', btn.dataset.stimulus === audio.activeStimulus);
+    }
+
+    if (audio.sourceMode === 'mic') {
+        hudSource.textContent = 'SOURCE: LIVE MICROPHONE';
+        hudSource.classList.add('live');
+        stimActiveLabel.textContent = 'MIC';
+    } else if (audio.sourceMode === 'stimulus') {
+        const stim = SYNTHETIC_STIMULI.find(s => s.id === audio.activeStimulus);
+        hudSource.textContent = `SOURCE: ${stim ? stim.name.toUpperCase() : 'STIMULUS'}`;
+        hudSource.classList.add('live');
+        stimActiveLabel.textContent = stim ? stim.shortLabel.toUpperCase() : 'ACTIVE';
+    } else {
+        hudSource.textContent = 'SOURCE: STANDBY';
+        hudSource.classList.remove('live');
+        stimActiveLabel.textContent = 'IDLE';
+    }
+}
+
+function triggerNeuronPlayback(neuron) {
+    if (!neuron) return { played: false, reason: 'not-found' };
+    if (neuron.state === NEURON_STATES.SCOUT) {
+        log(`Neuron ${neuron.id}: Too young to speak (SCOUT).`, 'warn');
+        hudPlayback.textContent = `NEURON #${neuron.id}: TOO YOUNG (SCOUT)`;
+        return { played: false, reason: 'scout', neuronId: neuron.id };
+    }
+
+    const partials = network.getNeuronPartials(neuron.id);
+    const partialCount = audio.playNeuronPartials(partials);
+    playbackCount++;
+    lastPlayback = {
+        neuronId: neuron.id,
+        state: neuron.state,
+        partialCount,
+        topFreq: partials[0] ? Math.round(partials[0].freq) : 0,
+        timestamp: Date.now()
+    };
+    playbackFlash.set(neuron.id, performance.now() + 350);
+    hudPlayback.textContent = `PLAYED #${neuron.id} (${neuron.state} · ${partialCount} PARTIALS)`;
+    hudPlayback.classList.add('live');
+    log(`Playback Neuron ${neuron.id} (${neuron.state}, ${partialCount} partials, peak ${lastPlayback.topFreq} Hz).`, 'info');
+    return { played: true, ...lastPlayback };
+}
+
+// --- MAIN ANIMATION LOOP ---
+let lastSpectrum = new Float32Array(DEFAULT_CONFIG.binsUsed);
+
+function loop() {
+    requestAnimationFrame(loop);
+
+    if (audio.active) {
+        audio.update();
+        lastSpectrum = network.normalizeSpectrum(audio.dataArraySpec);
+        const step = network.step(lastSpectrum, audio.rms);
+
+        if (step.event && step.event.type === 'state-transition') {
+            log(`Neuron ${step.event.neuronId} matured: ${step.event.prevState} -> ${step.event.state}!`, 'info');
+        } else if (step.learned && network.frameCount - lastLogFrame >= 45) {
+            lastLogFrame = network.frameCount;
+            log(`Learning: Neuron ${step.winnerId} (${step.winnerState}, Pot ${step.maxPot.toFixed(2)})`);
+        }
+    } else {
+        audio.rms = 0;
+        lastSpectrum.fill(0);
+    }
+
+    drawScope();
+    drawSpec();
+    drawRiver();
+    drawBrain(lastSpectrum);
+    syncUI();
+}
+
+// --- EVENT LISTENERS ---
+btnStart.addEventListener('click', async () => {
+    await audio.startMic();
+    syncUI();
+});
+
+btnReset.addEventListener('click', () => {
+    network.reset(brainCanvas.width, brainCanvas.height);
+    layoutMetrics = network.layoutNeurons(brainCanvas.width, brainCanvas.height);
+    playbackFlash.clear();
+    hudPlayback.textContent = 'PLAYBACK: READY';
+    hudPlayback.classList.remove('live');
+    log('Network Reset: 16 fresh SCOUT neurons spawned.');
+    syncUI();
+});
+
+btnKill.addEventListener('click', () => {
+    const ambientRms = audio.sourceMode === 'mic' ? audio.rms : 0;
+    const res = network.killSilence({ ambientRms });
+    inpGate.value = String(res.newNoiseGate);
+    valGate.textContent = res.newNoiseGate.toFixed(3);
+    log(`Kill Silence: pruned ${res.prunedSynapses} weak synapses, reset ${res.resetNeurons} silent neurons (Gate ${res.newNoiseGate.toFixed(3)}).`, 'warn');
+    syncUI();
+});
+
+for (const btn of stimButtons) {
+    btn.addEventListener('click', () => {
+        const id = btn.dataset.stimulus;
+        if (audio.activeStimulus === id) {
+            audio.stopStimulus();
+            audio.active = false;
+            log('Stimulus stopped.');
+        } else {
+            audio.startStimulus(id);
+        }
+        syncUI();
+    });
+}
+
+btnStopStim.addEventListener('click', () => {
+    audio.stopStimulus();
+    audio.active = false;
+    log('Stimulus stopped.');
+    syncUI();
+});
+
+btnMute.addEventListener('click', () => {
+    audio.setMuted(!audio.muted);
+    log(audio.muted ? 'Speaker monitor muted (analyser remains live).' : 'Speaker monitor unmuted.');
+    syncUI();
+});
+
+brainCanvas.addEventListener('mousedown', (e) => {
+    const rect = brainCanvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * (brainCanvas.width / rect.width);
+    const y = (e.clientY - rect.top) * (brainCanvas.height / rect.height);
+    const hit = network.findNeuronAt(x, y, 22);
+    if (hit) {
+        triggerNeuronPlayback(hit);
+    }
+});
+
+inpGate.addEventListener('input', (e) => {
+    const val = parseFloat(e.target.value);
+    network.setConfig({ noiseGate: val });
+    valGate.textContent = val.toFixed(3);
+});
+
+inpAging.addEventListener('input', (e) => {
+    const pct = parseFloat(e.target.value);
+    network.setConfig({ agingRate: pct / 100 });
+    valAge.textContent = `${pct.toFixed(1)}%`;
+});
+
+inpNov.addEventListener('input', (e) => {
+    const val = parseFloat(e.target.value);
+    network.setConfig({ noveltyThreshold: val });
+    valNov.textContent = val.toFixed(2);
+});
+
+window.addEventListener('resize', resizeCanvases);
+
+// --- EXPOSE TEST / INSPECTION HOOK ---
+window.__mimusApp = {
+    network,
+    stimuli: SYNTHETIC_STIMULI,
+    getState() {
+        return {
+            active: audio.active,
+            sourceMode: audio.sourceMode,
+            activeStimulus: audio.activeStimulus,
+            muted: audio.muted,
+            rms: audio.rms,
+            lastPlayback,
+            playbackCount,
+            stats: network.getStats(),
+            neurons: network.neurons.map(n => ({
+                id: n.id,
+                x: n.x,
+                y: n.y,
+                age: n.age,
+                plasticity: n.plasticity,
+                state: n.state,
+                potential: n.potential,
+                isFiring: n.isFiring,
+                peakWeight: n.getPeakWeight(),
+                partialCount: n.extractPartials(network.config).length
+            }))
+        };
+    },
+    startStimulus(id) {
+        const ok = audio.startStimulus(id);
+        syncUI();
+        return ok;
+    },
+    stopStimulus() {
+        audio.stopStimulus();
+        audio.active = false;
+        syncUI();
+    },
+    playNeuron(id) {
+        const n = network.neurons.find(item => item.id === id);
+        return triggerNeuronPlayback(n);
+    },
+    killSilence(opts) {
+        const res = network.killSilence(opts);
+        inpGate.value = String(res.newNoiseGate);
+        valGate.textContent = res.newNoiseGate.toFixed(3);
+        syncUI();
+        return res;
+    },
+    reset() {
+        btnReset.click();
+    },
+    setConfig(partial) {
+        network.setConfig(partial);
+        inpGate.value = String(network.config.noiseGate);
+        valGate.textContent = network.config.noiseGate.toFixed(3);
+        inpAging.value = String((network.config.agingRate * 100).toFixed(1));
+        valAge.textContent = `${(network.config.agingRate * 100).toFixed(1)}%`;
+        inpNov.value = String(network.config.noveltyThreshold);
+        valNov.textContent = network.config.noveltyThreshold.toFixed(2);
+        syncUI();
+    }
+};
+
+// --- BOOT ---
+resizeCanvases();
+syncUI();
+loop();
+</script>
+</body>
+</html>

@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sabotage 2 — Apple II 8-Bit Edition</title>
+    <style>
+        :root {
+            --bg-room: #0b0c0e;
+            --bezel-outer: #2d2c28;
+            --bezel-mid: #3a3832;
+            --bezel-edge: #4e4b43;
+            --bezel-recess: #141412;
+            --phosphor-fg: #f5f5f5;
+            --phosphor-bg: #000000;
+            --phosphor-glow: rgba(245, 245, 245, 0.24);
+            --phosphor-dim: #9ca3af;
+            --hud-bg: #171715;
+            --hud-border: #3a3832;
+        }
+
+        body[data-phosphor="white"] {
+            --phosphor-fg: #f5f5f5;
+            --phosphor-bg: #000000;
+            --phosphor-glow: rgba(245, 245, 245, 0.22);
+            --phosphor-dim: #a1a1aa;
+        }
+
+        body[data-phosphor="green"] {
+            --phosphor-fg: #33ff66;
+            --phosphor-bg: #020c05;
+            --phosphor-glow: rgba(51, 255, 102, 0.28);
+            --phosphor-dim: #22a346;
+        }
+
+        body[data-phosphor="amber"] {
+            --phosphor-fg: #ffb000;
+            --phosphor-bg: #0f0800;
+            --phosphor-glow: rgba(255, 176, 0, 0.28);
+            --phosphor-dim: #b87a00;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: radial-gradient(circle at 50% 25%, #1c1d21 0%, var(--bg-room) 72%);
+            color: #e4e4e7;
+            font-family: "Courier New", Consolas, "Liberation Mono", monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 10px 16px;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .apple-rig {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            max-width: 960px;
+            width: 100%;
+        }
+
+        .hud-bar {
+            width: 892px;
+            max-width: 100%;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            background: var(--hud-bg);
+            border: 2px solid var(--hud-border);
+            border-radius: 10px;
+            padding: 6px 12px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+        }
+
+        .hud-stats {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            font-size: 12px;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+        }
+
+        .stat-group {
+            display: flex;
+            align-items: baseline;
+            gap: 6px;
+        }
+
+        .stat-label {
+            color: #8b8980;
+            font-size: 11px;
+        }
+
+        .stat-val {
+            color: var(--phosphor-fg);
+            font-weight: 700;
+            font-size: 15px;
+            text-shadow: 0 0 8px var(--phosphor-glow);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .hud-controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .phosphor-group {
+            display: inline-flex;
+            background: #0d0d0c;
+            border: 1px solid #3f3d36;
+            border-radius: 6px;
+            padding: 2px;
+            gap: 2px;
+        }
+
+        button {
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            color: #d4d4d8;
+            background: #272622;
+            border: 1px solid #49463e;
+            border-radius: 5px;
+            padding: 5px 10px;
+            cursor: pointer;
+            transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+        }
+
+        button:hover {
+            background: #36342e;
+            border-color: #6b6659;
+            color: #ffffff;
+        }
+
+        button:active {
+            transform: translateY(1px);
+        }
+
+        .phosphor-btn {
+            border: 1px solid transparent;
+            background: transparent;
+            padding: 4px 8px;
+            font-size: 11px;
+        }
+
+        .phosphor-btn.active {
+            background: #2a2925;
+            border-color: var(--phosphor-fg);
+            color: var(--phosphor-fg);
+            box-shadow: 0 0 8px var(--phosphor-glow);
+        }
+
+        .btn-accent.active {
+            border-color: var(--phosphor-fg);
+            color: var(--phosphor-fg);
+        }
+
+        /* Retro Apple II Monitor Bezel */
+        .monitor-bezel {
+            position: relative;
+            padding: 14px 18px 16px 18px;
+            background: linear-gradient(160deg, var(--bezel-mid) 0%, var(--bezel-outer) 58%, #21201d 100%);
+            border-radius: 22px;
+            border: 4px solid var(--bezel-edge);
+            box-shadow:
+                0 28px 70px rgba(0, 0, 0, 0.85),
+                inset 0 2px 3px rgba(255, 255, 255, 0.12),
+                inset 0 -4px 10px rgba(0, 0, 0, 0.55);
+        }
+
+        .crt-recess {
+            position: relative;
+            padding: 8px;
+            border-radius: 16px;
+            background: var(--bezel-recess);
+            box-shadow:
+                inset 0 6px 18px rgba(0, 0, 0, 0.9),
+                0 1px 0 rgba(255, 255, 255, 0.08);
+        }
+
+        .crt-screen {
+            position: relative;
+            overflow: hidden;
+            border-radius: 12px;
+            background: var(--phosphor-bg);
+            box-shadow:
+                0 0 28px var(--phosphor-glow),
+                inset 0 0 18px rgba(0, 0, 0, 0.75);
+            line-height: 0;
+        }
+
+        canvas#hgrCanvas {
+            display: block;
+            width: 840px;  /* Exact 3x integer scale of 280 */
+            height: 576px; /* Exact 3x integer scale of 192 */
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+            cursor: crosshair;
+        }
+
+        .crt-scanlines {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            background:
+                repeating-linear-gradient(
+                    to bottom,
+                    rgba(0, 0, 0, 0) 0px,
+                    rgba(0, 0, 0, 0) 2px,
+                    rgba(0, 0, 0, 0.22) 2px,
+                    rgba(0, 0, 0, 0.22) 3px
+                );
+            z-index: 2;
+        }
+
+        .crt-vignette {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            background: radial-gradient(circle at center, transparent 68%, rgba(0, 0, 0, 0.36) 100%);
+            z-index: 3;
+        }
+
+        .monitor-footer {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-top: 12px;
+            padding: 0 6px;
+            font-size: 11px;
+            letter-spacing: 0.14em;
+            color: #9b968a;
+            text-transform: uppercase;
+        }
+
+        .monitor-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 700;
+        }
+
+        .apple-stripes {
+            display: inline-flex;
+            flex-direction: column;
+            width: 14px;
+            height: 12px;
+            border-radius: 2px;
+            overflow: hidden;
+        }
+
+        .apple-stripes span {
+            flex: 1;
+            display: block;
+        }
+
+        .power-indicator {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 10px;
+        }
+
+        .power-led {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--phosphor-fg);
+            box-shadow: 0 0 8px var(--phosphor-fg);
+        }
+
+        .controls-hint {
+            width: 892px;
+            max-width: 100%;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 12px;
+            color: #8b8980;
+            padding: 0 4px;
+        }
+
+        .controls-hint kbd {
+            display: inline-block;
+            padding: 1px 5px;
+            border-radius: 3px;
+            background: #201f1d;
+            border: 1px solid #3f3d36;
+            color: #d4d4d8;
+            font-family: inherit;
+            font-size: 11px;
+        }
+
+        @media (max-width: 920px) {
+            .hud-bar, .controls-hint {
+                width: 612px;
+            }
+            canvas#hgrCanvas {
+                width: 560px;  /* Exact 2x integer scale of 280 */
+                height: 384px; /* Exact 2x integer scale of 192 */
+            }
+        }
+
+        @media (max-width: 640px) {
+            .hud-bar, .controls-hint {
+                width: 100%;
+            }
+            .monitor-bezel {
+                padding: 12px;
+                border-radius: 16px;
+            }
+            canvas#hgrCanvas {
+                width: 280px;  /* Exact 1x integer scale of 280 */
+                height: 192px; /* Exact 1x integer scale of 192 */
+            }
+        }
+    </style>
+</head>
+<body data-phosphor="white">
+    <div class="apple-rig">
+        <div class="hud-bar">
+            <div class="hud-stats">
+                <div class="stat-group">
+                    <span class="stat-label">Score</span>
+                    <span class="stat-val" id="scoreVal">0000</span>
+                </div>
+                <div class="stat-group">
+                    <span class="stat-label">Best</span>
+                    <span class="stat-val" id="highScoreVal">0000</span>
+                </div>
+                <div class="stat-group">
+                    <span class="stat-label">Wave</span>
+                    <span class="stat-val" id="waveVal">1</span>
+                </div>
+                <div class="stat-group">
+                    <span class="stat-label">Landed L/R</span>
+                    <span class="stat-val" id="landedVal">0/0</span>
+                </div>
+            </div>
+
+            <div class="hud-controls">
+                <div class="phosphor-group" role="group" aria-label="CRT Phosphor Mode">
+                    <button type="button" class="phosphor-btn active" data-phosphor-choice="white">Apple White</button>
+                    <button type="button" class="phosphor-btn" data-phosphor-choice="green">Green IIe</button>
+                    <button type="button" class="phosphor-btn" data-phosphor-choice="amber">Amber</button>
+                </div>
+                <button type="button" id="pauseBtn" class="btn-accent">Pause (P)</button>
+                <button type="button" id="muteBtn" class="btn-accent">Sound: ON (M)</button>
+                <button type="button" id="restartBtn">Restart</button>
+            </div>
+        </div>
+
+        <div class="monitor-bezel">
+            <div class="crt-recess">
+                <div class="crt-screen">
+                    <canvas id="hgrCanvas" width="280" height="192"></canvas>
+                    <div class="crt-scanlines"></div>
+                    <div class="crt-vignette"></div>
+                </div>
+            </div>
+            <div class="monitor-footer">
+                <div class="monitor-badge">
+                    <span class="apple-stripes" aria-hidden="true">
+                        <span style="background:#61bb46"></span>
+                        <span style="background:#fdb827"></span>
+                        <span style="background:#f5821f"></span>
+                        <span style="background:#e03a3e"></span>
+                        <span style="background:#963d97"></span>
+                        <span style="background:#009ddc"></span>
+                    </span>
+                    <span>Apple ][ HGR &bull; 280&times;192 &bull; Sabotage 2</span>
+                </div>
+                <div class="power-indicator">
+                    <span id="statusText">READY</span>
+                    <span class="power-led" aria-hidden="true"></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="controls-hint">
+            <span>Aim: <kbd>D</kbd>/<kbd>F</kbd> or <kbd>&larr;</kbd>/<kbd>&rarr;</kbd> or Mouse &bull; Fire: <kbd>Space</kbd> / Click</span>
+            <span><kbd>P</kbd> Pause &bull; <kbd>M</kbd> Mute &bull; <kbd>Enter</kbd> Start/Restart</span>
+        </div>
+    </div>
+
+    <script type="module">
+        import {
+            HGR_WIDTH,
+            HGR_HEIGHT,
+            GROUND_Y,
+            COLS,
+            COL_WIDTH,
+            TURRET_X,
+            TURRET_PIVOT_Y,
+            SPRITES,
+            Sabotage2Engine
+        } from './sabotage2-engine.js';
+
+        const STORAGE_HIGH_SCORE = 'sabotage2_high_score_v1';
+        const STORAGE_PHOSPHOR = 'sabotage2_phosphor_v1';
+
+        const PHOSPHORS = {
+            white: { label: 'Apple White', fg: '#F5F5F5', bg: '#000000' },
+            green: { label: 'Green IIe', fg: '#33FF66', bg: '#020C05' },
+            amber: { label: 'Amber', fg: '#FFB000', bg: '#0F0800' }
+        };
+
+        /**
+         * Authentic Apple II $C030 1-bit speaker synthesizer using Web Audio API.
+         * Uses raw square-wave toggles and 1-bit click bursts with zero external libraries.
+         */
+        class AppleSpeakerAudio {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            ensureContext() {
+                if (this.muted) return null;
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioCtx) return null;
+                    this.ctx = new AudioCtx();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+                return this.ctx;
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                return this.muted;
+            }
+
+            _squareSweep(startHz, endHz, duration, gainVal = 0.08, delay = 0) {
+                const ctx = this.ensureContext();
+                if (!ctx) return;
+                const now = ctx.currentTime + delay;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(startHz, now);
+                osc.frequency.exponentialRampToValueAtTime(Math.max(40, endHz), now + duration);
+                gain.gain.setValueAtTime(gainVal, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now);
+                osc.stop(now + duration + 0.005);
+            }
+
+            _oneBitNoise(duration, rateHz = 2200, gainVal = 0.09, delay = 0) {
+                const ctx = this.ensureContext();
+                if (!ctx) return;
+                const now = ctx.currentTime + delay;
+                const sampleCount = Math.max(64, Math.floor(ctx.sampleRate * duration));
+                const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                const holdSamples = Math.max(1, Math.floor(ctx.sampleRate / rateHz));
+                let bit = 1;
+                for (let i = 0; i < sampleCount; i++) {
+                    if (i % holdSamples === 0) {
+                        bit = Math.random() > 0.5 ? 1 : -1;
+                    }
+                    const env = 1 - (i / sampleCount);
+                    data[i] = bit * env;
+                }
+                const src = ctx.createBufferSource();
+                const gain = ctx.createGain();
+                src.buffer = buffer;
+                gain.gain.setValueAtTime(gainVal, now);
+                src.connect(gain);
+                gain.connect(ctx.destination);
+                src.start(now);
+            }
+
+            play(eventType) {
+                if (this.muted) return;
+                switch (eventType) {
+                    case 'fire':
+                        this._squareSweep(1150, 260, 0.055, 0.075);
+                        break;
+                    case 'chute':
+                        this._squareSweep(680, 1280, 0.06, 0.065);
+                        break;
+                    case 'splat':
+                        this._oneBitNoise(0.09, 1100, 0.075);
+                        this._squareSweep(210, 75, 0.08, 0.06);
+                        break;
+                    case 'explode':
+                        this._oneBitNoise(0.18, 1600, 0.095);
+                        this._squareSweep(320, 65, 0.15, 0.07);
+                        break;
+                    case 'bomb':
+                        this._squareSweep(920, 340, 0.24, 0.055);
+                        break;
+                    case 'wave':
+                        this._squareSweep(440, 440, 0.07, 0.07, 0.00);
+                        this._squareSweep(554, 554, 0.07, 0.07, 0.08);
+                        this._squareSweep(659, 659, 0.11, 0.07, 0.16);
+                        break;
+                    case 'overrun':
+                        this._squareSweep(260, 240, 0.12, 0.08, 0.00);
+                        this._squareSweep(195, 185, 0.14, 0.08, 0.16);
+                        this._squareSweep(260, 240, 0.12, 0.08, 0.34);
+                        break;
+                    case 'gameover':
+                        this._oneBitNoise(0.35, 950, 0.11);
+                        this._squareSweep(380, 58, 0.45, 0.09, 0.03);
+                        break;
+                }
+            }
+        }
+
+        const canvas = document.getElementById('hgrCanvas');
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+
+        const scoreVal = document.getElementById('scoreVal');
+        const highScoreVal = document.getElementById('highScoreVal');
+        const waveVal = document.getElementById('waveVal');
+        const landedVal = document.getElementById('landedVal');
+        const statusText = document.getElementById('statusText');
+        const pauseBtn = document.getElementById('pauseBtn');
+        const muteBtn = document.getElementById('muteBtn');
+        const restartBtn = document.getElementById('restartBtn');
+        const phosphorBtns = Array.from(document.querySelectorAll('[data-phosphor-choice]'));
+
+        const engine = new Sabotage2Engine();
+        const audio = new AppleSpeakerAudio();
+
+        let highScore = 0;
+        try {
+            highScore = parseInt(localStorage.getItem(STORAGE_HIGH_SCORE) || '0', 10) || 0;
+        } catch {}
+
+        let currentPhosphor = 'white';
+        try {
+            const savedP = localStorage.getItem(STORAGE_PHOSPHOR);
+            if (savedP && PHOSPHORS[savedP]) currentPhosphor = savedP;
+        } catch {}
+
+        function setPhosphor(mode) {
+            if (!PHOSPHORS[mode]) return currentPhosphor;
+            currentPhosphor = mode;
+            document.body.dataset.phosphor = mode;
+            phosphorBtns.forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.phosphorChoice === mode);
+            });
+            try { localStorage.setItem(STORAGE_PHOSPHOR, mode); } catch {}
+            return currentPhosphor;
+        }
+
+        function saveHighScore(val) {
+            if (val > highScore) {
+                highScore = val;
+                try { localStorage.setItem(STORAGE_HIGH_SCORE, String(highScore)); } catch {}
+            }
+        }
+
+        function drawByteMask(x, y, mask) {
+            const ix = Math.floor(x);
+            const iy = Math.floor(y);
+            for (let i = 0; i < 7; i++) {
+                if ((mask >> i) & 1) {
+                    ctx.fillRect(ix + i, iy, 1, 1);
+                }
+            }
+        }
+
+        function drawHGRBytes(x, y, bytes) {
+            const ix = Math.floor(x);
+            const iy = Math.floor(y);
+            for (let bIdx = 0; bIdx < bytes.length; bIdx++) {
+                drawByteMask(ix + bIdx * 7, iy, bytes[bIdx]);
+            }
+        }
+
+        function drawTitle(fg) {
+            ctx.fillStyle = fg;
+            ctx.textAlign = 'center';
+            ctx.font = 'bold 20px monospace';
+            ctx.fillText('S A B O T A G E   2', 140, 52);
+
+            ctx.font = '9px monospace';
+            ctx.fillText('APPLE ][ 8-BIT HGR EDITION', 140, 70);
+
+            // Showcase authentic 6502 sprites on title screen
+            drawHGRBytes(54, 86, SPRITES.HELI_R[0]);
+            for (let dy = 1; dy < SPRITES.HELI_R.length; dy++) {
+                drawHGRBytes(54, 86 + dy, SPRITES.HELI_R[dy]);
+            }
+            for (let dy = 0; dy < SPRITES.BOMBER_L.length; dy++) {
+                drawHGRBytes(194, 88 + dy, SPRITES.BOMBER_L[dy]);
+            }
+            for (let dy = 0; dy < SPRITES.PARA_BODY.length; dy++) {
+                drawByteMask(137, 86 + dy, SPRITES.PARA_BODY[dy]);
+            }
+
+            ctx.font = '9px monospace';
+            ctx.fillText('HELI +10  PARA +5  CHUTE +2', 140, 120);
+            ctx.fillText('JET +25   BOMB +5  SHOT -1', 140, 134);
+
+            if (Math.floor(engine.tick / 28) % 2 === 0) {
+                ctx.font = 'bold 10px monospace';
+                ctx.fillText('PRESS SPACE, ENTER OR CLICK TO START', 140, 162);
+            }
+
+            // Ground + static turret silhouette
+            ctx.fillRect(0, GROUND_Y, HGR_WIDTH, 1);
+            ctx.fillRect(128, 186, 24, 4);
+            ctx.beginPath();
+            ctx.arc(TURRET_X, 186, 10, Math.PI, 0);
+            ctx.fill();
+            ctx.fillRect(TURRET_X - 1, 165, 2, 19);
+        }
+
+        function drawScene(fg, bg) {
+            ctx.fillStyle = fg;
+
+            // Ground Line
+            ctx.fillRect(0, GROUND_Y, HGR_WIDTH, 1);
+
+            // Turret Assembly (hidden once destroyed)
+            if (!engine.turretDestroyed) {
+                ctx.fillRect(128, 186, 24, 4);
+                ctx.beginPath();
+                ctx.arc(TURRET_X, 186, 10, Math.PI, 0);
+                ctx.fill();
+
+                ctx.save();
+                ctx.translate(TURRET_X, TURRET_PIVOT_Y);
+                ctx.rotate(engine.turretAngle);
+                ctx.fillRect(0, -1, 20, 2);
+                ctx.restore();
+            } else {
+                // Rubble foundation after sabotage/bomb hit
+                ctx.fillRect(128, 188, 6, 2);
+                ctx.fillRect(137, 187, 5, 3);
+                ctx.fillRect(145, 188, 7, 2);
+            }
+
+            // Helicopters (6502 $642a / $6542 with 2-frame rotor pulse)
+            const rotorAlt = (engine.tick % 4) < 2;
+            for (let i = 0; i < engine.helicopters.length; i++) {
+                const h = engine.helicopters[i];
+                const isLeft = h.vx < 0;
+                const heliData = isLeft ? SPRITES.HELI_L : SPRITES.HELI_R;
+                for (let dy = 0; dy < heliData.length; dy++) {
+                    const rowBytes = (dy === 0 && rotorAlt)
+                        ? (isLeft ? SPRITES.HELI_L_ROTOR_ALT : SPRITES.HELI_R_ROTOR_ALT)
+                        : heliData[dy];
+                    drawHGRBytes(h.x - 7, h.y + dy, rowBytes);
+                }
+            }
+
+            // Jet Bombers (Wave 2+)
+            for (let i = 0; i < engine.bombers.length; i++) {
+                const bm = engine.bombers[i];
+                const bomberData = bm.vx < 0 ? SPRITES.BOMBER_L : SPRITES.BOMBER_R;
+                for (let dy = 0; dy < bomberData.length; dy++) {
+                    drawHGRBytes(bm.x - 4, bm.y + dy, bomberData[dy]);
+                }
+                // Afterburner exhaust pixel flicker
+                if (engine.tick % 2 === 0) {
+                    const exhaustX = bm.vx < 0 ? Math.floor(bm.x + 25) : Math.floor(bm.x - 7);
+                    ctx.fillRect(exhaustX, Math.floor(bm.y + 4), 2, 1);
+                }
+            }
+
+            // Falling Bombs
+            for (let i = 0; i < engine.bombs.length; i++) {
+                const bomb = engine.bombs[i];
+                for (let dy = 0; dy < SPRITES.BOMB.length; dy++) {
+                    drawByteMask(bomb.x - 3, bomb.y - 3 + dy, SPRITES.BOMB[dy]);
+                }
+            }
+
+            // Falling Paratroopers
+            for (let i = 0; i < engine.paratroopers.length; i++) {
+                const p = engine.paratroopers[i];
+                if (p.landed) continue;
+                for (let dy = 0; dy < SPRITES.PARA_BODY.length; dy++) {
+                    if (p.chute || dy >= 4) {
+                        const drawY = p.y + dy - (p.chute ? 4 : 0);
+                        drawByteMask(p.x - 3, drawY, SPRITES.PARA_BODY[dy]);
+                    }
+                }
+            }
+
+            // Landed Paratroopers (40-column HGR ground stacking)
+            const manRows = SPRITES.PARA_BODY.slice(4);
+            for (let col = 0; col < COLS; col++) {
+                const count = engine.groundHeight[col];
+                for (let j = 0; j < count; j++) {
+                    for (let dy = 0; dy < manRows.length; dy++) {
+                        drawByteMask(col * COL_WIDTH, 184 - (j * 6) + dy, manRows[dy]);
+                    }
+                }
+            }
+
+            // Overrun Marchers (sabotage march & climb sequence)
+            for (let i = 0; i < engine.marchers.length; i++) {
+                const m = engine.marchers[i];
+                const stride = (Math.floor(m.stepTick / 6) % 2 === 0) ? 0x22 : 0x14;
+                for (let dy = 0; dy < manRows.length; dy++) {
+                    const mask = dy === manRows.length - 1 ? stride : manRows[dy];
+                    drawByteMask(m.x, m.y + dy, mask);
+                }
+            }
+
+            // Shrapnel Particles
+            for (let i = 0; i < engine.shrapnel.length; i++) {
+                const sh = engine.shrapnel[i];
+                ctx.fillRect(Math.floor(sh.x), Math.floor(sh.y), 2, 2);
+            }
+
+            // Bullets
+            for (let i = 0; i < engine.bullets.length; i++) {
+                const b = engine.bullets[i];
+                ctx.fillRect(Math.floor(b.x), Math.floor(b.y), 2, 2);
+            }
+
+            // In-Canvas Authentic Apple II Top Status Line
+            ctx.textAlign = 'left';
+            ctx.font = '10px monospace';
+            ctx.fillText(`SCORE:${String(engine.score).padStart(4, '0')}`, 6, 12);
+            ctx.textAlign = 'center';
+            ctx.fillText(`WAVE ${engine.wave}`, 140, 12);
+            ctx.textAlign = 'right';
+            ctx.fillText(`HI:${String(highScore).padStart(4, '0')}`, HGR_WIDTH - 6, 12);
+
+            // Wave Banner
+            if (engine.mode === 'PLAYING' && engine.waveBannerTicks > 0 && !engine.paused) {
+                ctx.textAlign = 'center';
+                ctx.font = 'bold 12px monospace';
+                ctx.fillText(`W A V E   ${engine.wave}`, 140, 96);
+                if (engine.wave >= 2) {
+                    ctx.font = '9px monospace';
+                    ctx.fillText('JET BOMBERS INCOMING!', 140, 110);
+                }
+            }
+
+            // Overrun Alert
+            if (engine.mode === 'OVERRUN') {
+                if (Math.floor(engine.tick / 10) % 2 === 0) {
+                    ctx.textAlign = 'center';
+                    ctx.font = 'bold 11px monospace';
+                    ctx.fillText('! S A B O T A G E !', 140, 88);
+                }
+            }
+
+            // Pause Overlay
+            if (engine.paused && engine.mode === 'PLAYING') {
+                ctx.fillStyle = bg;
+                ctx.fillRect(74, 76, 132, 38);
+                ctx.strokeStyle = fg;
+                ctx.lineWidth = 1;
+                ctx.strokeRect(74.5, 76.5, 131, 37);
+                ctx.fillStyle = fg;
+                ctx.textAlign = 'center';
+                ctx.font = 'bold 14px monospace';
+                ctx.fillText('P A U S E D', 140, 95);
+                ctx.font = '9px monospace';
+                ctx.fillText('PRESS P TO RESUME', 140, 108);
+            }
+
+            // Game Over Overlay
+            if (engine.mode === 'GAMEOVER') {
+                ctx.fillStyle = bg;
+                ctx.fillRect(28, 66, 224, 62);
+                ctx.strokeStyle = fg;
+                ctx.lineWidth = 1;
+                ctx.strokeRect(28.5, 66.5, 223, 61);
+                ctx.fillStyle = fg;
+                ctx.textAlign = 'center';
+                ctx.font = 'bold 16px monospace';
+                ctx.fillText('G A M E   O V E R', 140, 86);
+                ctx.font = '8px monospace';
+                ctx.fillText(engine.gameOverReason || 'TURRET DESTROYED', 140, 101);
+                ctx.font = '9px monospace';
+                ctx.fillText('PRESS ENTER, SPACE OR CLICK', 140, 118);
+            }
+        }
+
+        function syncHud() {
+            saveHighScore(engine.score);
+            scoreVal.textContent = String(engine.score).padStart(4, '0');
+            highScoreVal.textContent = String(highScore).padStart(4, '0');
+            waveVal.textContent = String(engine.wave);
+            landedVal.textContent = `${engine.leftLanded}/${engine.rightLanded}`;
+
+            if (engine.mode === 'TITLE') statusText.textContent = 'STANDBY';
+            else if (engine.mode === 'GAMEOVER') statusText.textContent = 'GAME OVER';
+            else if (engine.mode === 'OVERRUN') statusText.textContent = 'OVERRUN!';
+            else if (engine.paused) statusText.textContent = 'PAUSED';
+            else statusText.textContent = `WAVE ${engine.wave} ACTIVE`;
+
+            pauseBtn.textContent = engine.paused ? 'Resume (P)' : 'Pause (P)';
+            pauseBtn.classList.toggle('active', engine.paused);
+            muteBtn.textContent = audio.muted ? 'Sound: OFF (M)' : 'Sound: ON (M)';
+            muteBtn.classList.toggle('active', audio.muted);
+        }
+
+        function renderFrame() {
+            const palette = PHOSPHORS[currentPhosphor] || PHOSPHORS.white;
+            ctx.fillStyle = palette.bg;
+            ctx.fillRect(0, 0, HGR_WIDTH, HGR_HEIGHT);
+
+            if (engine.mode === 'TITLE') {
+                drawTitle(palette.fg);
+            } else {
+                drawScene(palette.fg, palette.bg);
+            }
+            syncHud();
+        }
+
+        function flushAudioEvents() {
+            const events = engine.consumeEvents();
+            for (let i = 0; i < events.length; i++) {
+                audio.play(events[i].type);
+            }
+        }
+
+        // Fixed-timestep loop (~60 Hz physics) so high-refresh monitors keep authentic Apple II cadence
+        const STEP_MS = 1000 / 60;
+        let lastTime = performance.now();
+        let accumulator = 0;
+
+        function loop(now) {
+            const dt = Math.min(100, now - lastTime);
+            lastTime = now;
+            accumulator += dt;
+            while (accumulator >= STEP_MS) {
+                engine.step();
+                flushAudioEvents();
+                accumulator -= STEP_MS;
+            }
+            renderFrame();
+            requestAnimationFrame(loop);
+        }
+
+        function startNewGame() {
+            audio.ensureContext();
+            engine.startGame();
+            renderFrame();
+        }
+
+        function togglePause() {
+            engine.togglePause();
+            renderFrame();
+        }
+
+        function toggleMute() {
+            audio.toggleMute();
+            syncHud();
+        }
+
+        // Keyboard controls
+        window.addEventListener('keydown', (e) => {
+            const key = e.key.toLowerCase();
+
+            if (key === 'm') {
+                toggleMute();
+                return;
+            }
+            if (key === 'p') {
+                togglePause();
+                return;
+            }
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                if (engine.mode !== 'PLAYING' || engine.paused) {
+                    startNewGame();
+                } else {
+                    startNewGame();
+                }
+                return;
+            }
+
+            if (engine.mode === 'TITLE' || engine.mode === 'GAMEOVER') {
+                if (e.key === ' ') {
+                    e.preventDefault();
+                    startNewGame();
+                }
+                return;
+            }
+
+            if (engine.mode !== 'PLAYING' || engine.paused) return;
+
+            if (key === 'd' || e.key === 'ArrowLeft') {
+                e.preventDefault();
+                engine.setInput('left', true);
+                engine.rotateTurret(-0.08);
+            } else if (key === 'f' || e.key === 'ArrowRight') {
+                e.preventDefault();
+                engine.setInput('right', true);
+                engine.rotateTurret(0.08);
+            } else if (e.key === ' ') {
+                e.preventDefault();
+                audio.ensureContext();
+                engine.fireBullet();
+                flushAudioEvents();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            const key = e.key.toLowerCase();
+            if (key === 'd' || e.key === 'ArrowLeft') engine.setInput('left', false);
+            if (key === 'f' || e.key === 'ArrowRight') engine.setInput('right', false);
+        });
+
+        window.addEventListener('blur', () => {
+            engine.clearInputs();
+        });
+
+        // Mouse aim & click-to-fire directly on HGR canvas
+        canvas.addEventListener('mousemove', (e) => {
+            if (engine.mode !== 'PLAYING' || engine.paused) return;
+            const rect = canvas.getBoundingClientRect();
+            const hgrX = ((e.clientX - rect.left) / rect.width) * HGR_WIDTH;
+            const hgrY = ((e.clientY - rect.top) / rect.height) * HGR_HEIGHT;
+            engine.aimAt(hgrX, hgrY);
+        });
+
+        canvas.addEventListener('mousedown', (e) => {
+            if (e.button !== 0) return;
+            audio.ensureContext();
+            if (engine.mode === 'TITLE' || engine.mode === 'GAMEOVER') {
+                startNewGame();
+                return;
+            }
+            if (engine.mode === 'PLAYING' && !engine.paused) {
+                const rect = canvas.getBoundingClientRect();
+                const hgrX = ((e.clientX - rect.left) / rect.width) * HGR_WIDTH;
+                const hgrY = ((e.clientY - rect.top) / rect.height) * HGR_HEIGHT;
+                engine.aimAt(hgrX, hgrY);
+                engine.fireBullet();
+                flushAudioEvents();
+            }
+        });
+
+        // HUD buttons
+        phosphorBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                setPhosphor(btn.dataset.phosphorChoice);
+                renderFrame();
+            });
+        });
+
+        pauseBtn.addEventListener('click', togglePause);
+        muteBtn.addEventListener('click', toggleMute);
+        restartBtn.addEventListener('click', startNewGame);
+
+        // Initialize phosphor & expose debug/test hook
+        setPhosphor(currentPhosphor);
+        renderFrame();
+        requestAnimationFrame(loop);
+
+        window.__sabotage2App = {
+            engine,
+            audio,
+            getState: () => ({
+                ...engine.getSnapshot(),
+                phosphor: currentPhosphor,
+                muted: audio.muted,
+                highScore
+            }),
+            setPhosphor,
+            togglePause,
+            toggleMute,
+            startGame: startNewGame,
+            fire: () => {
+                const fired = engine.fireBullet();
+                flushAudioEvents();
+                return fired;
+            }
+        };
+    </script>
+</body>
+</html>

@@ -20,10 +20,12 @@ import {
     resolveScreenshotPath
 } from './cdp-harness.mjs';
 
-// All 44 projects/tools listed in vibe.htm
+// All 48 projects/tools listed in vibe.htm
 const TARGETS = [
     { path: 'SpacewardClone/index.html', shots: 3, custom: 'spaceward' },
     { path: 'Floorplan/index.html', shots: 3, custom: 'floorplan' },
+    { path: 'Anneal/index.html', shots: 3, custom: 'anneal' },
+    { path: 'Sabotage2/index.html', shots: 2 },
     { path: 'Alan/index.html', shots: 2, custom: 'alan' },
     { path: 'Theogny/index.html', shots: 3, custom: 'theogny' },
     { path: 'StrategicConquest/stratcon-rf3.htm', shots: 3, custom: 'stratcon' },
@@ -49,6 +51,7 @@ const TARGETS = [
     { path: 'trumpman/index.html', shots: 2 },
     { path: 'CoptsnRobbers/index.html', shots: 2 },
     { path: 'CoptsnRobbers/editor.html', shots: 2 },
+    { path: 'MultiSnake/index.html', shots: 2 },
     { path: 'SnakeChase/index.html', shots: 2 },
     { path: 'JSnakes/index.html', shots: 2 },
     { path: 'RobotChase/index.html', shots: 2 },
@@ -60,6 +63,7 @@ const TARGETS = [
     { path: 'Bernio/index.html', shots: 2 },
     { path: 'LiquidNN/index.html', shots: 2 },
     { path: 'StigmergySwarm/index.html', shots: 2 },
+    { path: 'MimusLifecycle/index.html', shots: 2 },
     { path: 'Trebuchet/index.html', shots: 2 },
     { path: 'myna/index.html', shots: 2 },
     { path: 'TreasureChest/index.html', shots: 2 },
@@ -174,6 +178,39 @@ async function runCustomCapture(cdp, target) {
             document.getElementById('desHull').dispatchEvent(new Event('change'));
         })()`);
         await new Promise(r => setTimeout(r, 200));
+        await captureJpg(cdp, out3);
+        return 3;
+    }
+
+    if (target.custom === 'anneal') {
+        await cdp.waitForCondition(`window.__annealApp`, 6000);
+        // Shot 1: Converged SA tour
+        await cdp.eval(`(() => {
+            const app = window.__annealApp;
+            const startBtn = Array.from(document.querySelectorAll('button')).find(b => /start/i.test(b.textContent || ''));
+            if (startBtn) startBtn.click();
+        })()`);
+        await new Promise(r => setTimeout(r, 700));
+        await captureJpg(cdp, out1);
+        // Shot 2: SA vs GA Race Mode side-by-side!
+        await cdp.eval(`(() => {
+            const modeBtn = Array.from(document.querySelectorAll('button, option')).find(el => /race/i.test(el.textContent || '') || el.dataset?.mode === 'race' || el.value === 'race');
+            if (modeBtn && modeBtn.tagName === 'BUTTON') modeBtn.click();
+            else {
+                const sel = document.querySelector('select');
+                if (sel) { sel.value = 'race'; sel.dispatchEvent(new Event('change')); }
+            }
+            const startBtn = Array.from(document.querySelectorAll('button')).find(b => /start/i.test(b.textContent || ''));
+            if (startBtn) startBtn.click();
+        })()`);
+        await new Promise(r => setTimeout(r, 750));
+        await captureJpg(cdp, out2);
+        // Shot 3: Clustered / Spiral preset view
+        await cdp.eval(`(() => {
+            const preset = document.querySelector('#presetSelect, select[id*="preset" i], select[id*="layout" i]');
+            if (preset) { preset.value = 'spiral'; preset.dispatchEvent(new Event('change')); }
+        })()`);
+        await new Promise(r => setTimeout(r, 350));
         await captureJpg(cdp, out3);
         return 3;
     }

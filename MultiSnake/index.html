@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Multi-Snake Showdown</title>
+    <style>
+        :root {
+            --bg-deep: #070b14;
+            --panel-bg: #0f172a;
+            --panel-border: #1e293b;
+            --grid-bg: #050811;
+            --accent-emerald: #22ff88;
+            --accent-cyan: #38bdf8;
+            --accent-amber: #fb923c;
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background:
+                radial-gradient(circle at 20% 20%, rgba(34, 255, 136, 0.08) 0%, transparent 45%),
+                radial-gradient(circle at 80% 80%, rgba(56, 189, 248, 0.09) 0%, transparent 48%),
+                var(--bg-deep);
+            color: var(--text-main);
+            font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .app-shell {
+            width: 100%;
+            max-width: 960px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .top-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            background: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            border-radius: 12px;
+            padding: 10px 16px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+        }
+
+        .title-block {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .title-block h1 {
+            margin: 0;
+            font-size: 20px;
+            font-weight: 800;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            background: linear-gradient(90deg, #22ff88 0%, #38bdf8 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+
+        .title-pill {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: rgba(34, 255, 136, 0.14);
+            border: 1px solid rgba(34, 255, 136, 0.35);
+            color: #22ff88;
+            letter-spacing: 0.06em;
+        }
+
+        .hud-metrics {
+            display: flex;
+            align-items: center;
+            gap: 18px;
+        }
+
+        .metric {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+        }
+
+        .metric-label {
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--text-muted);
+        }
+
+        .metric-value {
+            font-family: "Courier New", Consolas, monospace;
+            font-size: 18px;
+            font-weight: 800;
+            color: var(--accent-emerald);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .metric-value.best {
+            color: #facc15;
+        }
+
+        .metric-value.length {
+            color: var(--accent-cyan);
+        }
+
+        .main-grid {
+            display: grid;
+            grid-template-columns: 604px 1fr;
+            gap: 14px;
+            align-items: start;
+        }
+
+        .arena-card {
+            position: relative;
+            background: #030712;
+            border: 2px solid #22304a;
+            border-radius: 14px;
+            overflow: hidden;
+            box-shadow:
+                0 0 36px rgba(34, 255, 136, 0.12),
+                0 20px 50px rgba(0, 0, 0, 0.65);
+            line-height: 0;
+        }
+
+        canvas#arenaCanvas {
+            display: block;
+            width: 600px;
+            height: 600px;
+            background: var(--grid-bg);
+        }
+
+        .arena-overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 24px;
+            background: rgba(5, 8, 17, 0.8);
+            backdrop-filter: blur(4px);
+            line-height: 1.4;
+            z-index: 5;
+        }
+
+        .arena-overlay.hidden {
+            display: none;
+        }
+
+        .overlay-title {
+            margin: 0 0 8px 0;
+            font-size: 28px;
+            font-weight: 900;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: #ffffff;
+            text-shadow: 0 0 18px rgba(34, 255, 136, 0.5);
+        }
+
+        .overlay-title.win {
+            color: #22ff88;
+        }
+
+        .overlay-title.lose {
+            color: #ff3b5c;
+            text-shadow: 0 0 18px rgba(255, 59, 92, 0.5);
+        }
+
+        .overlay-sub {
+            margin: 0 0 18px 0;
+            max-width: 400px;
+            font-size: 14px;
+            color: #cbd5e1;
+        }
+
+        .btn-primary {
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 800;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: #03110a;
+            background: linear-gradient(135deg, #22ff88 0%, #38bdf8 100%);
+            border: none;
+            border-radius: 8px;
+            padding: 10px 22px;
+            cursor: pointer;
+            box-shadow: 0 0 18px rgba(34, 255, 136, 0.35);
+            transition: transform 0.12s ease, filter 0.12s ease;
+        }
+
+        .btn-primary:hover {
+            filter: brightness(1.08);
+            transform: translateY(-1px);
+        }
+
+        .side-column {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .panel {
+            background: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            border-radius: 12px;
+            padding: 14px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+        }
+
+        .panel-title {
+            margin: 0 0 10px 0;
+            font-size: 12px;
+            font-weight: 800;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .standings-list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+        }
+
+        .standing-row {
+            display: grid;
+            grid-template-columns: 20px 12px 1fr auto auto;
+            align-items: center;
+            gap: 8px;
+            padding: 7px 9px;
+            border-radius: 8px;
+            background: rgba(15, 23, 42, 0.9);
+            border: 1px solid #1e293b;
+            font-size: 13px;
+        }
+
+        .standing-row.is-human {
+            border-color: rgba(34, 255, 136, 0.55);
+            background: rgba(34, 255, 136, 0.08);
+        }
+
+        .standing-row.is-dead {
+            opacity: 0.5;
+        }
+
+        .rank-num {
+            font-family: "Courier New", monospace;
+            font-weight: 700;
+            color: var(--text-muted);
+            font-size: 12px;
+        }
+
+        .swatch {
+            width: 11px;
+            height: 11px;
+            border-radius: 3px;
+            box-shadow: 0 0 8px currentColor;
+        }
+
+        .snake-name {
+            font-weight: 700;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .snake-stats {
+            font-family: "Courier New", monospace;
+            font-size: 12px;
+            color: #cbd5e1;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .status-tag {
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.06em;
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+
+        .status-tag.alive {
+            background: rgba(34, 255, 136, 0.16);
+            color: #22ff88;
+        }
+
+        .status-tag.ko {
+            background: rgba(255, 59, 92, 0.16);
+            color: #ff6b84;
+        }
+
+        .control-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .control-row:last-child {
+            margin-bottom: 0;
+        }
+
+        .control-label {
+            font-size: 12px;
+            font-weight: 700;
+            color: #cbd5e1;
+        }
+
+        .segmented {
+            display: inline-flex;
+            background: #070b14;
+            border: 1px solid #26334d;
+            border-radius: 7px;
+            padding: 2px;
+            gap: 2px;
+        }
+
+        .seg-btn, .action-btn {
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 700;
+            color: #cbd5e1;
+            background: transparent;
+            border: 1px solid transparent;
+            border-radius: 5px;
+            padding: 5px 10px;
+            cursor: pointer;
+            transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+        }
+
+        .seg-btn:hover, .action-btn:hover {
+            background: #172036;
+            color: #ffffff;
+        }
+
+        .seg-btn.active {
+            background: rgba(56, 189, 248, 0.18);
+            border-color: #38bdf8;
+            color: #38bdf8;
+        }
+
+        .action-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .action-btn {
+            background: #162033;
+            border-color: #2a3a58;
+            padding: 7px 10px;
+        }
+
+        .action-btn.active {
+            border-color: #22ff88;
+            color: #22ff88;
+        }
+
+        .action-btn.full {
+            grid-column: 1 / -1;
+        }
+
+        .legend-list {
+            font-size: 12px;
+            color: var(--text-muted);
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            line-height: 1.4;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        kbd {
+            font-family: "Courier New", monospace;
+            font-size: 11px;
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 4px;
+            padding: 1px 5px;
+            color: #f8fafc;
+        }
+
+        @media (max-width: 960px) {
+            .main-grid {
+                grid-template-columns: 1fr;
+                justify-items: center;
+            }
+            .side-column {
+                width: 100%;
+                max-width: 604px;
+            }
+        }
+
+        @media (max-width: 640px) {
+            canvas#arenaCanvas {
+                width: 360px;
+                height: 360px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-shell">
+        <header class="top-header">
+            <div class="title-block">
+                <h1>Multi-Snake Showdown</h1>
+                <span class="title-pill">40&times;40 NEON ARENA</span>
+            </div>
+            <div class="hud-metrics">
+                <div class="metric">
+                    <span class="metric-label">Length</span>
+                    <span class="metric-value length" id="lengthVal">3</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-label">Score</span>
+                    <span class="metric-value" id="scoreVal">30</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-label">Best</span>
+                    <span class="metric-value best" id="highScoreVal">30</span>
+                </div>
+            </div>
+        </header>
+
+        <main class="main-grid">
+            <section class="arena-card">
+                <canvas id="arenaCanvas" width="600" height="600"></canvas>
+                <div id="arenaOverlay" class="arena-overlay">
+                    <h2 id="overlayTitle" class="overlay-title">Neon Showdown</h2>
+                    <p id="overlaySub" class="overlay-sub">
+                        Outgrow 3–5 rival AI snakes. Devour glowing fruit &amp; fallen snake carrion, cut off rivals, or bite shorter tails to eliminate them.
+                    </p>
+                    <button type="button" id="overlayActionBtn" class="btn-primary">Start Match</button>
+                </div>
+            </section>
+
+            <aside class="side-column">
+                <section class="panel">
+                    <h2 class="panel-title">
+                        <span>Snake Standings</span>
+                        <span id="aliveSummary">4/4 Alive</span>
+                    </h2>
+                    <ul id="standingsList" class="standings-list"></ul>
+                </section>
+
+                <section class="panel">
+                    <h2 class="panel-title">Match Setup</h2>
+                    <div class="control-row">
+                        <span class="control-label">AI Opponents</span>
+                        <div class="segmented" role="group" aria-label="AI Count">
+                            <button type="button" class="seg-btn active" data-ai-count="3">3</button>
+                            <button type="button" class="seg-btn" data-ai-count="4">4</button>
+                            <button type="button" class="seg-btn" data-ai-count="5">5</button>
+                        </div>
+                    </div>
+                    <div class="control-row">
+                        <span class="control-label">Arena Speed</span>
+                        <div class="segmented" role="group" aria-label="Speed">
+                            <button type="button" class="seg-btn active" data-speed="normal">Normal</button>
+                            <button type="button" class="seg-btn" data-speed="fast">Fast</button>
+                        </div>
+                    </div>
+                    <div class="action-grid">
+                        <button type="button" id="pauseBtn" class="action-btn">Pause (P)</button>
+                        <button type="button" id="muteBtn" class="action-btn">SFX: ON (M)</button>
+                        <button type="button" id="restartBtn" class="action-btn full">New Match (Enter)</button>
+                    </div>
+                </section>
+
+                <section class="panel">
+                    <h2 class="panel-title">Controls &amp; Intel</h2>
+                    <div class="legend-list">
+                        <div>Move: <kbd>&uarr;</kbd> <kbd>&darr;</kbd> <kbd>&larr;</kbd> <kbd>&rarr;</kbd> or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> &bull; <kbd>P</kbd> Pause &bull; <kbd>M</kbd> Mute</div>
+                        <div class="legend-item">
+                            <span class="dot" style="background:#ff9500; box-shadow:0 0 8px #ff9500;"></span>
+                            <span><strong>Neon Fruit</strong> (+10 pts, +1 length)</span>
+                        </div>
+                        <div class="legend-item">
+                            <span class="dot" style="background:#d97706; box-shadow:0 0 8px #f59e0b;"></span>
+                            <span><strong>Carrion</strong> (+15 pts, dropped by dead snakes)</span>
+                        </div>
+                        <div><strong>Tail Bite:</strong> Longer snakes can bite a shorter snake's tail tip for an instant KO (+30 pts)!</div>
+                    </div>
+                </section>
+            </aside>
+        </main>
+    </div>
+
+    <script type="module">
+        import {
+            GRID_SIZE,
+            MultiSnakeEngine
+        } from './multisnake-engine.js';
+
+        const STORAGE_HIGH_SCORE = 'multisnake_high_score_v1';
+        const CELL_PX = 15; // 40 * 15 = 600px crisp arena
+
+        class NeonSynthAudio {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            ensureContext() {
+                if (this.muted) return null;
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioCtx) return null;
+                    this.ctx = new AudioCtx();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+                return this.ctx;
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                return this.muted;
+            }
+
+            _tone(type, startHz, endHz, duration, gainVal = 0.08, delay = 0) {
+                const ctx = this.ensureContext();
+                if (!ctx) return;
+                const now = ctx.currentTime + delay;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(startHz, now);
+                osc.frequency.exponentialRampToValueAtTime(Math.max(40, endHz), now + duration);
+                gain.gain.setValueAtTime(gainVal, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now);
+                osc.stop(now + duration + 0.005);
+            }
+
+            play(event) {
+                if (this.muted) return;
+                switch (event.type) {
+                    case 'eat':
+                        if (event.isHuman) this._tone('triangle', 520, 880, 0.09, 0.09);
+                        break;
+                    case 'carrion':
+                        if (event.isHuman) {
+                            this._tone('sawtooth', 360, 620, 0.08, 0.07);
+                            this._tone('triangle', 620, 960, 0.08, 0.06, 0.04);
+                        }
+                        break;
+                    case 'kill':
+                        this._tone('square', 440, 880, 0.12, 0.07);
+                        this._tone('square', 660, 1100, 0.12, 0.06, 0.07);
+                        break;
+                    case 'ai_death':
+                        if (!event.isHuman) this._tone('sawtooth', 260, 90, 0.18, 0.06);
+                        break;
+                    case 'win':
+                        this._tone('triangle', 523, 523, 0.1, 0.09, 0.00);
+                        this._tone('triangle', 659, 659, 0.1, 0.09, 0.10);
+                        this._tone('triangle', 784, 784, 0.1, 0.09, 0.20);
+                        this._tone('triangle', 1046, 1046, 0.24, 0.10, 0.30);
+                        break;
+                    case 'lose':
+                        this._tone('sawtooth', 320, 160, 0.18, 0.09, 0.00);
+                        this._tone('sawtooth', 180, 72, 0.32, 0.09, 0.15);
+                        break;
+                }
+            }
+        }
+
+        const canvas = document.getElementById('arenaCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreVal = document.getElementById('scoreVal');
+        const highScoreVal = document.getElementById('highScoreVal');
+        const lengthVal = document.getElementById('lengthVal');
+        const aliveSummary = document.getElementById('aliveSummary');
+        const standingsList = document.getElementById('standingsList');
+        const arenaOverlay = document.getElementById('arenaOverlay');
+        const overlayTitle = document.getElementById('overlayTitle');
+        const overlaySub = document.getElementById('overlaySub');
+        const overlayActionBtn = document.getElementById('overlayActionBtn');
+        const pauseBtn = document.getElementById('pauseBtn');
+        const muteBtn = document.getElementById('muteBtn');
+        const restartBtn = document.getElementById('restartBtn');
+        const aiBtns = Array.from(document.querySelectorAll('[data-ai-count]'));
+        const speedBtns = Array.from(document.querySelectorAll('[data-speed]'));
+
+        const engine = new MultiSnakeEngine({ aiCount: 3, speed: 'normal' });
+        const audio = new NeonSynthAudio();
+        const particles = [];
+
+        let highScore = 30;
+        try {
+            const saved = parseInt(localStorage.getItem(STORAGE_HIGH_SCORE) || '30', 10);
+            if (!Number.isNaN(saved) && saved > highScore) highScore = saved;
+        } catch {}
+
+        function updateHighScore(score) {
+            if (score > highScore) {
+                highScore = score;
+                try { localStorage.setItem(STORAGE_HIGH_SCORE, String(highScore)); } catch {}
+            }
+        }
+
+        function spawnParticles(gridX, gridY, color, count = 10) {
+            const cx = gridX * CELL_PX + CELL_PX / 2;
+            const cy = gridY * CELL_PX + CELL_PX / 2;
+            for (let i = 0; i < count; i++) {
+                const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+                const speed = 1.2 + Math.random() * 2.6;
+                particles.push({
+                    x: cx,
+                    y: cy,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    color,
+                    life: 16 + Math.floor(Math.random() * 14),
+                    maxLife: 30
+                });
+            }
+        }
+
+        function processEngineEvents() {
+            const events = engine.consumeEvents();
+            for (const ev of events) {
+                audio.play(ev);
+                if (ev.type === 'eat') {
+                    spawnParticles(ev.x, ev.y, '#ff9500', 7);
+                } else if (ev.type === 'carrion') {
+                    spawnParticles(ev.x, ev.y, '#f59e0b', 8);
+                } else if (ev.type === 'ai_death') {
+                    spawnParticles(ev.x, ev.y, ev.color || '#ff3b5c', 18);
+                }
+            }
+        }
+
+        function renderStandings() {
+            const standings = engine.getStandings();
+            const aliveCount = standings.filter(s => s.alive).length;
+            aliveSummary.textContent = `${aliveCount}/${standings.length} Alive`;
+
+            standingsList.innerHTML = '';
+            standings.forEach((s, idx) => {
+                const li = document.createElement('li');
+                li.className = `standing-row${s.isHuman ? ' is-human' : ''}${s.alive ? '' : ' is-dead'}`;
+
+                const rank = document.createElement('span');
+                rank.className = 'rank-num';
+                rank.textContent = `#${idx + 1}`;
+
+                const swatch = document.createElement('span');
+                swatch.className = 'swatch';
+                swatch.style.backgroundColor = s.color;
+                swatch.style.color = s.color;
+
+                const name = document.createElement('span');
+                name.className = 'snake-name';
+                name.textContent = s.isHuman ? `${s.name} (P1)` : s.name;
+
+                const stats = document.createElement('span');
+                stats.className = 'snake-stats';
+                stats.textContent = `L:${s.length} K:${s.kills}`;
+
+                const tag = document.createElement('span');
+                tag.className = `status-tag ${s.alive ? 'alive' : 'ko'}`;
+                tag.textContent = s.alive ? 'ALIVE' : 'KO';
+
+                li.append(rank, swatch, name, stats, tag);
+                standingsList.appendChild(li);
+            });
+        }
+
+        function syncUi() {
+            const snap = engine.getSnapshot();
+            updateHighScore(snap.score);
+
+            scoreVal.textContent = String(snap.score);
+            highScoreVal.textContent = String(highScore);
+            lengthVal.textContent = String(snap.humanLength);
+
+            aiBtns.forEach(btn => {
+                btn.classList.toggle('active', Number(btn.dataset.aiCount) === snap.aiCount);
+            });
+            speedBtns.forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.speed === snap.speed);
+            });
+
+            pauseBtn.textContent = snap.paused ? 'Resume (P)' : 'Pause (P)';
+            pauseBtn.classList.toggle('active', snap.paused);
+            muteBtn.textContent = audio.muted ? 'SFX: OFF (M)' : 'SFX: ON (M)';
+            muteBtn.classList.toggle('active', audio.muted);
+
+            renderStandings();
+
+            // Manage arena modal overlay
+            if (snap.status === 'READY') {
+                arenaOverlay.classList.remove('hidden');
+                overlayTitle.className = 'overlay-title';
+                overlayTitle.textContent = 'Multi-Snake Showdown';
+                overlaySub.textContent = `1 Human vs ${snap.aiCount} Intelligent AI Snakes. Eat fruit & dead-snake carrion to dominate the 40×40 neon grid.`;
+                overlayActionBtn.textContent = 'Start Match';
+            } else if (snap.status === 'PLAYING' && snap.paused) {
+                arenaOverlay.classList.remove('hidden');
+                overlayTitle.className = 'overlay-title';
+                overlayTitle.textContent = 'Paused';
+                overlaySub.textContent = 'Press P or click Resume to jump back into the arena.';
+                overlayActionBtn.textContent = 'Resume';
+            } else if (snap.status === 'WON') {
+                arenaOverlay.classList.remove('hidden');
+                overlayTitle.className = 'overlay-title win';
+                overlayTitle.textContent = 'Arena Victory!';
+                overlaySub.textContent = snap.endMessage;
+                overlayActionBtn.textContent = 'Play Again';
+            } else if (snap.status === 'LOST') {
+                arenaOverlay.classList.remove('hidden');
+                overlayTitle.className = 'overlay-title lose';
+                overlayTitle.textContent = 'Game Over';
+                overlaySub.textContent = snap.endMessage;
+                overlayActionBtn.textContent = 'Retry Match';
+            } else {
+                arenaOverlay.classList.add('hidden');
+            }
+        }
+
+        function drawArena(nowMs) {
+            const pulse = 0.78 + 0.22 * Math.sin(nowMs * 0.008);
+
+            // Background + subtle neon grid
+            ctx.fillStyle = '#050811';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.075)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let i = 1; i < GRID_SIZE; i++) {
+                const p = i * CELL_PX + 0.5;
+                ctx.moveTo(p, 0);
+                ctx.lineTo(p, canvas.height);
+                ctx.moveTo(0, p);
+                ctx.lineTo(canvas.width, p);
+            }
+            ctx.stroke();
+
+            // Dead-snake carrion segments (glowing amber diamonds)
+            for (const df of engine.deadFood) {
+                const cx = df.x * CELL_PX + CELL_PX / 2;
+                const cy = df.y * CELL_PX + CELL_PX / 2;
+                const r = 4.5 * pulse;
+                ctx.save();
+                ctx.fillStyle = '#f59e0b';
+                ctx.shadowColor = '#fb923c';
+                ctx.shadowBlur = 8;
+                ctx.beginPath();
+                ctx.moveTo(cx, cy - r);
+                ctx.lineTo(cx + r, cy);
+                ctx.lineTo(cx, cy + r);
+                ctx.lineTo(cx - r, cy);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // Neon Fruits (pulsing glowing orbs)
+            for (const f of engine.fruits) {
+                const cx = f.x * CELL_PX + CELL_PX / 2;
+                const cy = f.y * CELL_PX + CELL_PX / 2;
+                ctx.save();
+                ctx.fillStyle = '#ff9500';
+                ctx.shadowColor = '#ff7b00';
+                ctx.shadowBlur = 12;
+                ctx.beginPath();
+                ctx.arc(cx, cy, 5.2 * pulse, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#fff7ed';
+                ctx.beginPath();
+                ctx.arc(cx - 1.6, cy - 1.6, 1.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // Snakes (draw AI first, human on top)
+            const drawOrder = [
+                ...engine.snakes.filter(s => !s.isHuman && !s.isDead),
+                ...engine.snakes.filter(s => s.isHuman && !s.isDead)
+            ];
+
+            for (const snake of drawOrder) {
+                const len = snake.segments.length;
+                for (let i = len - 1; i >= 0; i--) {
+                    const seg = snake.segments[i];
+                    const x = seg.x * CELL_PX;
+                    const y = seg.y * CELL_PX;
+                    const isHead = i === 0;
+                    const isTail = i === len - 1;
+
+                    ctx.save();
+                    const pad = isTail ? 2.5 : isHead ? 0.5 : 1.3;
+                    const size = CELL_PX - pad * 2;
+
+                    if (isHead) {
+                        ctx.fillStyle = '#ffffff';
+                        ctx.shadowColor = snake.color;
+                        ctx.shadowBlur = 14;
+                    } else {
+                        ctx.fillStyle = snake.color;
+                        ctx.shadowColor = snake.glow;
+                        ctx.shadowBlur = 6;
+                        if (isTail) ctx.globalAlpha = 0.85;
+                    }
+
+                    ctx.fillRect(x + pad, y + pad, size, size);
+
+                    // Head border tint & directional eyes
+                    if (isHead) {
+                        ctx.strokeStyle = snake.color;
+                        ctx.lineWidth = 1.6;
+                        ctx.strokeRect(x + 1.2, y + 1.2, CELL_PX - 2.4, CELL_PX - 2.4);
+
+                        ctx.shadowBlur = 0;
+                        ctx.fillStyle = '#050811';
+                        const eyeSize = 2.4;
+                        let e1 = [x + 9, y + 3.5];
+                        let e2 = [x + 9, y + 9.2];
+                        if (snake.direction === 'left') {
+                            e1 = [x + 3.5, y + 3.5];
+                            e2 = [x + 3.5, y + 9.2];
+                        } else if (snake.direction === 'up') {
+                            e1 = [x + 3.5, y + 3.5];
+                            e2 = [x + 9.2, y + 3.5];
+                        } else if (snake.direction === 'down') {
+                            e1 = [x + 3.5, y + 9.2];
+                            e2 = [x + 9.2, y + 9.2];
+                        }
+                        ctx.fillRect(e1[0], e1[1], eyeSize, eyeSize);
+                        ctx.fillRect(e2[0], e2[1], eyeSize, eyeSize);
+                    }
+                    ctx.restore();
+                }
+            }
+
+            // Visual burst particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vx *= 0.94;
+                p.vy *= 0.94;
+                p.life--;
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                    continue;
+                }
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
+                ctx.restore();
+            }
+        }
+
+        // Fixed-tick accumulator synced with speed setting
+        let lastFrameMs = performance.now();
+        let tickAccumulator = 0;
+
+        function animate(nowMs) {
+            const dt = Math.min(200, nowMs - lastFrameMs);
+            lastFrameMs = nowMs;
+
+            if (engine.status === 'PLAYING' && !engine.paused) {
+                tickAccumulator += dt;
+                const stepMs = engine.tickMs;
+                let stepped = false;
+                while (tickAccumulator >= stepMs) {
+                    engine.step();
+                    processEngineEvents();
+                    tickAccumulator -= stepMs;
+                    stepped = true;
+                    if (engine.status !== 'PLAYING') {
+                        tickAccumulator = 0;
+                        break;
+                    }
+                }
+                if (stepped) syncUi();
+            }
+
+            drawArena(nowMs);
+            requestAnimationFrame(animate);
+        }
+
+        function startGame() {
+            audio.ensureContext();
+            if (engine.status === 'PLAYING' && engine.paused) {
+                engine.togglePause();
+            } else {
+                particles.length = 0;
+                tickAccumulator = 0;
+                engine.startGame();
+            }
+            syncUi();
+        }
+
+        function restartGame() {
+            audio.ensureContext();
+            particles.length = 0;
+            tickAccumulator = 0;
+            engine.reset({ status: 'PLAYING' });
+            syncUi();
+        }
+
+        function setAiCount(count) {
+            engine.setAiCount(count);
+            particles.length = 0;
+            tickAccumulator = 0;
+            engine.reset({ aiCount: count, status: engine.status === 'PLAYING' ? 'PLAYING' : 'READY' });
+            syncUi();
+        }
+
+        function setSpeed(speedKey) {
+            engine.setSpeed(speedKey);
+            syncUi();
+        }
+
+        function togglePause() {
+            engine.togglePause();
+            syncUi();
+        }
+
+        function toggleMute() {
+            audio.toggleMute();
+            syncUi();
+        }
+
+        // Keyboard input (Arrows + WASD + P + M + Enter/Space)
+        window.addEventListener('keydown', (e) => {
+            const key = e.key;
+            const lower = key.toLowerCase();
+
+            if (lower === 'm') {
+                toggleMute();
+                return;
+            }
+            if (lower === 'p') {
+                togglePause();
+                return;
+            }
+            if (key === 'Enter' || (key === ' ' && engine.status !== 'PLAYING')) {
+                e.preventDefault();
+                if (engine.status === 'READY') startGame();
+                else restartGame();
+                return;
+            }
+
+            let dir = null;
+            if (key === 'ArrowUp' || lower === 'w') dir = 'up';
+            else if (key === 'ArrowDown' || lower === 's') dir = 'down';
+            else if (key === 'ArrowLeft' || lower === 'a') dir = 'left';
+            else if (key === 'ArrowRight' || lower === 'd') dir = 'right';
+
+            if (dir) {
+                e.preventDefault();
+                if (engine.status === 'READY') {
+                    startGame();
+                }
+                if (engine.status === 'PLAYING' && !engine.paused) {
+                    engine.queueDirection(dir);
+                }
+            }
+        });
+
+        overlayActionBtn.addEventListener('click', startGame);
+        pauseBtn.addEventListener('click', togglePause);
+        muteBtn.addEventListener('click', toggleMute);
+        restartBtn.addEventListener('click', restartGame);
+
+        aiBtns.forEach(btn => {
+            btn.addEventListener('click', () => setAiCount(Number(btn.dataset.aiCount)));
+        });
+        speedBtns.forEach(btn => {
+            btn.addEventListener('click', () => setSpeed(btn.dataset.speed));
+        });
+
+        syncUi();
+        requestAnimationFrame(animate);
+
+        window.__multisnakeApp = {
+            engine,
+            audio,
+            getState: () => ({
+                ...engine.getSnapshot(),
+                muted: audio.muted,
+                highScore
+            }),
+            setAiCount,
+            setSpeed,
+            togglePause,
+            toggleMute,
+            startGame,
+            restartGame
+        };
+    </script>
+</body>
+</html>
