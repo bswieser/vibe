@@ -779,13 +779,13 @@ async function runCustomCapture(cdp, target) {
         await sleep(160);
         await captureJpg(cdp, out1); // Shot 1: 1st-Person POV Cockpit
 
-        // Shot 2: Panning Action Drone Cam high over the sprawling 200x200 5-cycle neon battle!
+        // Shot 2: Panning Action Drone Cam high over a bustling 200x200 5-cycle AI neon battle!
         await cdp.eval(`(() => {
             const app = window.__lightCyclesApp;
+            app.engine.startRound({ preset: 'four-pillars', aiCount: 4, spectator: true, seed: 1982, countdown: 0 });
             app.setCameraMode('drone');
             app.engine.paused = false;
-            app.engine.setBoost(0, false);
-            app.stepSim(95, 1/60);
+            app.stepSim(160, 1/60);
             app.engine.paused = true;
         })()`);
         await sleep(160);
