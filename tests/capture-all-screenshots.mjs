@@ -756,17 +756,37 @@ async function runCustomCapture(cdp, target) {
 
     case 'spaceparanoids': {
         await cdp.eval(`document.getElementById('start-button')?.click()`);
-        await sleep(500);
-        await holdKey(cdp, 'ArrowUp', 750);
-        await tapKey(cdp, ' ', 3, 110);
-        await sleep(250);
-        await captureJpg(cdp, out1);
-
-        await holdKey(cdp, 'ArrowRight', 550);
-        await holdKey(cdp, 'ArrowUp', 650);
-        await tapKey(cdp, ' ', 4, 100);
         await sleep(300);
-        await captureJpg(cdp, out2);
+        // Position tank facing a patrolling Recognizer directly down an open corridor!
+        await cdp.eval(`(() => {
+            const st = window.__SPACE_PARANOIDS__?.getState?.();
+            if (!st) return;
+            // Open corridor along row 3 (cols 3..6) with Recognizer facing player head-on!
+            st.player.x = -18.5; st.player.z = -5; st.player.yaw = -Math.PI / 2; // Facing East (+X)
+            const e0 = st.enemies.find(e => e.isAlive);
+            if (e0) {
+                e0.x = -7.5; e0.z = -5; e0.yaw = -Math.PI / 2; // Facing West (-X) head-on toward player!
+                e0.health = 3;
+            }
+        })()`);
+        await tapKey(cdp, ' ', 1);
+        await sleep(220);
+        await captureJpg(cdp, out1); // Shot 1: Head-On 1982 TRON Recognizer Duel
+
+        // Shot 2: 3/4 Angled View of Damaged Orange Recognizer in corridor
+        await cdp.eval(`(() => {
+            const st = window.__SPACE_PARANOIDS__?.getState?.();
+            if (!st) return;
+            st.player.x = -17.0; st.player.z = -4.2; st.player.yaw = -Math.PI / 2 + 0.14;
+            const e0 = st.enemies.find(e => e.isAlive);
+            if (e0) {
+                e0.x = -7.5; e0.z = -5.2; e0.yaw = -Math.PI / 2 - 0.42;
+                e0.health = 2;
+            }
+        })()`);
+        await tapKey(cdp, ' ', 1);
+        await sleep(220);
+        await captureJpg(cdp, out2); // Shot 2: 3/4 Damaged Recognizer Combat
         return 2;
     }
 

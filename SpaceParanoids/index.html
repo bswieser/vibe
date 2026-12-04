@@ -480,14 +480,31 @@
             gridSegments.push([{ x: -halfGrid, y: 0, z: i }, { x: halfGrid, y: 0, z: i }]);
         }
 
-        // Local-space Recognizer wireframe model (matches original body + 4 legs + top crest)
+        // Authentic 1982 TRON Recognizer wireframe model:
+        // Tall hovering 2-legged inverted-U arch with wide open center gap, forward-swept claw feet,
+        // deep stepped upper gantry bridge, twin crown towers, and recessed central pilot visor.
         const RECOGNIZER_LOCAL_EDGES = [
-            ...boxEdges(0, 1.5, 0, 2.5, 1.0, 1.5),
-            ...boxEdges(-1, 0, 0.5, 0.5, 2.0, 0.5),
-            ...boxEdges(1, 0, 0.5, 0.5, 2.0, 0.5),
-            ...boxEdges(-1, 0, -0.5, 0.5, 2.0, 0.5),
-            ...boxEdges(1, 0, -0.5, 0.5, 2.0, 0.5),
-            ...boxEdges(0, 2.25, 0, 1.5, 0.5, 1.0)
+            // Twin hovering claw-feet (left & right ONLY — wide 1.84u open archway down center)
+            ...boxEdges(-1.14, -0.42, 0.14, 0.56, 0.36, 1.38),
+            ...boxEdges(1.14, -0.42, 0.14, 0.56, 0.36, 1.38),
+            // Twin armored leg pylons (slimmer in Z than foot & bridge so side profile has iconic stepped waist)
+            ...boxEdges(-1.20, 0.62, -0.05, 0.48, 1.72, 0.78),
+            ...boxEdges(1.20, 0.62, -0.05, 0.48, 1.72, 0.78),
+            // Swept outer shoulder pods
+            ...boxEdges(-1.54, 1.48, 0.05, 0.24, 0.76, 1.05),
+            ...boxEdges(1.54, 1.48, 0.05, 0.24, 0.76, 1.05),
+            // Wide, deep upper arch cross-bridge gantry
+            ...boxEdges(0, 1.78, 0.05, 3.16, 0.58, 1.44),
+            // Angled inner arch gusset struts (front & back)
+            [{ x: -0.96, y: 0.96, z: 0.34 }, { x: -0.48, y: 1.49, z: 0.65 }],
+            [{ x: 0.96, y: 0.96, z: 0.34 }, { x: 0.48, y: 1.49, z: 0.65 }],
+            [{ x: -0.96, y: 0.96, z: -0.44 }, { x: -0.48, y: 1.49, z: -0.58 }],
+            [{ x: 0.96, y: 0.96, z: -0.44 }, { x: 0.48, y: 1.49, z: -0.58 }],
+            // Twin raised upper crown towers flanking the iconic central U-notch
+            ...boxEdges(-0.78, 2.38, -0.02, 0.68, 0.62, 1.12),
+            ...boxEdges(0.78, 2.38, -0.02, 0.68, 0.62, 1.12),
+            // Recessed central pilot cockpit bridge inside the upper notch
+            ...boxEdges(0, 2.22, 0.20, 0.78, 0.34, 0.86)
         ];
 
         // Local-space puck wireframe model
@@ -600,21 +617,22 @@
                 drawSegment3D(a, b, camPos, basis, focal, halfW, halfH, '32, 96, 255', 1.8, 1.0);
             }
 
-            // 3. Recognizer enemies with HP-based damage feedback + hit flash
+            // 3. Recognizer enemies with HP-based damage feedback, hit flash & eerie hover bob
             for (const enemy of state.enemies) {
                 if (!enemy.isAlive) continue;
                 const style = getRecognizerVisualStyle(enemy, now);
                 const c = Math.cos(enemy.yaw);
                 const s = Math.sin(enemy.yaw);
+                const hoverY = Math.sin(now * 0.0032 + enemy.id * 1.7) * 0.14;
                 for (const [la, lb] of RECOGNIZER_LOCAL_EDGES) {
                     const wa = {
                         x: enemy.x + la.x * c + la.z * s,
-                        y: enemy.y + la.y,
+                        y: enemy.y + la.y + hoverY,
                         z: enemy.z - la.x * s + la.z * c
                     };
                     const wb = {
                         x: enemy.x + lb.x * c + lb.z * s,
-                        y: enemy.y + lb.y,
+                        y: enemy.y + lb.y + hoverY,
                         z: enemy.z - lb.x * s + lb.z * c
                     };
                     drawSegment3D(wa, wb, camPos, basis, focal, halfW, halfH, style.rgb, style.lineWidth, style.alpha);
