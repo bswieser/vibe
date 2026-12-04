@@ -26,14 +26,30 @@ describe('LightCycles3D — Simulation, Physics & AI', () => {
     }
   });
 
+  it('holds cycles stationary during the 3-2-1 launch countdown and launches cleanly at zero', () => {
+    const eng = new LightCyclesEngine({ preset: 'open-grid', aiCount: 2, seed: 1982 });
+    const p = eng.getPlayerCycle();
+    const startZ = p.z;
+    assert.ok(eng.countdown >= 2.9, 'Human round must begin with 3-second orientation countdown');
+    // Advance 1.5s: cycles must remain stationary on grid
+    for (let i = 0; i < 90; i++) eng.step(1 / 60);
+    assert.equal(p.z, startZ, 'Cycles must stay stationary during countdown');
+    assert.ok(eng.countdown > 1.0 && eng.countdown < 2.0);
+    // Skip or finish countdown -> cycles launch immediately!
+    eng.skipCountdown();
+    assert.equal(eng.countdown, 0);
+    for (let i = 0; i < 15; i++) eng.step(1 / 60);
+    assert.ok(p.z < startZ - 4, 'Cycles must launch once countdown ends');
+  });
+
   it('executes 90-degree snap turns, extrudes jet-wall segments, and supports boost speed', () => {
-    const eng = new LightCyclesEngine({ preset: 'open-grid', aiCount: 1, seed: 101 });
+    const eng = new LightCyclesEngine({ preset: 'open-grid', aiCount: 1, seed: 101, countdown: 0 });
     const p = eng.getPlayerCycle();
     assert.equal(p.dir, 0); // North
 
     // Drive forward 0.3s -> extrudes first vertical segment
     for (let i = 0; i < 18; i++) eng.step(1 / 60);
-    assert.ok(p.z < 86 - 5, 'Player should advance North');
+    assert.ok(p.z < 174 - 5, 'Player should advance North');
     assert.equal(p.segments.length, 1);
 
     // Queue right turn -> East (+X), starts 2nd segment
@@ -52,12 +68,12 @@ describe('LightCycles3D — Simulation, Physics & AI', () => {
   });
 
   it('triggers perimeter derez, spawns 3D shards, dissolves jet-wall, and ends 1P round immediately', () => {
-    const eng = new LightCyclesEngine({ preset: 'open-grid', aiCount: 3, seed: 77 });
+    const eng = new LightCyclesEngine({ preset: 'open-grid', aiCount: 3, seed: 77, countdown: 0 });
     // Turn South (two right turns) straight into southern perimeter wall
     eng.queueTurn(0, 1);
     for (let i = 0; i < 6; i++) eng.step(1 / 60);
     eng.queueTurn(0, 1);
-    for (let i = 0; i < 80 && !eng.roundOver; i++) eng.step(1 / 60);
+    for (let i = 0; i < 140 && !eng.roundOver; i++) eng.step(1 / 60);
 
     const p = eng.getPlayerCycle();
     assert.equal(p.alive, false);
@@ -71,21 +87,21 @@ describe('LightCycles3D — Simulation, Physics & AI', () => {
   });
 
   it('computes accurate Left / Ahead / Right raycast proximity sensors', () => {
-    const eng = new LightCyclesEngine({ preset: 'open-grid', aiCount: 1, seed: 42 });
+    const eng = new LightCyclesEngine({ preset: 'open-grid', aiCount: 1, seed: 42, countdown: 0 });
     const p = eng.getPlayerCycle();
-    p.x = 10;
-    p.z = 20;
-    p.dir = 0; // North: ahead=20 (z=0), left=10 (x=0), right=35 (capped at 35)
+    p.x = 18;
+    p.z = 30;
+    p.dir = 0; // North: ahead=30 (z=0), left=18 (x=0), right=60 (capped at 60)
     const sens = eng.getProximitySensors(p);
-    assert.ok(Math.abs(sens.ahead - 20) < 0.5, `Expected ahead ~20, got ${sens.ahead}`);
-    assert.ok(Math.abs(sens.left - 10) < 0.5, `Expected left ~10, got ${sens.left}`);
-    assert.ok(sens.right >= 34, `Expected right ~35, got ${sens.right}`);
+    assert.ok(Math.abs(sens.ahead - 30) < 0.5, `Expected ahead ~30, got ${sens.ahead}`);
+    assert.ok(Math.abs(sens.left - 18) < 0.5, `Expected left ~18, got ${sens.left}`);
+    assert.ok(sens.right >= 59, `Expected right ~60, got ${sens.right}`);
   });
 
   it('completes an AI Spectator showdown cleanly without stalling', () => {
-    const eng = new LightCyclesEngine({ preset: 'four-pillars', aiCount: 3, spectator: true, seed: 1982 });
+    const eng = new LightCyclesEngine({ preset: 'four-pillars', aiCount: 3, spectator: true, seed: 1982, countdown: 0 });
     let steps = 0;
-    while (!eng.roundOver && steps < 3600) {
+    while (!eng.roundOver && steps < 5400) {
       eng.step(1 / 60);
       steps++;
     }
@@ -134,7 +150,7 @@ describe('LightCycles3D — 3D Projection, Near-Plane Clipping & 3-Mode CameraRi
     for (let i = 0; i < 60; i++) rig.update(1 / 60, eng, p);
     const drone = rig.update(1 / 60, eng, p);
     assert.equal(drone.mode, 'drone');
-    assert.ok(drone.basis.eye.y > 18, `Drone cam should orbit high over arena (got y=${drone.basis.eye.y.toFixed(1)})`);
-    assert.ok(ARENA_SIZE === 100);
+    assert.ok(drone.basis.eye.y > 24, `Drone cam should orbit high over 200x200 arena (got y=${drone.basis.eye.y.toFixed(1)})`);
+    assert.equal(ARENA_SIZE, 200);
   });
 });

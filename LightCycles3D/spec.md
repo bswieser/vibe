@@ -13,7 +13,8 @@ Players pilot a neon **Cyan Light Cycle** from inside a tactical cockpit HUD wit
 ## 2. World Geometry & Core Simulation (`lightcycles-engine.js`)
 
 ### 2.1 Arena Grid & Presets
-- **Coordinate System**: Continuous floating-point world coordinates `(x, z)` inside an arena of size `W × H` (`100 × 100` world units, grid spacing `2.0` units, `y` = vertical elevation where `y = 0` is the glowing floor grid and jet-walls rise to `y = 2.6`).
+- **Coordinate System**: Continuous floating-point world coordinates `(x, z)` inside an expansive **`200 × 200`** arena (`4×` area of the initial prototype, floor grid spacing `8.0` units, jet-wall height `3.2` units).
+- **3–2–1–GO! Launch Orientation Countdown**: Human rounds hold cycles stationary on the starting line for `3.0` seconds with glowing HUD countdown numerals (`3 → 2 → 1 → LAUNCH!`) and WebAudio synth tones so players can orient, inspect the radar, switch cameras, or press `Space`/`Enter` to launch immediately.
 - **4 Selectable Arena Presets**:
   1. `open-grid` (**The Grid**): Classic unobstructed 1982 TRON floor with towering perimeter containment walls.
   2. `four-pillars` (**Four Monoliths**): Four symmetrical low-poly obsidian monoliths creating tight urban corridors.

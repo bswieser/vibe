@@ -5,11 +5,12 @@
  * for TRON POV: Light Cycles 3D.
  */
 
-export const ARENA_SIZE = 100; // World units: X in [0..100], Z in [0..100]
-export const WALL_HEIGHT = 2.6;
+export const ARENA_SIZE = 200; // World units: X in [0..200], Z in [0..200] (2x linear / 4x area!)
+export const WALL_HEIGHT = 3.2;
 export const BASE_SPEED = 24;
-export const BOOST_SPEED = 38;
+export const BOOST_SPEED = 40;
 export const TURN_COOLDOWN = 0.065; // seconds minimum between turns
+export const DEFAULT_COUNTDOWN_SEC = 3.0; // 3-2-1-GO launch orientation countdown
 
 // Headings: 0 = North (-Z), 1 = East (+X), 2 = South (+Z), 3 = West (-X)
 export const DIR_VEC = Object.freeze([
@@ -32,18 +33,18 @@ export const ARENA_PRESETS = Object.freeze([
   {
     id: 'open-grid',
     name: 'The Grid (Classic 1982)',
-    desc: 'Pure unobstructed 1982 Tron Light Cycle arena.',
+    desc: 'Vast 200×200 unobstructed 1982 Tron Light Cycle arena.',
     obstacles: [],
   },
   {
     id: 'four-pillars',
     name: 'Four Monoliths',
-    desc: 'Four obsidian towers creating high-speed urban canyons.',
+    desc: 'Four towering obsidian monoliths creating sweeping urban canyons.',
     obstacles: [
-      { x1: 24, z1: 24, x2: 34, z2: 34, h: 12 },
-      { x1: 66, z1: 24, x2: 76, z2: 34, h: 12 },
-      { x1: 24, z1: 66, x2: 34, z2: 76, h: 12 },
-      { x1: 66, z1: 66, x2: 76, z2: 76, h: 12 },
+      { x1: 48, z1: 48, x2: 68, z2: 68, h: 18 },
+      { x1: 132, z1: 48, x2: 152, z2: 68, h: 18 },
+      { x1: 48, z1: 132, x2: 68, z2: 152, h: 18 },
+      { x1: 132, z1: 132, x2: 152, z2: 152, h: 18 },
     ],
   },
   {
@@ -51,10 +52,10 @@ export const ARENA_PRESETS = Object.freeze([
     name: 'Cross Sector',
     desc: 'Segmented neon barriers forcing razor-sharp lane snaps.',
     obstacles: [
-      { x1: 47, z1: 28, x2: 53, z2: 41, h: 7 },
-      { x1: 47, z1: 59, x2: 53, z2: 72, h: 7 },
-      { x1: 28, z1: 47, x2: 41, z2: 53, h: 7 },
-      { x1: 59, z1: 47, x2: 72, z2: 53, h: 7 },
+      { x1: 94, z1: 56, x2: 106, z2: 82, h: 10 },
+      { x1: 94, z1: 118, x2: 106, z2: 144, h: 10 },
+      { x1: 56, z1: 94, x2: 82, z2: 106, h: 10 },
+      { x1: 118, z1: 94, x2: 144, z2: 106, h: 10 },
     ],
   },
   {
@@ -62,11 +63,11 @@ export const ARENA_PRESETS = Object.freeze([
     name: 'MCP Vault',
     desc: 'Central citadel monolith with four perimeter choke corridors.',
     obstacles: [
-      { x1: 43, z1: 43, x2: 57, z2: 57, h: 16 },
-      { x1: 14, z1: 14, x2: 20, z2: 20, h: 9 },
-      { x1: 80, z1: 14, x2: 86, z2: 20, h: 9 },
-      { x1: 14, z1: 80, x2: 20, z2: 86, h: 9 },
-      { x1: 80, z1: 80, x2: 86, z2: 86, h: 9 },
+      { x1: 86, z1: 86, x2: 114, z2: 114, h: 24 },
+      { x1: 28, z1: 28, x2: 40, z2: 40, h: 13 },
+      { x1: 160, z1: 28, x2: 172, z2: 40, h: 13 },
+      { x1: 28, z1: 160, x2: 40, z2: 172, h: 13 },
+      { x1: 160, z1: 160, x2: 172, z2: 172, h: 13 },
     ],
   },
 ]);
@@ -414,10 +415,10 @@ export class CameraRig {
       this.droneFocus.z += (cz - this.droneFocus.z) * fk;
 
       const ang = this.droneAngle + this.droneManualOffset;
-      const radius = 38;
+      const radius = 66;
       const desiredEye = {
         x: this.droneFocus.x + Math.cos(ang) * radius,
-        y: 26 + Math.sin(ang * 1.5) * 3.5,
+        y: 42 + Math.sin(ang * 1.5) * 5.0,
         z: this.droneFocus.z + Math.sin(ang) * radius,
       };
       const ek = 1 - Math.exp(-4.5 * dt);
@@ -465,7 +466,7 @@ export class LightCyclesEngine {
     this.scores = new Array(CYCLE_ROSTER.length).fill(0);
     this.round = 0;
     this.events = [];
-    this.startRound();
+    this.startRound({ countdown: options.countdown ?? DEFAULT_COUNTDOWN_SEC });
   }
 
   startRound(opts = {}) {
@@ -485,6 +486,8 @@ export class LightCyclesEngine {
     this.preset = getPresetById(this.presetId);
     this.obstacles = this.preset.obstacles.map((o) => ({ ...o }));
     this.time = 0;
+    this.countdown = Math.max(0, opts.countdown ?? (this.spectator ? 0 : DEFAULT_COUNTDOWN_SEC));
+    this._lastCountdownInt = Math.ceil(this.countdown);
     this.paused = false;
     this.roundOver = false;
     this.winnerId = null;
@@ -494,14 +497,14 @@ export class LightCyclesEngine {
     this.events = [];
 
     const totalCycles = Math.min(CYCLE_ROSTER.length, 1 + this.aiCount);
-    // Symmetric safe spawn placements facing inward along open avenues
+    // Symmetric spacious 200x200 starting positions with generous forward orientation runways
     const spawns = [
-      { x: 50, z: 86, dir: 0 }, // South facing North (USER-1)
-      { x: 50, z: 14, dir: 2 }, // North facing South
-      { x: 14, z: 50, dir: 1 }, // West facing East
-      { x: 86, z: 50, dir: 3 }, // East facing West
-      { x: 24, z: 86, dir: 0 }, // SW facing North
-      { x: 76, z: 14, dir: 2 }, // NE facing South
+      { x: 100, z: 174, dir: 0 }, // South facing North (USER-1)
+      { x: 100, z: 26,  dir: 2 }, // North facing South
+      { x: 26,  z: 100, dir: 1 }, // West facing East
+      { x: 174, z: 100, dir: 3 }, // East facing West
+      { x: 48,  z: 174, dir: 0 }, // SW facing North
+      { x: 152, z: 26,  dir: 2 }, // NE facing South
     ];
 
     this.cycles = [];
@@ -566,17 +569,25 @@ export class LightCyclesEngine {
     cyc.boostRequested = Boolean(active);
   }
 
+  skipCountdown() {
+    if (this.countdown > 0) {
+      this.countdown = 0;
+      this._lastCountdownInt = 0;
+      this.events.push({ type: 'launch' });
+    }
+  }
+
   /**
-   * Returns Left, Ahead, and Right raycast clearances (in world units, 0..35) for HUD & AI.
+   * Returns Left, Ahead, and Right raycast clearances (in world units, 0..60) for HUD & AI.
    */
   getProximitySensors(cyc) {
-    if (!cyc) return { left: 35, ahead: 35, right: 35 };
+    if (!cyc) return { left: 60, ahead: 60, right: 60 };
     const leftDir = (cyc.dir + 3) % 4;
     const rightDir = (cyc.dir + 1) % 4;
     return {
-      left: raycastDistance(cyc.x, cyc.z, leftDir, 35, this.obstacles, this.cycles, cyc.id),
-      ahead: raycastDistance(cyc.x, cyc.z, cyc.dir, 35, this.obstacles, this.cycles, cyc.id),
-      right: raycastDistance(cyc.x, cyc.z, rightDir, 35, this.obstacles, this.cycles, cyc.id),
+      left: raycastDistance(cyc.x, cyc.z, leftDir, 60, this.obstacles, this.cycles, cyc.id),
+      ahead: raycastDistance(cyc.x, cyc.z, cyc.dir, 60, this.obstacles, this.cycles, cyc.id),
+      right: raycastDistance(cyc.x, cyc.z, rightDir, 60, this.obstacles, this.cycles, cyc.id),
     };
   }
 
@@ -675,9 +686,9 @@ export class LightCyclesEngine {
   /**
    * Coarse-grid flood-fill reachable open area from a probe point (used by AI to avoid traps).
    */
-  _floodOpenSpace(startX, startZ, maxCells = 42) {
-    const CELL = 4;
-    const N = Math.floor(ARENA_SIZE / CELL); // 25x25 coarse grid
+  _floodOpenSpace(startX, startZ, maxCells = 48) {
+    const CELL = 6;
+    const N = Math.floor(ARENA_SIZE / CELL); // 33x33 coarse grid across 200x200 arena
     const sx = clamp(Math.floor(startX / CELL), 0, N - 1);
     const sz = clamp(Math.floor(startZ / CELL), 0, N - 1);
 
@@ -815,6 +826,21 @@ export class LightCyclesEngine {
     }
 
     if (this.roundOver) return;
+
+    // 1b. Launch Orientation Countdown (cycles idle on starting grid until 3-2-1-GO completes!)
+    if (this.countdown > 0) {
+      this.countdown = Math.max(0, this.countdown - safeDt);
+      const curInt = Math.ceil(this.countdown);
+      if (curInt < this._lastCountdownInt) {
+        this._lastCountdownInt = curInt;
+        if (curInt > 0) {
+          this.events.push({ type: 'countdown_tick', value: curInt });
+        } else {
+          this.events.push({ type: 'launch' });
+        }
+      }
+      return;
+    }
 
     // 2. Process turns, boost, wall-grinding, movement & collisions for living cycles
     const prevPositions = new Map();

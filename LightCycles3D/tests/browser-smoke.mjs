@@ -8,20 +8,23 @@ await runBrowserSmoke('/LightCycles3D/index.html', async ({ cdp, saveScreenshot 
     const povRes = await cdp.eval(`(() => {
         const app = window.__lightCyclesApp;
         app.engine.paused = true; // Drive deterministically for crisp verification
-        app.engine.startRound({ preset: 'four-pillars', aiCount: 4, spectator: false, seed: 1982 });
+        // Verify countdown starts > 0 on fresh round
+        const hadCountdown = app.engine.countdown > 0;
+        app.engine.startRound({ preset: 'four-pillars', aiCount: 4, spectator: false, seed: 1982, countdown: 0 });
         app.camera.snapToCycle(app.engine.getPlayerCycle());
         app.setCameraMode('pov');
         app.engine.paused = false;
-        // Advance 0.55s North from (50,86) -> (50,73), turn Left -> West, advance to (39,73), turn Right -> North between pillars!
-        app.stepSim(32, 1/60);
+        // Drive deep into the 200x200 arena so rival walls cross ahead of POV!
+        app.stepSim(95, 1/60);
         app.engine.queueTurn(0, -1);
-        app.stepSim(26, 1/60);
+        app.stepSim(40, 1/60);
         app.engine.queueTurn(0, 1);
         app.engine.setBoost(0, true);
-        app.stepSim(24, 1/60);
+        app.stepSim(45, 1/60);
         app.engine.paused = true;
         return {
             externalLinks: document.querySelectorAll('link[href^="http"], script[src^="http"]').length,
+            hadCountdown,
             mode: app.camera.mode,
             alive: app.engine.cycles.filter(c => c.alive).length,
             playerAlive: app.engine.getPlayerCycle().alive
