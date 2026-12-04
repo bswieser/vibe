@@ -35,11 +35,12 @@ export const HUMAN_WIDTH = HUMAN_HEAD_RADIUS * 2;
 export const HUMAN_HEIGHT = HUMAN_HEAD_RADIUS * 2 + HUMAN_BODY_HEIGHT + HUMAN_LEG_LENGTH;
 export const HUMAN_COLOR = '#00FFFF';
 export const INITIAL_HUMANS = 6;
-export const HUMAN_FALL_SPEED = 4;
+export const HUMAN_FALL_SPEED = 2.4;
 
 export const GORGON_WIDTH = 28;
 export const GORGON_HEIGHT = 28;
 export const GORGON_COLOR = '#FF00FF';
+export const MUTANT_COLOR = '#FF3366';
 export const GORGON_SPEED_Y = 1.2;
 export const GORGON_DROP_CHANCE = 0.007;
 export const MAX_GORGONS = 9;
@@ -55,16 +56,19 @@ export const PELLET_SIZE = 3.5;
 export const PELLET_SPEED = 2.5;
 export const GORGON_FIRE_CHANCE = 0.015;
 
-export const STAR_COUNT = 150;
+export const STAR_COUNT = 160;
 export const MOUNTAIN_LAYERS = 3;
 export const GROUND_HEIGHT = 40;
 export const GROUND_Y = LEVEL_HEIGHT - GROUND_HEIGHT / MOUNTAIN_LAYERS + 5;
 
 export const INITIAL_LIVES = 3;
+export const INITIAL_SMART_BOMBS = 3;
+export const MAX_SMART_BOMBS = 5;
 export const FLIP_COOLDOWN_MS = 200;
 export const INVULNERABILITY_FRAMES = 90;
 
 export const SCORE_GORGON_KILL = 100;
+export const SCORE_MUTANT_KILL = 150;
 export const SCORE_HUMAN_RESCUE = 250;
 export const PENALTY_FRIENDLY_FIRE = 500;
 
@@ -141,10 +145,14 @@ export class GorgonGame {
 
         this.score = 0;
         this.lives = INITIAL_LIVES;
+        this.smartBombs = INITIAL_SMART_BOMBS;
+        this.smartBombFlash = 0;
         this.humansSaved = 0;
         this.gorgonsDestroyed = 0;
         this.wave = 1;
         this.difficultyLevel = 1;
+        this._highestBombWave = 1;
+        this.tick = 0;
         this.gameOver = false;
         this.gameRunning = true;
         this.invulnerableFrames = 0;
@@ -166,10 +174,14 @@ export class GorgonGame {
     reset() {
         this.score = 0;
         this.lives = INITIAL_LIVES;
+        this.smartBombs = INITIAL_SMART_BOMBS;
+        this.smartBombFlash = 0;
         this.humansSaved = 0;
         this.gorgonsDestroyed = 0;
         this.wave = 1;
         this.difficultyLevel = 1;
+        this._highestBombWave = 1;
+        this.tick = 0;
         this.gameOver = false;
         this.gameRunning = true;
         this.invulnerableFrames = 0;
@@ -178,13 +190,14 @@ export class GorgonGame {
 
         this.player = {
             x: this.viewportWidth / 4,
-            y: this.levelHeight - PLAYER_HEIGHT - GROUND_HEIGHT - 20,
+            y: this.levelHeight - PLAYER_HEIGHT - GROUND_HEIGHT - 28,
             dx: 0,
             dy: 0,
             width: PLAYER_WIDTH,
             height: PLAYER_HEIGHT,
             color: PLAYER_COLOR,
-            direction: 1
+            direction: 1,
+            isThrusting: false
         };
 
         this.cameraX = this.player.x - this.viewportWidth * 0.4;
@@ -195,17 +208,23 @@ export class GorgonGame {
         this.stars = [];
         this.mountains = [];
 
+        const starTints = ['#ffffff', '#cceeff', '#ffe8aa', '#c9d6ff', '#ffd2e6'];
         for (let i = 0; i < STAR_COUNT; i++) {
             this.stars.push({
                 x: this.rng() * this.levelWidth,
-                y: this.rng() * (this.levelHeight - GROUND_HEIGHT),
-                size: this.rng() * 1.5 + 0.5,
-                opacity: this.rng() * 0.5 + 0.3
+                y: this.rng() * (this.levelHeight - GROUND_HEIGHT - 45),
+                size: this.rng() * 1.5 + 0.6,
+                opacity: this.rng() * 0.55 + 0.3,
+                twinklePhase: this.rng() * Math.PI * 2,
+                color: starTints[Math.floor(this.rng() * starTints.length)]
             });
         }
 
+        // Distribute surface colonists evenly across the planet with slight jitter
+        const sector = this.levelWidth / INITIAL_HUMANS;
         for (let i = 0; i < INITIAL_HUMANS; i++) {
-            this.humans.push(this._createHuman());
+            const hx = i * sector + sector * (0.2 + this.rng() * 0.6);
+            this.humans.push(this._createHuman(hx));
         }
 
         this._generateMountains();
@@ -220,23 +239,142 @@ export class GorgonGame {
             color: HUMAN_COLOR,
             isCaptured: false,
             isFalling: false,
-            capturedBy: null
+            capturedBy: null,
+            phase: this.rng() * Math.PI * 2
         };
     }
 
+    /**
+     * Generates 3 seamless periodic jagged Defender/Gorgon mountain ridge layers.
+     * Layer 0 = far distant peaks, Layer 1 = mid-ground crags, Layer 2 = world-locked foreground Defender range.
+     */
     _generateMountains() {
         this.mountains = [];
+        const configs = [
+            // Far cosmic range (tall silhouette, low parallax)
+            { segments: 40, minH: 72, maxH: 158, jagged: 0.72, plateauChance: 0.18 },
+            // Mid Martian ridge
+            { segments: 52, minH: 46, maxH: 122, jagged: 0.82, plateauChance: 0.15 },
+            // Foreground world-locked classic Defender/Gorgon range
+            { segments: 64, minH: 26, maxH: 96, jagged: 0.90, plateauChance: 0.12 }
+        ];
+
         for (let layer = 0; layer < MOUNTAIN_LAYERS; layer++) {
-            const mountainLayer = [];
-            let currentX = 0;
-            while (currentX < this.levelWidth) {
-                const peakHeight = GROUND_HEIGHT + this.rng() * (70 + layer * 25);
-                const baseWidth = 80 + this.rng() * (120 + layer * 40);
-                mountainLayer.push({ x: currentX, height: peakHeight, width: baseWidth });
-                currentX += baseWidth * (0.6 + this.rng() * 0.4);
+            const cfg = configs[layer] || configs[configs.length - 1];
+            const points = [];
+            const step = this.levelWidth / cfg.segments;
+            let prevH = cfg.minH + this.rng() * (cfg.maxH - cfg.minH) * 0.6;
+            let goingUp = true;
+
+            for (let s = 0; s < cfg.segments; s++) {
+                const x = s * step;
+                let h;
+                if (s === 0) {
+                    h = prevH;
+                } else if (this.rng() < cfg.plateauChance) {
+                    h = prevH; // Flat mesa top like classic Defender mountains
+                } else {
+                    const span = cfg.maxH - cfg.minH;
+                    const delta = (0.22 + this.rng() * 0.58) * span * cfg.jagged;
+                    h = goingUp ? prevH + delta : prevH - delta;
+                    if (h > cfg.maxH) {
+                        h = cfg.maxH - this.rng() * span * 0.12;
+                        goingUp = false;
+                    } else if (h < cfg.minH) {
+                        h = cfg.minH + this.rng() * span * 0.12;
+                        goingUp = true;
+                    } else if (this.rng() < 0.72) {
+                        goingUp = !goingUp;
+                    }
+                }
+                prevH = h;
+                points.push({ x, height: Math.round(h) });
             }
-            this.mountains.push(mountainLayer);
+
+            // Seam closure: match final vertex at x = LEVEL_WIDTH seamlessly to points[0]
+            points.push({ x: this.levelWidth, height: points[0].height });
+            this.mountains.push(points);
         }
+    }
+
+    /**
+     * Samples the continuous terrain height above the bottom of the viewport at world coordinate x.
+     */
+    getTerrainHeightAt(x, layerIndex = MOUNTAIN_LAYERS - 1) {
+        const layer = this.mountains[layerIndex];
+        if (!layer || layer.length < 2) return GROUND_HEIGHT;
+        const wx = wrapValue(x, this.levelWidth);
+        const segCount = layer.length - 1;
+        const segWidth = this.levelWidth / segCount;
+        const idx = Math.min(segCount - 1, Math.floor(wx / segWidth));
+        const p0 = layer[idx];
+        const p1 = layer[idx + 1];
+        const t = (wx - p0.x) / Math.max(1e-6, p1.x - p0.x);
+        return p0.height + (p1.height - p0.height) * t;
+    }
+
+    /**
+     * Spawns an opening squadron of Gorgons spread across the planet when a mission launches.
+     */
+    spawnOpeningWave(count = 3) {
+        const spawned = [];
+        for (let i = 0; i < count; i++) {
+            const g = this.spawnGorgon(true);
+            if (g) {
+                // Place at visible-to-mid altitudes away from immediate player overlap
+                g.y = 22 + this.rng() * 72;
+                const distFromPlayer = wrappedDelta(this.player.x, g.x, this.levelWidth);
+                if (Math.abs(distFromPlayer) < 220) {
+                    g.x = wrapValue(this.player.x + (distFromPlayer >= 0 ? 320 : -320), this.levelWidth);
+                }
+                spawned.push(g);
+            }
+        }
+        return spawned;
+    }
+
+    /**
+     * Classic Defender Smart Bomb (B): destroys all enemies & pellets currently on-screen,
+     * safely releasing any captured humans into freefall.
+     */
+    triggerSmartBomb(events = []) {
+        if (!this.gameRunning || this.gameOver || this.smartBombs <= 0) return false;
+        this.smartBombs--;
+        this.smartBombFlash = 18;
+
+        const viewCenter = wrapValue(this.cameraX + this.viewportWidth / 2, this.levelWidth);
+        const halfView = this.viewportWidth / 2 + 48;
+        let destroyedCount = 0;
+
+        for (let i = this.gorgons.length - 1; i >= 0; i--) {
+            const gorgon = this.gorgons[i];
+            const gx = gorgon.x + gorgon.width / 2;
+            if (Math.abs(wrappedDelta(viewCenter, gx, this.levelWidth)) <= halfView) {
+                const gy = gorgon.y + gorgon.height / 2;
+                const pts = gorgon.type === 'mutant' ? SCORE_MUTANT_KILL : SCORE_GORGON_KILL;
+                this.score += pts;
+                this.gorgonsDestroyed++;
+                destroyedCount++;
+                this._releaseCapturedHuman(gorgon);
+                this.gorgons.splice(i, 1);
+                this._emitEvent(events, 'gorgon_destroyed', { x: gx, y: gy, points: pts });
+            }
+        }
+
+        for (let i = this.pellets.length - 1; i >= 0; i--) {
+            const p = this.pellets[i];
+            if (Math.abs(wrappedDelta(viewCenter, p.x, this.levelWidth)) <= halfView) {
+                this.pellets.splice(i, 1);
+            }
+        }
+
+        this._emitEvent(events, 'smart_bomb', {
+            x: this.player.x + this.player.width / 2,
+            y: this.player.y + this.player.height / 2,
+            destroyedCount
+        });
+        this.getDifficultyMetrics();
+        return true;
     }
 
     flipDirection(nowMs = 0) {
@@ -280,6 +418,10 @@ export class GorgonGame {
         const level = 1 + tier;
         this.difficultyLevel = level;
         this.wave = level;
+        if (level >= this._highestBombWave + 2) {
+            this._highestBombWave = level;
+            this.smartBombs = Math.min(MAX_SMART_BOMBS, this.smartBombs + 1);
+        }
 
         return {
             wave: level,
@@ -323,10 +465,18 @@ export class GorgonGame {
         }
 
         const events = [];
+        this.tick++;
         this.getDifficultyMetrics();
 
         if (this.invulnerableFrames > 0) {
             this.invulnerableFrames--;
+        }
+        if (this.smartBombFlash > 0) {
+            this.smartBombFlash--;
+        }
+
+        if (input.smartBomb) {
+            this.triggerSmartBomb(events);
         }
 
         this.updatePlayer(input, nowMs, events);
@@ -347,10 +497,16 @@ export class GorgonGame {
             this.flipDirection(nowMs);
         }
 
-        if (input.left) {
+        const thrustLeft = Boolean(input.left);
+        const thrustRight = Boolean(input.right);
+        this.player.isThrusting = thrustLeft || thrustRight;
+
+        if (thrustLeft && !thrustRight) {
             this.player.dx -= PLAYER_ACCELERATION;
-        } else if (input.right) {
+            this.player.direction = -1;
+        } else if (thrustRight && !thrustLeft) {
             this.player.dx += PLAYER_ACCELERATION;
+            this.player.direction = 1;
         } else {
             this.player.dx *= PLAYER_FRICTION;
         }
@@ -401,6 +557,8 @@ export class GorgonGame {
             width: GORGON_WIDTH,
             height: GORGON_HEIGHT,
             color: GORGON_COLOR,
+            type: 'abductor',
+            phase: this.rng() * Math.PI * 2,
             isTargetingHuman: false,
             targetHuman: null,
             isReturning: false
@@ -414,12 +572,39 @@ export class GorgonGame {
                     .map(g => g.targetHuman)
             );
             const untargetedHumans = availableHumans.filter(h => !targetedHumans.has(h));
+            // On Wave 2+, once all humans are already targeted, spawn an aggressive Mutant hunter
+            if (!force && diff.wave >= 2 && untargetedHumans.length === 0 && this.rng() < 0.45) {
+                newGorgon.type = 'mutant';
+                newGorgon.color = MUTANT_COLOR;
+                newGorgon.y = 18 + this.rng() * 80;
+                this.gorgons.push(newGorgon);
+                return newGorgon;
+            }
             const candidates = untargetedHumans.length > 0 ? untargetedHumans : availableHumans;
             newGorgon.targetHuman = candidates[Math.floor(this.rng() * candidates.length)];
             newGorgon.isTargetingHuman = true;
         }
         this.gorgons.push(newGorgon);
         return newGorgon;
+    }
+
+    _spawnMutantAt(x, y) {
+        const diff = this.getDifficultyMetrics();
+        if (this.gorgons.length >= diff.maxGorgons + 2) return null;
+        const mutant = {
+            x: wrapValue(x, this.levelWidth),
+            y: Math.max(16, Math.min(this.levelHeight - 80, y)),
+            width: GORGON_WIDTH,
+            height: GORGON_HEIGHT,
+            color: MUTANT_COLOR,
+            type: 'mutant',
+            phase: this.rng() * Math.PI * 2,
+            isTargetingHuman: false,
+            targetHuman: null,
+            isReturning: false
+        };
+        this.gorgons.push(mutant);
+        return mutant;
     }
 
     updateGorgons(events = null) {
@@ -430,6 +615,39 @@ export class GorgonGame {
         for (let i = this.gorgons.length - 1; i >= 0; i--) {
             const gorgon = this.gorgons[i];
             gorgon.x = wrapValue(gorgon.x, this.levelWidth);
+            gorgon.phase = (gorgon.phase || 0) + 0.14;
+
+            if (gorgon.type === 'mutant') {
+                // Classic Defender Mutant: hunts player relentlessly with erratic vertical jitter
+                const dxP = wrappedDelta(
+                    gorgon.x + gorgon.width / 2,
+                    this.player.x + this.player.width / 2,
+                    this.levelWidth
+                );
+                const dyP = (this.player.y + this.player.height / 2) - (gorgon.y + gorgon.height / 2);
+                const chaseSpeedX = Math.min(3.4, speedY * 1.45);
+                gorgon.x = wrapValue(
+                    gorgon.x + (Math.abs(dxP) > 10 ? Math.sign(dxP) * chaseSpeedX : Math.sin(gorgon.phase) * 1.8),
+                    this.levelWidth
+                );
+                const jitterY = Math.sin(gorgon.phase * 2.1) * 1.6;
+                gorgon.y += Math.sign(dyP) * Math.min(Math.abs(dyP) * 0.06, speedY * 1.2) + jitterY;
+                gorgon.y = Math.max(14, Math.min(this.groundY - gorgon.height - 8, gorgon.y));
+
+                if (this.rng() < fireChance * 1.55) {
+                    const dist = Math.hypot(dxP, dyP) || 1;
+                    const pSpeed = PELLET_SPEED * 1.25;
+                    this.pellets.push({
+                        x: wrapValue(gorgon.x + gorgon.width / 2 - PELLET_SIZE / 2, this.levelWidth),
+                        y: gorgon.y + gorgon.height / 2,
+                        size: PELLET_SIZE + 0.5,
+                        color: '#FF77AA',
+                        dx: (dxP / dist) * pSpeed,
+                        dy: (dyP / dist) * pSpeed
+                    });
+                }
+                continue;
+            }
 
             if (gorgon.isReturning) {
                 gorgon.y -= speedY * 1.5;
@@ -453,7 +671,7 @@ export class GorgonGame {
 
                 if (Math.abs(dx) > 5) {
                     gorgon.x = wrapValue(
-                        gorgon.x + Math.sign(dx) * (speedY * 0.75),
+                        gorgon.x + Math.sign(dx) * (speedY * 0.85),
                         this.levelWidth
                     );
                 }
@@ -529,6 +747,8 @@ export class GorgonGame {
                     const lostX = human.x + human.width / 2;
                     this.humans.splice(i, 1);
                     this._emitEvent(events, 'human_lost', { x: lostX, y: 12 });
+                    // Classic Defender/Gorgon twist: completed abduction spawns a Mutant hunter!
+                    this._spawnMutantAt(lostX, 24);
                     this._replenishHumans();
                     this._penalizeLife(events, lostX, 24);
                 }
@@ -555,12 +775,13 @@ export class GorgonGame {
                 if (checkWrappedCollision(laser, gorgon, this.levelWidth)) {
                     const gx = gorgon.x + gorgon.width / 2;
                     const gy = gorgon.y + gorgon.height / 2;
-                    this.score += SCORE_GORGON_KILL;
+                    const pts = gorgon.type === 'mutant' ? SCORE_MUTANT_KILL : SCORE_GORGON_KILL;
+                    this.score += pts;
                     this.gorgonsDestroyed++;
                     this._releaseCapturedHuman(gorgon);
                     this.gorgons.splice(j, 1);
                     this.lasers.splice(i, 1);
-                    this._emitEvent(events, 'gorgon_destroyed', { x: gx, y: gy, points: SCORE_GORGON_KILL });
+                    this._emitEvent(events, 'gorgon_destroyed', { x: gx, y: gy, points: pts });
                     break;
                 }
             }

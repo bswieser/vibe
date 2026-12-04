@@ -29,7 +29,18 @@ Choplifter3D/
   - **Home Helipad** sits at `(0, 0)` with `HELIPAD_RADIUS = 7.0`; trees and survivors spawn outside the helipad clearance radius.
   - **Detection & Boarding**: When landed (`y <= EFFECTIVE_MIN_ALTITUDE + 0.5`), survivors within `PERSON_DETECTION_RADIUS` (`15`) sprint toward the chopper at `PERSON_SPEED = 0.05` with deterministic bobbing motion. Within `PICKUP_RADIUS` (`2.5`), they board up to `MAX_ONBOARD_CAPACITY = 8` (or immediately increment `rescued` in **Instant Rescue** mode).
   - **Base Drop-Off**: Landing on the Home Helipad while carrying onboard survivors banks them into `rescued` and triggers a helipad pulse + HUD notification.
-  - **Respawning**: When fewer than 5 survivors remain on the ground, new survivors spawn stochastically (`1%`/tick via seeded Mulberry32 PRNG), with an automatic 5-survivor wave whenever ground + onboard reach zero.
+- **Hostiles, Combat & Hull Integrity**:
+  - **Ground Raider Tanks**: Spawn `3` on Level 1 (scaling with level), patrol outside the Home Helipad safe zone, actively hunt and eliminate stranded yellow survivors on contact, and track/fire anti-air tracer shells at the player helicopter.
+  - **Enemy Attack Choppers (`Level 2+`)**: Starting on Level 2 (`1` gunship; `2` on Level 4+), dark charcoal/crimson enemy helicopters patrol the skies, chase/orbit the player, and fire air-to-air plasma bursts.
+  - **Player Nose Cannon (`Space` / `F` / Fire button)**: Fires rapid forward autocannon tracers with gentle forward-cone elevation assist to destroy Raider Tanks (`2 HP`, `+150`) and Enemy Choppers (`4 HP`, `+400`).
+  - **Hull HP & Helipad Repair**: Helicopter starts with `100 HP`, takes damage from hostile fire and mid-air collisions, and repairs gently (`+0.35 HP/tick`) while safely landed on the blue Home Helipad.
+- **Leveling System & End-Game**:
+  - **Level Progression**: Saving all remaining living survivors (`people.length === 0 && onboard === 0 && levelRescued > 0`) advances to **Level N+1**, restoring `+40 HP`, spawning an expanded survivor roster, additional Raider Tanks, and Level 2+ Enemy Attack Choppers.
+  - **Game Over**: Triggered when helicopter Hull HP hits `0` (`crashed`) OR when all survivors in the level are eliminated with zero saved (`all_lost`), presenting a Mission Failed debrief overlay with a `PLAY AGAIN (R)` button.
+- **3 Live 3D Camera Modes (`V` or `1 / 2 / 3` + HUD buttons)**:
+  - **`1: Tactical`**: Elevated angled overview (`{0, 35, 30}`) with classic 8-way compass flight.
+  - **`2: Chase`**: Smooth behind-the-tail follow camera with directional nose-forward & turn-left/right steering.
+  - **`3: POV`**: Zero-lag 1st-person cockpit view inside the nose canopy with canopy frame struts, top rotor flicker, heading compass tape, artificial horizon, and target-lock gunship reticle.
 
 ## 4. Offline 3D Canvas Renderer (`index.html`)
 - **Zero External Dependencies**: Pure Canvas 2D perspective camera (`FOV = 64°`, near-plane Sutherland–Hodgman clipping, world-space backface culling, Lambert directional + ambient flat shading, and Painter's algorithm depth sorting).

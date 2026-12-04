@@ -226,3 +226,151 @@ test('instant rescue toggle and wireframe toggle work cleanly', () => {
     assert.ok(g.people.length > 0, 'Auto-respawns new survivors when field empties');
     assert.ok(PERSON_DETECTION_RADIUS > PICKUP_RADIUS);
 });
+
+test('ground raiders hunt survivors, kill them on contact, and trigger all_lost game over', () => {
+    const g = new Choplifter3DGame({ seed: 77, initialPeople: 0, initialTrees: 0, initialEnemies: 0 });
+    g.people.push({
+        uid: 900,
+        x: 35,
+        y: 0.32,
+        z: 0,
+        isPickedUp: false,
+        isRunning: false,
+        facingYaw: 0,
+        runPhase: 0
+    });
+    g.enemies.push({
+        uid: 901,
+        type: 'tank',
+        x: 41,
+        y: 0.55,
+        z: 0,
+        yaw: 0,
+        turretYaw: 0,
+        pitch: 0,
+        roll: 0,
+        hp: 2,
+        maxHp: 2,
+        fireCooldown: 999,
+        hitFlash: 0,
+        radius: 1.85
+    });
+
+    const startDist = Math.hypot(g.enemies[0].x - g.people[0].x, g.enemies[0].z - g.people[0].z);
+    g.step({});
+    const afterDist = Math.hypot(g.enemies[0].x - g.people[0].x, g.enemies[0].z - g.people[0].z);
+    assert.ok(afterDist < startDist, 'Ground Raider should actively move toward nearest survivor');
+
+    // Advance until Raider reaches and eliminates the sole survivor
+    for (let i = 0; i < 200 && !g.gameOver; i++) {
+        g.step({});
+    }
+    assert.equal(g.killed, 1, 'Raider should eliminate the survivor');
+    assert.equal(g.gameOver, true, 'Losing all survivors without saving any should trigger Game Over');
+    assert.equal(g.gameOverReason, 'all_lost');
+});
+
+test('rescuing all living survivors advances level and spawns an Enemy Attack Chopper on Level 2+', () => {
+    const g = new Choplifter3DGame({ seed: 101, initialPeople: 0, initialTrees: 0, initialEnemies: 0 });
+    assert.equal(g.level, 1);
+
+    // Place 1 survivor right next to landed chopper on Home Helipad (so Instant Mode or Helipad banks immediately)
+    g.instantRescue = true;
+    g.helicopter.x = 22;
+    g.helicopter.z = 0;
+    g.helicopter.y = EFFECTIVE_MIN_ALTITUDE;
+    g.people.push({
+        uid: 1001,
+        x: 22.5,
+        y: 0.32,
+        z: 0,
+        isPickedUp: false,
+        isRunning: false,
+        facingYaw: 0,
+        runPhase: 0
+    });
+
+    g.step({});
+    assert.equal(g.level, 2, 'Saving all living survivors should advance to Level 2');
+    assert.ok(g.people.length >= 12, 'Level 2 should spawn an expanded survivor roster');
+    assert.ok(
+        g.enemies.some(e => e.type === 'chopper'),
+        'Level 2+ must spawn an Enemy Attack Chopper'
+    );
+    assert.ok(
+        g.enemies.some(e => e.type === 'tank'),
+        'Level 2+ must also spawn Ground Raider tanks'
+    );
+});
+
+test('player nose cannon destroys hostiles, helipad repairs hull, and 0 HP crashes helicopter', () => {
+    const g = new Choplifter3DGame({ seed: 202, initialPeople: 0, initialTrees: 0, initialEnemies: 0 });
+    g.helicopter.x = 0;
+    g.helicopter.y = 8;
+    g.helicopter.z = 0;
+    g.helicopter.yaw = 0; // facing +Z
+
+    // Place enemy tank directly ahead along +Z
+    g.enemies.push({
+        uid: 1200,
+        type: 'tank',
+        x: 0,
+        y: 0.55,
+        z: 18,
+        yaw: 0,
+        turretYaw: 0,
+        pitch: 0,
+        roll: 0,
+        hp: 2,
+        maxHp: 2,
+        fireCooldown: 999,
+        hitFlash: 0,
+        radius: 1.85
+    });
+
+    // Fire nose cannon repeatedly until tank is destroyed
+    for (let i = 0; i < 60 && g.enemies.length > 0; i++) {
+        g.step({ ' ': true });
+    }
+    assert.equal(g.enemies.length, 0, 'Player nose cannon should destroy targeted Raider Tank');
+    assert.equal(g.enemiesDestroyed, 1);
+
+    // Damage hull, land on Home Helipad, and confirm repair
+    g.helicopter.health = 50;
+    g.helicopter.x = HELIPAD_POS.x;
+    g.helicopter.z = HELIPAD_POS.z;
+    g.helicopter.y = EFFECTIVE_MIN_ALTITUDE;
+    g.step({});
+    assert.ok(g.helicopter.health > 50, 'Landing on Home Helipad should repair helicopter hull');
+
+    // Critical damage triggers crashed Game Over
+    g._damageHelicopter(200, 'crashed');
+    assert.equal(g.helicopter.health, 0);
+    assert.equal(g.gameOver, true);
+    assert.equal(g.gameOverReason, 'crashed');
+});
+
+test('camera modes switch cleanly between tactical, chase, and pov with cockpit steering', () => {
+    const g = new Choplifter3DGame({ seed: 303 });
+    assert.equal(g.cameraMode, 'tactical');
+
+    assert.equal(g.cycleCameraMode(), 'chase');
+    assert.equal(g.cameraMode, 'chase');
+    // Chase camera sits behind helicopter tail when yaw = 0 (+Z forward -> camera at -Z)
+    assert.ok(g.camera.z < g.helicopter.z, 'Chase cam should position behind helicopter tail');
+
+    assert.equal(g.cycleCameraMode(), 'pov');
+    assert.equal(g.cameraMode, 'pov');
+    // POV camera sits inside nose canopy ahead of helicopter center
+    assert.ok(g.camera.z > g.helicopter.z, 'POV cam should sit inside front nose canopy');
+
+    // Steering in POV mode turns yaw left/right and moves forward along nose
+    const yaw0 = g.helicopter.yaw;
+    const z0 = g.helicopter.z;
+    g.step({ arrowup: true });
+    assert.ok(g.helicopter.z > z0, 'ArrowUp in POV mode flies forward along nose heading');
+    g.step({ arrowleft: true });
+    assert.notEqual(g.helicopter.yaw, yaw0, 'ArrowLeft in POV mode turns helicopter yaw');
+
+    assert.equal(g.cycleCameraMode(), 'tactical');
+});

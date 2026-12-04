@@ -519,18 +519,44 @@ async function runCustomCapture(cdp, target) {
     }
 
     case 'choplifter3d': {
-        // Lift off and fly toward the enemy barracks across the 3D terrain!
-        await holdKey(cdp, 'w', 750);
-        await holdKey(cdp, 'ArrowRight', 950);
-        await holdKey(cdp, 'w', 350);
-        await sleep(250);
-        await captureJpg(cdp, out1); // Shot 1: Low-Altitude Solid 3D Flight
+        // Shot 1: 3rd-Person Chase Cam banking toward a Ground Raider Tank & Level 2 Enemy Attack Chopper!
+        await cdp.eval(`(() => {
+            const g = window.__choplifter3DGame;
+            if (!g) return;
+            g.level = 2;
+            g.helicopter.x = 0; g.helicopter.y = 10; g.helicopter.z = 8;
+            g.helicopter.yaw = 0; // facing +Z
+            g.enemies = [];
+            g.projectiles = [];
+            g.spawnGroundRaiders(3);
+            g.enemies[0].x = -5; g.enemies[0].z = 26; g.enemies[0].yaw = 0.6;
+            g.enemies[1].x = 9; g.enemies[1].z = 32; g.enemies[1].yaw = -0.5;
+            g.spawnEnemyChopper(1);
+            const ec = g.enemies.find(e => e.type === 'chopper');
+            if (ec) { ec.x = 6; ec.y = 11.5; ec.z = 27; ec.yaw = Math.PI; }
+            if (g.people[0]) { g.people[0].x = -8; g.people[0].z = 22; }
+            if (g.people[1]) { g.people[1].x = 4; g.people[1].z = 20; }
+            document.getElementById('cam-chase-btn')?.click();
+            g.fireCooldown = 0;
+            g.firePlayerWeapon();
+            for (let i = 0; i < 6; i++) g.step({ ' ': i === 0 });
+        })()`);
+        await sleep(220);
+        await captureJpg(cdp, out1); // Shot 1: 3rd-Person Chase Cam Dogfight vs Enemy Chopper & Raiders
 
-        await cdp.eval(`document.getElementById('toggle-fill-btn')?.click()`);
-        await holdKey(cdp, 'ArrowRight', 650);
-        await tapKey(cdp, ' ', 3, 100);
-        await sleep(250);
-        await captureJpg(cdp, out2); // Shot 2: Wireframe 3D Mode + Firing
+        // Shot 2: 1st-Person POV Cockpit with Target Lock Reticle, Compass Tape & Cannon Fire!
+        await cdp.eval(`(() => {
+            const g = window.__choplifter3DGame;
+            if (!g) return;
+            document.getElementById('cam-pov-btn')?.click();
+            g.helicopter.x = 0; g.helicopter.y = 9.5; g.helicopter.z = 10;
+            g.helicopter.yaw = 0;
+            g.fireCooldown = 0;
+            g.firePlayerWeapon();
+            for (let i = 0; i < 4; i++) g.step({});
+        })()`);
+        await sleep(220);
+        await captureJpg(cdp, out2); // Shot 2: 1st-Person POV Cockpit View with Target Lock
         return 2;
     }
 
@@ -676,17 +702,40 @@ async function runCustomCapture(cdp, target) {
 
     case 'gorgon': {
         await cdp.eval(`document.getElementById('startBtn')?.click()`);
-        await sleep(1200);
-        await holdKey(cdp, 'ArrowUp', 350);
-        await holdKey(cdp, 'ArrowRight', 650);
-        await tapKey(cdp, ' ', 4, 90);
-        await sleep(300);
-        await captureJpg(cdp, out1);
+        await sleep(250);
+        // Stage a rich Defender/Gorgon combat moment over the jagged neon ridges + radar!
+        await cdp.eval(`(() => {
+            const g = window.__GORGON_GAME__;
+            if (!g) return;
+            g.player.x = 340; g.player.y = 175; g.player.dx = 4.2; g.player.direction = 1; g.player.isThrusting = true;
+            g.cameraX = 120;
+            g.gorgons = [];
+            g.lasers = [];
+            const h0 = g.humans[0];
+            if (h0) { h0.x = 610; h0.y = 210; h0.isCaptured = true; }
+            g.gorgons.push({
+                x: 600, y: 182, width: 28, height: 28, color: '#FF00FF', type: 'abductor',
+                phase: 1.2, isTargetingHuman: false, targetHuman: h0 || null, isReturning: true
+            });
+            if (h0) h0.capturedBy = g.gorgons[0];
+            g.gorgons.push({
+                x: 740, y: 130, width: 28, height: 28, color: '#FF3366', type: 'mutant',
+                phase: 2.1, isTargetingHuman: false, targetHuman: null, isReturning: false
+            });
+            g.gorgons.push({
+                x: 500, y: 95, width: 28, height: 28, color: '#FF00FF', type: 'abductor',
+                phase: 0.4, isTargetingHuman: true, targetHuman: g.humans[1] || null, isReturning: false
+            });
+            g.lasers.push({ x: 460, y: 184, width: 12, height: 3, color: '#FF5555', direction: 1, distanceTraveled: 110, maxRange: 760 });
+            g.lasers.push({ x: 545, y: 184, width: 12, height: 3, color: '#FF5555', direction: 1, distanceTraveled: 180, maxRange: 760 });
+        })()`);
+        await sleep(180);
+        await captureJpg(cdp, out1); // Shot 1: Defender Mountain Ridges, Tractor Beam & Plasma Fire
 
-        await holdKey(cdp, 'ArrowLeft', 600);
-        await tapKey(cdp, ' ', 5, 80);
-        await sleep(900);
-        await captureJpg(cdp, out2);
+        await holdKey(cdp, 'ArrowLeft', 480);
+        await tapKey(cdp, ' ', 4, 90);
+        await sleep(320);
+        await captureJpg(cdp, out2); // Shot 2: Reversing Firefight & Radar Terrain Profile
         return 2;
     }
 

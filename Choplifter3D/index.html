@@ -64,12 +64,112 @@
         .hud-value.accent-green { color: #6ee7b7; }
         .hud-value.accent-yellow { color: #fde047; }
         .hud-value.accent-blue { color: #60a5fa; }
+        .hud-value.accent-red { color: #f87171; }
+        .hud-value.accent-amber { color: #fbbf24; }
+        .hp-bar-wrap {
+            margin-top: 5px;
+            height: 7px;
+            width: 100%;
+            background: rgba(255, 255, 255, 0.14);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        .hp-bar-fill {
+            height: 100%;
+            width: 100%;
+            background: linear-gradient(90deg, #22c55e, #4ade80);
+            transition: width 0.12s linear, background-color 0.15s ease;
+        }
+        .hp-bar-fill.warn { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+        .hp-bar-fill.crit { background: linear-gradient(90deg, #dc2626, #f87171); }
         .hud-status {
             margin-top: 6px;
             padding-top: 5px;
             border-top: 1px solid rgba(255, 255, 255, 0.12);
             font-size: 12px;
             color: #93c5fd;
+            max-width: 215px;
+        }
+        #gameover-overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(6, 10, 18, 0.84);
+            backdrop-filter: blur(4px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 30;
+            padding: 16px;
+        }
+        #gameover-overlay.visible { display: flex; }
+        .gameover-card {
+            background: rgba(15, 23, 36, 0.96);
+            border: 2px solid rgba(248, 113, 113, 0.72);
+            border-radius: 12px;
+            padding: 24px 32px;
+            max-width: 420px;
+            width: 100%;
+            text-align: center;
+            box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65);
+        }
+        .gameover-card h2 {
+            margin: 0 0 6px;
+            font-size: 26px;
+            letter-spacing: 0.08em;
+            color: #f87171;
+        }
+        .gameover-reason {
+            margin: 0 0 16px;
+            font-size: 14px;
+            color: #cbd5e1;
+        }
+        .gameover-stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px 16px;
+            margin-bottom: 18px;
+            padding: 12px 14px;
+            background: rgba(8, 13, 22, 0.7);
+            border: 1px solid rgba(148, 163, 184, 0.22);
+            border-radius: 8px;
+            font-size: 13px;
+            text-align: left;
+        }
+        .gameover-stats span { color: #94a3b8; }
+        .gameover-stats strong { float: right; color: #f8fafc; font-variant-numeric: tabular-nums; }
+        .play-again-btn {
+            background: linear-gradient(135deg, #2563eb, #1d4ed8);
+            color: #ffffff;
+            border: 1px solid #93c5fd;
+            padding: 10px 26px;
+            border-radius: 7px;
+            font-size: 14px;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            cursor: pointer;
+        }
+        .play-again-btn:hover {
+            background: linear-gradient(135deg, #3b82f6, #2563eb);
+        }
+        .cam-group {
+            display: inline-flex;
+            border: 1px solid #3c526b;
+            border-radius: 5px;
+            overflow: hidden;
+        }
+        .cam-group .control-button {
+            border: none;
+            border-right: 1px solid #3c526b;
+            border-radius: 0;
+            padding: 7px 10px;
+        }
+        .cam-group .control-button:last-child { border-right: none; }
+        .control-button.fire-btn {
+            background: #7f1d1d;
+            border-color: #f87171;
+        }
+        .control-button.fire-btn:hover {
+            background: #991b1b;
         }
         #event-banner {
             position: absolute;
@@ -175,7 +275,7 @@
     <div id="game-container">
         <canvas id="gameCanvas"></canvas>
         <div id="info-panel">
-            <div class="hud-title">Choplifter 3D</div>
+            <div class="hud-title">Choplifter 3D &middot; <span id="level-badge">LVL 1</span></div>
             <div class="hud-row">
                 <span class="hud-label">Rescued</span>
                 <span class="hud-value accent-green" id="score">0</span>
@@ -189,6 +289,15 @@
                 <span class="hud-value" id="ground-people">10</span>
             </div>
             <div class="hud-row">
+                <span class="hud-label">Lost / Hostiles</span>
+                <span class="hud-value accent-red"><span id="killed-count">0</span> / <span id="enemy-count">3</span></span>
+            </div>
+            <div class="hud-row">
+                <span class="hud-label">Hull HP</span>
+                <span class="hud-value accent-green"><span id="hp-value">100</span>%</span>
+            </div>
+            <div class="hp-bar-wrap"><div class="hp-bar-fill" id="hp-bar-fill"></div></div>
+            <div class="hud-row" style="margin-top:4px;">
                 <span class="hud-label">Altitude</span>
                 <span class="hud-value accent-blue"><span id="altitude">0.0</span> m</span>
             </div>
@@ -199,12 +308,31 @@
             <canvas id="minimapCanvas"></canvas>
             <div id="minimap-label">Radar</div>
         </div>
+        <div id="gameover-overlay" role="dialog" aria-modal="true" aria-labelledby="gameover-title">
+            <div class="gameover-card">
+                <h2 id="gameover-title">MISSION FAILED</h2>
+                <p class="gameover-reason" id="gameover-reason">Helicopter destroyed by enemy fire.</p>
+                <div class="gameover-stats">
+                    <div><span>Level Reached</span><strong id="go-level">1</strong></div>
+                    <div><span>Total Rescued</span><strong id="go-rescued">0</strong></div>
+                    <div><span>Survivors Lost</span><strong id="go-killed">0</strong></div>
+                    <div><span>Hostiles Down</span><strong id="go-enemies">0</strong></div>
+                </div>
+                <button id="play-again-btn" class="play-again-btn" type="button">PLAY AGAIN (R)</button>
+            </div>
+        </div>
         <div id="controls-display">
-            Arrows / Numpad 1–9 / W·S·D: Fly | A / Q / PgUp: Ascend | Z / E / PgDn: Descend | T: Wireframe | M: Rescue Mode | R: Reset
+            Arrows / Numpad 1–9 / W·S·D: Fly | A / Q / PgUp: Ascend | Z / E / PgDn: Descend | Space: Fire | V / 1-3: Cam | T: Wireframe | R: Reset
         </div>
     </div>
 
     <div id="ui-bottom-bar">
+        <div class="cam-group" role="group" aria-label="Camera View">
+            <button id="cam-tactical-btn" class="control-button active" type="button">1: Tactical</button>
+            <button id="cam-chase-btn" class="control-button" type="button">2: Chase</button>
+            <button id="cam-pov-btn" class="control-button" type="button">3: POV</button>
+        </div>
+        <button id="fire-btn" class="control-button fire-btn" type="button">Fire Cannon (Space)</button>
         <button id="toggle-fill-btn" class="control-button" type="button">Toggle Fill (T): Solid</button>
         <button id="toggle-rescue-btn" class="control-button" type="button">Mode (M): Base Drop-Off</button>
         <button id="toggle-wasd-btn" class="control-button" type="button">Controls (C): Classic (A/Z)</button>
@@ -484,16 +612,19 @@
         }
 
         // ---------- Scene Assembly ----------
-        function appendHelicopterFaces(list, h) {
-            const xform = makeTransform(h.x, h.y, h.z, h.yaw, h.pitch, h.roll, HELICOPTER_SCALE);
+        function appendHelicopterFaces(list, h, variant = 'player') {
+            const scale = variant === 'enemy' ? HELICOPTER_SCALE * 1.08 : HELICOPTER_SCALE;
+            const xform = makeTransform(h.x, h.y, h.z, h.yaw, h.pitch, h.roll, scale);
+            const flash = h.hitFlash > 0 && Math.floor(h.hitFlash / 2) % 2 === 0;
 
-            const redBody = [168, 34, 34];
-            const darkRed = [122, 22, 22];
-            const trimGrey = [156, 168, 182];
-            const skidGrey = [142, 152, 164];
-            const cockpitBlue = [132, 174, 206];
+            const isEnemy = variant === 'enemy';
+            const redBody = flash ? [255, 255, 255] : (isEnemy ? [54, 62, 66] : [168, 34, 34]);
+            const darkRed = flash ? [255, 220, 220] : (isEnemy ? [175, 28, 36] : [122, 22, 22]);
+            const trimGrey = isEnemy ? [220, 56, 56] : [156, 168, 182];
+            const skidGrey = isEnemy ? [72, 78, 86] : [142, 152, 164];
+            const cockpitBlue = isEnemy ? [245, 130, 32] : [132, 174, 206];
             const rotorDark = [46, 52, 60];
-            const rotorTip = [235, 198, 52];
+            const rotorTip = isEnemy ? [248, 82, 82] : [235, 198, 52];
 
             // 1. Connected Landing Skids (bottom at y = -0.75 -> flush with ground at EFFECTIVE_MIN_ALTITUDE)
             for (const side of [-1, 1]) {
@@ -513,8 +644,11 @@
             // 2. Main Fuselage Cabin + Upper Engine Cowling
             addBox(list, xform, 0, 0.22, -0.1, 1.56, 1.02, 3.25, redBody);
             addBox(list, xform, 0, 0.84, -0.25, 1.04, 0.34, 2.15, darkRed);
-            // Metallic grey side stripe accents
+            // Metallic grey / crimson side stripe accents
             addBox(list, xform, 0, 0.10, -0.05, 1.62, 0.18, 2.65, trimGrey);
+            // Twin chin nose gun barrels
+            addBox(list, xform, -0.22, -0.24, 2.55, 0.10, 0.10, 0.95, rotorDark);
+            addBox(list, xform, 0.22, -0.24, 2.55, 0.10, 0.10, 0.95, rotorDark);
 
             // 3. Tapered Cockpit Nose Canopy (+Z front)
             addTaperedZPrism(
@@ -522,7 +656,7 @@
                 1.50, 0.28, 0.72, 0.44, // joins fuselage front
                 2.82, 0.05, 0.44, 0.23, // sleek tapered nose
                 cockpitBlue,
-                { alpha: 0.86, wireColor: 'rgb(155, 220, 255)' }
+                { alpha: 0.86, wireColor: isEnemy ? 'rgb(255, 160, 70)' : 'rgb(155, 220, 255)' }
             );
             // Red nose chin beneath cockpit
             addTaperedZPrism(
@@ -649,6 +783,55 @@
                 const wave = Math.sin(tick * 0.45 + person.uid) * 0.25;
                 addStrut(list, hx, [-0.18, -0.22, 0], [-0.42, 0.08 + wave, 0.1], 0.05, yellowBody);
                 addStrut(list, hx, [0.18, -0.22, 0], [0.42, 0.08 - wave, 0.1], 0.05, yellowBody);
+            }
+        }
+
+        function appendTankFaces(list, tank) {
+            const flash = tank.hitFlash > 0 && Math.floor(tank.hitFlash / 2) % 2 === 0;
+            const hullCol = flash ? [255, 255, 255] : [86, 98, 72];
+            const treadCol = [42, 46, 52];
+            const stripeCol = [215, 48, 48];
+            const turretCol = flash ? [255, 220, 220] : [110, 124, 92];
+            const barrelCol = [56, 62, 70];
+
+            const hullXform = makeTransform(tank.x, GROUND_LEVEL, tank.z, tank.yaw, 0, 0, 1);
+            // Left & right armored treads
+            addBox(list, hullXform, -0.95, 0.34, 0, 0.42, 0.62, 2.85, treadCol);
+            addBox(list, hullXform, 0.95, 0.34, 0, 0.42, 0.62, 2.85, treadCol);
+            // Main armored hull
+            addBox(list, hullXform, 0, 0.56, 0, 1.72, 0.66, 2.55, hullCol);
+            // Crimson hostile identification stripes
+            addBox(list, hullXform, 0, 0.62, 0.92, 1.78, 0.22, 0.35, stripeCol);
+            addBox(list, hullXform, 0, 0.62, -0.92, 1.78, 0.22, 0.35, stripeCol);
+
+            // Rotating AA Turret & Gun Barrel tracking player chopper
+            const turretXform = makeTransform(tank.x, GROUND_LEVEL + 1.06, tank.z, tank.turretYaw, 0, 0, 1);
+            addBox(list, turretXform, 0, 0.10, -0.05, 1.12, 0.56, 1.32, turretCol);
+            addBox(list, turretXform, 0, 0.40, -0.1, 0.48, 0.14, 0.48, stripeCol);
+            // Elevated anti-air cannon barrel
+            addStrut(list, turretXform, [0, 0.16, 0.55], [0, 0.55, 2.05], 0.11, barrelCol);
+        }
+
+        function appendProjectileFaces(list, proj) {
+            const isPlayer = proj.owner === 'player';
+            const col = isPlayer ? [96, 235, 255] : [255, 92, 48];
+            const core = isPlayer ? [255, 250, 165] : [255, 220, 90];
+            const yaw = Math.atan2(proj.vx, proj.vz);
+            const xform = makeTransform(proj.x, proj.y, proj.z, yaw, 0, 0, 1);
+            addBox(list, xform, 0, 0, 0, isPlayer ? 0.18 : 0.28, isPlayer ? 0.18 : 0.28, isPlayer ? 1.1 : 0.72, col);
+            addBox(list, xform, 0, 0, 0.2, 0.12, 0.12, 0.4, core);
+        }
+
+        function appendExplosionFaces(list, exp) {
+            const prog = 1 - exp.life / exp.maxLife;
+            const r = exp.radius * (0.35 + prog * 0.95);
+            const alpha = Math.max(0.15, (exp.life / exp.maxLife) * 0.92);
+            const colOuter = exp.color === 'red' ? [239, 68, 68] : (exp.color === 'spark' ? [250, 204, 21] : [249, 115, 22]);
+            const colInner = [254, 240, 138];
+            const xform = makeTransform(exp.x, exp.y, exp.z, prog * 3.1, prog * 1.9, prog * 2.4, 1);
+            addBox(list, xform, 0, 0, 0, r * 0.85, r * 0.85, r * 0.85, colOuter, { alpha });
+            if (prog < 0.65) {
+                addBox(list, xform, 0, 0, 0, r * 0.45, r * 0.45, r * 0.45, colInner, { alpha: Math.min(1, alpha + 0.1) });
             }
         }
 
@@ -798,7 +981,7 @@
                 );
             }
 
-            // 5. Soft Dark Ground Shadows (directly beneath trees, people, and helicopter)
+            // 5. Soft Dark Ground Shadows (directly beneath trees, people, enemies, and helicopter)
             // Tree shadows
             for (const tree of game.trees) {
                 const distCam = Math.hypot(tree.x - game.camera.x, tree.z - game.camera.z);
@@ -811,6 +994,17 @@
                     ctx, shadowPoly, basis, halfW, halfH, focal,
                     isWire ? 'rgba(0, 0, 0, 0.22)' : 'rgba(6, 12, 8, 0.36)',
                     null
+                );
+            }
+            // Enemy ground shadows (tanks & enemy attack choppers)
+            for (const e of game.enemies) {
+                const rad = e.type === 'chopper' ? 2.2 : 1.7;
+                drawGroundPolygon(
+                    ctx, makeGroundCircle(e.x + 0.2, e.z + 0.2, rad, 10, 0.045),
+                    basis, halfW, halfH, focal,
+                    'rgba(8, 4, 4, 0.44)',
+                    e.type === 'tank' ? 'rgba(239, 68, 68, 0.45)' : 'rgba(249, 115, 22, 0.4)',
+                    1.1
                 );
             }
             // People shadows + running beacon rings
@@ -834,41 +1028,43 @@
             }
             // Helicopter ground shadow directly beneath chopper (scales & softens with altitude)
             const h = game.helicopter;
-            const agl = game.getAltitudeAGL();
-            const altRatio = Math.min(1, agl / MAX_ALTITUDE);
-            const shadowAlpha = (isWire ? 0.28 : 0.46) * (1 - altRatio * 0.48);
-            const shadowScale = 1 + altRatio * 0.35;
-            const cy = Math.cos(h.yaw), sy = Math.sin(h.yaw);
-            const heliShadowLocal = [
-                [0, 2.3], [0.95, 1.3], [0.95, -1.2], [0.35, -3.2],
-                [-0.35, -3.2], [-0.95, -1.2], [-0.95, 1.3]
-            ];
-            const heliShadowWorld = heliShadowLocal.map(([lx, lz]) => {
-                const sx = lx * HELICOPTER_SCALE * shadowScale;
-                const sz = lz * HELICOPTER_SCALE * shadowScale;
-                return [
-                    h.x + sx * cy + sz * sy,
-                    0.055,
-                    h.z - sx * sy + sz * cy
+            if (!game.gameOver || game.gameOverReason !== 'crashed') {
+                const agl = game.getAltitudeAGL();
+                const altRatio = Math.min(1, agl / MAX_ALTITUDE);
+                const shadowAlpha = (isWire ? 0.28 : 0.46) * (1 - altRatio * 0.48);
+                const shadowScale = 1 + altRatio * 0.35;
+                const cy = Math.cos(h.yaw), sy = Math.sin(h.yaw);
+                const heliShadowLocal = [
+                    [0, 2.3], [0.95, 1.3], [0.95, -1.2], [0.35, -3.2],
+                    [-0.35, -3.2], [-0.95, -1.2], [-0.95, 1.3]
                 ];
-            });
-            // Soft outer rotor shadow disc
-            drawGroundPolygon(
-                ctx,
-                makeGroundCircle(h.x, h.z, 2.1 * shadowScale, 16, 0.05),
-                basis, halfW, halfH, focal,
-                `rgba(4, 8, 10, ${(shadowAlpha * 0.42).toFixed(2)})`,
-                null
-            );
-            // Core fuselage shadow directly below helicopter
-            drawGroundPolygon(
-                ctx, heliShadowWorld, basis, halfW, halfH, focal,
-                `rgba(4, 8, 10, ${shadowAlpha.toFixed(2)})`,
-                isWire ? 'rgba(255, 120, 120, 0.35)' : null,
-                1
-            );
+                const heliShadowWorld = heliShadowLocal.map(([lx, lz]) => {
+                    const sx = lx * HELICOPTER_SCALE * shadowScale;
+                    const sz = lz * HELICOPTER_SCALE * shadowScale;
+                    return [
+                        h.x + sx * cy + sz * sy,
+                        0.055,
+                        h.z - sx * sy + sz * cy
+                    ];
+                });
+                // Soft outer rotor shadow disc
+                drawGroundPolygon(
+                    ctx,
+                    makeGroundCircle(h.x, h.z, 2.1 * shadowScale, 16, 0.05),
+                    basis, halfW, halfH, focal,
+                    `rgba(4, 8, 10, ${(shadowAlpha * 0.42).toFixed(2)})`,
+                    null
+                );
+                // Core fuselage shadow directly below helicopter
+                drawGroundPolygon(
+                    ctx, heliShadowWorld, basis, halfW, halfH, focal,
+                    `rgba(4, 8, 10, ${shadowAlpha.toFixed(2)})`,
+                    isWire ? 'rgba(255, 120, 120, 0.35)' : null,
+                    1
+                );
+            }
 
-            // 6. Build 3D Face List (Trees, People, Helicopter) & Painter's Sort
+            // 6. Build 3D Face List (Trees, People, Enemies, Projectiles, Explosions, Helicopter) & Painter's Sort
             const faces = [];
 
             // Helipad 4 corner beacon posts
@@ -896,8 +1092,29 @@
                 appendPersonFaces(faces, person, game.tick);
             }
 
-            // Player helicopter
-            appendHelicopterFaces(faces, h);
+            // Hostile Ground Raider Tanks & Level 2+ Enemy Attack Choppers
+            for (const enemy of game.enemies) {
+                if (enemy.type === 'tank') {
+                    appendTankFaces(faces, enemy);
+                } else if (enemy.type === 'chopper') {
+                    appendHelicopterFaces(faces, enemy, 'enemy');
+                }
+            }
+
+            // Active cannon tracers & enemy AA shells
+            for (const proj of game.projectiles) {
+                appendProjectileFaces(faces, proj);
+            }
+
+            // Active 3D explosion bursts
+            for (const exp of game.explosions) {
+                appendExplosionFaces(faces, exp);
+            }
+
+            // Player helicopter (hidden in 1st-person POV cockpit view or once destroyed)
+            if (game.cameraMode !== 'pov' && !(game.gameOver && game.gameOverReason === 'crashed')) {
+                appendHelicopterFaces(faces, h, 'player');
+            }
 
             // Project & cull faces
             const renderQueue = [];
@@ -960,6 +1177,138 @@
                 ctx.lineWidth = item.lineWidth;
                 ctx.stroke();
             }
+
+            // 7. 1st-Person POV Cockpit Frame, Compass Tape & Targeting Reticle
+            if (game.cameraMode === 'pov') {
+                drawPovCockpitOverlay(ctx, width, height, game);
+            } else if (game.cameraMode === 'chase' && game.lockedTargetId !== null) {
+                // Subtle target-lock indicator in Chase mode
+                ctx.save();
+                ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.arc(halfW, halfH - 8, 12, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // Red damage vignette flash when hit by enemy fire
+            if (game.helicopter.hitFlash > 0) {
+                const hitAlpha = (game.helicopter.hitFlash / 14) * 0.34;
+                const grad = ctx.createRadialGradient(halfW, halfH, Math.min(width, height) * 0.25, halfW, halfH, Math.max(width, height) * 0.72);
+                grad.addColorStop(0, 'rgba(220, 38, 38, 0)');
+                grad.addColorStop(1, `rgba(220, 38, 38, ${hitAlpha.toFixed(3)})`);
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, width, height);
+            }
+        }
+
+        function drawPovCockpitOverlay(ctx, width, height, game) {
+            const cx = width / 2;
+            const cy = height / 2;
+            const h = game.helicopter;
+            const locked = game.lockedTargetId !== null;
+
+            ctx.save();
+
+            // Subtle overhead spinning rotor blade shadow flicker along top canopy rim
+            const rotorFlash = Math.abs(Math.sin(h.mainRotorAngle * 2));
+            ctx.fillStyle = `rgba(10, 16, 24, ${(0.08 + rotorFlash * 0.14).toFixed(3)})`;
+            ctx.fillRect(0, 0, width, 16);
+
+            // Angled armored canopy side struts + lower console lip
+            ctx.strokeStyle = 'rgba(20, 28, 38, 0.85)';
+            ctx.lineWidth = 10;
+            ctx.beginPath();
+            ctx.moveTo(width * 0.14, 0);
+            ctx.lineTo(0, height * 0.56);
+            ctx.moveTo(width * 0.86, 0);
+            ctx.lineTo(width, height * 0.56);
+            ctx.stroke();
+
+            ctx.strokeStyle = 'rgba(96, 165, 250, 0.24)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(width * 0.14 + 4, 0);
+            ctx.lineTo(4, height * 0.56);
+            ctx.moveTo(width * 0.86 - 4, 0);
+            ctx.lineTo(width - 4, height * 0.56);
+            ctx.stroke();
+
+            // Heading Compass Tape at top-center (positioned cleanly below event banner)
+            const headingDeg = (((Math.atan2(Math.sin(h.yaw), -Math.cos(h.yaw)) * 180) / Math.PI) + 360) % 360;
+            const tapeW = 240;
+            const tapeY = 60;
+            ctx.fillStyle = 'rgba(8, 18, 28, 0.62)';
+            ctx.fillRect(cx - tapeW / 2, tapeY - 14, tapeW, 24);
+            ctx.strokeStyle = 'rgba(74, 222, 128, 0.55)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(cx - tapeW / 2, tapeY - 14, tapeW, 24);
+
+            ctx.font = 'bold 11px ui-monospace, Consolas, monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            const cardinals = [
+                [0, 'N'], [45, 'NE'], [90, 'E'], [135, 'SE'],
+                [180, 'S'], [225, 'SW'], [270, 'W'], [315, 'NW']
+            ];
+            for (const [deg, label] of cardinals) {
+                let diff = deg - headingDeg;
+                while (diff > 180) diff -= 360;
+                while (diff < -180) diff += 360;
+                if (Math.abs(diff) <= 58) {
+                    const tx = cx + (diff / 58) * (tapeW / 2 - 14);
+                    ctx.fillStyle = label.length === 1 ? '#4ade80' : '#94a3b8';
+                    ctx.fillText(label, tx, tapeY - 2);
+                }
+            }
+            // Center heading caret
+            ctx.fillStyle = '#fde047';
+            ctx.beginPath();
+            ctx.moveTo(cx, tapeY + 11);
+            ctx.lineTo(cx - 5, tapeY + 17);
+            ctx.lineTo(cx + 5, tapeY + 17);
+            ctx.closePath();
+            ctx.fill();
+
+            // Center Gunship Targeting Reticle
+            const retColor = locked ? '#fbbf24' : '#4ade80';
+            ctx.strokeStyle = retColor;
+            ctx.lineWidth = locked ? 2.2 : 1.5;
+            const r = locked ? 22 : 18;
+            // Corner brackets
+            const br = 8;
+            ctx.beginPath();
+            ctx.moveTo(cx - r, cy - r + br); ctx.lineTo(cx - r, cy - r); ctx.lineTo(cx - r + br, cy - r);
+            ctx.moveTo(cx + r - br, cy - r); ctx.lineTo(cx + r, cy - r); ctx.lineTo(cx + r, cy - r + br);
+            ctx.moveTo(cx - r, cy + r - br); ctx.lineTo(cx - r, cy + r); ctx.lineTo(cx - r + br, cy + r);
+            ctx.moveTo(cx + r - br, cy + r); ctx.lineTo(cx + r, cy + r); ctx.lineTo(cx + r, cy + r - br);
+            // Crosshair ticks
+            ctx.moveTo(cx - 10, cy); ctx.lineTo(cx - 3, cy);
+            ctx.moveTo(cx + 3, cy); ctx.lineTo(cx + 10, cy);
+            ctx.moveTo(cx, cy - 10); ctx.lineTo(cx, cy - 3);
+            ctx.moveTo(cx, cy + 3); ctx.lineTo(cx, cy + 10);
+            ctx.stroke();
+
+            // Subtle artificial horizon wings reacting to roll
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(-h.roll * 1.1);
+            ctx.strokeStyle = 'rgba(74, 222, 128, 0.48)';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(-78, 0); ctx.lineTo(-36, 0); ctx.lineTo(-36, 6);
+            ctx.moveTo(78, 0); ctx.lineTo(36, 0); ctx.lineTo(36, 6);
+            ctx.stroke();
+            ctx.restore();
+
+            if (locked) {
+                ctx.fillStyle = '#fbbf24';
+                ctx.font = 'bold 11px ui-monospace, Consolas, monospace';
+                ctx.fillText('TARGET LOCK [SPACE]', cx, cy + 36);
+            }
+
+            ctx.restore();
         }
 
         // ---------- Radar Minimap Renderer ----------
@@ -1055,6 +1404,50 @@
                 }
             }
 
+            // Hostiles on radar (red diamonds for Ground Raiders, orange pulsing chevron for Enemy Choppers!)
+            for (const enemy of game.enemies) {
+                const dx = enemy.x - h.x;
+                const dz = enemy.z - h.z;
+                const inRange = Math.abs(dx) < MINIMAP_WORLD_SIZE / 2 && Math.abs(dz) < MINIMAP_WORLD_SIZE / 2;
+                if (inRange) {
+                    const mx = half + dx * MINIMAP_SCALE;
+                    const my = half + dz * MINIMAP_SCALE;
+                    mctx.save();
+                    mctx.translate(mx, my);
+                    if (enemy.type === 'chopper') {
+                        mctx.rotate(-enemy.yaw);
+                        mctx.fillStyle = '#f97316';
+                        mctx.strokeStyle = '#fef08a';
+                        mctx.lineWidth = 1;
+                        mctx.beginPath();
+                        mctx.moveTo(0, 5.5);
+                        mctx.lineTo(4, -4);
+                        mctx.lineTo(-4, -4);
+                        mctx.closePath();
+                        mctx.fill();
+                        mctx.stroke();
+                    } else {
+                        mctx.fillStyle = '#ef4444';
+                        mctx.beginPath();
+                        mctx.moveTo(0, -3.5);
+                        mctx.lineTo(3.5, 0);
+                        mctx.lineTo(0, 3.5);
+                        mctx.lineTo(-3.5, 0);
+                        mctx.closePath();
+                        mctx.fill();
+                    }
+                    mctx.restore();
+                } else if (enemy.type === 'chopper') {
+                    // Edge alert triangle for off-radar Enemy Attack Chopper
+                    const ang = Math.atan2(dz, dx);
+                    const edgeR = half - 8;
+                    mctx.fillStyle = '#f97316';
+                    mctx.beginPath();
+                    mctx.arc(half + Math.cos(ang) * edgeR, half + Math.sin(ang) * edgeR, 3, 0, Math.PI * 2);
+                    mctx.fill();
+                }
+            }
+
             // Player Helicopter chevron at center pointing in true heading (sin(yaw), cos(yaw))
             mctx.save();
             mctx.translate(half, half);
@@ -1085,14 +1478,31 @@
         minimapCanvas.height = MINIMAP_SIZE;
 
         const scoreEl = document.getElementById('score');
+        const levelBadgeEl = document.getElementById('level-badge');
         const onboardEl = document.getElementById('onboard');
         const maxCapEl = document.getElementById('max-capacity');
         const groundPeopleEl = document.getElementById('ground-people');
+        const killedCountEl = document.getElementById('killed-count');
+        const enemyCountEl = document.getElementById('enemy-count');
+        const hpValueEl = document.getElementById('hp-value');
+        const hpBarFillEl = document.getElementById('hp-bar-fill');
         const altitudeEl = document.getElementById('altitude');
         const flightStatusEl = document.getElementById('flight-status');
         const eventBannerEl = document.getElementById('event-banner');
         const controlsDisplayEl = document.getElementById('controls-display');
 
+        const gameoverOverlay = document.getElementById('gameover-overlay');
+        const gameoverReasonEl = document.getElementById('gameover-reason');
+        const goLevelEl = document.getElementById('go-level');
+        const goRescuedEl = document.getElementById('go-rescued');
+        const goKilledEl = document.getElementById('go-killed');
+        const goEnemiesEl = document.getElementById('go-enemies');
+        const playAgainBtn = document.getElementById('play-again-btn');
+
+        const camTacticalBtn = document.getElementById('cam-tactical-btn');
+        const camChaseBtn = document.getElementById('cam-chase-btn');
+        const camPovBtn = document.getElementById('cam-pov-btn');
+        const fireBtn = document.getElementById('fire-btn');
         const toggleFillBtn = document.getElementById('toggle-fill-btn');
         const toggleRescueBtn = document.getElementById('toggle-rescue-btn');
         const toggleWasdBtn = document.getElementById('toggle-wasd-btn');
@@ -1113,6 +1523,10 @@
         }
 
         function syncButtons() {
+            camTacticalBtn.classList.toggle('active', game.cameraMode === 'tactical');
+            camChaseBtn.classList.toggle('active', game.cameraMode === 'chase');
+            camPovBtn.classList.toggle('active', game.cameraMode === 'pov');
+
             toggleFillBtn.textContent = `Toggle Fill (T): ${game.wireframe ? 'Wireframe' : 'Solid'}`;
             toggleFillBtn.classList.toggle('active', game.wireframe);
 
@@ -1122,28 +1536,49 @@
             toggleWasdBtn.textContent = `Controls (C): ${game.wasdMode ? 'WASD (Q/E)' : 'Classic (A/Z)'}`;
             toggleWasdBtn.classList.toggle('active', game.wasdMode);
 
-            controlsDisplayEl.textContent = game.wasdMode
-                ? 'WASD / Arrows / Numpad 1–9: Fly | Q / PgUp: Ascend | E / Z / PgDn: Descend | T: Wireframe | M: Mode | R: Reset'
-                : 'Arrows / Numpad 1–9 / W·S·D: Fly | A / Q / PgUp: Ascend | Z / E / PgDn: Descend | T: Wireframe | M: Mode | R: Reset';
+            if (game.cameraMode === 'pov' || game.cameraMode === 'chase') {
+                controlsDisplayEl.textContent = game.wasdMode
+                    ? 'W/S or ↑/↓: Forward/Back | A/D or ←/→: Steer | Q/E: Altitude | Space: Fire Cannon | V / 1-3: Camera | R: Reset'
+                    : '↑/↓ or W/S: Forward/Back | ←/→: Steer | A/Z or Q/E: Altitude | Space: Fire Cannon | V / 1-3: Camera | R: Reset';
+            } else {
+                controlsDisplayEl.textContent = game.wasdMode
+                    ? 'WASD / Arrows / Numpad 1–9: Fly | Q/E: Altitude | Space: Fire | V / 1-3: Cam | T: Wireframe | R: Reset'
+                    : 'Arrows / Numpad 1–9 / W·S·D: Fly | A/Z or Q/E: Altitude | Space: Fire | V / 1-3: Cam | T: Wireframe | R: Reset';
+            }
         }
 
         function syncHud() {
             scoreEl.textContent = String(game.rescued);
+            levelBadgeEl.textContent = `LVL ${game.level}`;
             onboardEl.textContent = String(game.onboard);
             maxCapEl.textContent = String(game.maxCapacity);
             groundPeopleEl.textContent = String(game.people.length);
+            killedCountEl.textContent = String(game.killed);
+            enemyCountEl.textContent = String(game.enemies.length);
             altitudeEl.textContent = game.getAltitudeAGL().toFixed(1);
 
-            if (game.helicopter.isLanded && game.helicopter.isOnHelipad) {
-                flightStatusEl.textContent = 'Landed on Home Helipad — Press A/Q to take off';
+            const hpPct = Math.max(0, Math.round(game.helicopter.health));
+            hpValueEl.textContent = String(hpPct);
+            hpBarFillEl.style.width = `${hpPct}%`;
+            hpBarFillEl.classList.toggle('warn', hpPct <= 60 && hpPct > 30);
+            hpBarFillEl.classList.toggle('crit', hpPct <= 30);
+
+            if (game.gameOver) {
+                flightStatusEl.textContent = 'MISSION FAILED — Press R to Restart';
+            } else if (game.helicopter.isLanded && game.helicopter.isOnHelipad) {
+                flightStatusEl.textContent = hpPct < 100
+                    ? 'Home Helipad — Repairing hull... Press A/Q to take off'
+                    : 'Home Helipad — Press A/Q to take off';
             } else if (game.helicopter.isLanded) {
                 flightStatusEl.textContent = game.onboard >= game.maxCapacity && !game.instantRescue
                     ? 'Cabin FULL — Return to blue Home Helipad!'
                     : 'Landed — Nearby survivors are running aboard';
             } else if (!game.instantRescue && game.onboard > 0) {
                 flightStatusEl.textContent = `Carrying ${game.onboard}/${game.maxCapacity} — Land on blue H pad to bank`;
+            } else if (game.enemies.some(e => e.type === 'chopper')) {
+                flightStatusEl.textContent = '⚠ Enemy Chopper airborne! Space to fire cannon';
             } else {
-                flightStatusEl.textContent = 'Airborne — Descend near yellow survivors to land';
+                flightStatusEl.textContent = 'Protect survivors from Raiders — Space to fire!';
             }
 
             if (game.lastEvent) {
@@ -1151,6 +1586,17 @@
                 eventBannerEl.classList.add('visible');
             } else {
                 eventBannerEl.classList.remove('visible');
+            }
+
+            gameoverOverlay.classList.toggle('visible', game.gameOver);
+            if (game.gameOver) {
+                gameoverReasonEl.textContent = game.gameOverReason === 'all_lost'
+                    ? 'All survivors in this sector were eliminated by hostile Raiders.'
+                    : 'Your rescue helicopter took critical damage and crashed.';
+                goLevelEl.textContent = String(game.level);
+                goRescuedEl.textContent = String(game.rescued);
+                goKilledEl.textContent = String(game.killed);
+                goEnemiesEl.textContent = String(game.enemiesDestroyed);
             }
         }
 
@@ -1179,6 +1625,18 @@
                 } else if (keyLower === 'c' || codeLower === 'keyc') {
                     game.toggleWasdMode();
                     syncButtons();
+                } else if (keyLower === 'v' || codeLower === 'keyv') {
+                    game.cycleCameraMode();
+                    syncButtons();
+                } else if (codeLower === 'digit1') {
+                    game.setCameraMode('tactical');
+                    syncButtons();
+                } else if (codeLower === 'digit2') {
+                    game.setCameraMode('chase');
+                    syncButtons();
+                } else if (codeLower === 'digit3') {
+                    game.setCameraMode('pov');
+                    syncButtons();
                 } else if (keyLower === 'r' || codeLower === 'keyr') {
                     game.reset();
                     syncButtons();
@@ -1202,6 +1660,25 @@
         window.addEventListener('blur', clearKeys);
         window.addEventListener('resize', resizeCanvas);
 
+        camTacticalBtn.addEventListener('click', () => {
+            game.setCameraMode('tactical');
+            syncButtons();
+            camTacticalBtn.blur();
+        });
+        camChaseBtn.addEventListener('click', () => {
+            game.setCameraMode('chase');
+            syncButtons();
+            camChaseBtn.blur();
+        });
+        camPovBtn.addEventListener('click', () => {
+            game.setCameraMode('pov');
+            syncButtons();
+            camPovBtn.blur();
+        });
+        fireBtn.addEventListener('click', () => {
+            game.firePlayerWeapon();
+            fireBtn.blur();
+        });
         toggleFillBtn.addEventListener('click', () => {
             game.toggleWireframe();
             syncButtons();
@@ -1221,6 +1698,11 @@
             game.reset();
             syncButtons();
             resetBtn.blur();
+        });
+        playAgainBtn.addEventListener('click', () => {
+            game.reset();
+            syncButtons();
+            playAgainBtn.blur();
         });
 
         // Expose instance for automated testing & inspection

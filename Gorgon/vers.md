@@ -9,6 +9,8 @@
 | **v3 — Wrapping World (Winning Base)** | `turf/gorgon3.htm` | 2025-05-18 09:26 | 35,071 B | Converted the world into a seamless cylindrical `2800px` loop (`wrapValue`, `checkWrappedCollision`, triple-drawn `drawEntities`, wrapping radar viewport), updated ship to a delta-wing polygon, and increased laser speed (`9`) and Gorgon spawn rate (`0.007`). |
 | **Current modular build** | `index.html` + `gorgon-engine.js` | Current | — | Built on `gorgon3.htm`. Extracted pure headless `GorgonGame` engine (`gorgon-engine.js`) with deterministic RNG support; fixed infinite laser slot lockup, camera wrap snap, player hitbox/draw offset, broken negative-modulo wrap distance, `forEach` splice bugs, parallax mountain drift, and added Restart button, `ArrowUp`/`ArrowDown` & uppercase key support, spawn invulnerability, and unit + CDP smoke tests. |
 
+| **Defender/Gorgon Arcade Overhaul (v2.0)** | `index.html` + `gorgon-engine.js` | Current | — | Replaced inverted V-dip mountain polygons with 3 seamless periodic jagged Defender/Gorgon mountain ranges + glowing amber ridge outline mirrored onto the top radar; upgraded ship, flickering thruster jet, long streaking multi-color plasma beams, animated winged Gorgons with abduction tractor beams, Mutant hunters, Smart Bombs (`B`), auto-facing directional thrust, opening squadron wave, and fairer freefall catch timing. |
+
 ## Archaeology & Drift Notes
 
 1. **Progression across v1 → v2 → v3**:

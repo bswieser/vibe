@@ -53,6 +53,9 @@
         .hud-stats .lives-val {
             color: #00ff66;
         }
+        .hud-stats .bombs-val {
+            color: #ffaa33;
+        }
         .hud-actions {
             display: flex;
             gap: 6px;
@@ -177,6 +180,7 @@
             <div>Wave: <span id="wave">1</span></div>
             <div>Kills: <span id="kills" class="kills-val">0</span></div>
             <div>Saved: <span id="saved">0</span></div>
+            <div>Bombs: <span id="bombs" class="bombs-val">3</span></div>
             <div>Lives: <span id="lives" class="lives-val">3</span></div>
         </div>
         <div class="hud-actions">
@@ -191,9 +195,9 @@
 
         <div id="startOverlay" class="overlay visible">
             <h1>GORGON DEFENDER</h1>
-            <p>Protect the surface colony across a 2800px wrapping world.</p>
-            <p>Destroy Gorgons (<span class="highlight">+100</span>) &bull; Catch Falling Humans (<span class="highlight">+250</span>) &bull; Avoid Friendly Fire (<span style="color:#ff5555;font-weight:bold;">-500</span>)</p>
-            <p class="sub">High Score: <span id="startHighScore" class="highlight">00000</span></p>
+            <p>Defend the mountain colony across a 2800px wrapping alien world.</p>
+            <p>Destroy Gorgons (<span class="highlight">+100</span>) &amp; Mutants (<span class="highlight">+150</span>) &bull; Catch Falling Humans (<span class="highlight">+250</span>) &bull; Smart Bomb (<span class="highlight">B</span>)</p>
+            <p class="sub">Avoid Friendly Fire (<span style="color:#ff5555;font-weight:bold;">-500</span>) &bull; High Score: <span id="startHighScore" class="highlight">00000</span></p>
             <button id="startBtn" class="overlay-btn" type="button">LAUNCH MISSION</button>
             <p class="sub">Press SPACE, ENTER or Click Launch</p>
         </div>
@@ -213,7 +217,7 @@
         </div>
     </div>
     <div class="controls-info">
-        Controls: Left/Right Arrows (Thrust) | A / Up Arrow (Up) | Z / Down Arrow (Down) | Space (Fire) | X (Flip) | P (Pause) | M (Mute) | R (Restart)
+        Controls: Left/Right Arrows (Thrust &amp; Turn) | A / Up Arrow (Up) | Z / Down Arrow (Down) | Space (Plasma Beam) | B (Smart Bomb) | X (Quick Flip) | P (Pause) | M (Mute) | R (Restart)
     </div>
 
     <script type="module">
@@ -229,6 +233,7 @@
             HUMAN_COLOR,
             GORGON_WIDTH,
             GORGON_COLOR,
+            MUTANT_COLOR,
             PELLET_SIZE,
             LASER_WIDTH,
             MOUNTAIN_LAYERS,
@@ -252,6 +257,7 @@
         const killsDisplay = document.getElementById('kills');
         const livesDisplay = document.getElementById('lives');
         const savedDisplay = document.getElementById('saved');
+        const bombsDisplay = document.getElementById('bombs');
         const pauseBtn = document.getElementById('pauseBtn');
         const muteBtn = document.getElementById('muteBtn');
         const restartBtn = document.getElementById('restartBtn');
@@ -370,6 +376,11 @@
                         case 'life_lost':
                             this.noise(0.42, 0.22, 620);
                             this.tone('sawtooth', 220, 42, 0.4, 0.14);
+                            break;
+                        case 'smart_bomb':
+                            this.noise(0.55, 0.28, 820);
+                            this.tone('sawtooth', 160, 32, 0.52, 0.18);
+                            this.tone('square', 440, 88, 0.3, 0.1, 0.05);
                             break;
                         case 'game_over':
                             this.tone('sawtooth', 330, 293, 0.16, 0.11, 0.05);
@@ -506,6 +517,9 @@
                             spawnExplosion(px, py, ['#00FF66', '#FFFF00', '#FF6600', '#FFFFFF'], 26, 1.3);
                         }
                         break;
+                    case 'smart_bomb':
+                        spawnPopup(px, py - 24, `SMART BOMB! (${ev.destroyedCount ?? 0})`, '#ffdd55');
+                        break;
                     case 'game_over':
                         spawnExplosion(px, py, ['#FF3333', '#FFAA00', '#FFFF00', '#FFFFFF'], 36, 1.5);
                         break;
@@ -523,6 +537,7 @@
         };
         let fireQueued = false;
         let flipQueued = false;
+        let smartBombQueued = false;
 
         function clearHeldKeys() {
             heldKeys.ArrowLeft = false;
@@ -533,6 +548,7 @@
             heldKeys.z = false;
             fireQueued = false;
             flipQueued = false;
+            smartBombQueued = false;
         }
 
         function startGame(fireImmediately = false) {
@@ -540,6 +556,9 @@
             if (!hasStarted) {
                 hasStarted = true;
                 isPaused = false;
+                if (game.gorgons.length === 0) {
+                    game.spawnOpeningWave(3);
+                }
                 if (fireImmediately) fireQueued = true;
                 updateUI();
             }
@@ -551,6 +570,7 @@
             if (isPaused) {
                 fireQueued = false;
                 flipQueued = false;
+                smartBombQueued = false;
             }
             updateUI();
         }
@@ -569,6 +589,7 @@
             hasStarted = true;
             isPaused = false;
             game.reset();
+            game.spawnOpeningWave(3);
             updateUI();
         }
 
@@ -600,6 +621,10 @@
             } else if (e.key === 'x' || e.key === 'X') {
                 if (hasStarted && !isPaused && !game.gameOver) {
                     flipQueued = true;
+                }
+            } else if ((e.key === 'b' || e.key === 'B') && !e.repeat) {
+                if (hasStarted && !isPaused && !game.gameOver) {
+                    smartBombQueued = true;
                 }
             } else if ((e.key === 'p' || e.key === 'P') && !e.repeat) {
                 togglePause();
@@ -641,6 +666,7 @@
             killsDisplay.textContent = String(game.gorgonsDestroyed);
             livesDisplay.textContent = String(game.lives);
             savedDisplay.textContent = String(game.humansSaved);
+            bombsDisplay.textContent = String(game.smartBombs);
 
             pauseBtn.textContent = isPaused ? 'Resume (P)' : 'Pause (P)';
             muteBtn.textContent = audio.muted ? 'SFX: OFF (M)' : 'SFX: ON (M)';
@@ -671,16 +697,12 @@
                 return;
             }
 
-            const fuselageHeight = 8;
-            const fuselageWidth = player.width * 0.9;
-            const wingTriangleBase = player.width;
-            const wingTriangleHeight = player.height * 1.2;
-            const tailWidth = player.width * 0.3;
-            const tailHeight = fuselageHeight * 0.8;
-
             const drawPositions = getWrappedScreenPositions(player.x);
+            const thrustPower = Math.abs(player.dx);
+            const showFlame = player.isThrusting || thrustPower > 0.7;
+
             for (const currentScreenX of drawPositions) {
-                if (currentScreenX > gameCanvas.width + player.width || currentScreenX < -player.width * 2) {
+                if (currentScreenX > gameCanvas.width + player.width + 30 || currentScreenX < -player.width * 2 - 30) {
                     continue;
                 }
 
@@ -690,31 +712,93 @@
                     gameCtx.scale(-1, 1);
                 }
 
-                gameCtx.fillStyle = player.color;
-                gameCtx.strokeStyle = '#333';
-                gameCtx.lineWidth = 1;
+                // Dynamic Defender/Gorgon plasma thruster exhaust flame
+                if (showFlame) {
+                    const flicker = 0.75 + Math.sin(game.tick * 1.9 + currentScreenX) * 0.25;
+                    const flameLen = (11 + thrustPower * 2.8) * flicker;
+                    gameCtx.beginPath();
+                    gameCtx.moveTo(-21, -4);
+                    gameCtx.lineTo(-21 - flameLen, 0);
+                    gameCtx.lineTo(-21, 4);
+                    gameCtx.closePath();
+                    gameCtx.fillStyle = '#ff6600';
+                    gameCtx.fill();
 
-                // Main fuselage
-                gameCtx.beginPath();
-                gameCtx.rect(-fuselageWidth / 2, -fuselageHeight / 2, fuselageWidth, fuselageHeight);
-                gameCtx.fill();
-                gameCtx.stroke();
+                    gameCtx.beginPath();
+                    gameCtx.moveTo(-20, -2.3);
+                    gameCtx.lineTo(-20 - flameLen * 0.62, 0);
+                    gameCtx.lineTo(-20, 2.3);
+                    gameCtx.closePath();
+                    gameCtx.fillStyle = '#ffee55';
+                    gameCtx.fill();
 
-                // Swept wing triangle
+                    gameCtx.beginPath();
+                    gameCtx.moveTo(-19, -1.2);
+                    gameCtx.lineTo(-19 - flameLen * 0.3, 0);
+                    gameCtx.lineTo(-19, 1.2);
+                    gameCtx.closePath();
+                    gameCtx.fillStyle = '#ffffff';
+                    gameCtx.fill();
+                }
+
+                // Engine block / rear stabilizer
+                gameCtx.fillStyle = '#475569';
+                gameCtx.fillRect(-20, -4, 6, 8);
+                gameCtx.fillStyle = '#94a3b8';
+                gameCtx.fillRect(-19, -2.5, 4, 5);
+
+                // Upper & lower swept Defender-style wing fins
                 gameCtx.beginPath();
-                gameCtx.moveTo(fuselageWidth * 0.4, -fuselageHeight / 2);
-                gameCtx.lineTo(-wingTriangleBase / 2, -fuselageHeight / 2 - wingTriangleHeight * 0.3);
-                gameCtx.lineTo(-wingTriangleBase / 2, -fuselageHeight / 2 + wingTriangleHeight * 0.7);
+                gameCtx.moveTo(-16, -3);
+                gameCtx.lineTo(-20, -10);
+                gameCtx.lineTo(-4, -5);
+                gameCtx.lineTo(10, -2);
+                gameCtx.lineTo(-16, -2);
                 gameCtx.closePath();
+                gameCtx.fillStyle = '#22c55e';
                 gameCtx.fill();
+
+                gameCtx.beginPath();
+                gameCtx.moveTo(-16, 3);
+                gameCtx.lineTo(-18, 9);
+                gameCtx.lineTo(-2, 5);
+                gameCtx.lineTo(10, 2);
+                gameCtx.lineTo(-16, 2);
+                gameCtx.closePath();
+                gameCtx.fillStyle = '#15803d';
+                gameCtx.fill();
+
+                // Sleek needle-nose silver/white hull
+                gameCtx.beginPath();
+                gameCtx.moveTo(22, 0);
+                gameCtx.lineTo(7, -4.5);
+                gameCtx.lineTo(-15, -4);
+                gameCtx.lineTo(-15, 4);
+                gameCtx.lineTo(7, 4.5);
+                gameCtx.closePath();
+                gameCtx.fillStyle = '#e2e8f0';
+                gameCtx.fill();
+                gameCtx.strokeStyle = '#00ff88';
+                gameCtx.lineWidth = 1;
                 gameCtx.stroke();
 
-                // Rear engine/tail
+                // Crimson nose laser cannon barrel & racing stripe
+                gameCtx.fillStyle = '#ef4444';
+                gameCtx.fillRect(10, -1, 12, 2);
+                gameCtx.fillStyle = '#ff4466';
+                gameCtx.fillRect(-13, -1, 10, 2);
+
+                // Glowing cyan cockpit canopy
                 gameCtx.beginPath();
-                gameCtx.rect(-fuselageWidth / 2 - tailWidth, -tailHeight / 2, tailWidth, tailHeight);
-                gameCtx.fillStyle = '#AAAAAA';
+                gameCtx.moveTo(9, -1);
+                gameCtx.lineTo(2, -4.5);
+                gameCtx.lineTo(-6, -3.5);
+                gameCtx.lineTo(-4, -0.5);
+                gameCtx.closePath();
+                gameCtx.fillStyle = '#38bdf8';
                 gameCtx.fill();
-                gameCtx.stroke();
+                gameCtx.fillStyle = '#e0f2fe';
+                gameCtx.fillRect(0, -3.2, 4, 1.2);
 
                 gameCtx.restore();
             }
@@ -724,7 +808,7 @@
             for (const entity of entities) {
                 const drawPositions = getWrappedScreenPositions(entity.x);
                 for (const currentScreenX of drawPositions) {
-                    if (currentScreenX > gameCanvas.width + entityWidth || currentScreenX < -entityWidth * 2) {
+                    if (currentScreenX > gameCanvas.width + entityWidth + 140 || currentScreenX < -entityWidth * 2 - 140) {
                         continue;
                     }
                     drawFn(entity, currentScreenX, entity.y);
@@ -733,69 +817,225 @@
         }
 
         function drawSingleLaser(laser, screenX, screenY) {
-            gameCtx.fillStyle = laser.color;
-            gameCtx.fillRect(screenX, screenY, laser.width, laser.height);
+            // Classic Defender/Gorgon long streaking multi-color horizontal plasma beam
+            const dir = laser.direction;
+            const tailLen = Math.min(115, 36 + laser.distanceTraveled * 0.65);
+            const tipX = dir === 1 ? screenX + laser.width : screenX;
+            const cy = screenY + laser.height / 2;
+
+            // Segmented Defender-style rainbow/plasma energy streak
+            const colors = ['#ffffff', '#38bdf8', '#facc15', '#ff4488', '#a855f7'];
+            const segs = 5;
+            const segLen = tailLen / segs;
+
+            for (let s = 0; s < segs; s++) {
+                const x0 = tipX - dir * (s * segLen);
+                const x1 = tipX - dir * ((s + 0.82) * segLen);
+                const colorIdx = (s + Math.floor(game.tick / 2)) % colors.length;
+                gameCtx.strokeStyle = s === 0 ? '#ffffff' : colors[colorIdx];
+                gameCtx.lineWidth = s === 0 ? 3 : Math.max(1.2, 2.6 - s * 0.35);
+                gameCtx.beginPath();
+                gameCtx.moveTo(x0, cy);
+                gameCtx.lineTo(x1, cy);
+                gameCtx.stroke();
+            }
+
+            // Bright plasma tip spark
+            gameCtx.fillStyle = '#ffffff';
+            gameCtx.fillRect(tipX - (dir === 1 ? 4 : 0), cy - 1.5, 4, 3);
         }
 
         function drawSingleHuman(human, screenX, screenY) {
-            gameCtx.strokeStyle = human.color;
-            gameCtx.lineWidth = 2;
-
-            // Head
-            gameCtx.beginPath();
-            gameCtx.arc(screenX + HUMAN_HEAD_RADIUS, screenY + HUMAN_HEAD_RADIUS, HUMAN_HEAD_RADIUS, 0, Math.PI * 2);
-            gameCtx.stroke();
-
-            // Torso
+            const cx = screenX + HUMAN_HEAD_RADIUS;
             const bodyTopY = screenY + HUMAN_HEAD_RADIUS * 2;
             const bodyBottomY = bodyTopY + HUMAN_BODY_HEIGHT;
-            const bodyCenterX = screenX + HUMAN_HEAD_RADIUS;
+            const wave = Math.sin(game.tick * 0.28 + (human.phase || 0));
+
+            // Rescue beacon glow if falling!
+            if (human.isFalling) {
+                gameCtx.save();
+                gameCtx.strokeStyle = 'rgba(0, 255, 255, 0.75)';
+                gameCtx.lineWidth = 1.5;
+                gameCtx.beginPath();
+                gameCtx.arc(cx, screenY + 10, 12 + wave * 2.5, 0, Math.PI * 2);
+                gameCtx.stroke();
+                gameCtx.restore();
+            }
+
+            // Suit body (bright colonist magenta/cyan jumpsuit)
+            gameCtx.fillStyle = human.isFalling ? '#fef08a' : '#22d3ee';
+            gameCtx.fillRect(cx - 2.5, bodyTopY, 5, HUMAN_BODY_HEIGHT);
+
+            // Helmet head
+            gameCtx.fillStyle = '#ffffff';
             gameCtx.beginPath();
-            gameCtx.moveTo(bodyCenterX, bodyTopY);
-            gameCtx.lineTo(bodyCenterX, bodyBottomY);
-            gameCtx.stroke();
+            gameCtx.arc(cx, screenY + HUMAN_HEAD_RADIUS, HUMAN_HEAD_RADIUS - 0.5, 0, Math.PI * 2);
+            gameCtx.fill();
+            gameCtx.fillStyle = '#38bdf8';
+            gameCtx.fillRect(cx - 2, screenY + HUMAN_HEAD_RADIUS - 1, 4, 2);
 
             // Legs
+            gameCtx.strokeStyle = '#67e8f9';
+            gameCtx.lineWidth = 1.8;
             gameCtx.beginPath();
-            gameCtx.moveTo(bodyCenterX, bodyBottomY);
-            gameCtx.lineTo(bodyCenterX - HUMAN_LEG_LENGTH / 2, bodyBottomY + HUMAN_LEG_LENGTH);
-            gameCtx.moveTo(bodyCenterX, bodyBottomY);
-            gameCtx.lineTo(bodyCenterX + HUMAN_LEG_LENGTH / 2, bodyBottomY + HUMAN_LEG_LENGTH);
+            const legSpread = (human.isFalling || human.isCaptured) ? (2 + wave * 2) : 3;
+            gameCtx.moveTo(cx - 1, bodyBottomY);
+            gameCtx.lineTo(cx - legSpread, bodyBottomY + HUMAN_LEG_LENGTH);
+            gameCtx.moveTo(cx + 1, bodyBottomY);
+            gameCtx.lineTo(cx + legSpread, bodyBottomY + HUMAN_LEG_LENGTH);
             gameCtx.stroke();
 
-            // Arms
-            const armY = bodyTopY + HUMAN_BODY_HEIGHT / 3;
+            // Arms (frantically waving when captured or falling!)
+            const armY = bodyTopY + 3;
+            const armLift = (human.isCaptured || human.isFalling) ? (-4 - wave * 3) : -1;
             gameCtx.beginPath();
-            gameCtx.moveTo(bodyCenterX, armY);
-            gameCtx.lineTo(bodyCenterX - HUMAN_ARM_LENGTH, armY - HUMAN_ARM_LENGTH / 2);
-            gameCtx.moveTo(bodyCenterX, armY);
-            gameCtx.lineTo(bodyCenterX + HUMAN_ARM_LENGTH, armY - HUMAN_ARM_LENGTH / 2);
+            gameCtx.moveTo(cx - 2, armY);
+            gameCtx.lineTo(cx - HUMAN_ARM_LENGTH - 1, armY + armLift);
+            gameCtx.moveTo(cx + 2, armY);
+            gameCtx.lineTo(cx + HUMAN_ARM_LENGTH + 1, armY + (human.isCaptured || human.isFalling ? (-4 + wave * 3) : -1));
             gameCtx.stroke();
         }
 
         function drawSingleGorgon(gorgon, screenX, screenY) {
-            gameCtx.fillStyle = gorgon.color;
             const w = gorgon.width;
             const h = gorgon.height;
+            const cx = screenX + w / 2;
+            const cy = screenY + h / 2;
+            const flap = Math.sin((gorgon.phase || game.tick * 0.14) * 1.4);
 
+            // Tractor / abduction beam when carrying or closing in directly above a target human
+            if (gorgon.isReturning && gorgon.targetHuman && gorgon.targetHuman.isCaptured) {
+                const beamGrad = gameCtx.createLinearGradient(cx, screenY + h * 0.7, cx, screenY + h + 24);
+                beamGrad.addColorStop(0, 'rgba(255, 80, 255, 0.75)');
+                beamGrad.addColorStop(1, 'rgba(0, 255, 255, 0.15)');
+                gameCtx.fillStyle = beamGrad;
+                gameCtx.beginPath();
+                gameCtx.moveTo(cx - 5, screenY + h * 0.75);
+                gameCtx.lineTo(cx + 5, screenY + h * 0.75);
+                gameCtx.lineTo(cx + 12, screenY + h + 22);
+                gameCtx.lineTo(cx - 12, screenY + h + 22);
+                gameCtx.closePath();
+                gameCtx.fill();
+            } else if (gorgon.isTargetingHuman && gorgon.targetHuman && gorgon.y > game.groundY - 120) {
+                // Lock-on shimmer beam when diving close to surface
+                const beamTop = screenY + h;
+                const beamBot = Math.min(game.groundY, beamTop + 95);
+                if (beamBot > beamTop + 4) {
+                    gameCtx.strokeStyle = 'rgba(255, 0, 255, 0.35)';
+                    gameCtx.lineWidth = 1.5;
+                    gameCtx.setLineDash([4, 4]);
+                    gameCtx.beginPath();
+                    gameCtx.moveTo(cx, beamTop);
+                    gameCtx.lineTo(cx, beamBot);
+                    gameCtx.stroke();
+                    gameCtx.setLineDash([]);
+                }
+            }
+
+            if (gorgon.type === 'mutant') {
+                // Classic Defender Mutant: electric jagged pulsing hunter
+                const pulse = Math.floor(game.tick / 3) % 2 === 0;
+                gameCtx.save();
+                gameCtx.translate(cx, cy);
+                gameCtx.fillStyle = pulse ? '#ff2255' : '#ff6600';
+                gameCtx.strokeStyle = pulse ? '#00ffff' : '#ffff44';
+                gameCtx.lineWidth = 1.6;
+                gameCtx.beginPath();
+                gameCtx.moveTo(0, -h * 0.56);
+                gameCtx.lineTo(w * 0.24, -h * 0.18);
+                gameCtx.lineTo(w * 0.6, -h * 0.3 + flap * 4);
+                gameCtx.lineTo(w * 0.32, h * 0.14);
+                gameCtx.lineTo(w * 0.52, h * 0.52);
+                gameCtx.lineTo(0, h * 0.26);
+                gameCtx.lineTo(-w * 0.52, h * 0.52);
+                gameCtx.lineTo(-w * 0.32, h * 0.14);
+                gameCtx.lineTo(-w * 0.6, -h * 0.3 - flap * 4);
+                gameCtx.lineTo(-w * 0.24, -h * 0.18);
+                gameCtx.closePath();
+                gameCtx.fill();
+                gameCtx.stroke();
+
+                // Glowing mutant core
+                gameCtx.fillStyle = pulse ? '#ffffff' : '#00ffff';
+                gameCtx.fillRect(-3.5, -3.5, 7, 7);
+                gameCtx.restore();
+                return;
+            }
+
+            // Classic Winged Gorgon / Defender Lander-Abductor silhouette
+            gameCtx.save();
+            gameCtx.translate(cx, cy);
+            const wingY = flap * 4.5;
+
+            // Flapping outer neon wings
+            gameCtx.fillStyle = '#c026d3';
+            gameCtx.strokeStyle = '#f0abfc';
+            gameCtx.lineWidth = 1.2;
             gameCtx.beginPath();
-            gameCtx.moveTo(screenX + w / 2, screenY);
-            gameCtx.lineTo(screenX + w, screenY + h / 2);
-            gameCtx.lineTo(screenX + w / 2, screenY + h);
-            gameCtx.lineTo(screenX, screenY + h / 2);
+            gameCtx.moveTo(-5, -2);
+            gameCtx.lineTo(-w * 0.56, -6 + wingY);
+            gameCtx.lineTo(-w * 0.44, 5 + wingY * 0.6);
+            gameCtx.lineTo(-4, 4);
             gameCtx.closePath();
             gameCtx.fill();
+            gameCtx.stroke();
 
-            // Eyes
-            gameCtx.fillStyle = 'yellow';
-            gameCtx.fillRect(screenX + w / 4, screenY + h / 4, 3, 3);
-            gameCtx.fillRect(screenX + w - w / 4 - 3, screenY + h / 4, 3, 3);
+            gameCtx.beginPath();
+            gameCtx.moveTo(5, -2);
+            gameCtx.lineTo(w * 0.56, -6 + wingY);
+            gameCtx.lineTo(w * 0.44, 5 + wingY * 0.6);
+            gameCtx.lineTo(4, 4);
+            gameCtx.closePath();
+            gameCtx.fill();
+            gameCtx.stroke();
+
+            // Armored dome carapace
+            gameCtx.fillStyle = '#34d399';
+            gameCtx.strokeStyle = '#6ee7b7';
+            gameCtx.lineWidth = 1.2;
+            gameCtx.beginPath();
+            gameCtx.moveTo(0, -h * 0.48);
+            gameCtx.lineTo(w * 0.34, -h * 0.08);
+            gameCtx.lineTo(w * 0.22, h * 0.22);
+            gameCtx.lineTo(-w * 0.22, h * 0.22);
+            gameCtx.lineTo(-w * 0.34, -h * 0.08);
+            gameCtx.closePath();
+            gameCtx.fill();
+            gameCtx.stroke();
+
+            // Abductor claws below carapace
+            gameCtx.strokeStyle = '#f472b6';
+            gameCtx.lineWidth = 1.8;
+            gameCtx.beginPath();
+            gameCtx.moveTo(-6, 5);
+            gameCtx.lineTo(-9, 13);
+            gameCtx.lineTo(-4, 14);
+            gameCtx.moveTo(6, 5);
+            gameCtx.lineTo(9, 13);
+            gameCtx.lineTo(4, 14);
+            gameCtx.stroke();
+
+            // Cycling glowing eyes/core
+            const eyeColor = Math.floor(game.tick / 6) % 2 === 0 ? '#fde047' : '#ff3366';
+            gameCtx.fillStyle = eyeColor;
+            gameCtx.fillRect(-5, -5, 3.5, 3.5);
+            gameCtx.fillRect(1.5, -5, 3.5, 3.5);
+            gameCtx.fillStyle = '#ffffff';
+            gameCtx.fillRect(-1.5, -1, 3, 2.5);
+
+            gameCtx.restore();
         }
 
         function drawSinglePellet(pellet, screenX, screenY) {
+            const cx = screenX + pellet.size / 2;
+            const cy = screenY + pellet.size / 2;
             gameCtx.fillStyle = pellet.color;
             gameCtx.beginPath();
-            gameCtx.arc(screenX + pellet.size / 2, screenY + pellet.size / 2, pellet.size, 0, Math.PI * 2);
+            gameCtx.arc(cx, cy, pellet.size + 1.2, 0, Math.PI * 2);
+            gameCtx.fill();
+            gameCtx.fillStyle = '#ffffff';
+            gameCtx.beginPath();
+            gameCtx.arc(cx, cy, pellet.size * 0.55, 0, Math.PI * 2);
             gameCtx.fill();
         }
 
@@ -828,13 +1068,22 @@
         }
 
         function drawStars() {
+            // Deep space backdrop gradient
+            const sky = gameCtx.createLinearGradient(0, 0, 0, LEVEL_HEIGHT);
+            sky.addColorStop(0, '#02020b');
+            sky.addColorStop(0.68, '#08061a');
+            sky.addColorStop(1, '#1a0c18');
+            gameCtx.fillStyle = sky;
+            gameCtx.fillRect(0, 0, gameCanvas.width, gameCanvas.height);
+
             for (const star of game.stars) {
-                const parallaxFactor = 0.1 + (star.size / 2) * 0.2;
+                const parallaxFactor = 0.08 + (star.size / 2.2) * 0.16;
                 const starScreenX = wrapValue(star.x - game.cameraX * parallaxFactor, LEVEL_WIDTH);
 
                 if (starScreenX < gameCanvas.width + star.size) {
-                    gameCtx.globalAlpha = star.opacity;
-                    gameCtx.fillStyle = '#FFFFFF';
+                    const twinkle = 0.72 + 0.28 * Math.sin(game.tick * 0.05 + (star.twinklePhase || 0));
+                    gameCtx.globalAlpha = Math.min(1, star.opacity * twinkle);
+                    gameCtx.fillStyle = star.color || '#FFFFFF';
                     gameCtx.fillRect(starScreenX, star.y, star.size, star.size);
                 }
             }
@@ -842,32 +1091,103 @@
         }
 
         function drawTerrain() {
-            for (let i = MOUNTAIN_LAYERS - 1; i >= 0; i--) {
-                const layer = game.mountains[i];
-                const parallaxFactor = 0.2 + i * 0.25;
-                const layerEffectiveCamX = wrapValue(game.cameraX * parallaxFactor, LEVEL_WIDTH);
+            // 3 seamless periodic Defender/Gorgon mountain ranges, drawn far -> near with proper atmospheric depth
+            const styles = [
+                {
+                    parallax: 0.22,
+                    fillTop: '#13132b',
+                    fillBot: '#090918',
+                    ridge: '#3b4a85',
+                    ridgeWidth: 1.1,
+                    ribColor: null
+                },
+                {
+                    parallax: 0.50,
+                    fillTop: '#24172b',
+                    fillBot: '#120b18',
+                    ridge: '#8b4a2b',
+                    ridgeWidth: 1.5,
+                    ribColor: 'rgba(139, 74, 43, 0.22)'
+                },
+                {
+                    // World-locked (1.0x) iconic glowing orange/amber Defender foreground range
+                    parallax: 1.0,
+                    fillTop: '#21120c',
+                    fillBot: '#0d0806',
+                    ridge: '#ff8c24',
+                    ridgeWidth: 2.2,
+                    ribColor: 'rgba(255, 140, 36, 0.20)'
+                }
+            ];
 
-                const baseGrey = 30 + i * 25;
-                gameCtx.fillStyle = `rgb(${baseGrey}, ${baseGrey + 5 + i * 2}, ${baseGrey + 10 + i * 5})`;
+            for (let i = 0; i < MOUNTAIN_LAYERS; i++) {
+                const layer = game.mountains[i];
+                if (!layer || layer.length < 2) continue;
+                const st = styles[i] || styles[styles.length - 1];
+                const layerCamX = wrapValue(game.cameraX * st.parallax, LEVEL_WIDTH);
+
+                const fillGrad = gameCtx.createLinearGradient(0, LEVEL_HEIGHT - 165, 0, LEVEL_HEIGHT);
+                fillGrad.addColorStop(0, st.fillTop);
+                fillGrad.addColorStop(1, st.fillBot);
 
                 for (const offsetX of [-LEVEL_WIDTH, 0, LEVEL_WIDTH]) {
+                    const stripStart = offsetX - layerCamX;
+                    const stripEnd = stripStart + LEVEL_WIDTH;
+                    if (stripEnd < -40 || stripStart > gameCanvas.width + 40) continue;
+
+                    // Filled mountain body
                     gameCtx.beginPath();
-                    gameCtx.moveTo(offsetX - layerEffectiveCamX - 100, LEVEL_HEIGHT);
-                    for (const peak of layer) {
-                        const peakBaseX = peak.x + offsetX - layerEffectiveCamX;
-                        gameCtx.lineTo(peakBaseX, LEVEL_HEIGHT - peak.height);
-                        gameCtx.lineTo(peakBaseX + peak.width / 2, LEVEL_HEIGHT - peak.height * (0.7 - i * 0.05));
-                        gameCtx.lineTo(peakBaseX + peak.width, LEVEL_HEIGHT - peak.height);
+                    gameCtx.moveTo(stripStart, LEVEL_HEIGHT);
+                    for (let p = 0; p < layer.length; p++) {
+                        gameCtx.lineTo(stripStart + layer[p].x, LEVEL_HEIGHT - layer[p].height);
                     }
-                    gameCtx.lineTo(LEVEL_WIDTH + offsetX - layerEffectiveCamX + 100, LEVEL_HEIGHT);
+                    gameCtx.lineTo(stripEnd, LEVEL_HEIGHT);
                     gameCtx.closePath();
+                    gameCtx.fillStyle = fillGrad;
                     gameCtx.fill();
+
+                    // Optional subtle ridge contour ribs on peaks for retro vector depth
+                    if (st.ribColor) {
+                        gameCtx.strokeStyle = st.ribColor;
+                        gameCtx.lineWidth = 1;
+                        gameCtx.beginPath();
+                        for (let p = 1; p < layer.length - 1; p++) {
+                            const prev = layer[p - 1];
+                            const cur = layer[p];
+                            const next = layer[p + 1];
+                            if (cur.height > prev.height && cur.height >= next.height) {
+                                const px = stripStart + cur.x;
+                                const py = LEVEL_HEIGHT - cur.height;
+                                gameCtx.moveTo(px, py);
+                                gameCtx.lineTo(px + 10, LEVEL_HEIGHT - GROUND_HEIGHT * 0.2);
+                            }
+                        }
+                        gameCtx.stroke();
+                    }
+
+                    // Glowing jagged Defender/Gorgon ridge outline
+                    gameCtx.beginPath();
+                    for (let p = 0; p < layer.length; p++) {
+                        const px = stripStart + layer[p].x;
+                        const py = LEVEL_HEIGHT - layer[p].height;
+                        if (p === 0) gameCtx.moveTo(px, py);
+                        else gameCtx.lineTo(px, py);
+                    }
+                    gameCtx.strokeStyle = st.ridge;
+                    gameCtx.lineWidth = st.ridgeWidth;
+                    gameCtx.stroke();
                 }
             }
 
-            // Foreground surface strip
-            gameCtx.fillStyle = '#181510';
+            // Planetary colony surface crust
+            gameCtx.fillStyle = '#18100c';
             gameCtx.fillRect(0, game.groundY, gameCanvas.width, LEVEL_HEIGHT - game.groundY);
+            gameCtx.strokeStyle = '#c2591a';
+            gameCtx.lineWidth = 1.5;
+            gameCtx.beginPath();
+            gameCtx.moveTo(0, game.groundY);
+            gameCtx.lineTo(gameCanvas.width, game.groundY);
+            gameCtx.stroke();
         }
 
         function drawRadar() {
@@ -875,34 +1195,76 @@
             const radarScaleX = radarCanvas.width / LEVEL_WIDTH;
             const radarScaleY = radarCanvas.height / LEVEL_HEIGHT;
 
-            radarCtx.fillStyle = '#101018';
+            radarCtx.fillStyle = '#090914';
             radarCtx.fillRect(0, 0, radarCanvas.width, radarCanvas.height);
 
-            // Player blip
-            radarCtx.fillStyle = PLAYER_COLOR;
-            radarCtx.fillRect(game.player.x * radarScaleX - 1.5, game.player.y * radarScaleY - 1.5, 3, 3);
+            // Subtle radar scan grid
+            radarCtx.strokeStyle = 'rgba(60, 90, 140, 0.22)';
+            radarCtx.lineWidth = 1;
+            radarCtx.beginPath();
+            radarCtx.moveTo(0, radarCanvas.height * 0.5);
+            radarCtx.lineTo(radarCanvas.width, radarCanvas.height * 0.5);
+            for (let gx = 100; gx < radarCanvas.width; gx += 100) {
+                radarCtx.moveTo(gx, 0);
+                radarCtx.lineTo(gx, radarCanvas.height);
+            }
+            radarCtx.stroke();
 
-            // Human blips
-            radarCtx.fillStyle = HUMAN_COLOR;
+            // Classic Defender/Gorgon mountain terrain profile on top radar!
+            const fgLayer = game.mountains[MOUNTAIN_LAYERS - 1];
+            if (fgLayer && fgLayer.length >= 2) {
+                radarCtx.beginPath();
+                for (let p = 0; p < fgLayer.length; p++) {
+                    const rx = fgLayer[p].x * radarScaleX;
+                    const ry = (LEVEL_HEIGHT - fgLayer[p].height) * radarScaleY;
+                    if (p === 0) radarCtx.moveTo(rx, ry);
+                    else radarCtx.lineTo(rx, ry);
+                }
+                radarCtx.strokeStyle = '#cc6622';
+                radarCtx.lineWidth = 1.2;
+                radarCtx.stroke();
+            }
+
+            // Human blips (with flashing alert ring if captured or falling!)
             for (const h of game.humans) {
-                radarCtx.fillRect(h.x * radarScaleX - 1, h.y * radarScaleY - 1, 2, 2);
+                const hx = h.x * radarScaleX;
+                const hy = h.y * radarScaleY;
+                if (h.isCaptured || h.isFalling) {
+                    const alertR = 3.5 + 2.5 * Math.abs(Math.sin(game.tick * 0.25));
+                    radarCtx.strokeStyle = h.isCaptured ? '#ff44ff' : '#ffff44';
+                    radarCtx.lineWidth = 1.2;
+                    radarCtx.beginPath();
+                    radarCtx.arc(hx, hy, alertR, 0, Math.PI * 2);
+                    radarCtx.stroke();
+                }
+                radarCtx.fillStyle = HUMAN_COLOR;
+                radarCtx.fillRect(hx - 1.2, hy - 1.2, 2.4, 2.8);
             }
 
-            // Gorgon blips
-            radarCtx.fillStyle = GORGON_COLOR;
+            // Gorgon & Mutant blips
             for (const g of game.gorgons) {
-                radarCtx.fillRect(g.x * radarScaleX - 1, g.y * radarScaleY - 1, 2, 2);
+                radarCtx.fillStyle = g.type === 'mutant' ? MUTANT_COLOR : GORGON_COLOR;
+                const sz = g.type === 'mutant' ? 3 : 2.5;
+                radarCtx.fillRect(g.x * radarScaleX - sz / 2, g.y * radarScaleY - sz / 2, sz, sz);
             }
+
+            // Player blip (bright white/green diamond)
+            const px = game.player.x * radarScaleX;
+            const py = game.player.y * radarScaleY;
+            radarCtx.fillStyle = '#00ff66';
+            radarCtx.fillRect(px - 2.2, py - 1.5, 4.4, 3);
+            radarCtx.fillStyle = '#ffffff';
+            radarCtx.fillRect(px - 1, py - 1, 2, 2);
 
             // Wrapping viewport box
-            radarCtx.strokeStyle = '#FFFFFF';
-            radarCtx.lineWidth = 1;
+            radarCtx.strokeStyle = '#e2e8f0';
+            radarCtx.lineWidth = 1.2;
             const viewX = wrapValue(game.cameraX, LEVEL_WIDTH) * radarScaleX;
             const viewWidth = gameCanvas.width * radarScaleX;
 
-            radarCtx.strokeRect(viewX, 0, viewWidth, radarCanvas.height);
+            radarCtx.strokeRect(viewX, 0.5, viewWidth, radarCanvas.height - 1);
             if (viewX + viewWidth > radarCanvas.width) {
-                radarCtx.strokeRect(viewX - radarCanvas.width, 0, viewWidth, radarCanvas.height);
+                radarCtx.strokeRect(viewX - radarCanvas.width, 0.5, viewWidth, radarCanvas.height - 1);
             }
         }
 
@@ -917,6 +1279,14 @@
             drawEntities(game.lasers, drawSingleLaser, LASER_WIDTH);
             drawPlayer();
             drawParticlesAndPopups();
+
+            // Smart bomb white/amber detonation flash
+            if (game.smartBombFlash > 0) {
+                const alpha = (game.smartBombFlash / 18) * 0.72;
+                gameCtx.fillStyle = `rgba(255, 240, 200, ${alpha.toFixed(3)})`;
+                gameCtx.fillRect(0, 0, gameCanvas.width, gameCanvas.height);
+            }
+
             drawRadar();
         }
 
@@ -946,10 +1316,12 @@
                             up: heldKeys.a || heldKeys.ArrowUp,
                             down: heldKeys.z || heldKeys.ArrowDown,
                             fire: fireQueued,
-                            flip: flipQueued
+                            flip: flipQueued,
+                            smartBomb: smartBombQueued
                         };
                         fireQueued = false;
                         flipQueued = false;
+                        smartBombQueued = false;
 
                         const result = game.step(input, simTimeMs);
                         if (result.events.length > 0) {

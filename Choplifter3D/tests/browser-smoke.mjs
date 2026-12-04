@@ -106,16 +106,48 @@ await runBrowserSmoke('/Choplifter3D/index.html', async ({ cdp }) => {
     assert.equal(flightCheck.movedNorth, true, 'ArrowUp should fly North (-Z)');
     assert.equal(flightCheck.ascended, true, 'A key should ascend');
 
-    // 4. Test Reset button restores starting position cleanly
+    // 4. Test Camera View Switching (Tactical -> Chase -> POV via V / Digit keys & buttons) and Firing
+    const camAndCombat = await cdp.eval(`(() => {
+        const g = window.__choplifter3DGame;
+        document.getElementById('cam-chase-btn').click();
+        const afterChase = g.cameraMode;
+        document.getElementById('cam-pov-btn').click();
+        const afterPov = g.cameraMode;
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', code: 'KeyV', bubbles: true }));
+        document.dispatchEvent(new KeyboardEvent('keyup', { key: 'v', code: 'KeyV', bubbles: true }));
+        const afterCycle = g.cameraMode;
+        g.fireCooldown = 0;
+        const projBefore = g.projectiles.length;
+        document.getElementById('fire-btn').click();
+        const projAfter = g.projectiles.length;
+        return {
+            afterChase,
+            afterPov,
+            afterCycle,
+            fired: projAfter > projBefore,
+            enemies: g.enemies.length,
+            level: g.level
+        };
+    })()`);
+    assert.equal(camAndCombat.afterChase, 'chase', 'Chase button should switch camera to chase');
+    assert.equal(camAndCombat.afterPov, 'pov', 'POV button should switch camera to pov');
+    assert.equal(camAndCombat.afterCycle, 'tactical', 'V key should cycle POV back to tactical');
+    assert.equal(camAndCombat.fired, true, 'Fire button should spawn nose cannon projectile');
+    assert.ok(camAndCombat.enemies >= 3, 'Level 1 should spawn hostile Ground Raiders');
+    assert.equal(camAndCombat.level, 1);
+
+    // 5. Test Reset button restores starting position cleanly
     const resetCheck = await cdp.eval(`(() => {
         document.getElementById('reset-btn').click();
         const g = window.__choplifter3DGame;
-        return { x: g.helicopter.x, z: g.helicopter.z, rescued: g.rescued, onboard: g.onboard };
+        return { x: g.helicopter.x, z: g.helicopter.z, rescued: g.rescued, onboard: g.onboard, level: g.level, gameOver: g.gameOver };
     })()`);
     assert.equal(resetCheck.x, 0);
     assert.equal(resetCheck.z, 0);
     assert.equal(resetCheck.rescued, 0);
     assert.equal(resetCheck.onboard, 0);
+    assert.equal(resetCheck.level, 1);
+    assert.equal(resetCheck.gameOver, false);
 
     console.log('PASS: Choplifter3D browser smoke test passed with 0 errors.');
 });

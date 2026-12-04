@@ -295,3 +295,70 @@ test('spawnGorgon avoids duplicate human targeting while untargeted humans remai
     assert.ok(extraGorgon, 'Additional Gorgon should still spawn below maxGorgons');
     assert.ok(game.humans.includes(extraGorgon.targetHuman), 'Fallback target must be a valid available human');
 });
+
+test('seamless periodic mountains close smoothly at LEVEL_WIDTH and support terrain height sampling', () => {
+    const game = new GorgonGame({ rng: createSeededRng(314) });
+    assert.equal(game.mountains.length, 3);
+    for (const layer of game.mountains) {
+        assert.ok(layer.length >= 20, 'Mountain ridge should have dense jagged vertices');
+        assert.equal(layer[0].x, 0, 'Mountain layer starts at x = 0');
+        assert.equal(layer[layer.length - 1].x, LEVEL_WIDTH, 'Mountain layer ends at x = LEVEL_WIDTH');
+        assert.equal(
+            layer[0].height,
+            layer[layer.length - 1].height,
+            'Mountain height must match seamlessly across wrap seam'
+        );
+    }
+    const hStart = game.getTerrainHeightAt(0, 2);
+    const hWrap = game.getTerrainHeightAt(LEVEL_WIDTH, 2);
+    assert.equal(hStart, hWrap, 'Terrain height sampling wraps continuously');
+});
+
+test('smart bomb clears on-screen gorgons/pellets, releases captives, and auto-facing thrust works', () => {
+    const game = new GorgonGame({ rng: createSeededRng(88) });
+    assert.equal(game.smartBombs, 3);
+
+    // Auto-facing thrust: left faces -1, right faces +1
+    game.step({ left: true }, 100);
+    assert.equal(game.player.direction, -1, 'Thrusting left orients ship left');
+    game.step({ right: true }, 120);
+    assert.equal(game.player.direction, 1, 'Thrusting right orients ship right');
+
+    // Place an on-screen gorgon carrying a human, plus an off-screen gorgon far away
+    const captive = game.humans[0];
+    const onScreen = {
+        x: wrapValue(game.cameraX + 350, LEVEL_WIDTH),
+        y: 110,
+        width: GORGON_WIDTH,
+        height: GORGON_HEIGHT,
+        color: '#FF00FF',
+        type: 'abductor',
+        isTargetingHuman: false,
+        targetHuman: captive,
+        isReturning: true
+    };
+    captive.isCaptured = true;
+    captive.capturedBy = onScreen;
+    const offScreen = {
+        x: wrapValue(game.cameraX + 1600, LEVEL_WIDTH),
+        y: 110,
+        width: GORGON_WIDTH,
+        height: GORGON_HEIGHT,
+        color: '#FF00FF',
+        type: 'abductor',
+        isTargetingHuman: false,
+        targetHuman: null,
+        isReturning: false
+    };
+    game.gorgons = [onScreen, offScreen];
+    game.pellets = [{ x: onScreen.x, y: 140, size: 4, color: '#FFFF00', dx: 0, dy: 2 }];
+
+    const events = [];
+    assert.equal(game.triggerSmartBomb(events), true);
+    assert.equal(game.smartBombs, 2);
+    assert.ok(events.includes('smart_bomb'));
+    assert.equal(game.gorgons.length, 1, 'Only off-screen gorgon survives Smart Bomb');
+    assert.equal(game.gorgons[0], offScreen);
+    assert.equal(game.pellets.length, 0, 'On-screen pellet cleared by Smart Bomb');
+    assert.equal(captive.isFalling, true, 'Captive safely released into freefall by Smart Bomb');
+});
