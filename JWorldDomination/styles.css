@@ -302,16 +302,14 @@ body {
   border-radius: 14px;
   padding: 8px;
   overflow: auto;
+  max-height: 75vh;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
-  display: flex;
-  justify-content: center;
+  display: block;
 }
 
 #hexCanvas {
   display: block;
   cursor: pointer;
-  max-width: 100%;
-  height: auto;
   border-radius: 8px;
   image-rendering: pixelated;
   image-rendering: crisp-edges;

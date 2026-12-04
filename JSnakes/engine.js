@@ -815,18 +815,28 @@ export class JSnakesEngine {
       this._applyHappy(happy);
     }
 
-    // 5. Check if any snake is still alive or exiting
+    // 5. Check if any snake is still alive or exiting — and in human games, end immediately if all human players died!
     const stillActive = this.tails.some((t) => t !== null) || this.heads.some((h) => h !== null);
     if (!stillActive) {
-      this._finishRound();
+      this._finishRound('completed');
+    } else if (this.humanSet.size > 0) {
+      const anyHumanActive = [...this.humanSet].some((id) => {
+        const st = this.status[id - 1];
+        return st === 'alive' || st === 'exiting';
+      });
+      const anyHumanExited = [...this.humanSet].some((id) => this.status[id - 1] === 'exited');
+      if (!anyHumanActive) {
+        this._finishRound(anyHumanExited ? 'human_exited' : 'human_eliminated');
+      }
     }
 
     return this.events.slice(tickEventsStart);
   }
 
-  _finishRound() {
+  _finishRound(reason = 'completed') {
     if (this.roundOver) return;
     this.roundOver = true;
+    this.roundEndReason = reason;
 
     let bestId = 0;
     let bestScore = -Infinity;
@@ -843,11 +853,16 @@ export class JSnakesEngine {
     }
     this.winnerId = bestId;
     const winnerName = bestId ? SNAKE_ROSTER[bestId - 1].name : 'No one';
+    const text =
+      reason === 'human_eliminated'
+        ? `Game Over! Your snake crashed. Round Leader: ${winnerName} (${bestScore} pts)`
+        : `Round Over! Winner: ${winnerName} (${bestScore} pts)`;
     this.events.push({
       type: 'round_end',
+      reason,
       tick: this.tickCount,
       winnerId: bestId,
-      text: `Round Over! Winner: ${winnerName} (${bestScore} pts)`,
+      text,
     });
   }
 

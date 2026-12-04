@@ -339,6 +339,7 @@
         }
 
         .numpad-btn {
+            position: relative;
             background-color: #ffffff;
             border: 1px solid #cbd5e1;
             border-radius: 0.75rem;
@@ -347,8 +348,30 @@
             font-weight: 600;
             color: #1e293b;
             cursor: pointer;
-            transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+            transition: background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s;
             box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+        }
+
+        .numpad-btn.numpad-complete {
+            background-color: #ecfdf5;
+            border-color: #10b981;
+            color: #047857;
+            box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.35), 0 1px 2px rgba(16, 185, 129, 0.12);
+        }
+        .numpad-btn.numpad-complete::after {
+            content: '✓';
+            position: absolute;
+            top: 4px;
+            right: 6px;
+            font-size: 0.72rem;
+            font-weight: 800;
+            color: #059669;
+            line-height: 1;
+        }
+        .numpad-btn.numpad-complete:hover {
+            background-color: #d1fae5;
+            border-color: #059669;
+            color: #065f46;
         }
 
         @media (min-width: 640px) {
@@ -999,6 +1022,28 @@
                     board.appendChild(cell);
                 }
             }
+            updateNumpadCompletion(conflicts);
+        }
+
+        function updateNumpadCompletion(conflicts) {
+            const counts = new Array(10).fill(0);
+            for (let r = 0; r < 9; r++) {
+                for (let c = 0; c < 9; c++) {
+                    const v = game.currentGrid[r][c];
+                    if (v >= 1 && v <= 9 && !conflicts[r][c]) {
+                        counts[v]++;
+                    }
+                }
+            }
+            document.querySelectorAll('.numpad-btn[data-val]').forEach(btn => {
+                const val = parseInt(btn.dataset.val, 10);
+                if (val >= 1 && val <= 9) {
+                    const done = counts[val] === 9;
+                    btn.classList.toggle('numpad-complete', done);
+                    btn.dataset.complete = String(done);
+                    btn.title = done ? `All 9 of ${val} are locked on the board` : `Place ${val} (${counts[val]}/9 placed)`;
+                }
+            });
         }
 
         function togglePoss() {

@@ -167,10 +167,17 @@ export const FACTIONS = [
   { id: 3, name: 'Emerald Syndicate', color: '#22c55e', dark: '#15803d', isAI: true },
 ];
 
+export const WORLD_SIZES = [
+  { id: 'compact',  name: 'Compact (22×14)',  cols: 22, rows: 14, cities: 10 },
+  { id: 'standard', name: 'Standard (34×22)', cols: 34, rows: 22, cities: 18 },
+  { id: 'large',    name: 'Large (46×30)',    cols: 46, rows: 30, cities: 28 },
+  { id: 'epic',     name: 'Epic (58×36)',     cols: 58, rows: 36, cities: 38 },
+];
+
 export const MAP_PRESETS = [
-  { id: 'archipelago', name: 'Archipelago', cols: 20, rows: 14, desc: 'Island chains built for naval, carrier & amphibious warfare.' },
-  { id: 'continents', name: 'Twin Continents', cols: 22, rows: 14, desc: 'Two vast mainlands divided by an ocean & contested central isles.' },
-  { id: 'strait', name: 'The Strait', cols: 20, rows: 14, desc: 'Mountain-ringed chokepoint strait with high-stakes coastal fortresses.' },
+  { id: 'archipelago', name: 'Archipelago', cols: 34, rows: 22, desc: 'Island chains & open oceans built for naval, carrier & amphibious warfare.' },
+  { id: 'continents',  name: 'Twin Continents', cols: 34, rows: 22, desc: 'Two vast sculpted continents divided by navigable seas & contested mid-ocean isles.' },
+  { id: 'strait',      name: 'The Strait', cols: 34, rows: 22, desc: 'Two continental empires separated by a high-stakes navigable strait & fortress isles.' },
 ];
 
 /**
@@ -297,9 +304,11 @@ export class JWorldEngine {
    */
   constructor(options = {}) {
     this.presetId = options.preset ?? 'archipelago';
+    this.worldSizeId = options.worldSize ?? 'standard';
     const presetMeta = MAP_PRESETS.find((p) => p.id === this.presetId) || MAP_PRESETS[0];
-    this.cols = options.cols ?? presetMeta.cols;
-    this.rows = options.rows ?? presetMeta.rows;
+    const sizeMeta = WORLD_SIZES.find((s) => s.id === this.worldSizeId) || WORLD_SIZES[1];
+    this.cols = options.cols ?? sizeMeta.cols ?? presetMeta.cols;
+    this.rows = options.rows ?? sizeMeta.rows ?? presetMeta.rows;
     this.wrapX = options.wrapX ?? true;
     this.fogEnabled = options.fogEnabled ?? false;
     this.seed = options.seed ?? 1999;
@@ -313,6 +322,7 @@ export class JWorldEngine {
     this.news = [];
 
     this.tiles = []; // row-major: tiles[row * cols + col] = { col, row, terrain }
+    this.mainOcean = new Set(); // Connected navigable ocean hexKeys (excludes landlocked puddles!)
     this.cities = new Map(); // hexKey -> { col, row, name, owner, coastal, producing, progress }
     this.units = new Map(); // unitId -> unit object
     this.explored = new Map(); // factionId -> Set<hexKey>
@@ -327,7 +337,7 @@ export class JWorldEngine {
     }
 
     this.updateFog(1);
-    this.pushNews('War Room initialized. Capture all cities or eliminate rival forces!');
+    this.pushNews(`War Room initialized (${this.cols}×${this.rows}, ${this.cities.size} cities). Capture all cities or eliminate rival forces!`);
   }
 
   _initEmptyGrid(defaultTerrain = 'water') {
@@ -380,9 +390,66 @@ export class JWorldEngine {
     if (this.news.length > 60) this.news.shift();
   }
 
+  /**
+   * Flood-fills all water hexes to identify navigable main ocean bodies,
+   * preventing naval units or coastal ports from ever being orphaned in inland puddles.
+   */
+  computeMainOcean() {
+    const visited = new Set();
+    const components = [];
+    let totalWater = 0;
+
+    for (let r = 0; r < this.rows; r++) {
+      for (let c = 0; c < this.cols; c++) {
+        const t = this.getTile(c, r);
+        if (!t || t.terrain !== 'water') continue;
+        totalWater++;
+        const startKey = hexKey(c, r);
+        if (visited.has(startKey)) continue;
+
+        const comp = [];
+        const queue = [{ col: c, row: r }];
+        visited.add(startKey);
+        while (queue.length > 0) {
+          const cur = queue.shift();
+          comp.push(hexKey(cur.col, cur.row));
+          for (const nb of hexNeighbors(cur.col, cur.row, this.cols, this.rows, this.wrapX)) {
+            const nt = this.getTile(nb.col, nb.row);
+            if (!nt || nt.terrain !== 'water') continue;
+            const k = hexKey(nb.col, nb.row);
+            if (!visited.has(k)) {
+              visited.add(k);
+              queue.push({ col: nb.col, row: nb.row });
+            }
+          }
+        }
+        components.push(comp);
+      }
+    }
+
+    this.mainOcean = new Set();
+    if (components.length === 0) return this.mainOcean;
+    components.sort((a, b) => b.length - a.length);
+    const minOceanSize = Math.max(12, Math.floor(totalWater * 0.25));
+    // Always include the largest ocean body plus any major connected sea meeting the threshold
+    for (let i = 0; i < components.length; i++) {
+      if (i === 0 || components[i].length >= minOceanSize) {
+        for (const k of components[i]) this.mainOcean.add(k);
+      }
+    }
+    return this.mainOcean;
+  }
+
+  isMainOcean(col, row) {
+    const t = this.getTile(col, row);
+    if (!t || t.terrain !== 'water') return false;
+    if (this.mainOcean.size === 0) return true; // Small synthetic test grids without preset generation
+    return this.mainOcean.has(hexKey(t.col, t.row));
+  }
+
   isCoastal(col, row) {
     const nbs = hexNeighbors(col, row, this.cols, this.rows, this.wrapX);
-    return nbs.some((nb) => this.getTile(nb.col, nb.row)?.terrain === 'water');
+    return nbs.some((nb) => this.isMainOcean(nb.col, nb.row));
   }
 
   addCity(col, row, owner = 0, name = null) {
@@ -393,6 +460,10 @@ export class JWorldEngine {
       'Octavia', 'Port Wieser', 'Calgary Bay', 'Bucky Prime', 'Ironhaven',
       'Coral Reach', 'Valhalla', 'Nova Strait', 'Aegis', 'Redoubt',
       'Solstice', 'Bastion', 'Trident', 'Highwatch', 'Vanguard', 'Meridian',
+      'Stormport', 'Ambergris', 'Dreadspire', 'Sunhaven', 'Kestrel', 'Citadel Prime',
+      'Northgate', 'Seawatch', 'Frostholm', 'Cinderfall', 'Oakhaven', 'Wyrmbay',
+      'Galehold', 'Dawnbreak', 'Starlight', 'Blackwater', 'Rivenrock', 'Thornwall',
+      'Crescent', 'Halcyon', 'Tidewater', 'Beacon', 'Driftwood', 'Goldcrest',
     ];
     const city = {
       col: c,
@@ -433,151 +504,255 @@ export class JWorldEngine {
 
   _generatePresetMap(preset) {
     this._initEmptyGrid('water');
+    const W = this.cols;
+    const H = this.rows;
+    const area = W * H;
 
-    const paintBlob = (cx, cy, radius, terrain = 'grass') => {
-      for (let r = 0; r < this.rows; r++) {
-        for (let c = 0; c < this.cols; c++) {
-          const d = hexDistance({ col: cx, row: cy }, { col: c, row: r }, this.cols, this.wrapX);
-          if (d <= radius - 1 || (d === radius && this.rng.next() < 0.55)) {
-            const cur = this.getTile(c, r);
-            if (cur && cur.terrain !== 'city') {
-              cur.terrain = terrain;
-            }
+    // Organic random-walk landmass grower (Strategic Conquest style)
+    const growLandmass = (startC, startR, targetTiles, bounds = null) => {
+      const placed = [];
+      const frontier = [{ col: startC, row: startR }];
+      const seen = new Set([hexKey(startC, startR)]);
+      while (placed.length < targetTiles && frontier.length > 0) {
+        const idx = this.rng.nextInt(frontier.length);
+        const cur = frontier.splice(idx, 1)[0];
+        if (cur.row < 1 || cur.row >= H - 1) continue;
+        if (bounds && (cur.col < bounds.minC || cur.col > bounds.maxC || cur.row < bounds.minR || cur.row > bounds.maxR)) {
+          continue;
+        }
+        this.setTerrain(cur.col, cur.row, 'grass');
+        placed.push(cur);
+        for (const nb of hexNeighbors(cur.col, cur.row, W, H, this.wrapX)) {
+          const k = hexKey(nb.col, nb.row);
+          if (seen.has(k) || nb.row < 1 || nb.row >= H - 1) continue;
+          if (bounds && (nb.col < bounds.minC || nb.col > bounds.maxC || nb.row < bounds.minR || nb.row > bounds.maxR)) {
+            continue;
+          }
+          if (this.rng.next() < 0.72) {
+            seen.add(k);
+            frontier.push({ col: nb.col, row: nb.row });
           }
         }
       }
+      return placed;
     };
 
     if (preset === 'archipelago') {
-      paintBlob(3, 3, 3, 'grass');
-      paintBlob(16, 10, 3, 'grass');
-      paintBlob(10, 6, 2, 'grass');
-      paintBlob(15, 3, 2, 'grass');
-      paintBlob(4, 10, 2, 'grass');
-      paintBlob(10, 11, 2, 'grass');
-      paintBlob(9, 2, 2, 'grass');
+      // Rich island chains spanning the entire globe with navigable open sea lanes
+      const islandCount = Math.max(9, Math.round(area / 46));
+      const baseSize = Math.max(12, Math.round((area * 0.42) / islandCount));
+      // Seed well-spaced primary islands across grid sectors first
+      const sectorCols = Math.max(3, Math.round(W / 9));
+      const sectorRows = Math.max(2, Math.round(H / 7));
+      const centers = [];
+      for (let sr = 0; sr < sectorRows; sr++) {
+        for (let sc = 0; sc < sectorCols; sc++) {
+          const cx = Math.min(W - 2, Math.max(1, Math.floor(((sc + 0.25 + this.rng.next() * 0.5) * W) / sectorCols)));
+          const cy = Math.min(H - 2, Math.max(1, Math.floor(((sr + 0.25 + this.rng.next() * 0.5) * H) / sectorRows)));
+          centers.push({ col: cx, row: cy });
+        }
+      }
+      for (let i = 0; i < islandCount; i++) {
+        const pt = centers[i] || { col: this.rng.nextInt(W), row: 2 + this.rng.nextInt(Math.max(1, H - 4)) };
+        const sz = Math.max(9, Math.round(baseSize * (0.75 + this.rng.next() * 0.65)));
+        growLandmass(pt.col, pt.row, sz);
+      }
     } else if (preset === 'continents') {
-      // West continent
-      for (let r = 2; r <= 11; r++) {
-        for (let c = 1; c <= 7; c++) {
-          if (c === 1 && (r === 2 || r === 11)) continue;
-          if (c === 7 && (r === 2 || r === 6 || r === 11)) continue;
-          this.setTerrain(c, r, 'grass');
-        }
+      // Two vast sculpted continents divided by navigable oceans + contested mid-ocean islands
+      const westMaxC = Math.max(4, Math.floor(W * 0.40));
+      const eastMinC = Math.min(W - 5, Math.ceil(W * 0.60));
+      const contTiles = Math.max(40, Math.round(area * 0.24));
+      growLandmass(Math.floor(W * 0.20), Math.floor(H * 0.50), contTiles, {
+        minC: 1, maxC: westMaxC, minR: 1, maxR: H - 2,
+      });
+      growLandmass(Math.floor(W * 0.80), Math.floor(H * 0.50), contTiles, {
+        minC: eastMinC, maxC: W - 2, minR: 1, maxR: H - 2,
+      });
+      // Contested central ocean archipelago (guarantees naval stepping stones)
+      const midC = Math.floor(W * 0.50);
+      const midIsles = Math.max(2, Math.round(H / 8));
+      for (let i = 0; i < midIsles; i++) {
+        const mr = Math.max(2, Math.min(H - 3, Math.round(((i + 0.5) * H) / midIsles)));
+        const mc = Math.max(westMaxC + 2, Math.min(eastMinC - 2, midC + (i % 2 === 0 ? -1 : 1)));
+        growLandmass(mc, mr, Math.max(7, Math.round(area / 95)), {
+          minC: westMaxC + 2, maxC: eastMinC - 2, minR: 1, maxR: H - 2,
+        });
       }
-      // East continent
-      for (let r = 2; r <= 11; r++) {
-        for (let c = 14; c <= 20; c++) {
-          if (c === 14 && (r === 2 || r === 7 || r === 11)) continue;
-          if (c === 20 && (r === 2 || r === 11)) continue;
-          this.setTerrain(c, r, 'grass');
-        }
-      }
-      // Central strategic islands
-      paintBlob(10, 4, 1, 'grass');
-      paintBlob(11, 9, 1, 'grass');
     } else {
-      // The Strait
-      for (let r = 1; r <= 12; r++) {
-        for (let c = 1; c <= 18; c++) {
-          const inChannel = (c === 9 || c === 10) || (r >= 5 && r <= 8 && c >= 7 && c <= 12);
-          if (!inChannel) {
-            this.setTerrain(c, r, 'grass');
-          }
+      // The Strait: two large opposing continental mainlands with a navigable central sea channel + fortress isle
+      const chanLeft = Math.floor(W * 0.44);
+      const chanRight = Math.ceil(W * 0.56);
+      const sideTiles = Math.max(45, Math.round(area * 0.27));
+      growLandmass(Math.floor(W * 0.22), Math.floor(H * 0.50), sideTiles, {
+        minC: 1, maxC: chanLeft - 1, minR: 1, maxR: H - 2,
+      });
+      growLandmass(Math.floor(W * 0.78), Math.floor(H * 0.50), sideTiles, {
+        minC: chanRight + 1, maxC: W - 2, minR: 1, maxR: H - 2,
+      });
+      // Carve crisp navigable central strait + polar shipping corridors
+      for (let r = 0; r < H; r++) {
+        for (let c = chanLeft; c <= chanRight; c++) {
+          this.setTerrain(c, r, 'water');
         }
       }
-      // Central fortress island in the strait
-      this.setTerrain(9, 6, 'grass');
-      this.setTerrain(10, 7, 'grass');
-      this.setTerrain(10, 6, 'grass');
-      // Open sea lanes north and south
-      for (let c = 0; c < this.cols; c++) {
-        this.setTerrain(c, 0, 'water');
-        this.setTerrain(c, this.rows - 1, 'water');
+      // Mid-strait fortress island (with wide navigable channels on both sides!)
+      const midC = Math.floor((chanLeft + chanRight) / 2);
+      const midR = Math.floor(H / 2);
+      this.setTerrain(midC, midR, 'grass');
+      this.setTerrain(midC, Math.max(2, midR - 1), 'grass');
+      if (chanRight - chanLeft >= 4) {
+        this.setTerrain(midC + 1, midR, 'grass');
       }
     }
 
-    // Scatter trees and mountains on grass
+    // Open navigable northern & southern shipping lanes so fleets never get trapped at poles
+    for (let c = 0; c < W; c++) {
+      this.setTerrain(c, 0, 'water');
+      this.setTerrain(c, H - 1, 'water');
+    }
+
+    // Eliminate isolated 1-2 hex inland puddles by converting tiny non-ocean lakes back to grass!
+    this.computeMainOcean();
+    for (const tile of this.tiles) {
+      if (tile.terrain === 'water' && !this.mainOcean.has(hexKey(tile.col, tile.row))) {
+        tile.terrain = 'grass';
+      }
+    }
+    this.computeMainOcean();
+
+    // Scatter forests & mountain ranges organically on land
     for (const tile of this.tiles) {
       if (tile.terrain !== 'grass') continue;
       const roll = this.rng.next();
       if (roll < 0.22) tile.terrain = 'trees';
-      else if (roll < 0.31) tile.terrain = 'mountains';
+      else if (roll < 0.30) tile.terrain = 'mountains';
     }
 
-    // Place starting & neutral cities
-    const citySpots =
-      preset === 'archipelago'
-        ? [
-            { col: 3, row: 3, owner: 1, name: 'Azure Port' },
-            { col: 16, row: 10, owner: 2, name: 'Crimson Haven' },
-            { col: 15, row: 3, owner: this.activeFactions.includes(3) ? 3 : 0, name: 'Emerald Atoll' },
-            { col: 10, row: 6, owner: 0, name: 'Central Citadel' },
-            { col: 4, row: 10, owner: 0, name: 'Southwatch' },
-            { col: 10, row: 11, owner: 0, name: 'Coral Bay' },
-            { col: 9, row: 2, owner: 0, name: 'Northwind' },
-          ]
-        : preset === 'continents'
-          ? [
-              { col: 3, row: 4, owner: 1, name: 'West Capital' },
-              { col: 5, row: 9, owner: 1, name: 'Port Octavia' },
-              { col: 18, row: 9, owner: 2, name: 'East Citadel' },
-              { col: 16, row: 4, owner: 2, name: 'Red Harbor' },
-              { col: 10, row: 4, owner: 0, name: 'North Isle' },
-              { col: 11, row: 9, owner: this.activeFactions.includes(3) ? 3 : 0, name: 'South Isle' },
-              { col: 3, row: 10, owner: 0, name: 'Timberford' },
-              { col: 18, row: 3, owner: 0, name: 'Ironcliff' },
-            ]
-          : [
-              { col: 3, row: 3, owner: 1, name: 'West Bastion' },
-              { col: 16, row: 10, owner: 2, name: 'East Bastion' },
-              { col: 16, row: 3, owner: this.activeFactions.includes(3) ? 3 : 0, name: 'North Fortress' },
-              { col: 3, row: 10, owner: 0, name: 'South Harbor' },
-              { col: 10, row: 6, owner: 0, name: 'Strait Gate' },
-              { col: 6, row: 6, owner: 0, name: 'West Pier' },
-              { col: 13, row: 7, owner: 0, name: 'East Pier' },
-            ];
+    // Collect candidate city sites: distinguish true ocean-front ports vs inland sites
+    const allLand = this.tiles.filter((t) => t.terrain !== 'water' && t.row >= 1 && t.row <= H - 2);
+    const oceanPorts = allLand.filter((t) => {
+      const nbs = hexNeighbors(t.col, t.row, W, H, this.wrapX);
+      const oceanNbs = nbs.filter((nb) => this.isMainOcean(nb.col, nb.row));
+      const landNbs = nbs.filter((nb) => {
+        const nt = this.getTile(nb.col, nb.row);
+        return nt && nt.terrain !== 'water';
+      });
+      return oceanNbs.length >= 2 && landNbs.length >= 2;
+    });
 
-    for (const spot of citySpots) {
-      // Ensure at least one coastal hex near starting capitals on archipelago/continents
-      this.setTerrain(spot.col, spot.row, 'grass');
-      const nbs = hexNeighbors(spot.col, spot.row, this.cols, this.rows, this.wrapX);
-      // Clear mountains immediately adjacent to city so units aren't boxed in
-      for (const nb of nbs) {
+    const placedCities = [];
+    const minDistFromPlaced = (c, r) => {
+      if (placedCities.length === 0) return Infinity;
+      let best = Infinity;
+      for (const pc of placedCities) {
+        const d = hexDistance({ col: c, row: r }, pc, W, this.wrapX);
+        if (d < best) best = d;
+      }
+      return best;
+    };
+
+    const prepareCityTile = (col, row, owner, customName = null) => {
+      this.setTerrain(col, row, 'grass');
+      // Clear adjacent mountains so land units can always exit freely
+      for (const nb of hexNeighbors(col, row, W, H, this.wrapX)) {
         const nt = this.getTile(nb.col, nb.row);
         if (nt && nt.terrain === 'mountains') nt.terrain = 'grass';
       }
-      // Guarantee capital is seaside by making one neighbor water if none is water
-      if (!nbs.some((nb) => this.getTile(nb.col, nb.row)?.terrain === 'water') && nbs.length > 0) {
-        this.setTerrain(nbs[0].col, nbs[0].row, 'water');
+      const city = this.addCity(col, row, owner, customName);
+      placedCities.push(city);
+      return city;
+    };
+
+    // 1. Place starting coastal capitals maximally far apart on true main-ocean ports!
+    const capitalNames = { 1: 'Azure Port', 2: 'Crimson Haven', 3: 'Emerald Atoll' };
+    const portPool = oceanPorts.length >= this.activeFactions.length ? oceanPorts : allLand;
+
+    for (let i = 0; i < this.activeFactions.length; i++) {
+      const fId = this.activeFactions[i];
+      let chosen = null;
+      if (i === 0) {
+        // Pick a western-hemisphere ocean port for Player 1
+        const westPorts = portPool.filter((t) => t.col < Math.floor(W * 0.45));
+        const pool = westPorts.length > 0 ? westPorts : portPool;
+        chosen = pool[this.rng.nextInt(pool.length)];
+      } else {
+        // Farthest-point sampling maximizes fairness and strategic distance across the map
+        let bestDist = -1;
+        for (const cand of portPool) {
+          const d = minDistFromPlaced(cand.col, cand.row);
+          if (d > bestDist) {
+            bestDist = d;
+            chosen = cand;
+          }
+        }
       }
-      this.addCity(spot.col, spot.row, spot.owner, spot.name);
+      if (chosen) {
+        prepareCityTile(chosen.col, chosen.row, fId, capitalNames[fId]);
+      }
     }
 
-    // Spawn initial combined-arms forces for each active faction
+    // 2. Place strategic neutral cities across all islands & continents (scaled by world size!)
+    const sizeMeta = WORLD_SIZES.find((s) => s.cols === W && s.rows === H);
+    const targetCityCount = sizeMeta ? sizeMeta.cities : Math.max(7, Math.min(40, Math.round(area / 42)));
+    const minSpacing = Math.max(3, Math.min(5, Math.floor(Math.min(W, H) / 5)));
+
+    // Shuffle land candidates deterministically
+    const candidates = [...allLand];
+    for (let i = candidates.length - 1; i > 0; i--) {
+      const j = this.rng.nextInt(i + 1);
+      [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+    }
+    // Prefer coastal ports for ~65% of neutral cities so naval warfare stays rich
+    candidates.sort((a, b) => {
+      const ca = this.isCoastal(a.col, a.row) ? 1 : 0;
+      const cb = this.isCoastal(b.col, b.row) ? 1 : 0;
+      return cb - ca;
+    });
+
+    for (const spacing of [minSpacing, Math.max(3, minSpacing - 1), 2]) {
+      for (const cand of candidates) {
+        if (placedCities.length >= targetCityCount) break;
+        if (minDistFromPlaced(cand.col, cand.row) >= spacing) {
+          prepareCityTile(cand.col, cand.row, 0, null);
+        }
+      }
+      if (placedCities.length >= targetCityCount) break;
+    }
+
+    // Recompute coastal flags cleanly against mainOcean (guaranteeing ZERO inland-puddle ports)
+    this.computeMainOcean();
+    for (const city of this.cities.values()) {
+      city.coastal = this.isCoastal(city.col, city.row);
+    }
+
+    // 3. Spawn initial combined-arms forces for each active faction (strictly validated domains!)
     for (const fId of this.activeFactions) {
       const cap = [...this.cities.values()].find((c) => c.owner === fId);
       if (!cap) continue;
       this.spawnUnit('infantry', fId, cap.col, cap.row);
 
-      const nbs = hexNeighbors(cap.col, cap.row, this.cols, this.rows, this.wrapX);
-      const landNb = nbs.find((nb) => {
+      const nbs = hexNeighbors(cap.col, cap.row, W, H, this.wrapX);
+      const landNbs = nbs.filter((nb) => {
         const t = this.getTile(nb.col, nb.row)?.terrain;
         return t === 'grass' || t === 'trees';
       });
-      if (landNb) {
-        this.spawnUnit('artillery', fId, landNb.col, landNb.row);
+      if (landNbs[0]) {
+        this.spawnUnit('artillery', fId, landNbs[0].col, landNbs[0].row);
       }
-      const waterNbs = nbs.filter((nb) => this.getTile(nb.col, nb.row)?.terrain === 'water');
-      if (waterNbs[0]) {
-        this.spawnUnit('destroyer', fId, waterNbs[0].col, waterNbs[0].row);
+      if (landNbs[1]) {
+        this.spawnUnit('infantry', fId, landNbs[1].col, landNbs[1].row);
       }
-      if (waterNbs[1]) {
-        this.spawnUnit('transport', fId, waterNbs[1].col, waterNbs[1].row);
-      } else if (waterNbs[0]) {
-        // Place plane at capital for immediate recon
-        this.spawnUnit('plane', fId, cap.col, cap.row);
+
+      // Naval units ONLY spawn on verified mainOcean water hexes!
+      const oceanNbs = nbs.filter((nb) => this.isMainOcean(nb.col, nb.row));
+      if (oceanNbs[0]) {
+        this.spawnUnit('destroyer', fId, oceanNbs[0].col, oceanNbs[0].row);
       }
+      if (oceanNbs[1]) {
+        this.spawnUnit('transport', fId, oceanNbs[1].col, oceanNbs[1].row);
+      }
+      // Air recon starts fueled at capital
+      this.spawnUnit('plane', fId, cap.col, cap.row);
     }
   }
 
@@ -1019,10 +1194,10 @@ export class JWorldEngine {
       if (city.progress >= spec.cost) {
         let spawnCol = city.col;
         let spawnRow = city.row;
-        // Naval units spawn on adjacent water if available, else coastal city dock
+        // Naval units spawn ONLY on verified mainOcean water if available, else coastal city dock
         if (spec.domain === 'naval') {
           const waterNb = hexNeighbors(city.col, city.row, this.cols, this.rows, this.wrapX).find(
-            (nb) => this.getTile(nb.col, nb.row)?.terrain === 'water' && this.getUnitsAt(nb.col, nb.row).length === 0
+            (nb) => this.isMainOcean(nb.col, nb.row) && this.getUnitsAt(nb.col, nb.row).length === 0
           );
           if (waterNb) {
             spawnCol = waterNb.col;
@@ -1287,5 +1462,78 @@ export class JWorldEngine {
         units,
       };
     });
+  }
+
+  /**
+   * Serializes the full campaign state for localStorage Save/Load.
+   */
+  serializeState() {
+    return {
+      version: 2,
+      presetId: this.presetId,
+      worldSizeId: this.worldSizeId,
+      cols: this.cols,
+      rows: this.rows,
+      wrapX: this.wrapX,
+      fogEnabled: this.fogEnabled,
+      seed: this.seed,
+      activeFactions: [...this.activeFactions],
+      turn: this.turn,
+      currentFaction: this.currentFaction,
+      nextUnitId: this.nextUnitId,
+      winner: this.winner,
+      news: this.news.slice(-30),
+      tiles: this.tiles.map((t) => t.terrain),
+      cities: [...this.cities.values()].map((c) => ({ ...c })),
+      units: [...this.units.values()].map((u) => ({ ...u, cargo: [...u.cargo] })),
+      explored: Object.fromEntries([...this.explored.entries()].map(([f, set]) => [f, [...set]])),
+    };
+  }
+
+  /**
+   * Restores a saved campaign snapshot cleanly.
+   */
+  loadState(raw) {
+    const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!data || !Array.isArray(data.tiles) || !data.cols || !data.rows) {
+      throw new Error('Invalid JWorld Domination save payload');
+    }
+    this.presetId = data.presetId || 'archipelago';
+    this.worldSizeId = data.worldSizeId || 'standard';
+    this.cols = data.cols;
+    this.rows = data.rows;
+    this.wrapX = data.wrapX ?? true;
+    this.fogEnabled = Boolean(data.fogEnabled);
+    this.seed = data.seed ?? 1999;
+    this.activeFactions = Array.isArray(data.activeFactions) ? [...data.activeFactions] : [1, 2];
+    this.turn = data.turn ?? 1;
+    this.currentFaction = data.currentFaction ?? 1;
+    this.nextUnitId = data.nextUnitId ?? 1;
+    this.winner = data.winner ?? 0;
+    this.news = Array.isArray(data.news) ? data.news.slice(-30) : [];
+
+    this.tiles = new Array(this.rows * this.cols);
+    for (let r = 0; r < this.rows; r++) {
+      for (let c = 0; c < this.cols; c++) {
+        this.tiles[r * this.cols + c] = { col: c, row: r, terrain: data.tiles[r * this.cols + c] || 'water' };
+      }
+    }
+    this.computeMainOcean();
+
+    this.cities = new Map();
+    for (const c of data.cities || []) {
+      this.cities.set(hexKey(c.col, c.row), { ...c, coastal: this.isCoastal(c.col, c.row) });
+    }
+    this.units = new Map();
+    for (const u of data.units || []) {
+      this.units.set(u.id, { ...u, cargo: Array.isArray(u.cargo) ? [...u.cargo] : [] });
+    }
+    this.explored = new Map();
+    for (const f of this.activeFactions) {
+      const saved = data.explored?.[f] || data.explored?.[String(f)] || [];
+      this.explored.set(f, new Set(saved));
+    }
+    this.updateFog(1);
+    return true;
   }
 }

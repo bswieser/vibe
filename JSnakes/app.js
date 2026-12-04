@@ -312,7 +312,11 @@ function scheduleLoop() {
 function showRoundOver() {
   const board = engine.getScoreboard();
   const winner = engine.winnerId ? SNAKE_ROSTER[engine.winnerId - 1] : null;
-  overlayTitle.textContent = winner ? `${winner.name} Wins the Round!` : 'Round Over';
+  if (engine.roundEndReason === 'human_eliminated') {
+    overlayTitle.textContent = 'Game Over — You Crashed!';
+  } else {
+    overlayTitle.textContent = winner ? `${winner.name} Wins the Round!` : 'Round Over';
+  }
   const top = board[0];
   overlaySubtitle.textContent = top
     ? `Leader: ${top.name} (${top.totalScore} total pts · ${top.roundScore >= 0 ? '+' : ''}${top.roundScore} this round)`

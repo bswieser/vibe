@@ -27,8 +27,25 @@ test('Authentic HGR dimensions and 7-bit sprite byte masks are preserved', () =>
     assert.deepEqual([...SPRITES.PARA_BODY], [0x1c, 0x3e, 0x7f, 0x41, 0x2a, 0x3e, 0x5d, 0x1c, 0x14, 0x22]);
     assert.equal(SPRITES.HELI_R.length, 10);
     assert.equal(SPRITES.HELI_L.length, 10);
-    assert.deepEqual([...SPRITES.HELI_R[0]], [0x00, 0x60, 0x7F, 0x00]);
-    assert.deepEqual([...SPRITES.HELI_L[0]], [0x7F, 0x03, 0x00, 0x00]);
+    // Rotor blades are symmetrically balanced around the rotor mast (x=12 for HELI_R, x=8 for HELI_L)
+    const decodeRowBits = (row) => {
+        const xs = [];
+        for (let bi = 0; bi < row.length; bi++) {
+            for (let bit = 0; bit < 7; bit++) {
+                if (row[bi] & (1 << bit)) xs.push(bi * 7 + bit);
+            }
+        }
+        return xs;
+    };
+    for (const [heli, alt] of [[SPRITES.HELI_R, SPRITES.HELI_R_ROTOR_ALT], [SPRITES.HELI_L, SPRITES.HELI_L_ROTOR_ALT]]) {
+        const mast = decodeRowBits(heli[1])[0];
+        for (const bladeRow of [heli[0], alt]) {
+            const xs = decodeRowBits(bladeRow);
+            const leftSpan = mast - Math.min(...xs);
+            const rightSpan = Math.max(...xs) - mast;
+            assert.equal(leftSpan, rightSpan, `Rotor blade must be balanced around mast x=${mast} (left=${leftSpan}, right=${rightSpan})`);
+        }
+    }
 
     // Wave 2+ bomber & bomb masks stay strictly within 7-bit Apple II HGR range (<= 0x7F)
     assert.equal(SPRITES.BOMBER_R.length, 8);

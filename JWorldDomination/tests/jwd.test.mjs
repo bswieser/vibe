@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
   JWorldEngine,
   MAP_PRESETS,
+  WORLD_SIZES,
   UNIT_TYPES,
   UNIT_TYPE_LIST,
   hexDistance,
@@ -212,5 +213,54 @@ describe('JWorld Domination Map Presets & AI Turn Execution', () => {
 
       assert.notDeepEqual(aiAfter, aiBefore, `${preset.id}: AI should move its forces on endTurn()`);
     }
+  });
+
+  it('supports scaled world sizes and guarantees zero orphaned naval units across all presets', () => {
+    for (const size of WORLD_SIZES) {
+      for (const preset of MAP_PRESETS) {
+        const eng = new JWorldEngine({ preset: preset.id, worldSize: size.id, factionCount: 3, seed: 2026 });
+        assert.equal(eng.cols, size.cols);
+        assert.equal(eng.rows, size.rows);
+        assert.ok(eng.mainOcean.size >= 40, `${preset.id}/${size.id} must have a large connected main ocean`);
+
+        // Every starting naval unit must sit directly inside the navigable mainOcean (never an inland puddle!)
+        for (const u of eng.units.values()) {
+          if (UNIT_TYPES[u.type].domain === 'naval') {
+            assert.equal(
+              eng.isMainOcean(u.col, u.row),
+              true,
+              `${preset.id}/${size.id}: naval unit ${u.type} at (${u.col},${u.row}) must be in mainOcean`
+            );
+            const reachable = eng.getReachableHexes(u);
+            assert.ok(reachable.size >= 3, `${preset.id}/${size.id}: naval unit ${u.type} must have open sea room (got ${reachable.size})`);
+          }
+        }
+
+        // Every coastal city must border mainOcean
+        for (const c of eng.cities.values()) {
+          if (c.coastal) {
+            const hasOcean = hexNeighbors(c.col, c.row, eng.cols, eng.rows, eng.wrapX).some((nb) =>
+              eng.isMainOcean(nb.col, nb.row)
+            );
+            assert.equal(hasOcean, true, `Coastal city ${c.name} must border mainOcean`);
+          }
+        }
+      }
+    }
+  });
+
+  it('serializes and reloads campaign state cleanly', () => {
+    const engA = new JWorldEngine({ preset: 'continents', worldSize: 'large', factionCount: 3, seed: 777 });
+    engA.endTurn();
+    engA.endTurn();
+    const json = JSON.stringify(engA.serializeState());
+
+    const engB = new JWorldEngine({ emptyMap: true });
+    assert.equal(engB.loadState(json), true);
+    assert.equal(engB.cols, 46);
+    assert.equal(engB.rows, 30);
+    assert.equal(engB.turn, engA.turn);
+    assert.equal(engB.cities.size, engA.cities.size);
+    assert.equal(engB.units.size, engA.units.size);
   });
 });

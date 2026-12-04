@@ -80,12 +80,17 @@ const miniCanvas = document.getElementById('minimapCanvas');
 const mctx = miniCanvas.getContext('2d');
 
 const presetSelect = document.getElementById('presetSelect');
+const worldSizeSelect = document.getElementById('worldSizeSelect');
 const factionSelect = document.getElementById('factionSelect');
 const zoomSelect = document.getElementById('zoomSelect');
 const btnFog = document.getElementById('btnFog');
 const btnAutoTick = document.getElementById('btnAutoTick');
 const btnEndTurn = document.getElementById('btnEndTurn');
+const btnSave = document.getElementById('btnSave');
+const btnLoad = document.getElementById('btnLoad');
 const btnNewMap = document.getElementById('btnNewMap');
+const canvasShell = document.querySelector('.canvas-shell');
+const SAVE_KEY = 'jwd_campaign_save_v2';
 
 const hudTurn = document.getElementById('hudTurn');
 const hudCities = document.getElementById('hudCities');
@@ -212,12 +217,21 @@ function buildLegend() {
   }
 }
 
+function centerOnHex(col, row) {
+  if (!canvasShell || !engine) return;
+  const { cx, cy } = hexToTileRect(col, row);
+  canvasShell.scrollLeft = Math.max(0, cx - canvasShell.clientWidth / 2);
+  canvasShell.scrollTop = Math.max(0, cy - canvasShell.clientHeight / 2);
+  renderMinimap();
+}
+
 function startNewCampaign({ newSeed = true } = {}) {
   if (newSeed) {
     campaignSeed = ((campaignSeed * 1664525 + 1013904223) >>> 0) || 1999;
   }
   engine = new JWorldEngine({
     preset: presetSelect.value,
+    worldSize: worldSizeSelect?.value || 'standard',
     factionCount: Number(factionSelect.value) || 2,
     fogEnabled: btnFog.classList.contains('active'),
     seed: campaignSeed,
@@ -232,9 +246,12 @@ function startNewCampaign({ newSeed = true } = {}) {
 
   sizeCanvasToMap();
 
-  // Auto-select player's first city so production inspector is immediately informative
+  // Auto-select & center camera on player's coastal capital
   const homeCity = [...engine.cities.values()].find((c) => c.owner === 1);
-  if (homeCity) selectedHex = { col: homeCity.col, row: homeCity.row };
+  if (homeCity) {
+    selectedHex = { col: homeCity.col, row: homeCity.row };
+    centerOnHex(homeCity.col, homeCity.row);
+  }
 
   renderAll();
 }
@@ -564,6 +581,17 @@ function renderMinimap() {
     mctx.arc(u.col * cw + cw / 2, u.row * ch + ch / 2, 2.5, 0, Math.PI * 2);
     mctx.fill();
   }
+
+  // Draw live camera viewport rectangle over minimap when world exceeds viewport
+  if (canvasShell && hexCanvas.width > 0 && hexCanvas.height > 0) {
+    const vx = (canvasShell.scrollLeft / hexCanvas.width) * miniCanvas.width;
+    const vy = (canvasShell.scrollTop / hexCanvas.height) * miniCanvas.height;
+    const vw = Math.min(miniCanvas.width, (canvasShell.clientWidth / hexCanvas.width) * miniCanvas.width);
+    const vh = Math.min(miniCanvas.height, (canvasShell.clientHeight / hexCanvas.height) * miniCanvas.height);
+    mctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    mctx.lineWidth = 1.5;
+    mctx.strokeRect(vx + 0.5, vy + 0.5, Math.max(8, vw - 1), Math.max(8, vh - 1));
+  }
 }
 
 function updateUI() {
@@ -880,6 +908,68 @@ presetSelect.addEventListener('change', () => {
   stopAutoTick();
   startNewCampaign({ newSeed: true });
 });
+if (worldSizeSelect) {
+  worldSizeSelect.addEventListener('change', () => {
+    stopAutoTick();
+    startNewCampaign({ newSeed: true });
+  });
+}
+if (btnSave) {
+  btnSave.addEventListener('click', () => {
+    if (!engine) return;
+    try {
+      window.localStorage.setItem(SAVE_KEY, JSON.stringify(engine.serializeState()));
+      hudHint.textContent = `Campaign saved (Turn ${engine.turn}, ${engine.cols}×${engine.rows}).`;
+      audio.play(660, 0.08, 'triangle', 880);
+    } catch {
+      hudHint.textContent = 'Save failed (localStorage unavailable).';
+    }
+  });
+}
+if (btnLoad) {
+  btnLoad.addEventListener('click', () => {
+    try {
+      const raw = window.localStorage.getItem(SAVE_KEY);
+      if (!raw) {
+        hudHint.textContent = 'No saved campaign found.';
+        return;
+      }
+      stopAutoTick();
+      if (!engine) engine = new JWorldEngine({ emptyMap: true });
+      engine.loadState(raw);
+      if (presetSelect) presetSelect.value = engine.presetId;
+      if (worldSizeSelect) worldSizeSelect.value = engine.worldSizeId;
+      if (factionSelect) factionSelect.value = String(engine.activeFactions.length);
+      btnFog.classList.toggle('active', engine.fogEnabled);
+      btnFog.textContent = engine.fogEnabled ? '🌫 Fog: On' : '🌫 Fog: Off';
+      selectedHex = null;
+      selectedUnitId = null;
+      unloadMode = false;
+      sizeCanvasToMap();
+      const home = [...engine.cities.values()].find((c) => c.owner === 1);
+      if (home) centerOnHex(home.col, home.row);
+      hudHint.textContent = `Loaded Turn ${engine.turn} (${engine.cols}×${engine.rows}).`;
+      renderAll();
+    } catch {
+      hudHint.textContent = 'Failed to load saved campaign.';
+    }
+  });
+}
+if (miniCanvas && canvasShell) {
+  let miniDragging = false;
+  const jumpMinimap = (e) => {
+    if (!engine) return;
+    const rect = miniCanvas.getBoundingClientRect();
+    const fx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const fy = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    centerOnHex(Math.floor(fx * engine.cols), Math.floor(fy * engine.rows));
+  };
+  miniCanvas.style.cursor = 'crosshair';
+  miniCanvas.addEventListener('mousedown', (e) => { miniDragging = true; jumpMinimap(e); });
+  window.addEventListener('mousemove', (e) => { if (miniDragging) jumpMinimap(e); });
+  window.addEventListener('mouseup', () => { miniDragging = false; });
+  canvasShell.addEventListener('scroll', () => renderMinimap());
+}
 factionSelect.addEventListener('change', () => {
   stopAutoTick();
   startNewCampaign({ newSeed: true });
@@ -930,8 +1020,19 @@ window.addEventListener('keydown', (e) => {
       selectedUnitId = next.id;
       selectedHex = { col: next.col, row: next.row };
       unloadMode = false;
+      centerOnHex(next.col, next.row);
       renderAll();
     }
+  } else if (e.key === 'c' || e.key === 'C') {
+    if (selectedHex) centerOnHex(selectedHex.col, selectedHex.row);
+  } else if (canvasShell && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+    e.preventDefault();
+    const step = 90;
+    if (e.key === 'ArrowLeft') canvasShell.scrollLeft -= step;
+    if (e.key === 'ArrowRight') canvasShell.scrollLeft += step;
+    if (e.key === 'ArrowUp') canvasShell.scrollTop -= step;
+    if (e.key === 'ArrowDown') canvasShell.scrollTop += step;
+    renderMinimap();
   }
 });
 

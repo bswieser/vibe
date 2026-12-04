@@ -26,6 +26,15 @@
         </select>
       </label>
       <label class="inline-select">
+        <span>World</span>
+        <select id="worldSizeSelect">
+          <option value="compact">Compact (22×14)</option>
+          <option value="standard" selected>Standard (34×22)</option>
+          <option value="large">Large (46×30)</option>
+          <option value="epic">Epic (58×36)</option>
+        </select>
+      </label>
+      <label class="inline-select">
         <span>Factions</span>
         <select id="factionSelect">
           <option value="2">2 (1v1)</option>
@@ -44,6 +53,8 @@
       <button id="btnFog" class="action-btn" type="button" title="Toggle Darkness (Fog of War)">🌫 Fog: Off</button>
       <button id="btnAutoTick" class="action-btn" type="button" title="Toggle Real-Time Auto-Tick">⏱ Auto-Tick: Off</button>
       <button id="btnEndTurn" class="action-btn primary" type="button">⏭ End Turn (AI)</button>
+      <button id="btnSave" class="action-btn" type="button" title="Save Campaign to Browser Storage">💾 Save</button>
+      <button id="btnLoad" class="action-btn" type="button" title="Load Saved Campaign">📂 Load</button>
       <button id="btnNewMap" class="action-btn" type="button">🗺 New Map</button>
     </div>
   </header>

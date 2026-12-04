@@ -40,10 +40,10 @@ export const SPRITES = Object.freeze({
     // Paratrooper: Precise 10-row mask. Rows 0-3: Chute, Rows 4-9: Man
     PARA_BODY: Object.freeze([0x1c, 0x3e, 0x7f, 0x41, 0x2a, 0x3e, 0x5d, 0x1c, 0x14, 0x22]),
 
-    // Helicopter Right: 4 bytes x 10 rows (from Apple II 6502 disassembly $642a)
+    // Helicopter Right: 4 bytes x 10 rows (Apple II 6502 $642a hull + symmetric rotor centered on mast x=12)
     HELI_R: Object.freeze([
-        Object.freeze([0x00, 0x60, 0x7F, 0x00]), // Rotor bits (dy=0)
-        Object.freeze([0x00, 0x20, 0x00, 0x00]),
+        Object.freeze([0x60, 0x7F, 0x3F, 0x00]), // Wide symmetric rotor (x=5..19: 7px left + mast x=12 + 7px right)
+        Object.freeze([0x00, 0x20, 0x00, 0x00]), // Rotor mast (x=12)
         Object.freeze([0x04, 0x70, 0x00, 0x00]),
         Object.freeze([0x06, 0x7C, 0x1F, 0x00]), // Cabin top
         Object.freeze([0x0C, 0x78, 0x30, 0x00]), // Cabin mid
@@ -54,10 +54,10 @@ export const SPRITES = Object.freeze({
         Object.freeze([0x00, 0x7C, 0x3F, 0x00])  // Landing gear/Skid
     ]),
 
-    // Helicopter Left: 4 bytes x 10 rows (from Apple II 6502 disassembly $6542)
+    // Helicopter Left: 4 bytes x 10 rows (Apple II 6502 $6542 hull + symmetric rotor centered on mast x=8)
     HELI_L: Object.freeze([
-        Object.freeze([0x7F, 0x03, 0x00, 0x00]), // Rotor bits (dy=0)
-        Object.freeze([0x00, 0x02, 0x00, 0x00]),
+        Object.freeze([0x7E, 0x7F, 0x03, 0x00]), // Wide symmetric rotor (x=1..15: 7px left + mast x=8 + 7px right)
+        Object.freeze([0x00, 0x02, 0x00, 0x00]), // Rotor mast (x=8)
         Object.freeze([0x00, 0x07, 0x10, 0x00]),
         Object.freeze([0x7C, 0x1F, 0x30, 0x00]),
         Object.freeze([0x06, 0x0F, 0x18, 0x00]),
@@ -68,9 +68,9 @@ export const SPRITES = Object.freeze({
         Object.freeze([0x7E, 0x1F, 0x00, 0x00])
     ]),
 
-    // Alternate narrow rotor pulse aligned with rotor mast for 2-frame animation
-    HELI_R_ROTOR_ALT: Object.freeze([0x00, 0x70, 0x01, 0x00]),
-    HELI_L_ROTOR_ALT: Object.freeze([0x40, 0x07, 0x00, 0x00]),
+    // Alternate narrow rotor pulse symmetrically centered on mast (2px left + mast + 2px right)
+    HELI_R_ROTOR_ALT: Object.freeze([0x00, 0x78, 0x01, 0x00]),
+    HELI_L_ROTOR_ALT: Object.freeze([0x40, 0x0F, 0x00, 0x00]),
 
     // Jet Bomber Right: 4 bytes x 8 rows (Wave 2+ Apple II 8-bit HGR jet silhouette)
     BOMBER_R: Object.freeze([

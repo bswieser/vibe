@@ -318,4 +318,25 @@ END
     assert.ok(eng.winnerId >= 1 && eng.winnerId <= 4, `Expected winner in 1..4, got ${eng.winnerId}`);
     assert.equal(eng.getScoreboard().length, 4);
   });
+
+  it('ends a 1P vs AI round immediately when the human player dies', () => {
+    const raw = fs.readFileSync(path.join(MAPS_DIR, '1-25x25.map'), 'utf8');
+    const parsed = parseMapText(raw);
+    const eng = new JSnakesEngine(parsed, {
+      seed: 42,
+      activeSnakes: [1, 2, 3, 4],
+      humanSnakes: [1],
+    });
+    // Drive human snake 1 straight into the border wall while AI bots remain alive
+    eng.setDirection(1, WEST);
+    let ticks = 0;
+    while (!eng.roundOver && ticks < 40) {
+      eng.step();
+      ticks++;
+    }
+    assert.equal(eng.status[0], 'dead', 'Human snake 1 should have crashed');
+    assert.equal(eng.roundOver, true, '1P round must end immediately once the human player dies');
+    assert.equal(eng.roundEndReason, 'human_eliminated');
+    assert.ok(eng.status.slice(1, 4).some((s) => s === 'alive'), 'AI bots were still alive when 1P round ended');
+  });
 });
