@@ -26,6 +26,7 @@ const TARGETS = [
     { path: 'SpacewardClone/index.html', shots: 3, custom: 'spaceward' },
     { path: 'Floorplan/index.html', shots: 3, custom: 'floorplan' },
     { path: 'Anneal/index.html', shots: 3, custom: 'anneal' },
+    { path: 'LightCycles3D/index.html', shots: 3, custom: 'lightcycles3d' },
     { path: 'Sabotage2/index.html', shots: 2, custom: 'sabotage2' },
     { path: 'Alan/index.html', shots: 2, custom: 'alan' },
     { path: 'Theogny/index.html', shots: 3, custom: 'theogny' },
@@ -756,6 +757,57 @@ async function runCustomCapture(cdp, target) {
         await sleep(1200);
         await captureJpg(cdp, out2);
         return 2;
+    }
+
+    case 'lightcycles3d': {
+        await cdp.waitForCondition(`window.__lightCyclesApp && window.__lightCyclesApp.engine.cycles.length >= 4`, 6000);
+        // Shot 1: 1st-Person POV Cockpit racing toward neon rival walls with Boost active!
+        await cdp.eval(`(() => {
+            const app = window.__lightCyclesApp;
+            app.engine.startRound({ preset: 'four-pillars', aiCount: 4, spectator: false, seed: 1982 });
+            app.camera.snapToCycle(app.engine.getPlayerCycle());
+            app.setCameraMode('pov');
+            app.engine.paused = false;
+            app.stepSim(32, 1/60);
+            app.engine.queueTurn(0, -1);
+            app.stepSim(26, 1/60);
+            app.engine.queueTurn(0, 1);
+            app.engine.setBoost(0, true);
+            app.stepSim(28, 1/60);
+            app.engine.paused = true;
+        })()`);
+        await sleep(160);
+        await captureJpg(cdp, out1); // Shot 1: 1st-Person POV Cockpit
+
+        // Shot 2: Panning Action Drone Cam high over a bustling 5-cycle 3D neon arena duel!
+        await cdp.eval(`(() => {
+            const app = window.__lightCyclesApp;
+            app.setCameraMode('drone');
+            app.engine.paused = false;
+            app.engine.setBoost(0, false);
+            app.stepSim(58, 1/60);
+            app.engine.paused = true;
+        })()`);
+        await sleep(160);
+        await captureJpg(cdp, out2); // Shot 2: Panning Action Drone Cam
+
+        // Shot 3: 3rd-Person Chase Cam banking hard behind our wedge Light Cycle!
+        await cdp.eval(`(() => {
+            const app = window.__lightCyclesApp;
+            app.engine.startRound({ preset: 'cross-sector', aiCount: 4, spectator: false, seed: 2026 });
+            app.camera.snapToCycle(app.engine.getPlayerCycle());
+            app.setCameraMode('chase');
+            app.engine.paused = false;
+            app.stepSim(16, 1/60);
+            app.engine.queueTurn(0, 1);
+            app.stepSim(26, 1/60);
+            app.engine.queueTurn(0, -1);
+            app.stepSim(22, 1/60);
+            app.engine.paused = true;
+        })()`);
+        await sleep(160);
+        await captureJpg(cdp, out3); // Shot 3: 3rd-Person Chase Cam
+        return 3;
     }
 
     case 'sabotage2': {
