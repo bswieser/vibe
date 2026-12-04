@@ -30,6 +30,7 @@ const TARGETS = [
     { path: 'Alan/index.html', shots: 2, custom: 'alan' },
     { path: 'Theogny/index.html', shots: 3, custom: 'theogny' },
     { path: 'StrategicConquest/stratcon-rf3.htm', shots: 3, custom: 'stratcon' },
+    { path: 'JWorldDomination/index.html', shots: 3, custom: 'jwd' },
     { path: 'WizardsQuest/index.html', shots: 3, custom: 'wizards' },
     { path: 'ShadowsOverSahran/index.html', shots: 2, custom: 'sahran' },
     { path: 'Obsidian/index.html', shots: 2, custom: 'obsidian' },
@@ -62,6 +63,7 @@ const TARGETS = [
     { path: 'Sudoku/index.html', shots: 2, custom: 'sudoku' },
     { path: 'SuperPaint/index.html', shots: 2, custom: 'superpaint' },
     { path: 'Bernio/index.html', shots: 2, custom: 'bernio' },
+    { path: 'WineRate/index.html', shots: 3, custom: 'winerate' },
     { path: 'MimusLTC/index.html', shots: 2, custom: 'mimus-ltc' },
     { path: 'LiquidNN/index.html', shots: 2, custom: 'liquidnn' },
     { path: 'StigmergySwarm/index.html', shots: 2, custom: 'stigmergy' },
@@ -862,15 +864,89 @@ async function runCustomCapture(cdp, target) {
     }
 
     case 'jsnakes': {
-        await cdp.eval(`document.getElementById('startButton')?.click()`);
-        await sleep(550);
-        await captureJpg(cdp, out1); // Shot 1: Active Multi-Snake Slithering (before crashing!)
-        await tapKey(cdp, 'ArrowDown', 1);
-        await sleep(450);
-        await tapKey(cdp, 'ArrowLeft', 1);
-        await sleep(450);
-        await captureJpg(cdp, out2); // Shot 2: Mid-Match Arena Chase
+        await cdp.waitForCondition(`window.__jsnakesApp && window.__jsnakesApp.getMaps().length === 11`, 6000);
+        await cdp.eval(`(() => {
+            const eng = window.__jsnakesApp.getEngine();
+            for (let i = 0; i < 8; i++) eng.step();
+            window.__jsnakesApp.render();
+        })()`);
+        await sleep(250);
+        await captureJpg(cdp, out1); // Shot 1: Classic 1998 Garden Arena
+
+        await cdp.eval(`(() => {
+            document.getElementById('btnThemeCycles')?.click();
+            const mapSel = document.getElementById('mapSelect');
+            if (mapSel) { mapSel.value = '5'; mapSel.dispatchEvent(new Event('change')); }
+            const modeSel = document.getElementById('modeSelect');
+            if (modeSel) { modeSel.value = 'demo'; modeSel.dispatchEvent(new Event('change')); }
+            const eng = window.__jsnakesApp.getEngine();
+            for (let i = 0; i < 12; i++) eng.step();
+            window.__jsnakesApp.render();
+        })()`);
+        await sleep(250);
+        await captureJpg(cdp, out2); // Shot 2: Tron Cycles on "The X"
         return 2;
+    }
+
+    case 'winerate': {
+        await cdp.waitForCondition(`window.__winerateApp && document.querySelectorAll('#criteria-container > *').length >= 6`, 6000);
+        await cdp.eval(`(() => {
+            document.getElementById('btn-set-excellent')?.click();
+            const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+            set('wine-name', 'Château Margaux Pavillon Rouge');
+            set('wine-winery', 'Château Margaux');
+            set('wine-vintage', '2019');
+            set('wine-varietal', 'Cabernet Sauvignon Blend');
+            set('wine-region', 'Margaux, Bordeaux');
+        })()`);
+        await sleep(250);
+        await captureJpg(cdp, out1); // Shot 1: 12-Criterion Wine Rating Calculator & Radar
+
+        await cdp.eval(`document.querySelector('.tab-btn[data-tab="cellar"]')?.click()`);
+        await sleep(300);
+        await captureJpg(cdp, out2); // Shot 2: Tasting Cellar & Side-by-Side Radar Comparison
+
+        await cdp.eval(`(() => {
+            document.querySelector('.tab-btn[data-tab="stocking"]')?.click();
+            const g = document.getElementById('st-guests');
+            if (g) { g.value = '65'; g.dispatchEvent(new Event('input', { bubbles: true })); }
+        })()`);
+        await sleep(300);
+        await captureJpg(cdp, out3); // Shot 3: MicroBartender Stocking & 121-Node Taxonomy
+        return 3;
+    }
+
+    case 'jwd': {
+        await cdp.waitForCondition(`window.__jwdApp && window.__jwdApp.getEngine()`, 6000);
+        await cdp.eval(`(() => {
+            const app = window.__jwdApp;
+            for (let t = 0; t < 4; t++) app.doEndTurn();
+        })()`);
+        await sleep(350);
+        await captureJpg(cdp, out1); // Shot 1: Archipelago Combined-Arms Hex Conquest
+
+        await cdp.eval(`(() => {
+            const pSel = document.getElementById('presetSelect');
+            if (pSel) { pSel.value = 'continents'; pSel.dispatchEvent(new Event('change')); }
+            const fSel = document.getElementById('factionSelect');
+            if (fSel) { fSel.value = '3'; fSel.dispatchEvent(new Event('change')); }
+            document.getElementById('btnFog')?.click();
+            const app = window.__jwdApp;
+            for (let t = 0; t < 6; t++) app.doEndTurn();
+        })()`);
+        await sleep(350);
+        await captureJpg(cdp, out2); // Shot 2: Twin Continents 3-Faction War (Fog of War)
+
+        await cdp.eval(`(() => {
+            document.getElementById('btnFog')?.click();
+            const pSel = document.getElementById('presetSelect');
+            if (pSel) { pSel.value = 'strait'; pSel.dispatchEvent(new Event('change')); }
+            const app = window.__jwdApp;
+            for (let t = 0; t < 5; t++) app.doEndTurn();
+        })()`);
+        await sleep(350);
+        await captureJpg(cdp, out3); // Shot 3: The Strait Naval Chokepoint
+        return 3;
     }
 
     case 'robotchase': {

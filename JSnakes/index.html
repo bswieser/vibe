@@ -1,950 +1,157 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="classic">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>JSnakes</title>
-    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
-    <style>
-        * {
-            box-sizing: border-box;
-        }
-        body {
-            font-family: 'Press Start 2P', 'Courier New', monospace;
-            background-color: #1a1a1a;
-            color: #e0e0e0;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            min-height: 100vh;
-            margin: 0;
-            padding: 12px 8px;
-        }
-        .game-container {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 14px;
-            width: 100%;
-            max-width: 1000px;
-        }
-        .title {
-            font-size: 2rem;
-            margin: 4px 0 6px;
-            color: #4ade80;
-            letter-spacing: 0.08em;
-        }
-        .controls-panel {
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: center;
-            align-items: center;
-            gap: 12px;
-            padding: 12px;
-            background-color: #2a2a2a;
-            border-radius: 12px;
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
-            width: 100%;
-        }
-        .control-group {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 6px;
-        }
-        label {
-            font-size: 0.72rem;
-            color: #a0a0a0;
-            text-align: center;
-        }
-        select, button, input[type="checkbox"] {
-            font-family: inherit;
-            padding: 8px 12px;
-            border: 2px solid #4f4f4f;
-            background-color: #333;
-            color: #e0e0e0;
-            border-radius: 8px;
-            cursor: pointer;
-            transition: background-color 0.2s, border-color 0.2s;
-            font-size: 0.78rem;
-        }
-        input[type="checkbox"] {
-            padding: 0;
-            height: 20px;
-            width: 20px;
-            accent-color: #00ff00;
-        }
-        select:hover:not(:disabled), button:hover:not(:disabled) {
-            background-color: #444;
-            border-color: #666;
-        }
-        select:disabled, button:disabled, input:disabled {
-            opacity: 0.45;
-            cursor: not-allowed;
-        }
-        button:active:not(:disabled) {
-            background-color: #555;
-        }
-        .action-buttons {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            align-items: center;
-            justify-content: center;
-        }
-        .btn-primary {
-            border-color: #4ade80;
-            color: #4ade80;
-        }
-        .btn-primary:hover:not(:disabled) {
-            background-color: #1f3d2b;
-            border-color: #4ade80;
-        }
-        .canvas-wrapper {
-            position: relative;
-            display: inline-flex;
-            max-width: 100%;
-        }
-        #gameCanvas {
-            border: 5px solid #4f4f4f;
-            background-color: #000;
-            border-radius: 8px;
-            box-shadow: 0 0 20px rgba(0, 255, 0, 0.3);
-            max-width: 100%;
-            height: auto;
-            image-rendering: pixelated;
-            display: block;
-        }
-        .pause-overlay {
-            display: none;
-            position: absolute;
-            inset: 5px;
-            border-radius: 4px;
-            background: rgba(0, 0, 0, 0.72);
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            gap: 14px;
-            text-align: center;
-            z-index: 10;
-        }
-        .pause-overlay h2 {
-            margin: 0;
-            font-size: 1.5rem;
-            color: #ffcc00;
-        }
-        .pause-overlay p {
-            margin: 0;
-            font-size: 0.72rem;
-            color: #d0d0d0;
-            line-height: 1.6;
-        }
-        .info-panel {
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: space-around;
-            gap: 10px;
-            width: 100%;
-            padding: 10px;
-            background-color: #2a2a2a;
-            border-radius: 12px;
-        }
-        .score, .best-score, .message-area {
-            font-size: 0.85rem;
-        }
-        .best-score {
-            color: #4ade80;
-        }
-        .message-area {
-            color: #ffcc00;
-            min-height: 20px;
-            text-align: center;
-        }
-        .modal {
-            display: none;
-            position: fixed;
-            z-index: 1000;
-            left: 0;
-            top: 0;
-            width: 100%;
-            height: 100%;
-            overflow: auto;
-            background-color: rgba(0, 0, 0, 0.7);
-            justify-content: center;
-            align-items: center;
-        }
-        .modal-content {
-            background-color: #2a2a2a;
-            margin: auto;
-            padding: 25px;
-            border: 3px solid #4f4f4f;
-            border-radius: 12px;
-            width: 85%;
-            max-width: 460px;
-            text-align: center;
-            box-shadow: 0 5px 25px rgba(0, 0, 0, 0.7);
-        }
-        .modal-content h2 {
-            font-size: 1.3rem;
-            margin-bottom: 15px;
-            color: #00ff00;
-        }
-        .modal-content p {
-            font-size: 0.85rem;
-            margin-bottom: 16px;
-            line-height: 1.6;
-        }
-        .modal-button {
-            font-family: inherit;
-            padding: 10px 18px;
-            border: 2px solid #00ff00;
-            background-color: #1a1a1a;
-            color: #00ff00;
-            border-radius: 8px;
-            cursor: pointer;
-            transition: background-color 0.2s, color 0.2s;
-            font-size: 0.9rem;
-        }
-        .modal-button:hover {
-            background-color: #00ff00;
-            color: #1a1a1a;
-        }
-        #fruitLegend {
-            width: 100%;
-            padding: 10px;
-            background-color: #2a2a2a;
-            border-radius: 12px;
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
-        }
-        #fruitLegend h3 {
-            font-size: 0.95rem;
-            text-align: center;
-            margin: 0 0 8px;
-            color: #ffcc00;
-        }
-        #fruitLegend ul {
-            list-style: none;
-            padding: 0;
-            margin: 0;
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
-            gap: 8px;
-            align-items: center;
-            justify-items: center;
-        }
-        #fruitLegend li {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            padding: 6px 10px;
-            background-color: #333;
-            border-radius: 6px;
-        }
-        #fruitLegend img {
-            width: 24px;
-            height: 24px;
-            object-fit: contain;
-            image-rendering: pixelated;
-        }
-        #fruitLegend span {
-            margin-top: 4px;
-            font-size: 0.68rem;
-        }
-    </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JSnakes! — Modernized 1998 Arcade Arena</title>
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-    <div class="game-container">
-        <h1 class="title">JSnakes</h1>
-
-        <div class="controls-panel">
-            <div class="control-group">
-                <label for="aiOpponents">AI Opponents:</label>
-                <select id="aiOpponents">
-                    <option value="0">0 AI</option>
-                    <option value="1">1 AI</option>
-                    <option value="2">2 AI</option>
-                    <option value="3" selected>3 AI</option>
-                    <option value="4">4 AI</option>
-                    <option value="5">5 AI</option>
-                    <option value="6">6 AI</option>
-                    <option value="7">7 AI</option>
-                </select>
-            </div>
-            <div class="control-group">
-                <label for="gameTheme">Theme:</label>
-                <select id="gameTheme">
-                    <option value="cycles">Cycles</option>
-                    <option value="snakes" selected>Snakes</option>
-                </select>
-            </div>
-            <div class="control-group">
-                <label for="gameSpeed">Speed:</label>
-                <select id="gameSpeed">
-                    <option value="150">Slow</option>
-                    <option value="100" selected>Normal</option>
-                    <option value="60">Fast</option>
-                    <option value="30">Insane</option>
-                </select>
-            </div>
-            <div class="control-group">
-                <label for="addHappy">Add Happy (Snakes):</label>
-                <input type="checkbox" id="addHappy">
-            </div>
-            <div class="action-buttons">
-                <button id="startButton" class="btn-primary">Start Game</button>
-                <button id="pauseButton" disabled>Pause (P)</button>
-                <button id="muteButton">SFX: ON (M)</button>
-            </div>
-        </div>
-
-        <div class="canvas-wrapper">
-            <canvas id="gameCanvas" width="600" height="400"></canvas>
-            <div id="pauseOverlay" class="pause-overlay" role="status" aria-live="polite">
-                <h2>PAUSED</h2>
-                <p>Press SPACE or P to Resume</p>
-                <div class="action-buttons">
-                    <button id="resumeOverlayBtn" class="btn-primary">Resume</button>
-                    <button id="stopOverlayBtn">Change Options</button>
-                </div>
-            </div>
-        </div>
-
-        <div class="info-panel">
-            <div class="score"><span id="scoreLabel">Score:</span> <span id="scoreDisplay">0</span></div>
-            <div class="best-score"><span id="bestLabel">Best:</span> <span id="bestDisplay">0</span></div>
-        </div>
-        <div class="message-area" id="messageArea">Select options and press Start!</div>
-
-        <div id="fruitLegend" style="display: none;"></div>
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="back-link" href="../vibe.htm">← Back to Vibe Hub</a>
+      <div class="brand">
+        <h1>JSnakes!</h1>
+        <span class="subtitle">Bernie Wieser · 1998 Legacy Modernization</span>
+      </div>
     </div>
-
-    <div id="gameOverModal" class="modal">
-        <div class="modal-content">
-            <h2 id="gameOverTitle">Game Over!</h2>
-            <p id="gameOverMessage">Your final score was 0.</p>
-            <p id="finalScoreRow">Score: <span id="finalScore">0</span></p>
-            <button id="restartButton" class="modal-button">Play Again</button>
-        </div>
+    <div class="topbar-actions">
+      <div class="theme-switch" role="group" aria-label="Sprite Theme">
+        <button id="btnThemeClassic" class="seg-btn active" type="button">🌿 Classic</button>
+        <button id="btnThemeCycles" class="seg-btn" type="button">⚡ Tron Cycles</button>
+      </div>
+      <button id="btnAudio" class="icon-btn active" type="button" title="Toggle Retro SFX">🔊 SFX On</button>
+      <button id="btnPause" class="action-btn" type="button">⏸ Pause</button>
+      <button id="btnRestart" class="action-btn primary" type="button">↻ Restart</button>
     </div>
+  </header>
 
-    <script type="module">
-        import {
-            CELL_SIZE,
-            CANVAS_WIDTH,
-            CANVAS_HEIGHT,
-            DIR_UP,
-            DIR_DOWN,
-            DIR_LEFT,
-            DIR_RIGHT,
-            FOOD_FALLBACK_COLOR,
-            HAPPY_FALLBACK_COLOR,
-            FOOD_TYPES_SNAKES,
-            PARSED_GAME_CONFIGS,
-            buildSpritePaths,
-            JSnakesEngine
-        } from './jsnakes-engine.js';
+  <main class="layout">
+    <!-- Left Sidebar: Match & Arena Configuration -->
+    <aside class="panel controls-panel">
+      <section class="panel-block">
+        <h2>Arena &amp; Mode</h2>
+        <label class="field">
+          <span>Level (11 Legacy Maps)</span>
+          <select id="mapSelect"></select>
+        </label>
 
-        const canvas = document.getElementById('gameCanvas');
-        canvas.width = CANVAS_WIDTH;
-        canvas.height = CANVAS_HEIGHT;
-        const ctx = canvas.getContext('2d');
+        <label class="field">
+          <span>Player Mode</span>
+          <select id="modeSelect">
+            <option value="1p">1P vs AI Bots</option>
+            <option value="2p">Local 2P + AI Bots</option>
+            <option value="demo">AI Spectator Demo</option>
+          </select>
+        </label>
 
-        const startButton = document.getElementById('startButton');
-        const pauseButton = document.getElementById('pauseButton');
-        const muteButton = document.getElementById('muteButton');
-        const pauseOverlay = document.getElementById('pauseOverlay');
-        const resumeOverlayBtn = document.getElementById('resumeOverlayBtn');
-        const stopOverlayBtn = document.getElementById('stopOverlayBtn');
-        const aiOpponentsSelect = document.getElementById('aiOpponents');
-        const gameThemeSelect = document.getElementById('gameTheme');
-        const gameSpeedSelect = document.getElementById('gameSpeed');
-        const addHappyCheckbox = document.getElementById('addHappy');
-        const scoreLabel = document.getElementById('scoreLabel');
-        const scoreDisplay = document.getElementById('scoreDisplay');
-        const bestLabel = document.getElementById('bestLabel');
-        const bestDisplay = document.getElementById('bestDisplay');
-        const messageArea = document.getElementById('messageArea');
-        const fruitLegend = document.getElementById('fruitLegend');
-        const gameOverModal = document.getElementById('gameOverModal');
-        const gameOverTitle = document.getElementById('gameOverTitle');
-        const gameOverMessage = document.getElementById('gameOverMessage');
-        const finalScoreRow = document.getElementById('finalScoreRow');
-        const finalScoreSpan = document.getElementById('finalScore');
-        const restartButton = document.getElementById('restartButton');
+        <label class="field">
+          <span>AI Opponents: <strong id="botCountLabel">3</strong></span>
+          <input id="botCountRange" type="range" min="1" max="7" value="3" />
+        </label>
 
-        const BEST_STORAGE_KEY = 'jsnakes_best_v1';
+        <label class="field">
+          <span>Game Speed</span>
+          <select id="speedSelect">
+            <option value="280">Relaxed (280ms)</option>
+            <option value="210" selected>Classic (210ms)</option>
+            <option value="140">Fast (140ms)</option>
+            <option value="90">Turbo (90ms)</option>
+          </select>
+        </label>
 
-        const engine = new JSnakesEngine({
-            theme: 'snakes',
-            numAIOpponents: 3,
-            addHappy: false
-        });
-        window.__jsnakesEngine = engine;
+        <label class="field">
+          <span>Evil Happies</span>
+          <select id="happySelect">
+            <option value="0" selected>Map Default</option>
+            <option value="1">Map + 1 Extra</option>
+            <option value="2">Map + 2 Extra</option>
+          </select>
+        </label>
 
-        const sprites = {};
-        let gameSpeed = 100;
-        let gameLoopTimeout = null;
-        let assetLoadToken = 0;
-        let isPaused = false;
-        let isMuted = false;
-        let audioCtx = null;
-        let bestScores = loadBestScores();
+        <div class="btn-row">
+          <button id="btnNewMatch" class="action-btn full" type="button">🏆 New Match (Reset Scores)</button>
+        </div>
+      </section>
 
-        function loadBestScores() {
-            try {
-                const raw = localStorage.getItem(BEST_STORAGE_KEY);
-                if (raw) {
-                    const parsed = JSON.parse(raw);
-                    if (parsed && typeof parsed === 'object') {
-                        return {
-                            snakes: Number(parsed.snakes) || 0,
-                            cycles: Number(parsed.cycles) || 0
-                        };
-                    }
-                }
-            } catch {
-                // Ignore storage errors in restricted environments
-            }
-            return { snakes: 0, cycles: 0 };
-        }
+      <section class="panel-block">
+        <h2>Touch / Mouse D-Pad (P1)</h2>
+        <div class="dpad" aria-label="Directional Pad">
+          <div></div>
+          <button class="dpad-btn" data-dir="1" type="button" title="North (W / Up)">▲</button>
+          <div></div>
+          <button class="dpad-btn" data-dir="3" type="button" title="West (A / Left)">◀</button>
+          <button class="dpad-btn center" id="dpadPause" type="button" title="Pause">⏯</button>
+          <button class="dpad-btn" data-dir="2" type="button" title="East (D / Right)">▶</button>
+          <button class="dpad-btn turn" data-turn="1" type="button" title="Turn Left (Z)">↺ L</button>
+          <button class="dpad-btn" data-dir="4" type="button" title="South (S / Down)">▼</button>
+          <button class="dpad-btn turn" data-turn="2" type="button" title="Turn Right (X)">R ↻</button>
+        </div>
+      </section>
 
-        function saveBestScores() {
-            try {
-                localStorage.setItem(BEST_STORAGE_KEY, JSON.stringify(bestScores));
-            } catch {
-                // Ignore storage errors
-            }
-        }
+      <section class="panel-block compact-help">
+        <h2>Controls &amp; Rules</h2>
+        <ul>
+          <li><strong>P1 (Blue):</strong> WASD or Arrows · Z/X Turn</li>
+          <li><strong>P2 (Red):</strong> Arrow Keys (in 2P mode)</li>
+          <li><strong>Space / P:</strong> Pause · <strong>R:</strong> Restart</li>
+          <li><strong>Fruit:</strong> Lime +2 · Cherry +4 · Plum +6 · Apple +8</li>
+          <li><strong>Exit:</strong> Escape via border gates once all fruit is eaten (+10 first, +1/seg, −5 early!)</li>
+        </ul>
+      </section>
+    </aside>
 
-        function updateBestScoreIfNeeded() {
-            if (engine.theme === 'snakes') {
-                if (engine.score > bestScores.snakes) {
-                    bestScores.snakes = engine.score;
-                    saveBestScores();
-                }
-            } else {
-                if (engine.survivalTicks > bestScores.cycles) {
-                    bestScores.cycles = engine.survivalTicks;
-                    saveBestScores();
-                }
-            }
-        }
+    <!-- Center Stage: HTML5 Canvas -->
+    <section class="stage-column">
+      <div class="hud-strip">
+        <div class="hud-pill">
+          <span class="hud-label">Map</span>
+          <strong id="hudMapName">Arena</strong>
+        </div>
+        <div class="hud-pill">
+          <span class="hud-label">Fruit Left</span>
+          <strong id="hudFruit">0</strong>
+        </div>
+        <div class="hud-pill">
+          <span class="hud-label">Happies</span>
+          <strong id="hudHappies">0</strong>
+        </div>
+        <div class="hud-pill">
+          <span class="hud-label">Tick</span>
+          <strong id="hudTick">0</strong>
+        </div>
+        <div id="hudPhase" class="hud-phase">Eat all fruit!</div>
+      </div>
 
-        function playSfx(type, extra = 0) {
-            if (isMuted || !type) return;
-            try {
-                if (!audioCtx) {
-                    const AC = window.AudioContext || window.webkitAudioContext;
-                    if (!AC) return;
-                    audioCtx = new AC();
-                }
-                if (audioCtx.state === 'suspended') {
-                    audioCtx.resume().catch(() => {});
-                }
-                const now = audioCtx.currentTime;
+      <div class="canvas-shell">
+        <canvas id="gameCanvas" width="600" height="600"></canvas>
+        <div id="overlayBanner" class="overlay hidden">
+          <div class="overlay-card">
+            <h2 id="overlayTitle">Round Complete</h2>
+            <p id="overlaySubtitle"></p>
+            <div class="overlay-actions">
+              <button id="btnOverlayRestart" class="action-btn primary" type="button">↻ Replay Arena</button>
+              <button id="btnOverlayNext" class="action-btn" type="button">Next Level →</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
 
-                if (type === 'eat') {
-                    const osc = audioCtx.createOscillator();
-                    const gain = audioCtx.createGain();
-                    const baseFreq = 360 + (Number(extra) || 1) * 70;
-                    osc.type = 'square';
-                    osc.frequency.setValueAtTime(baseFreq, now);
-                    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.65, now + 0.09);
-                    gain.gain.setValueAtTime(0.08, now);
-                    gain.gain.linearRampToValueAtTime(0.001, now + 0.1);
-                    osc.connect(gain);
-                    gain.connect(audioCtx.destination);
-                    osc.start(now);
-                    osc.stop(now + 0.1);
-                } else if (type === 'bounce') {
-                    const osc = audioCtx.createOscillator();
-                    const gain = audioCtx.createGain();
-                    osc.type = 'triangle';
-                    osc.frequency.setValueAtTime(520, now);
-                    osc.frequency.exponentialRampToValueAtTime(280, now + 0.08);
-                    gain.gain.setValueAtTime(0.09, now);
-                    gain.gain.linearRampToValueAtTime(0.001, now + 0.09);
-                    osc.connect(gain);
-                    gain.connect(audioCtx.destination);
-                    osc.start(now);
-                    osc.stop(now + 0.09);
-                } else if (type === 'crash') {
-                    const osc = audioCtx.createOscillator();
-                    const gain = audioCtx.createGain();
-                    osc.type = 'sawtooth';
-                    osc.frequency.setValueAtTime(220, now);
-                    osc.frequency.exponentialRampToValueAtTime(42, now + 0.28);
-                    gain.gain.setValueAtTime(0.11, now);
-                    gain.gain.linearRampToValueAtTime(0.001, now + 0.3);
-                    osc.connect(gain);
-                    gain.connect(audioCtx.destination);
-                    osc.start(now);
-                    osc.stop(now + 0.3);
-                } else if (type === 'disintegrate') {
-                    const osc = audioCtx.createOscillator();
-                    const gain = audioCtx.createGain();
-                    osc.type = 'sawtooth';
-                    osc.frequency.setValueAtTime(480, now);
-                    osc.frequency.exponentialRampToValueAtTime(90, now + 0.22);
-                    gain.gain.setValueAtTime(0.07, now);
-                    gain.gain.linearRampToValueAtTime(0.001, now + 0.24);
-                    osc.connect(gain);
-                    gain.connect(audioCtx.destination);
-                    osc.start(now);
-                    osc.stop(now + 0.24);
-                } else if (type === 'victory') {
-                    const notes = [523.25, 659.25, 783.99, 1046.5];
-                    notes.forEach((freq, idx) => {
-                        const osc = audioCtx.createOscillator();
-                        const gain = audioCtx.createGain();
-                        const t = now + idx * 0.11;
-                        osc.type = 'square';
-                        osc.frequency.setValueAtTime(freq, t);
-                        gain.gain.setValueAtTime(0.08, t);
-                        gain.gain.linearRampToValueAtTime(0.001, t + 0.16);
-                        osc.connect(gain);
-                        gain.connect(audioCtx.destination);
-                        osc.start(t);
-                        osc.stop(t + 0.17);
-                    });
-                }
-            } catch {
-                // Ignore Web Audio errors in headless or locked contexts
-            }
-        }
+    <!-- Right Sidebar: Scoreboard & Gazebo Feed -->
+    <aside class="panel scoreboard-panel">
+      <section class="panel-block">
+        <h2>Scoreboard</h2>
+        <div id="scoreboardList" class="score-list"></div>
+      </section>
 
-        function setSetupControlsDisabled(disabled) {
-            gameThemeSelect.disabled = disabled;
-            aiOpponentsSelect.disabled = disabled;
-            gameSpeedSelect.disabled = disabled;
-            addHappyCheckbox.disabled = disabled || engine.theme !== 'snakes';
-            addHappyCheckbox.parentElement.style.opacity = addHappyCheckbox.disabled ? '0.5' : '1';
-            pauseButton.disabled = !disabled;
-        }
+      <section class="panel-block">
+        <h2>Garden Log</h2>
+        <div id="eventLog" class="event-log"></div>
+      </section>
+    </aside>
+  </main>
 
-        function setPaused(nextPaused) {
-            if (!engine.gameRunning || engine.gameOver) {
-                isPaused = false;
-                pauseOverlay.style.display = 'none';
-                pauseButton.textContent = 'Pause (P)';
-                return;
-            }
-            if (isPaused === nextPaused) return;
-            isPaused = nextPaused;
-            if (isPaused) {
-                if (gameLoopTimeout) {
-                    clearTimeout(gameLoopTimeout);
-                    gameLoopTimeout = null;
-                }
-                pauseOverlay.style.display = 'flex';
-                pauseButton.textContent = 'Resume (P)';
-                messageArea.textContent = 'Game Paused';
-            } else {
-                pauseOverlay.style.display = 'none';
-                pauseButton.textContent = 'Pause (P)';
-                messageArea.textContent = engine.message;
-                drawGame();
-                gameLoopTimeout = setTimeout(gameLoop, gameSpeed);
-            }
-        }
-
-        function stopToMenu() {
-            if (gameLoopTimeout) {
-                clearTimeout(gameLoopTimeout);
-                gameLoopTimeout = null;
-            }
-            engine.gameRunning = false;
-            engine.gameOver = false;
-            isPaused = false;
-            pauseOverlay.style.display = 'none';
-            pauseButton.textContent = 'Pause (P)';
-            setSetupControlsDisabled(false);
-            startButton.textContent = 'Start Game';
-            messageArea.textContent = 'Select options and press Start!';
-            drawSplash();
-        }
-
-        function loadSprites(theme, numAI, callback) {
-            const token = ++assetLoadToken;
-            const spritePaths = buildSpritePaths(theme, numAI);
-            const keys = Object.keys(spritePaths);
-            for (const key in sprites) delete sprites[key];
-
-            if (keys.length === 0) {
-                if (callback) callback();
-                return;
-            }
-
-            let finished = 0;
-            const onDone = () => {
-                finished++;
-                if (finished === keys.length && token === assetLoadToken && callback) {
-                    callback();
-                }
-            };
-
-            for (const keyName of keys) {
-                const imgPath = spritePaths[keyName];
-                const img = new Image();
-                img.onload = () => {
-                    img.loaded = true;
-                    sprites[keyName] = img;
-                    onDone();
-                };
-                img.onerror = () => {
-                    sprites[keyName] = { loaded: false, path: imgPath };
-                    onDone();
-                };
-                img.src = imgPath;
-            }
-        }
-
-        function drawSnake(snake) {
-            const segments = snake.getRenderSegments(engine.theme);
-            for (const seg of segments) {
-                const sprite = sprites[seg.spriteKey];
-                if (sprite && sprite.loaded) {
-                    ctx.drawImage(sprite, seg.x * CELL_SIZE, seg.y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
-                } else {
-                    ctx.fillStyle = seg.fallbackColor;
-                    ctx.fillRect(seg.x * CELL_SIZE, seg.y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
-                }
-            }
-        }
-
-        function drawFood(food) {
-            if (engine.theme !== 'snakes' || !food || !food.currentFoodDetails || food.x === -1) return;
-            const sprite = sprites[food.currentFoodDetails.spriteKey];
-            if (sprite && sprite.loaded) {
-                ctx.drawImage(sprite, food.x * CELL_SIZE, food.y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
-            } else {
-                ctx.fillStyle = FOOD_FALLBACK_COLOR;
-                ctx.beginPath();
-                ctx.arc(food.x * CELL_SIZE + CELL_SIZE / 2, food.y * CELL_SIZE + CELL_SIZE / 2, CELL_SIZE / 3, 0, Math.PI * 2);
-                ctx.fill();
-            }
-        }
-
-        function drawHappy(happy) {
-            if (!happy || !happy.isActive) return;
-            const sprite = sprites[happy.currentSpriteKey];
-            if (sprite && sprite.loaded) {
-                ctx.drawImage(sprite, happy.x * CELL_SIZE, happy.y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
-            } else {
-                ctx.fillStyle = HAPPY_FALLBACK_COLOR;
-                ctx.beginPath();
-                ctx.ellipse(
-                    happy.x * CELL_SIZE + CELL_SIZE / 2,
-                    happy.y * CELL_SIZE + CELL_SIZE / 2,
-                    CELL_SIZE / 2,
-                    CELL_SIZE / 2.5,
-                    (Math.PI / 4) * happy.currentFrame,
-                    0,
-                    Math.PI * 2
-                );
-                ctx.fill();
-            }
-        }
-
-        function drawGame() {
-            ctx.fillStyle = '#000000';
-            ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-
-            if (!engine.playerSnake) return;
-            const allSnakes = [engine.playerSnake, ...engine.aiSnakes];
-
-            for (const s of allSnakes) {
-                if (!s.alive && s.body.length > 0) drawSnake(s);
-            }
-            if (engine.theme === 'snakes' && engine.currentFood) {
-                drawFood(engine.currentFood);
-            }
-            for (const s of allSnakes) {
-                if (s.alive && !s.isDisintegrating) drawSnake(s);
-            }
-            if (engine.happyEnemy && engine.happyEnemy.isActive) {
-                drawHappy(engine.happyEnemy);
-            }
-        }
-
-        function drawSplash() {
-            ctx.fillStyle = '#000000';
-            ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-            ctx.fillStyle = '#4ade80';
-            ctx.font = "20px 'Press Start 2P', monospace";
-            ctx.textAlign = 'center';
-            ctx.fillText('JSnakes HTML', CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 24);
-            ctx.fillStyle = '#a0a0a0';
-            ctx.font = "12px 'Press Start 2P', monospace";
-            ctx.fillText('Select options & Start!', CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 16);
-        }
-
-        function updateScoreDisplay() {
-            updateBestScoreIfNeeded();
-            if (engine.theme === 'cycles') {
-                const trailLen = engine.playerTrailLength;
-                const ticks = engine.survivalTicks;
-                if (engine.numAIOpponents === 0) {
-                    scoreLabel.textContent = 'Survival:';
-                    scoreDisplay.textContent = `${ticks} ticks | Trail ${trailLen}`;
-                } else {
-                    scoreLabel.textContent = 'Trail:';
-                    scoreDisplay.textContent = `${trailLen} (${ticks} ticks)`;
-                }
-                bestLabel.textContent = 'Best:';
-                bestDisplay.textContent = `${bestScores.cycles} ticks`;
-            } else {
-                scoreLabel.textContent = 'Score:';
-                scoreDisplay.textContent = String(engine.score);
-                bestLabel.textContent = 'Best:';
-                bestDisplay.textContent = String(bestScores.snakes);
-            }
-        }
-
-        function populateFruitLegend() {
-            fruitLegend.innerHTML = '<h3>Fruit Points</h3>';
-            if (engine.theme !== 'snakes') {
-                fruitLegend.style.display = 'none';
-                addHappyCheckbox.disabled = true;
-                addHappyCheckbox.parentElement.style.opacity = '0.5';
-                return;
-            }
-            fruitLegend.style.display = 'block';
-            addHappyCheckbox.disabled = Boolean(engine.gameRunning && !engine.gameOver);
-            addHappyCheckbox.parentElement.style.opacity = addHappyCheckbox.disabled ? '0.5' : '1';
-
-            const activeSnakesConfig = PARSED_GAME_CONFIGS.snakes;
-            const basePath = activeSnakesConfig.imagePath;
-            const list = document.createElement('ul');
-            for (const fruitData of FOOD_TYPES_SNAKES) {
-                const spriteFilename = activeSnakesConfig.sprites[fruitData.configFileKey];
-                if (spriteFilename) {
-                    const listItem = document.createElement('li');
-                    const img = document.createElement('img');
-                    img.src = basePath + spriteFilename;
-                    img.alt = fruitData.name;
-                    img.onerror = () => {
-                        img.style.display = 'none';
-                    };
-                    const text = document.createElement('span');
-                    text.textContent = `${fruitData.points} pts`;
-                    listItem.appendChild(img);
-                    listItem.appendChild(text);
-                    list.appendChild(listItem);
-                }
-            }
-            fruitLegend.appendChild(list);
-        }
-
-        function showGameOverModal() {
-            engine.gameRunning = false;
-            isPaused = false;
-            pauseOverlay.style.display = 'none';
-            pauseButton.textContent = 'Pause (P)';
-            setSetupControlsDisabled(false);
-            updateBestScoreIfNeeded();
-            updateScoreDisplay();
-
-            if (engine.theme === 'cycles') {
-                if (engine.playerWon) {
-                    gameOverTitle.textContent = 'VICTORY!';
-                    gameOverMessage.textContent = `You are the last cycle standing! (${engine.survivalTicks} ticks)`;
-                } else {
-                    gameOverTitle.textContent = 'Eliminated!';
-                    gameOverMessage.textContent = engine.numAIOpponents === 0
-                        ? `Survived ${engine.survivalTicks} ticks (Trail length: ${engine.playerTrailLength}).`
-                        : 'Your cycle was eliminated.';
-                }
-                finalScoreRow.style.display = 'none';
-            } else {
-                if (engine.playerWon) {
-                    gameOverTitle.textContent = 'VICTORY!';
-                    gameOverMessage.textContent = engine.boardCleared
-                        ? 'Board Cleared! You Win!'
-                        : 'You are the last snake standing!';
-                } else {
-                    gameOverTitle.textContent = 'Game Over!';
-                    gameOverMessage.textContent = engine.message || 'You were eliminated!';
-                }
-                finalScoreSpan.textContent = String(engine.score);
-                finalScoreRow.style.display = 'block';
-            }
-            gameOverModal.style.display = 'flex';
-        }
-
-        function handleStepAudio(events) {
-            if (!events || events.length === 0) return;
-            for (const ev of events) {
-                if (ev.type === 'food_eaten') {
-                    playSfx('eat', ev.points);
-                } else if (ev.type === 'body_bounce') {
-                    playSfx('bounce');
-                } else if (ev.type === 'victory' || ev.type === 'board_cleared') {
-                    playSfx('victory');
-                } else if (ev.type === 'victory_pending') {
-                    playSfx('disintegrate');
-                } else if (
-                    ev.type === 'self_or_wall_crash' ||
-                    ev.type === 'head_on' ||
-                    ev.type === 'trail_hit' ||
-                    ev.type === 'head_zap'
-                ) {
-                    playSfx(engine.theme === 'cycles' ? 'disintegrate' : 'crash');
-                }
-            }
-        }
-
-        function gameLoop() {
-            if (isPaused) return;
-            if (engine.gameOver) {
-                drawGame();
-                updateScoreDisplay();
-                messageArea.textContent = engine.message;
-                showGameOverModal();
-                return;
-            }
-            if (!engine.gameRunning) return;
-
-            const stepRes = engine.step();
-            handleStepAudio(stepRes.events);
-            drawGame();
-            updateScoreDisplay();
-            messageArea.textContent = engine.message;
-
-            if (engine.gameOver) {
-                showGameOverModal();
-                return;
-            }
-            gameLoopTimeout = setTimeout(gameLoop, gameSpeed);
-        }
-
-        function startGameSequence() {
-            if (gameLoopTimeout) {
-                clearTimeout(gameLoopTimeout);
-                gameLoopTimeout = null;
-            }
-            isPaused = false;
-            pauseOverlay.style.display = 'none';
-            pauseButton.textContent = 'Pause (P)';
-
-            const numAI = parseInt(aiOpponentsSelect.value, 10);
-            const theme = gameThemeSelect.value;
-            gameSpeed = parseInt(gameSpeedSelect.value, 10);
-            const addHappy = addHappyCheckbox.checked;
-
-            gameOverModal.style.display = 'none';
-            messageArea.textContent = 'Loading assets...';
-            setSetupControlsDisabled(true);
-
-            loadSprites(theme, numAI, () => {
-                engine.start({ theme, numAIOpponents: numAI, addHappy });
-                startButton.textContent = 'Restart Game';
-                setSetupControlsDisabled(true);
-                populateFruitLegend();
-                updateScoreDisplay();
-                messageArea.textContent = engine.message;
-                drawGame();
-                gameLoopTimeout = setTimeout(gameLoop, gameSpeed);
-            });
-        }
-
-        function toggleMute() {
-            isMuted = !isMuted;
-            muteButton.textContent = isMuted ? 'SFX: OFF (M)' : 'SFX: ON (M)';
-        }
-
-        function handleKeyPress(event) {
-            const key = event.key.toLowerCase();
-            if (key === 'm' && !event.repeat) {
-                toggleMute();
-                return;
-            }
-            if ((key === 'p' || event.key === ' ') && !event.repeat && engine.gameRunning && !engine.gameOver) {
-                event.preventDefault();
-                setPaused(!isPaused);
-                return;
-            }
-            if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key) && engine.gameRunning) {
-                event.preventDefault();
-            }
-            if (isPaused) return;
-            switch (key) {
-                case 'arrowup':
-                case 'w':
-                    engine.setPlayerDirection(DIR_UP);
-                    break;
-                case 'arrowdown':
-                case 's':
-                    engine.setPlayerDirection(DIR_DOWN);
-                    break;
-                case 'arrowleft':
-                case 'a':
-                    engine.setPlayerDirection(DIR_LEFT);
-                    break;
-                case 'arrowright':
-                case 'd':
-                    engine.setPlayerDirection(DIR_RIGHT);
-                    break;
-            }
-        }
-
-        gameThemeSelect.addEventListener('change', () => {
-            if (engine.gameRunning && !engine.gameOver) {
-                gameThemeSelect.value = engine.theme;
-                return;
-            }
-            engine.theme = gameThemeSelect.value;
-            populateFruitLegend();
-            updateScoreDisplay();
-        });
-        aiOpponentsSelect.addEventListener('change', () => {
-            if (engine.gameRunning && !engine.gameOver) {
-                aiOpponentsSelect.value = String(engine.numAIOpponents);
-                return;
-            }
-            engine.numAIOpponents = parseInt(aiOpponentsSelect.value, 10) || 0;
-            updateScoreDisplay();
-        });
-        startButton.addEventListener('click', () => {
-            startButton.blur();
-            startGameSequence();
-        });
-        pauseButton.addEventListener('click', () => {
-            pauseButton.blur();
-            setPaused(!isPaused);
-        });
-        resumeOverlayBtn.addEventListener('click', () => {
-            resumeOverlayBtn.blur();
-            setPaused(false);
-        });
-        stopOverlayBtn.addEventListener('click', () => {
-            stopOverlayBtn.blur();
-            stopToMenu();
-        });
-        muteButton.addEventListener('click', () => {
-            muteButton.blur();
-            toggleMute();
-        });
-        restartButton.addEventListener('click', () => {
-            restartButton.blur();
-            gameOverModal.style.display = 'none';
-            startGameSequence();
-        });
-        window.addEventListener('keydown', handleKeyPress);
-        window.addEventListener('blur', () => {
-            if (engine.gameRunning && !engine.gameOver && !isPaused) {
-                setPaused(true);
-            }
-        });
-
-        aiOpponentsSelect.value = String(engine.numAIOpponents);
-        gameThemeSelect.value = engine.theme;
-        gameSpeedSelect.value = String(gameSpeed);
-        addHappyCheckbox.checked = engine.addHappy;
-        setSetupControlsDisabled(false);
-        populateFruitLegend();
-        updateScoreDisplay();
-        drawSplash();
-    </script>
+  <script type="module" src="./app.js"></script>
 </body>
 </html>
