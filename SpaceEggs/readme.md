@@ -1,5 +1,7 @@
 # Space Eggs — User Manual (`readme.md`)
 
+> *An homage to Nasir Gebelli's 1981 Apple II classic **Space Eggs**.*
+
 ## Launching
 Start the repository development server from the root directory:
 ```bash

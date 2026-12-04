@@ -1,5 +1,7 @@
 # Wireframe Choplifter Enhanced — User Manual (`readme.md`)
 
+> *An homage to Dan Gorlin's 1982 Apple II classic **Choplifter**.*
+
 ## Launching
 Run the root development server from the repository root:
 ```bash

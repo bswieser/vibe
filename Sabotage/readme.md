@@ -1,6 +1,6 @@
 # Vector Sabotage
 
-Arcade turret-defense shooter inspired by the Apple II classic *Sabotage*, built with vector HTML5 Canvas graphics, articulated stick-figure paratroopers, particle effects, and a live Asset Debugger.
+Arcade turret-defense shooter and homage to Mark Allen's 1981 Apple II classic *Sabotage* (On-Line Systems), built with vector HTML5 Canvas graphics, articulated stick-figure paratroopers, particle effects, and a live Asset Debugger.
 
 ## Launching
 From the repository root, start the local HTTP server:

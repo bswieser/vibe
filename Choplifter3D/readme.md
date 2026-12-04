@@ -1,5 +1,7 @@
 # Choplifter 3D — User Manual (`readme.md`)
 
+> *An homage to Dan Gorlin's 1982 Apple II classic **Choplifter**.*
+
 ## Launching
 Start the repository development server from the workspace root:
 ```bash

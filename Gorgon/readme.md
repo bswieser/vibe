@@ -1,5 +1,7 @@
 # Gorgon — User Manual (`readme.md`)
 
+> *An homage to Nasir Gebelli's 1981 Apple II classic **Gorgon**.*
+
 ## Launching
 Run the root development server from the repository root:
 ```bash

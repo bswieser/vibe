@@ -1,5 +1,7 @@
 # Firebug — User Manual (`readme.md`)
 
+> *An homage to Silas Warner's 1982 Apple II classic **Firebug** (Muse Software).*
+
 ## Launching
 Run the root development server from the repository root:
 ```bash

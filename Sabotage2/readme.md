@@ -1,5 +1,7 @@
 # Sabotage 2 — Apple II 8-Bit Edition (`readme.md`)
 
+> *An homage to Mark Allen's 1981 Apple II classic **Sabotage** (On-Line Systems).*
+
 ## Launching
 Start the repository server from the Vibe root directory:
 ```bash
