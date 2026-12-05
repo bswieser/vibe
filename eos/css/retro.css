@@ -188,9 +188,11 @@ body.crt-on::after {
   border: 2px solid #ffffff;
   background: var(--space-bg);
   cursor: crosshair;
-  max-width: 100%;
+  width: 100%;
+  max-width: 504px;
   height: auto;
   display: block;
+  image-rendering: crisp-edges;
 }
 
 .station-hud-strip {

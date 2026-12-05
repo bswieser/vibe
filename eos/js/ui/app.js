@@ -731,7 +731,7 @@ window.EOS.App = (function () {
         <div class="cmd-section-title">Placing: ${esc(def.name)}</div>
         <div class="retro-box mt-6">
           <div style="display:flex;gap:8px;align-items:center;">
-            <canvas id="place-preview-canvas" width="96" height="80" style="border:2px solid #101118;background:#101118;flex-shrink:0;"></canvas>
+            <canvas id="place-preview-canvas" width="224" height="176" style="width:112px;height:88px;border:2px solid #101118;background:#0b0c12;flex-shrink:0;"></canvas>
             <div style="font-size:11px;">
               <div><b>${state.options.shuttles ? `In LEO Bay: ${stock}` : `Buy: ${buyCost.toFixed(1)} cr`}</b></div>
               <div>Op: ${opCost.toFixed(1)} cr/qtr • Mass: ${def.mass}t</div>
@@ -969,7 +969,7 @@ window.EOS.App = (function () {
 
     el.innerHTML = `
       <div class="canvas-stage">
-        <canvas id="station-canvas" width="384" height="352"></canvas>
+        <canvas id="station-canvas" width="768" height="704"></canvas>
       </div>
       <div class="station-hud-strip">
         <div class="res-meter">
@@ -1331,7 +1331,7 @@ window.EOS.App = (function () {
       <div class="retro-box">
         <div class="grid-2" style="align-items:center;">
           <div style="text-align:center;">
-            <canvas id="com-preview-canvas" width="140" height="100" style="border:2px solid #101118;background:#101118;"></canvas>
+            <canvas id="com-preview-canvas" width="280" height="200" style="width:140px;height:100px;border:2px solid #101118;background:#0b0c12;"></canvas>
             <div class="text-muted">Activities: <b>${def.activities.join(', ')}</b></div>
           </div>
           <div>
@@ -1496,7 +1496,7 @@ window.EOS.App = (function () {
     el.innerHTML = `
       <div class="grid-2">
         <div class="retro-box">
-          <canvas id="res-preview-canvas" width="150" height="105" style="border:2px solid #101118;background:#101118;display:block;margin:0 auto 8px;"></canvas>
+          <canvas id="res-preview-canvas" width="300" height="210" style="width:150px;height:105px;border:2px solid #101118;background:#0b0c12;display:block;margin:0 auto 8px;"></canvas>
           <div><b>${currentInRes}</b> currently in Research</div>
           <div><b>${opCost.toFixed(1)}</b> cr to operate each</div>
           <hr/>
@@ -2191,7 +2191,7 @@ window.EOS.App = (function () {
     el.innerHTML = `
       <div class="retro-box dark mb-6">
         <div class="grid-2" style="align-items:center;">
-          <canvas id="lib-mod-canvas" width="170" height="125" style="border:2px solid #fff;background:#101118;margin:0 auto;display:block;"></canvas>
+          <canvas id="lib-mod-canvas" width="420" height="280" style="width:210px;height:140px;border:2px solid #fff;background:#0b0c12;margin:0 auto;display:block;"></canvas>
           <div style="font-size:13px;line-height:1.5;">
             <div><b>${def.life < 0 ? `${-def.life} Crew` : '0 Crew'}</b></div>
             <div>${def.life >= 0 ? `Adds ${def.life} Life` : `Uses ${-def.life} Life`}</div>

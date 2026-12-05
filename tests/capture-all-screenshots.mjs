@@ -167,24 +167,27 @@ async function runCustomCapture(cdp, target) {
         await sleep(300);
         await captureJpg(cdp, out1); // Shot 1: Retro 8-Bit SS Curved-Earth Title & Mission Roster
 
-        // Launch Research mission, build a rich operational 8-module station, and advance 2 quarters!
+        // Launch Research mission, build an iconic multi-wing high-res orbital station (with Shuttleport, Solar Collector, Labs & Telescope)!
         await cdp.eval(`(() => {
             const app = window.EOS.App;
             app.startNewMission();
             const st = app.getState();
             const d = st.directors[0];
+            d.cash = 900; // showcase rich multi-wing blueprint station
             const sid = d.stations[0].id;
             const place = (defId, x, y, rotation = 0, initialStatus = 'Commerce') =>
                 app.dispatch({ type: 'PLACE_MODULE', stationId: sid, defId, x, y, rotation, initialStatus });
             place('command', 4, 5, 0);
-            place('logistics', 6, 5, 0);
+            place('long_connector', 6, 5, 0);
+            place('solar_collector', 8, 4, 0, 'Commerce');
             place('station_power', 4, 3, 270);
             place('life_b', 2, 5, 0);
             place('galley_gym', 4, 6, 90);
             place('short_connector', 1, 5, 0);
             place('chemical_lab', 1, 3, 270, 'Commerce');
             place('computer_lab', 1, 6, 90, 'Research');
-            app.dispatch({ type: 'ADVANCE_QUARTER' });
+            place('logistics', 6, 6, 90);
+            place('shuttle_port', 7, 6, 90, 'Commerce');
             app.dispatch({ type: 'ADVANCE_QUARTER' });
             app.setView('tools', 'stations');
         })()`);
