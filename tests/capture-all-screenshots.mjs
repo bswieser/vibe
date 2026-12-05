@@ -21,8 +21,9 @@ import {
     resolveScreenshotPath
 } from './cdp-harness.mjs';
 
-// All 49 projects/tools listed in vibe.htm
+// All 53 projects/tools listed in vibe.htm
 const TARGETS = [
+    { path: 'eos/index.html', shots: 3, custom: 'eos' },
     { path: 'SpacewardClone/index.html', shots: 3, custom: 'spaceward' },
     { path: 'Floorplan/index.html', shots: 3, custom: 'floorplan' },
     { path: 'Anneal/index.html', shots: 3, custom: 'anneal' },
@@ -161,6 +162,46 @@ async function runCustomCapture(cdp, target) {
     const out3 = resolveScreenshotPath('/' + target.path, '3');
 
     switch (target.custom) {
+    case 'eos': {
+        await cdp.waitForCondition(`window.EOS && window.EOS.App && document.getElementById('title-canvas')`, 6000);
+        await sleep(300);
+        await captureJpg(cdp, out1); // Shot 1: Retro 8-Bit SS Curved-Earth Title & Mission Roster
+
+        // Launch Research mission, build a rich operational 8-module station, and advance 2 quarters!
+        await cdp.eval(`(() => {
+            const app = window.EOS.App;
+            app.startNewMission();
+            const st = app.getState();
+            const d = st.directors[0];
+            const sid = d.stations[0].id;
+            const place = (defId, x, y, rotation = 0, initialStatus = 'Commerce') =>
+                app.dispatch({ type: 'PLACE_MODULE', stationId: sid, defId, x, y, rotation, initialStatus });
+            place('command', 4, 5, 0);
+            place('logistics', 6, 5, 0);
+            place('station_power', 4, 3, 270);
+            place('life_b', 2, 5, 0);
+            place('galley_gym', 4, 6, 90);
+            place('short_connector', 1, 5, 0);
+            place('chemical_lab', 1, 3, 270, 'Commerce');
+            place('computer_lab', 1, 6, 90, 'Research');
+            app.dispatch({ type: 'ADVANCE_QUARTER' });
+            app.dispatch({ type: 'ADVANCE_QUARTER' });
+            app.setView('tools', 'stations');
+        })()`);
+        await sleep(350);
+        await captureJpg(cdp, out2); // Shot 2: Active 12x11 Orbital Station Blueprint & Crew Support
+
+        // Shot 3: Solar System Exploration / Orbit Map View with active Lunar Probe!
+        await cdp.eval(`(() => {
+            const app = window.EOS.App;
+            app.dispatch({ type: 'LAUNCH_PROBE', destBodyId: 'moon' });
+            app.setView('tools', 'planets');
+        })()`);
+        await sleep(300);
+        await captureJpg(cdp, out3); // Shot 3: Solar System & Deep-Space Ops
+        return 3;
+    }
+
     case 'spaceward': {
         await cdp.waitForCondition(`window.__spacewardApp && window.__spacewardApp.game.stars.length === 36`, 6000);
         await cdp.eval(`(() => {

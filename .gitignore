@@ -1,5 +1,6 @@
 # Local archive folders for obsolete/superseded versions during project cleanup
 turf/
+eos/reference/
 
 # Per-project automated test screenshots & visual test results
 **/tests/screenshots/

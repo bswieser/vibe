@@ -39,6 +39,7 @@ EXCLUDED_DIRS = {
     ".venv",
     "__pycache__",
     "node_modules",
+    "reference",
     "target",
     "tests",
     "turf",

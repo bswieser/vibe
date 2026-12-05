@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Space Stations (SS) — 8-Bit Space Program Simulation</title>
+  <link rel="stylesheet" href="css/retro.css" />
+</head>
+<body class="crt-on">
+  <div id="eos-shell">
+    <!-- TOP BAR: Authentic SS [TOOLS GOODIES VIEW] + Persistent Status Header -->
+    <header id="top-bar">
+      <nav class="top-menu-box" aria-label="Primary SS Menus">
+        <button class="top-menu-btn active" data-topmenu="tools" id="btn-menu-tools">Tools</button>
+        <button class="top-menu-btn" data-topmenu="goodies" id="btn-menu-goodies">Goodies</button>
+        <button class="top-menu-btn" data-topmenu="view" id="btn-menu-view">View</button>
+      </nav>
+      <div class="top-info-box" id="top-info-bar">
+        <span>Space Stations (SS) — 8-Bit Retro Simulation</span>
+      </div>
+    </header>
+
+    <!-- MAIN 2-WINDOW WORKSPACE: Left = STATION WINDOW, Right = COMMAND WINDOW -->
+    <main id="workspace">
+      <section class="retro-window" aria-label="Station Window">
+        <div class="retro-window-inner">
+          <div class="win-header">
+            <span id="left-win-title">SS — SPACE STATIONS</span>
+            <span id="left-win-meta">SPRING 1996</span>
+          </div>
+          <div id="left-win-body" class="win-body space-dark"></div>
+        </div>
+      </section>
+
+      <aside class="retro-window" aria-label="Command Window">
+        <div class="retro-window-inner">
+          <div class="win-header">
+            <span id="right-win-title">COMMAND WINDOW</span>
+            <span id="right-win-meta">TOOLS</span>
+          </div>
+          <div id="right-win-body" class="win-body"></div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- BOTTOM STATUS & QUICK-CONTROL BAR -->
+    <footer id="bottom-bar">
+      <div id="status-msg">Welcome to the Federation of Space Stations. Select a Mission to begin.</div>
+      <div class="flex-row" id="bottom-controls"></div>
+    </footer>
+  </div>
+
+  <!-- MODAL CONTAINER (Victory / Confirm / Import Disk) -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="win-header">
+        <span id="modal-title">FEDERATION BULLETIN</span>
+        <button class="retro-btn small" id="modal-close-btn">X</button>
+      </div>
+      <div id="modal-body" class="win-body"></div>
+    </div>
+  </div>
+
+  <input type="file" id="import-file-input" accept=".json,application/json" style="display:none" />
+
+  <!-- Modular Classic Scripts (works directly over file:// OR localhost with zero build step!) -->
+  <script src="js/data/modules.js"></script>
+  <script src="js/data/world.js"></script>
+  <script src="js/engine/grid.js"></script>
+  <script src="js/engine/sim.js"></script>
+  <script src="js/engine/ai.js"></script>
+  <script src="js/engine/storage.js"></script>
+  <script src="js/audio/sfx.js"></script>
+  <script src="js/ui/sprites.js"></script>
+  <script src="js/ui/app.js"></script>
+</body>
+</html>
