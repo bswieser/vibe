@@ -1,0 +1,1510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bad Santa — Christmas Chimney Drop &amp; Comic Loop</title>
+    <style>
+        * { box-sizing: border-box; }
+        html, body {
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            background: radial-gradient(circle at 50% 0%, #101f44 0%, #060b18 65%, #03050b 100%);
+            color: #f8fafc;
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 12px;
+            user-select: none;
+        }
+        .shell {
+            width: 960px;
+            max-width: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .hud-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 10px 14px;
+            background: linear-gradient(135deg, rgba(15, 23, 46, 0.92), rgba(30, 18, 36, 0.9));
+            border: 1px solid rgba(251, 191, 36, 0.35);
+            border-radius: 12px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+        }
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .brand-title {
+            font-size: 18px;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+            background: linear-gradient(90deg, #ff5f6d, #fde047, #4ade80);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        .brand-sub {
+            font-size: 11px;
+            font-weight: 600;
+            color: #93c5fd;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+        }
+        .stats-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+        }
+        .stat-pill {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-width: 78px;
+            padding: 4px 10px;
+            background: rgba(6, 12, 26, 0.72);
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            border-radius: 8px;
+        }
+        .stat-label {
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: #94a3b8;
+        }
+        .stat-val {
+            font-size: 16px;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+        }
+        .val-green { color: #4ade80; }
+        .val-red { color: #fb7185; }
+        .val-gold { color: #fde047; }
+        .val-cyan { color: #38bdf8; }
+        .stage-wrap {
+            position: relative;
+            width: 100%;
+            border-radius: 14px;
+            overflow: hidden;
+            border: 2px solid rgba(251, 191, 36, 0.45);
+            box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65), 0 0 28px rgba(56, 189, 248, 0.16);
+            background: #030712;
+        }
+        canvas#gameCanvas {
+            display: block;
+            width: 100%;
+            height: auto;
+            cursor: pointer;
+        }
+        .controls-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 9px 12px;
+            background: rgba(12, 19, 38, 0.9);
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            border-radius: 12px;
+        }
+        .btn-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .btn {
+            font-family: inherit;
+            font-size: 12.5px;
+            font-weight: 700;
+            padding: 7px 12px;
+            border-radius: 8px;
+            border: 1px solid rgba(148, 163, 184, 0.35);
+            background: #1e293b;
+            color: #f1f5f9;
+            cursor: pointer;
+            transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease;
+        }
+        .btn:hover {
+            background: #334155;
+            border-color: #fde047;
+        }
+        .btn:active { transform: translateY(1px); }
+        .btn-primary {
+            background: linear-gradient(135deg, #dc2626, #b91c1c);
+            border-color: #fca5a5;
+            color: #fff;
+        }
+        .btn-primary:hover {
+            background: linear-gradient(135deg, #ef4444, #dc2626);
+        }
+        .btn-chaos {
+            background: linear-gradient(135deg, #2563eb, #1d4ed8);
+            border-color: #93c5fd;
+        }
+        .btn-chaos:hover {
+            background: linear-gradient(135deg, #3b82f6, #2563eb);
+        }
+        .btn.active {
+            background: #15803d;
+            border-color: #86efac;
+            color: #fff;
+        }
+        .btn.muted {
+            color: #fda4af;
+            border-color: rgba(244, 63, 94, 0.5);
+        }
+        .hint-line {
+            font-size: 11.5px;
+            color: #94a3b8;
+            text-align: center;
+        }
+        .hint-line strong { color: #e2e8f0; }
+    </style>
+</head>
+<body>
+    <div class="shell">
+        <header class="hud-bar">
+            <div class="brand">
+                <div>
+                    <div class="brand-title">BAD SANTA</div>
+                    <div class="brand-sub">50/50 Chimney Express &bull; Holiday Chaos Loop</div>
+                </div>
+            </div>
+            <div class="stats-row">
+                <div class="stat-pill">
+                    <span class="stat-label">Delivered</span>
+                    <span class="stat-val val-green" id="stat-delivered">0</span>
+                </div>
+                <div class="stat-pill">
+                    <span class="stat-label">Smashed</span>
+                    <span class="stat-val val-red" id="stat-smashed">0</span>
+                </div>
+                <div class="stat-pill">
+                    <span class="stat-label">Accuracy</span>
+                    <span class="stat-val val-cyan"><span id="stat-accuracy">0</span>%</span>
+                </div>
+                <div class="stat-pill">
+                    <span class="stat-label">Streak</span>
+                    <span class="stat-val val-gold"><span id="stat-streak">0</span> <small style="font-size:10px;opacity:0.75;">(Best <span id="stat-best">0</span>)</small></span>
+                </div>
+                <div class="stat-pill">
+                    <span class="stat-label">Score</span>
+                    <span class="stat-val val-gold" id="stat-score">0</span>
+                </div>
+            </div>
+        </header>
+
+        <div class="stage-wrap">
+            <canvas id="gameCanvas" width="960" height="540" aria-label="Bad Santa Animated Christmas Loop"></canvas>
+        </div>
+
+        <div class="controls-bar">
+            <div class="btn-group">
+                <button id="btn-toss" class="btn btn-primary" type="button">Toss Present (Space)</button>
+                <button id="btn-flyby" class="btn btn-chaos" type="button">Summon Flyby (F)</button>
+                <button id="btn-auto" class="btn active" type="button">Auto-Drop (A): ON</button>
+                <button id="btn-blizzard" class="btn" type="button">Snow (B): Cozy</button>
+            </div>
+            <div class="btn-group">
+                <button id="btn-pause" class="btn" type="button">Pause (P)</button>
+                <button id="btn-mute" class="btn" type="button">SFX (M): ON</button>
+                <button id="btn-reset" class="btn" type="button">Reset (R)</button>
+            </div>
+        </div>
+
+        <div class="hint-line">
+            <strong>Auto-Loop runs automatically</strong> with a 50/50 chimney-or-roof-crash fate! Press <strong>Space</strong> or <strong>Click</strong> to hurl extra presents &bull; <strong>&uarr;/&darr;</strong> Steer Altitude &bull; <strong>F</strong> Trigger NORAD Jet / News Chopper / UFO / Biplane Flyby
+        </div>
+    </div>
+
+    <script type="module">
+        import {
+            BadSantaEngine,
+            WORLD_WIDTH,
+            WORLD_HEIGHT,
+            GROUND_Y,
+            FLYBY_TYPES
+        } from './badsanta-engine.js';
+
+        // ---------- Self-Contained Offline Web Audio Holiday Synth ----------
+        class BadSantaAudio {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+            unlock() {
+                if (this.muted) return;
+                try {
+                    const Ctx = window.AudioContext || window.webkitAudioContext;
+                    if (!Ctx) return;
+                    if (!this.ctx) this.ctx = new Ctx();
+                    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+                } catch {}
+            }
+            toggleMute() {
+                this.muted = !this.muted;
+                if (!this.muted) this.unlock();
+                return this.muted;
+            }
+            tone(type, f1, f2, dur, vol, delay = 0) {
+                if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+                try {
+                    const t0 = this.ctx.currentTime + delay;
+                    const osc = this.ctx.createOscillator();
+                    const g = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(Math.max(25, f1), t0);
+                    if (f2 !== f1) osc.frequency.exponentialRampToValueAtTime(Math.max(25, f2), t0 + dur);
+                    g.gain.setValueAtTime(vol, t0);
+                    g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+                    osc.connect(g);
+                    g.connect(this.ctx.destination);
+                    osc.start(t0);
+                    osc.stop(t0 + dur + 0.01);
+                } catch {}
+            }
+            noise(dur, vol, cutoff = 900, delay = 0) {
+                if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+                try {
+                    const sr = this.ctx.sampleRate;
+                    const len = Math.max(1, Math.floor(sr * dur));
+                    const buf = this.ctx.createBuffer(1, len, sr);
+                    const ch = buf.getChannelData(0);
+                    for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+                    const src = this.ctx.createBufferSource();
+                    src.buffer = buf;
+                    const flt = this.ctx.createBiquadFilter();
+                    flt.type = 'lowpass';
+                    flt.frequency.value = cutoff;
+                    const g = this.ctx.createGain();
+                    const t0 = this.ctx.currentTime + delay;
+                    g.gain.setValueAtTime(vol, t0);
+                    g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+                    src.connect(flt);
+                    flt.connect(g);
+                    g.connect(this.ctx.destination);
+                    src.start(t0);
+                    src.stop(t0 + dur + 0.01);
+                } catch {}
+            }
+            playEvent(type) {
+                if (this.muted) return;
+                switch (type) {
+                    case 'present_tossed':
+                        // Crisp sleigh-bell whoosh
+                        this.tone('sine', 1320, 1760, 0.06, 0.035, 0);
+                        this.tone('triangle', 420, 260, 0.09, 0.04, 0.01);
+                        break;
+                    case 'chimney_delivered':
+                        // Jolly festive major chime!
+                        this.tone('triangle', 523.25, 523.25, 0.09, 0.09, 0);
+                        this.tone('triangle', 659.25, 659.25, 0.09, 0.09, 0.06);
+                        this.tone('triangle', 783.99, 783.99, 0.10, 0.09, 0.12);
+                        this.tone('sine', 1046.5, 1046.5, 0.18, 0.08, 0.18);
+                        break;
+                    case 'roof_smashed':
+                    case 'yard_drop':
+                        // Comedic shingle crash + cartoon boing!
+                        this.noise(0.22, 0.18, 1200, 0);
+                        this.tone('sawtooth', 180, 62, 0.22, 0.10, 0);
+                        this.tone('sine', 290, 140, 0.16, 0.06, 0.07);
+                        break;
+                    case 'flyby_jet':
+                    case 'sonic_boom':
+                        this.noise(0.55, 0.20, 1600, 0);
+                        this.tone('sawtooth', 320, 72, 0.45, 0.08, 0.04);
+                        break;
+                    case 'flyby_chopper':
+                        for (let i = 0; i < 6; i++) {
+                            this.noise(0.05, 0.08, 360, i * 0.09);
+                        }
+                        break;
+                    case 'flyby_ufo':
+                        this.tone('sine', 420, 880, 0.22, 0.07, 0);
+                        this.tone('sine', 880, 390, 0.22, 0.07, 0.22);
+                        break;
+                    case 'flyby_geese':
+                        this.tone('sawtooth', 480, 390, 0.11, 0.06, 0);
+                        this.tone('sawtooth', 520, 410, 0.12, 0.06, 0.14);
+                        break;
+                    case 'flyby_biplane':
+                        this.tone('sawtooth', 120, 108, 0.35, 0.05, 0);
+                        break;
+                }
+            }
+        }
+
+        // ---------- High-Craft Festive Canvas 2D Renderer ----------
+        function drawSkyAndAurora(ctx, eng) {
+            const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+            sky.addColorStop(0, '#020617');
+            sky.addColorStop(0.45, '#0b1838');
+            sky.addColorStop(0.82, '#172554');
+            sky.addColorStop(1, '#1e3a5f');
+            ctx.fillStyle = sky;
+            ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+
+            // Rippling Arctic Aurora Borealis curtains
+            ctx.save();
+            for (let band = 0; band < 2; band++) {
+                ctx.beginPath();
+                const baseY = 58 + band * 44;
+                ctx.moveTo(0, baseY);
+                for (let x = 0; x <= WORLD_WIDTH; x += 24) {
+                    const y = baseY + Math.sin(x * 0.008 + eng.time * (0.65 + band * 0.2) + band * 2) * 20
+                        + Math.cos(x * 0.015 - eng.time * 0.4) * 10;
+                    ctx.lineTo(x, y);
+                }
+                ctx.lineTo(WORLD_WIDTH, baseY + 86);
+                ctx.lineTo(0, baseY + 86);
+                ctx.closePath();
+                const grad = ctx.createLinearGradient(0, baseY - 22, 0, baseY + 84);
+                if (band === 0) {
+                    grad.addColorStop(0, 'rgba(52, 211, 153, 0)');
+                    grad.addColorStop(0.42, 'rgba(52, 211, 153, 0.16)');
+                    grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+                } else {
+                    grad.addColorStop(0, 'rgba(167, 139, 250, 0)');
+                    grad.addColorStop(0.45, 'rgba(167, 139, 250, 0.13)');
+                    grad.addColorStop(1, 'rgba(52, 211, 153, 0)');
+                }
+                ctx.fillStyle = grad;
+                ctx.fill();
+            }
+            ctx.restore();
+
+            // Twinkling stars
+            for (const st of eng.stars) {
+                const twinkle = 0.5 + 0.5 * Math.sin(eng.time * 2.4 + st.phase);
+                ctx.globalAlpha = 0.35 + twinkle * 0.65;
+                ctx.fillStyle = st.color;
+                ctx.fillRect(st.x, st.y, st.size, st.size);
+            }
+            ctx.globalAlpha = 1;
+
+            // Giant glowing winter full moon
+            const mx = 808;
+            const my = 86;
+            const halo = ctx.createRadialGradient(mx, my, 24, mx, my, 108);
+            halo.addColorStop(0, 'rgba(254, 249, 195, 0.38)');
+            halo.addColorStop(0.5, 'rgba(186, 230, 253, 0.12)');
+            halo.addColorStop(1, 'rgba(186, 230, 253, 0)');
+            ctx.fillStyle = halo;
+            ctx.beginPath();
+            ctx.arc(mx, my, 108, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#fef9c3';
+            ctx.beginPath();
+            ctx.arc(mx, my, 36, 0, Math.PI * 2);
+            ctx.fill();
+            // Subtle moon craters
+            ctx.fillStyle = 'rgba(202, 188, 128, 0.35)';
+            ctx.beginPath();
+            ctx.arc(mx - 11, my - 7, 7, 0, Math.PI * 2);
+            ctx.arc(mx + 12, my + 8, 9, 0, Math.PI * 2);
+            ctx.arc(mx + 6, my - 14, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function drawMountainsAndTrees(ctx, eng) {
+            // Distant moonlit mountain silhouettes (slow parallax)
+            const shiftFar = (eng.scrollDistance * 0.12) % WORLD_WIDTH;
+            ctx.fillStyle = '#0f1f3d';
+            ctx.beginPath();
+            ctx.moveTo(0, GROUND_Y);
+            for (let x = -WORLD_WIDTH; x <= WORLD_WIDTH * 2; x += 120) {
+                const sx = x - shiftFar;
+                const peakH = 128 + ((Math.abs(x * 13) % 7) * 14);
+                ctx.lineTo(sx + 60, GROUND_Y - peakH);
+                ctx.lineTo(sx + 120, GROUND_Y - 48);
+            }
+            ctx.lineTo(WORLD_WIDTH, GROUND_Y);
+            ctx.closePath();
+            ctx.fill();
+
+            // Rolling snowy foothills
+            const shiftMid = (eng.scrollDistance * 0.26) % 320;
+            ctx.fillStyle = '#1e3a5f';
+            ctx.beginPath();
+            ctx.moveTo(0, GROUND_Y);
+            for (let x = -320; x <= WORLD_WIDTH + 320; x += 160) {
+                const sx = x - shiftMid;
+                ctx.quadraticCurveTo(sx + 80, GROUND_Y - 96, sx + 160, GROUND_Y - 36);
+            }
+            ctx.lineTo(WORLD_WIDTH, GROUND_Y);
+            ctx.closePath();
+            ctx.fill();
+
+            // Parallax snowy evergreen pines
+            for (const tr of eng.trees) {
+                const tx = tr.x;
+                const ty = GROUND_Y - 6;
+                ctx.fillStyle = '#3f2e21';
+                ctx.fillRect(tx - 3, ty - 10, 6, 12);
+
+                ctx.fillStyle = '#14532d';
+                for (let tier = 0; tier < 3; tier++) {
+                    const tw = tr.w * (1 - tier * 0.22);
+                    const base = ty - 8 - tier * (tr.h * 0.28);
+                    const top = base - tr.h * 0.44;
+                    ctx.beginPath();
+                    ctx.moveTo(tx, top);
+                    ctx.lineTo(tx - tw, base);
+                    ctx.lineTo(tx + tw, base);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    // Snow-frosted branch tips
+                    ctx.fillStyle = '#e2e8f0';
+                    ctx.beginPath();
+                    ctx.moveTo(tx, top);
+                    ctx.lineTo(tx - tw * 0.42, top + (base - top) * 0.4);
+                    ctx.lineTo(tx + tw * 0.42, top + (base - top) * 0.4);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.fillStyle = '#14532d';
+                }
+
+                // Occasional twinkling outdoor Christmas tree ornaments!
+                if (tr.decorated) {
+                    const lightCols = ['#ef4444', '#fde047', '#38bdf8', '#f472b6'];
+                    for (let k = 0; k < 4; k++) {
+                        ctx.fillStyle = lightCols[(k + Math.floor(eng.time * 3)) % lightCols.length];
+                        const ox = tx + (k % 2 === 0 ? -1 : 1) * (4 + k * 2.5);
+                        const oy = ty - 16 - k * (tr.h * 0.18);
+                        ctx.beginPath();
+                        ctx.arc(ox, oy, 2.2, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            }
+
+            // Thick snowy village ground blanket
+            const snowGrad = ctx.createLinearGradient(0, GROUND_Y - 8, 0, WORLD_HEIGHT);
+            snowGrad.addColorStop(0, '#f1f5f9');
+            snowGrad.addColorStop(0.35, '#cbd5e1');
+            snowGrad.addColorStop(1, '#94a3b8');
+            ctx.fillStyle = snowGrad;
+            ctx.fillRect(0, GROUND_Y - 4, WORLD_WIDTH, WORLD_HEIGHT - GROUND_Y + 4);
+        }
+
+        function drawHouse(ctx, h, eng) {
+            const x = h.x;
+            const w = h.width;
+            const baseY = h.baseY;
+            const wallTopY = h.wallTopY;
+            const peakY = h.roofPeakY;
+            const pal = h.palette;
+
+            // 1. Brick Chimney (behind roof snow rim)
+            const cx = x + h.chimneyOffsetX;
+            const cw = h.chimneyW;
+            const chTop = h.chimneyTopY;
+            ctx.fillStyle = pal.brick;
+            ctx.fillRect(cx - cw / 2, chTop, cw, wallTopY - chTop + 6);
+            // Brick mortar lines
+            ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+            ctx.lineWidth = 1;
+            for (let by = chTop + 6; by < wallTopY; by += 7) {
+                ctx.beginPath();
+                ctx.moveTo(cx - cw / 2, by);
+                ctx.lineTo(cx + cw / 2, by);
+                ctx.stroke();
+            }
+            // Chimney cap + festive snow lip
+            ctx.fillStyle = '#451a03';
+            ctx.fillRect(cx - cw / 2 - 3, chTop - 4, cw + 6, 5);
+            ctx.fillStyle = '#f8fafc';
+            ctx.fillRect(cx - cw / 2 - 3, chTop - 6, cw + 6, 3);
+            // Glowing golden rim when present was delivered!
+            if (h.outcome === 'delivered' && h.reactionTimer > 0) {
+                ctx.strokeStyle = '#fde047';
+                ctx.lineWidth = 2.5;
+                ctx.strokeRect(cx - cw / 2 - 4, chTop - 7, cw + 8, 10);
+            }
+
+            // 2. Main House Walls
+            ctx.fillStyle = pal.wall;
+            ctx.fillRect(x, wallTopY, w, h.wallH);
+            ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(x, wallTopY, w, h.wallH);
+
+            // Cozy front door with wreath
+            const doorW = 20;
+            const doorH = 34;
+            const doorX = x + w * 0.5 - doorW / 2;
+            const doorY = baseY - doorH;
+            ctx.fillStyle = '#451a03';
+            ctx.fillRect(doorX, doorY, doorW, doorH);
+            ctx.strokeStyle = pal.trim;
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(doorX, doorY, doorW, doorH);
+            // Holiday wreath on door
+            ctx.strokeStyle = '#22c55e';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(doorX + doorW / 2, doorY + 13, 5, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(doorX + doorW / 2 - 2, doorY + 7, 4, 3);
+
+            // Warm glowing multi-pane windows (flash bright gold on delivery, or angry silhouette on roof crash!)
+            const winPositions = [
+                { wx: x + 16, wy: wallTopY + 14 },
+                { wx: x + w - 38, wy: wallTopY + 14 }
+            ];
+            for (let wi = 0; wi < winPositions.length; wi++) {
+                const { wx, wy } = winPositions[wi];
+                const isLitGold = h.outcome === 'delivered' && h.reactionTimer > 0;
+                const isAngry = h.outcome === 'smashed' && h.reactionTimer > 0 && wi === 0;
+
+                ctx.fillStyle = isLitGold ? '#fef08a' : (isAngry ? '#fca5a5' : '#fbbf24');
+                ctx.fillRect(wx, wy, 22, 22);
+
+                // Angry pajama neighbor shaking fist in window when Santa smashes their roof!
+                if (isAngry) {
+                    ctx.fillStyle = '#1e293b';
+                    ctx.beginPath();
+                    ctx.arc(wx + 11, wy + 12, 5, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Shaking fist!
+                    const shake = Math.sin(eng.time * 28) * 2.5;
+                    ctx.strokeStyle = '#1e293b';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(wx + 15, wy + 16);
+                    ctx.lineTo(wx + 18, wy + 7 + shake);
+                    ctx.stroke();
+                }
+
+                // Window panes & trim
+                ctx.strokeStyle = pal.trim;
+                ctx.lineWidth = 2;
+                ctx.strokeRect(wx, wy, 22, 22);
+                ctx.beginPath();
+                ctx.moveTo(wx + 11, wy); ctx.lineTo(wx + 11, wy + 22);
+                ctx.moveTo(wx, wy + 11); ctx.lineTo(wx + 22, wy + 11);
+                ctx.stroke();
+            }
+
+            // 3. Pitched Roof + Thick Snow Blanket
+            ctx.fillStyle = pal.roof;
+            ctx.beginPath();
+            ctx.moveTo(x - 10, wallTopY + 4);
+            ctx.lineTo(x + w / 2, peakY);
+            ctx.lineTo(x + w + 10, wallTopY + 4);
+            ctx.closePath();
+            ctx.fill();
+
+            // Snow layer resting along pitched roof
+            ctx.strokeStyle = '#f8fafc';
+            ctx.lineWidth = 7;
+            ctx.lineJoin = 'round';
+            ctx.beginPath();
+            ctx.moveTo(x - 10, wallTopY + 2);
+            ctx.lineTo(x + w / 2, peakY - 1);
+            ctx.lineTo(x + w + 10, wallTopY + 2);
+            ctx.stroke();
+
+            // Visible roof dent / broken shingles if Bad Santa smashed a present here!
+            if (h.roofDentX !== null) {
+                const dx = x + h.roofDentX;
+                const dy = eng.getHouseRoofSurfaceY(h, dx);
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.ellipse(dx, dy + 2, 13, 6, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#92400e';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(dx - 10, dy - 1); ctx.lineTo(dx - 4, dy + 5);
+                ctx.moveTo(dx + 8, dy - 2); ctx.lineTo(dx + 2, dy + 5);
+                ctx.stroke();
+            }
+
+            // 4. Twinkling Multi-Color Eaves Christmas Lights!
+            const bulbCols = ['#ef4444', '#fde047', '#22c55e', '#38bdf8', '#f472b6'];
+            const bulbStep = 14;
+            for (let lx = x - 4, bi = 0; lx <= x + w + 4; lx += bulbStep, bi++) {
+                const twinkle = 0.65 + 0.35 * Math.sin(eng.time * 5 + h.lightPhase + bi);
+                ctx.globalAlpha = twinkle;
+                ctx.fillStyle = bulbCols[bi % bulbCols.length];
+                ctx.beginPath();
+                ctx.arc(lx, wallTopY + 5, 2.7, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+
+            // 5. Optional Cute Snowman on the Front Lawn
+            if (h.hasSnowman) {
+                const sx = x + h.snowmanOffset;
+                const sy = baseY - 4;
+                ctx.fillStyle = '#f8fafc';
+                ctx.beginPath();
+                ctx.arc(sx, sy - 8, 9, 0, Math.PI * 2);
+                ctx.arc(sx, sy - 20, 6.5, 0, Math.PI * 2);
+                ctx.arc(sx, sy - 29, 4.5, 0, Math.PI * 2);
+                ctx.fill();
+                // Top hat & carrot nose
+                ctx.fillStyle = '#1e293b';
+                ctx.fillRect(sx - 5, sy - 35, 10, 2);
+                ctx.fillRect(sx - 3.5, sy - 41, 7, 6);
+                ctx.fillStyle = '#f97316';
+                ctx.beginPath();
+                ctx.moveTo(sx + 3, sy - 29);
+                ctx.lineTo(sx + 9, sy - 28);
+                ctx.lineTo(sx + 3, sy - 27);
+                ctx.fill();
+                // Red scarf
+                ctx.fillStyle = '#ef4444';
+                ctx.fillRect(sx - 5, sy - 25, 10, 2.5);
+            }
+        }
+
+        function drawSleighAndReindeer(ctx, eng) {
+            const s = eng.sleigh;
+            const deer = eng.getReindeerPositions();
+            const sleighTilt = Math.cos(s.bobPhase) * 0.06 + Math.sin(eng.time * 24) * s.turbulence * 0.14;
+
+            // 1. Taut Glowing Golden Reins from Santa's hand to all 4 bobbing reindeer!
+            ctx.save();
+            ctx.strokeStyle = 'rgba(253, 224, 71, 0.78)';
+            ctx.lineWidth = 1.6;
+            const handX = s.x + 12;
+            const handY = s.y - 14;
+            for (const r of deer) {
+                ctx.beginPath();
+                ctx.moveTo(handX, handY);
+                const midX = (handX + r.x) * 0.5;
+                const sagY = Math.max(handY, r.y) + 10;
+                ctx.quadraticCurveTo(midX, sagY, r.x + 6, r.y - 4);
+                ctx.stroke();
+            }
+            ctx.restore();
+
+            // 2. Draw all 4 Animated Bobbing Reindeer (with Rudolph in front!)
+            for (const r of deer) {
+                ctx.save();
+                ctx.translate(r.x, r.y);
+                ctx.rotate(r.tilt);
+
+                // Rudolph's glowing red nose headlight cone!
+                if (r.isRudolph) {
+                    const cone = ctx.createRadialGradient(22, -12, 2, 46, -10, 48);
+                    cone.addColorStop(0, `rgba(255, 45, 45, ${(0.55 * r.noseGlow).toFixed(2)})`);
+                    cone.addColorStop(1, 'rgba(255, 45, 45, 0)');
+                    ctx.fillStyle = cone;
+                    ctx.beginPath();
+                    ctx.moveTo(21, -12);
+                    ctx.lineTo(68, -28);
+                    ctx.lineTo(68, 8);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                // Galloping Legs (front & rear pairs swinging smoothly out of phase)
+                const fLeg = r.stride * 9;
+                const bLeg = -r.stride * 9;
+                ctx.strokeStyle = '#5c3317';
+                ctx.lineWidth = 3;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                // Back legs
+                ctx.moveTo(-10, 4); ctx.lineTo(-14 + bLeg, 17);
+                ctx.moveTo(-7, 4); ctx.lineTo(-9 + bLeg * 0.7, 16);
+                // Front legs
+                ctx.moveTo(9, 4); ctx.lineTo(14 + fLeg, 16);
+                ctx.moveTo(6, 4); ctx.lineTo(10 + fLeg * 0.7, 15);
+                ctx.stroke();
+
+                // Reindeer torso & lighter belly
+                ctx.fillStyle = r.isRudolph ? '#92400e' : '#78350f';
+                ctx.beginPath();
+                ctx.ellipse(0, 0, 15, 7.5, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#b45309';
+                ctx.beginPath();
+                ctx.ellipse(0, 2, 10, 3.5, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Cute white cotton tail
+                ctx.fillStyle = '#f8fafc';
+                ctx.beginPath();
+                ctx.arc(-15, -2, 3, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Neck & Head
+                ctx.fillStyle = r.isRudolph ? '#92400e' : '#78350f';
+                ctx.beginPath();
+                ctx.moveTo(8, -3);
+                ctx.lineTo(15, -14);
+                ctx.lineTo(22, -13);
+                ctx.lineTo(21, -7);
+                ctx.lineTo(12, 2);
+                ctx.closePath();
+                ctx.fill();
+
+                // Red festive harness collar + gold bell
+                ctx.strokeStyle = '#ef4444';
+                ctx.lineWidth = 2.6;
+                ctx.beginPath();
+                ctx.moveTo(8, -4);
+                ctx.lineTo(12, 4);
+                ctx.stroke();
+                ctx.fillStyle = '#fde047';
+                ctx.beginPath();
+                ctx.arc(11, 5, 2.2, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Branching Antlers!
+                ctx.strokeStyle = '#d6d3d1';
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.moveTo(14, -14); ctx.lineTo(11, -24); ctx.lineTo(7, -26);
+                ctx.moveTo(11, -20); ctx.lineTo(15, -24);
+                ctx.moveTo(16, -14); ctx.lineTo(16, -23); ctx.lineTo(19, -26);
+                ctx.stroke();
+
+                // Eye
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(16, -12, 2.2, 2.2);
+
+                // Rudolph's glowing crimson nose vs regular dark nose
+                if (r.isRudolph) {
+                    ctx.fillStyle = '#ff2233';
+                    ctx.beginPath();
+                    ctx.arc(22.5, -11, 3.4 + r.noseGlow * 0.9, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.arc(21.8, -11.8, 1.1, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    ctx.fillStyle = '#1c1917';
+                    ctx.beginPath();
+                    ctx.arc(22, -10.5, 2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.restore();
+            }
+
+            // 3. Bad Santa & His Ornate Crimson-and-Gold Sleigh!
+            ctx.save();
+            ctx.translate(s.x, s.y);
+            ctx.rotate(sleighTilt);
+
+            // Golden curled brass runners underneath sleigh
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 3.2;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(-44, 24);
+            ctx.lineTo(36, 24);
+            ctx.quadraticCurveTo(50, 24, 48, 12);
+            ctx.quadraticCurveTo(47, 7, 41, 10);
+            ctx.stroke();
+            // Runner struts
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(-26, 15); ctx.lineTo(-26, 24);
+            ctx.moveTo(16, 15); ctx.lineTo(16, 24);
+            ctx.stroke();
+
+            // Overflowing Burlap Gift Sack behind Santa
+            ctx.fillStyle = '#92400e';
+            ctx.beginPath();
+            ctx.ellipse(-24, -4, 18, 16, -0.15, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#78350f';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            // Colorful presents poking out of the sack!
+            ctx.fillStyle = '#22c55e'; ctx.fillRect(-35, -22, 10, 10);
+            ctx.fillStyle = '#fde047'; ctx.fillRect(-31, -22, 2, 10);
+            ctx.fillStyle = '#3b82f6'; ctx.fillRect(-23, -24, 11, 11);
+            ctx.fillStyle = '#f8fafc'; ctx.fillRect(-18, -24, 2, 11);
+
+            // Bad Santa! (Plump suit, sunglasses, crooked hat, throwing arm!)
+            // Coat torso
+            ctx.fillStyle = '#dc2626';
+            ctx.beginPath();
+            ctx.ellipse(2, -8, 12, 13, 0, 0, Math.PI * 2);
+            ctx.fill();
+            // Black belt + gold buckle
+            ctx.fillStyle = '#111827';
+            ctx.fillRect(-9, -6, 22, 4);
+            ctx.fillStyle = '#fde047';
+            ctx.fillRect(0, -6.5, 6, 5);
+            // Head
+            ctx.fillStyle = '#fed7aa';
+            ctx.beginPath();
+            ctx.arc(4, -24, 8, 0, Math.PI * 2);
+            ctx.fill();
+            // Fluffy white beard
+            ctx.fillStyle = '#f8fafc';
+            ctx.beginPath();
+            ctx.arc(7, -19, 6.5, 0, Math.PI);
+            ctx.arc(3, -18, 5, 0, Math.PI);
+            ctx.fill();
+            // Cool "Bad Santa" dark sunglasses!
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(4, -26.5, 8, 3.6);
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(5, -25.8, 2.5, 1.4);
+            ctx.fillRect(9, -25.8, 2, 1.4);
+            // Tilted crooked Santa Hat + white pom-pom
+            ctx.fillStyle = '#dc2626';
+            ctx.beginPath();
+            ctx.moveTo(-4, -29);
+            ctx.lineTo(12, -29);
+            ctx.lineTo(-10, -40);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(-5, -31, 18, 3.5);
+            ctx.beginPath();
+            ctx.arc(-11, -40, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Santa's animated throwing arm!
+            const throwSwing = s.throwAnim > 0 ? Math.sin((s.throwAnim / 0.34) * Math.PI) * 18 : 0;
+            ctx.strokeStyle = '#dc2626';
+            ctx.lineWidth = 4.5;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(0, -14);
+            ctx.lineTo(-6 - throwSwing * 0.5, -18 - throwSwing);
+            ctx.stroke();
+            ctx.fillStyle = '#111827';
+            ctx.beginPath();
+            ctx.arc(-6 - throwSwing * 0.5, -18 - throwSwing, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Ornate Crimson Sleigh Body (in front of Santa's lap)
+            ctx.fillStyle = '#b91c1c';
+            ctx.beginPath();
+            ctx.moveTo(-42, -6);
+            ctx.quadraticCurveTo(-40, 18, -14, 18);
+            ctx.lineTo(24, 18);
+            ctx.quadraticCurveTo(40, 16, 42, -2);
+            ctx.quadraticCurveTo(32, -8, 22, 0);
+            ctx.lineTo(-10, 0);
+            ctx.quadraticCurveTo(-24, -12, -42, -6);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 2.4;
+            ctx.stroke();
+
+            // Golden "BAD SANTA" side accent stripe
+            ctx.strokeStyle = '#fde047';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(-30, 8);
+            ctx.lineTo(26, 8);
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        function drawPresent(ctx, p) {
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.angle);
+            const half = p.size / 2;
+
+            ctx.fillStyle = p.boxColor;
+            ctx.fillRect(-half, -half, p.size, p.size);
+            ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+            ctx.lineWidth = 1.2;
+            ctx.strokeRect(-half, -half, p.size, p.size);
+
+            // Crossed festive ribbon + bow
+            ctx.fillStyle = p.ribbonColor;
+            ctx.fillRect(-2, -half, 4, p.size);
+            ctx.fillRect(-half, -2, p.size, 4);
+            ctx.beginPath();
+            ctx.ellipse(-3.5, -half - 2, 3.5, 2, -0.35, 0, Math.PI * 2);
+            ctx.ellipse(3.5, -half - 2, 3.5, 2, 0.35, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function drawFlyby(ctx, f, eng) {
+            ctx.save();
+            ctx.translate(f.x, f.y);
+
+            // Comic sky radio / news chyron banner riding right above the flyby!
+            if (f.type !== 'biplane' && f.x > -40 && f.x < WORLD_WIDTH + 40) {
+                drawSpeechBubble(ctx, 0, -34, f.quip, 'radio', 1);
+            }
+
+            if (f.dir === -1) ctx.scale(-1, 1);
+
+            if (f.type === 'jet') {
+                // Supersonic NORAD Fighter Jet + roaring orange/cyan afterburner + shock cone!
+                const flicker = 0.75 + 0.25 * Math.sin(eng.time * 48);
+                // Afterburner jet plume
+                ctx.fillStyle = '#f97316';
+                ctx.beginPath();
+                ctx.moveTo(-36, -5); ctx.lineTo(-36 - 46 * flicker, 0); ctx.lineTo(-36, 5);
+                ctx.closePath(); ctx.fill();
+                ctx.fillStyle = '#38bdf8';
+                ctx.beginPath();
+                ctx.moveTo(-35, -3); ctx.lineTo(-35 - 24 * flicker, 0); ctx.lineTo(-35, 3);
+                ctx.closePath(); ctx.fill();
+
+                // Mach sonic boom ring
+                ctx.strokeStyle = 'rgba(224, 242, 254, 0.45)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.ellipse(-8, 0, 10, 28, 0, 0, Math.PI * 2);
+                ctx.stroke();
+
+                // Swept metallic fuselage & delta wing
+                ctx.fillStyle = '#94a3b8';
+                ctx.beginPath();
+                ctx.moveTo(42, 1);
+                ctx.lineTo(12, -7);
+                ctx.lineTo(-34, -6);
+                ctx.lineTo(-36, 5);
+                ctx.lineTo(14, 6);
+                ctx.closePath();
+                ctx.fill();
+                // Tail fin & swept wing
+                ctx.fillStyle = '#64748b';
+                ctx.beginPath();
+                ctx.moveTo(-16, -6); ctx.lineTo(-34, -22); ctx.lineTo(-36, -6);
+                ctx.closePath(); ctx.fill();
+                ctx.beginPath();
+                ctx.moveTo(6, 2); ctx.lineTo(-22, 14); ctx.lineTo(-28, 4);
+                ctx.closePath(); ctx.fill();
+                // Glowing cockpit canopy + NORAD red star stripe
+                ctx.fillStyle = '#38bdf8';
+                ctx.beginPath();
+                ctx.ellipse(16, -4, 10, 3.5, 0.1, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#ef4444';
+                ctx.fillRect(-10, -2, 14, 2.5);
+            } else if (f.type === 'chopper') {
+                // Channel 4 News Helicopter + sweeping golden searchlight cone!
+                const beamSweep = Math.sin(eng.time * 3.5) * 38;
+                const beamGrad = ctx.createLinearGradient(16, 12, 48 + beamSweep, 210);
+                beamGrad.addColorStop(0, 'rgba(254, 240, 138, 0.42)');
+                beamGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+                ctx.fillStyle = beamGrad;
+                ctx.beginPath();
+                ctx.moveTo(14, 12);
+                ctx.lineTo(10 + beamSweep, 220);
+                ctx.lineTo(95 + beamSweep, 220);
+                ctx.closePath();
+                ctx.fill();
+
+                // Tail boom & spinning tail rotor
+                ctx.fillStyle = '#dc2626';
+                ctx.fillRect(-46, -4, 34, 6);
+                ctx.fillStyle = '#f8fafc';
+                ctx.fillRect(-48, -12, 5, 16);
+                ctx.strokeStyle = '#cbd5e1';
+                ctx.lineWidth = 2;
+                const tr = Math.sin(f.rotorPhase * 1.4) * 9;
+                ctx.beginPath();
+                ctx.moveTo(-46, -8 - tr); ctx.lineTo(-46, -8 + tr);
+                ctx.stroke();
+
+                // Rounded news chopper fuselage
+                ctx.fillStyle = '#dc2626';
+                ctx.beginPath();
+                ctx.ellipse(2, 0, 22, 13, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#f8fafc';
+                ctx.fillRect(-16, 0, 34, 5);
+                // Glass cockpit & CH4 mark
+                ctx.fillStyle = '#7dd3fc';
+                ctx.beginPath();
+                ctx.ellipse(12, -2, 10, 7, 0.15, -Math.PI * 0.5, Math.PI * 0.5);
+                ctx.fill();
+                // Landing skids & chin camera ball
+                ctx.strokeStyle = '#cbd5e1';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(-12, 16); ctx.lineTo(18, 16);
+                ctx.moveTo(-6, 11); ctx.lineTo(-6, 16);
+                ctx.moveTo(10, 11); ctx.lineTo(10, 16);
+                ctx.stroke();
+                ctx.fillStyle = '#1e293b';
+                ctx.beginPath(); ctx.arc(16, 12, 4, 0, Math.PI * 2); ctx.fill();
+
+                // Spinning main overhead rotor
+                ctx.fillStyle = '#94a3b8';
+                ctx.fillRect(-2, -19, 4, 7);
+                const bladeW = 14 + Math.abs(Math.cos(f.rotorPhase)) * 34;
+                ctx.strokeStyle = '#e2e8f0';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(-bladeW, -19); ctx.lineTo(bladeW, -19);
+                ctx.stroke();
+            } else if (f.type === 'biplane') {
+                // Vintage Red Holiday Biplane towing a huge rippling sky-banner!
+                ctx.strokeStyle = '#e2e8f0';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(-24, 0); ctx.lineTo(-56, 0);
+                ctx.stroke();
+
+                // Towed sky-banner (un-mirrored text!)
+                ctx.save();
+                ctx.translate(-56, 0);
+                const wave = Math.sin(eng.time * 7) * 3;
+                ctx.fillStyle = '#fefce8';
+                ctx.strokeStyle = '#dc2626';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(0, -14);
+                ctx.quadraticCurveTo(-110, -14 + wave, -225, -14 - wave);
+                ctx.lineTo(-225, 14 - wave);
+                ctx.quadraticCurveTo(-110, 14 + wave, 0, 14);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#b91c1c';
+                ctx.font = 'bold 11px system-ui, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(f.quip, -112, 0);
+                ctx.restore();
+
+                // Biplane body & stacked wings
+                ctx.fillStyle = '#dc2626';
+                ctx.fillRect(-24, -5, 42, 10);
+                ctx.fillStyle = '#fde047';
+                ctx.fillRect(-10, -14, 24, 4);
+                ctx.fillRect(-10, 8, 24, 4);
+                ctx.strokeStyle = '#f8fafc';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(-4, -10); ctx.lineTo(-4, 8);
+                ctx.moveTo(8, -10); ctx.lineTo(8, 8);
+                ctx.stroke();
+                // Spinning propeller
+                ctx.strokeStyle = '#e2e8f0';
+                ctx.lineWidth = 2.5;
+                const prop = Math.sin(f.rotorPhase * 2) * 11;
+                ctx.beginPath();
+                ctx.moveTo(20, -prop); ctx.lineTo(20, prop);
+                ctx.stroke();
+            } else if (f.type === 'ufo') {
+                // Lost Alien Saucer with pulsing green tractor beam!
+                const beamAlpha = 0.22 + 0.14 * Math.sin(eng.time * 8);
+                ctx.fillStyle = `rgba(74, 222, 128, ${beamAlpha.toFixed(2)})`;
+                ctx.beginPath();
+                ctx.moveTo(-14, 10); ctx.lineTo(-44, 185); ctx.lineTo(44, 185); ctx.lineTo(14, 10);
+                ctx.closePath(); ctx.fill();
+
+                // Glass dome + tiny green alien
+                ctx.fillStyle = 'rgba(125, 211, 252, 0.72)';
+                ctx.beginPath(); ctx.arc(0, -4, 16, Math.PI, 0); ctx.fill();
+                ctx.fillStyle = '#4ade80';
+                ctx.beginPath(); ctx.arc(0, -9, 5, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(-3, -10, 2, 2); ctx.fillRect(1, -10, 2, 2);
+
+                // Metallic saucer disc + rotating neon rim lights
+                ctx.fillStyle = '#cbd5e1';
+                ctx.beginPath(); ctx.ellipse(0, 2, 34, 10, 0, 0, Math.PI * 2); ctx.fill();
+                ctx.strokeStyle = '#475569';
+                ctx.lineWidth = 1.5; ctx.stroke();
+                const rimCols = ['#ef4444', '#4ade80', '#fde047', '#38bdf8'];
+                for (let k = -2; k <= 2; k++) {
+                    ctx.fillStyle = rimCols[(k + 2 + Math.floor(eng.time * 7)) % rimCols.length];
+                    ctx.beginPath(); ctx.arc(k * 12, 2, 2.8, 0, Math.PI * 2); ctx.fill();
+                }
+            } else if (f.type === 'geese') {
+                // V-formation of flapping honking holiday geese!
+                const offsets = [[18, 0], [0, -14], [-18, -26], [0, 14], [-18, 26]];
+                for (let gi = 0; gi < offsets.length; gi++) {
+                    const [gx, gy] = offsets[gi];
+                    const flap = Math.sin(eng.time * 14 + gi * 0.9) * 8;
+                    ctx.fillStyle = '#e2e8f0';
+                    ctx.beginPath(); ctx.ellipse(gx, gy, 7, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+                    ctx.strokeStyle = '#cbd5e1';
+                    ctx.lineWidth = 2.2;
+                    ctx.beginPath();
+                    ctx.moveTo(gx - 2, gy); ctx.lineTo(gx - 6, gy - 5 + flap);
+                    ctx.stroke();
+                    ctx.fillStyle = '#f97316';
+                    ctx.fillRect(gx + 6, gy - 1, 4, 2);
+                }
+            }
+
+            ctx.restore();
+        }
+
+        function drawDebris(ctx, d) {
+            ctx.save();
+            ctx.translate(d.x, d.y);
+            ctx.rotate(d.angle);
+            ctx.globalAlpha = Math.min(1, d.life / 0.45);
+
+            if (d.kind === 'duck') {
+                // Flying yellow rubber ducky!
+                ctx.fillStyle = '#facc15';
+                ctx.beginPath(); ctx.ellipse(0, 1, 6, 4, 0, 0, Math.PI * 2); ctx.fill();
+                ctx.beginPath(); ctx.arc(4, -3, 3.5, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#f97316'; ctx.fillRect(7, -3.5, 3, 2);
+            } else if (d.kind === 'coal') {
+                // Grumpy lump of coal
+                ctx.fillStyle = '#1e293b';
+                ctx.strokeStyle = '#64748b';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(-5, -2); ctx.lineTo(-1, -6); ctx.lineTo(5, -3);
+                ctx.lineTo(4, 4); ctx.lineTo(-4, 5); ctx.closePath();
+                ctx.fill(); ctx.stroke();
+            } else if (d.kind === 'sock') {
+                // Festive Christmas sock
+                ctx.fillStyle = '#ef4444';
+                ctx.fillRect(-3, -6, 5, 10);
+                ctx.fillRect(-3, 2, 9, 4);
+                ctx.fillStyle = '#f8fafc';
+                ctx.fillRect(-3, -6, 5, 2.5);
+            } else if (d.kind === 'shingle') {
+                ctx.fillStyle = '#475569';
+                ctx.fillRect(-6, -3, 12, 6);
+            } else {
+                // Torn wrapping paper / ribbon curl
+                ctx.fillStyle = d.color;
+                ctx.fillRect(-5, -3, 10, 5);
+            }
+            ctx.restore();
+        }
+
+        function drawSpeechBubble(ctx, x, y, text, style, alpha = 1) {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+            ctx.font = 'bold 11.5px system-ui, -apple-system, sans-serif';
+            const padX = 9;
+            const textW = ctx.measureText(text).width;
+            const bw = textW + padX * 2;
+            const bh = 23;
+            const bx = Math.max(8, Math.min(WORLD_WIDTH - bw - 8, x - bw / 2));
+            const by = Math.max(8, y - bh);
+
+            let bg = '#ffffff';
+            let border = '#0f172a';
+            let fg = '#0f172a';
+            if (style === 'delivery') {
+                bg = '#dcfce7'; border = '#16a34a'; fg = '#14532d';
+            } else if (style === 'angry') {
+                bg = '#fee2e2'; border = '#dc2626'; fg = '#7f1d1d';
+            } else if (style === 'radio') {
+                bg = 'rgba(15, 23, 42, 0.9)'; border = '#38bdf8'; fg = '#e0f2fe';
+            } else {
+                bg = '#fef9c3'; border = '#ca8a04'; fg = '#713f12';
+            }
+
+            // Rounded comic speech bubble
+            const r = 7;
+            ctx.beginPath();
+            ctx.moveTo(bx + r, by);
+            ctx.lineTo(bx + bw - r, by);
+            ctx.quadraticCurveTo(bx + bw, by, bx + bw, by + r);
+            ctx.lineTo(bx + bw, by + bh - r);
+            ctx.quadraticCurveTo(bx + bw, by + bh, bx + bw - r, by + bh);
+            ctx.lineTo(bx + bw * 0.5 + 5, by + bh);
+            ctx.lineTo(bx + bw * 0.5, by + bh + 6);
+            ctx.lineTo(bx + bw * 0.5 - 5, by + bh);
+            ctx.lineTo(bx + r, by + bh);
+            ctx.quadraticCurveTo(bx, by + bh, bx, by + bh - r);
+            ctx.lineTo(bx, by + r);
+            ctx.quadraticCurveTo(bx, by, bx + r, by);
+            ctx.closePath();
+
+            ctx.fillStyle = bg;
+            ctx.fill();
+            ctx.strokeStyle = border;
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+
+            ctx.fillStyle = fg;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, bx + bw / 2, by + bh / 2 + 0.5);
+            ctx.restore();
+        }
+
+        function renderScene(ctx, eng) {
+            drawSkyAndAurora(ctx, eng);
+            drawMountainsAndTrees(ctx, eng);
+
+            // Background snowflakes
+            ctx.fillStyle = 'rgba(248, 250, 252, 0.72)';
+            for (const sf of eng.snowflakes) {
+                if (sf.depth < 0.8) {
+                    ctx.beginPath();
+                    ctx.arc(sf.x, sf.y, sf.r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            // Chimney smoke rings
+            for (const sm of eng.smoke) {
+                const a = Math.max(0, (sm.life / sm.maxLife) * 0.36);
+                ctx.fillStyle = `rgba(226, 232, 240, ${a.toFixed(3)})`;
+                ctx.beginPath();
+                ctx.arc(sm.x, sm.y, sm.r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Neighborhood Christmas houses
+            for (const h of eng.houses) {
+                drawHouse(ctx, h, eng);
+            }
+
+            // Comic airspace flybys
+            for (const f of eng.flybys) {
+                drawFlyby(ctx, f, eng);
+            }
+
+            // Falling wrapped presents
+            for (const p of eng.presents) {
+                drawPresent(ctx, p);
+            }
+
+            // Bad Santa & bobbing reindeer team!
+            drawSleighAndReindeer(ctx, eng);
+
+            // Sparkles & explosion particles
+            for (const pt of eng.particles) {
+                ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+                ctx.fillStyle = pt.color;
+                ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+            }
+            ctx.globalAlpha = 1;
+
+            // Flying rubber ducks, lumps of coal, socks & roof shingles!
+            for (const d of eng.debris) {
+                drawDebris(ctx, d);
+            }
+
+            // Foreground snowflakes
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+            for (const sf of eng.snowflakes) {
+                if (sf.depth >= 0.8) {
+                    ctx.beginPath();
+                    ctx.arc(sf.x, sf.y, sf.r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            // Floating comic speech bubbles
+            for (const b of eng.bubbles) {
+                const a = Math.min(1, b.life / 0.45);
+                drawSpeechBubble(ctx, b.x, b.y, b.text, b.style, a);
+            }
+
+            if (eng.paused) {
+                ctx.fillStyle = 'rgba(2, 6, 23, 0.58)';
+                ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+                ctx.fillStyle = '#fde047';
+                ctx.font = 'bold 34px system-ui, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('SLEIGH PAUSED — PRESS P TO RESUME', WORLD_WIDTH / 2, WORLD_HEIGHT / 2);
+            }
+        }
+
+        // ---------- Bootstrap, Controls & Main Loop ----------
+        const engine = new BadSantaEngine({ seed: 12252026, autoDrop: true });
+        const audio = new BadSantaAudio();
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const statDelivered = document.getElementById('stat-delivered');
+        const statSmashed = document.getElementById('stat-smashed');
+        const statAccuracy = document.getElementById('stat-accuracy');
+        const statStreak = document.getElementById('stat-streak');
+        const statBest = document.getElementById('stat-best');
+        const statScore = document.getElementById('stat-score');
+
+        const btnToss = document.getElementById('btn-toss');
+        const btnFlyby = document.getElementById('btn-flyby');
+        const btnAuto = document.getElementById('btn-auto');
+        const btnBlizzard = document.getElementById('btn-blizzard');
+        const btnPause = document.getElementById('btn-pause');
+        const btnMute = document.getElementById('btn-mute');
+        const btnReset = document.getElementById('btn-reset');
+
+        const keys = { up: false, down: false };
+        let tossQueued = false;
+        let flybyCycleIdx = 0;
+
+        function syncUI() {
+            statDelivered.textContent = String(engine.delivered);
+            statSmashed.textContent = String(engine.smashed);
+            statAccuracy.textContent = String(engine.getAccuracyPercent());
+            statStreak.textContent = String(engine.streak);
+            statBest.textContent = String(engine.bestStreak);
+            statScore.textContent = String(engine.score);
+
+            btnAuto.textContent = `Auto-Drop (A): ${engine.autoDrop ? 'ON' : 'OFF'}`;
+            btnAuto.classList.toggle('active', engine.autoDrop);
+
+            btnBlizzard.textContent = `Snow (B): ${engine.blizzard ? 'Blizzard!' : 'Cozy'}`;
+            btnBlizzard.classList.toggle('active', engine.blizzard);
+
+            btnPause.textContent = engine.paused ? 'Resume (P)' : 'Pause (P)';
+            btnPause.classList.toggle('active', engine.paused);
+
+            btnMute.textContent = `SFX (M): ${audio.muted ? 'OFF' : 'ON'}`;
+            btnMute.classList.toggle('muted', audio.muted);
+        }
+
+        function summonNextFlyby() {
+            audio.unlock();
+            const type = FLYBY_TYPES[flybyCycleIdx % FLYBY_TYPES.length];
+            flybyCycleIdx++;
+            engine.spawnFlyby(type);
+            audio.playEvent(`flyby_${type}`);
+        }
+
+        btnToss.addEventListener('click', () => {
+            audio.unlock();
+            const p = engine.tossPresent({ manual: true });
+            if (p) audio.playEvent('present_tossed');
+            btnToss.blur();
+        });
+        btnFlyby.addEventListener('click', () => {
+            summonNextFlyby();
+            btnFlyby.blur();
+        });
+        btnAuto.addEventListener('click', () => {
+            audio.unlock();
+            engine.toggleAutoDrop();
+            syncUI();
+            btnAuto.blur();
+        });
+        btnBlizzard.addEventListener('click', () => {
+            audio.unlock();
+            engine.toggleBlizzard();
+            syncUI();
+            btnBlizzard.blur();
+        });
+        btnPause.addEventListener('click', () => {
+            engine.togglePause();
+            syncUI();
+            btnPause.blur();
+        });
+        btnMute.addEventListener('click', () => {
+            audio.toggleMute();
+            syncUI();
+            btnMute.blur();
+        });
+        btnReset.addEventListener('click', () => {
+            audio.unlock();
+            engine.reset();
+            syncUI();
+            btnReset.blur();
+        });
+
+        canvas.addEventListener('click', () => {
+            audio.unlock();
+            const p = engine.tossPresent({ manual: true });
+            if (p) audio.playEvent('present_tossed');
+        });
+
+        window.addEventListener('keydown', (e) => {
+            const k = (e.key || '').toLowerCase();
+            if (['arrowup', 'arrowdown', ' ', 'spacebar'].includes(k)) {
+                e.preventDefault();
+            }
+            audio.unlock();
+            if (k === 'arrowup' || k === 'w') keys.up = true;
+            else if (k === 'arrowdown' || k === 's') keys.down = true;
+            else if (k === ' ' || k === 'spacebar') {
+                if (!e.repeat) tossQueued = true;
+            } else if (k === 'f' && !e.repeat) {
+                summonNextFlyby();
+            } else if (k === 'a' && !e.repeat) {
+                engine.toggleAutoDrop();
+                syncUI();
+            } else if (k === 'b' && !e.repeat) {
+                engine.toggleBlizzard();
+                syncUI();
+            } else if (k === 'p' && !e.repeat) {
+                engine.togglePause();
+                syncUI();
+            } else if (k === 'm' && !e.repeat) {
+                audio.toggleMute();
+                syncUI();
+            } else if (k === 'r' && !e.repeat) {
+                engine.reset();
+                syncUI();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            const k = (e.key || '').toLowerCase();
+            if (k === 'arrowup' || k === 'w') keys.up = false;
+            else if (k === 'arrowdown' || k === 's') keys.down = false;
+        });
+
+        window.addEventListener('blur', () => {
+            keys.up = false;
+            keys.down = false;
+            tossQueued = false;
+        });
+
+        let lastTs = 0;
+        function frame(ts) {
+            const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 1 / 60;
+            lastTs = ts;
+
+            const events = engine.step(dt, {
+                up: keys.up,
+                down: keys.down,
+                toss: tossQueued
+            });
+            tossQueued = false;
+
+            for (const ev of events) {
+                audio.playEvent(ev.type);
+            }
+
+            renderScene(ctx, engine);
+            syncUI();
+            requestAnimationFrame(frame);
+        }
+
+        // Expose clean API for automated smoke tests & screenshot staging
+        window.__BADSANTA__ = {
+            engine,
+            render: () => { renderScene(ctx, engine); syncUI(); },
+            summonFlyby: (type) => {
+                const f = engine.spawnFlyby(type);
+                renderScene(ctx, engine);
+                syncUI();
+                return f;
+            },
+            getState: () => engine.getSnapshot()
+        };
+
+        syncUI();
+        requestAnimationFrame(frame);
+    </script>
+</body>
+</html>

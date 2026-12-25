@@ -21,8 +21,9 @@ import {
     resolveScreenshotPath
 } from './cdp-harness.mjs';
 
-// All 53 projects/tools listed in vibe.htm
+// All 54 projects/tools listed in vibe.htm
 const TARGETS = [
+    { path: 'BadSanta/index.html', shots: 3, custom: 'badsanta' },
     { path: 'eos/index.html', shots: 3, custom: 'eos' },
     { path: 'SpacewardClone/index.html', shots: 3, custom: 'spaceward' },
     { path: 'Floorplan/index.html', shots: 3, custom: 'floorplan' },
@@ -162,6 +163,61 @@ async function runCustomCapture(cdp, target) {
     const out3 = resolveScreenshotPath('/' + target.path, '3');
 
     switch (target.custom) {
+    case 'badsanta': {
+        await cdp.waitForCondition(`window.__BADSANTA__ && window.__BADSANTA__.engine`, 6000);
+        // Shot 1: Active Christmas village flight with falling presents, deliveries & roof chaos!
+        await cdp.eval(`(() => {
+            const api = window.__BADSANTA__;
+            const eng = api.engine;
+            for (let i = 0; i < 60 * 14; i++) eng.step(1 / 60);
+            eng.tossPresent({ manual: true });
+            for (let i = 0; i < 16; i++) eng.step(1 / 60);
+            api.render();
+        })()`);
+        await sleep(160);
+        await captureJpg(cdp, out1); // Shot 1: 50/50 Chimney Express & Bobbing Reindeer
+
+        // Shot 2: NORAD Fighter Jet + Channel 4 News Helicopter Flyby Chaos!
+        await cdp.eval(`(() => {
+            const api = window.__BADSANTA__;
+            const eng = api.engine;
+            eng.flybys = [];
+            const jet = eng.spawnFlyby('jet');
+            jet.x = 590; jet.y = 92;
+            const chop = eng.spawnFlyby('chopper');
+            chop.x = 760; chop.y = 148; chop.dir = -1; chop.vx = -160;
+            for (let i = 0; i < 8; i++) eng.step(1 / 60);
+            api.render();
+        })()`);
+        await sleep(160);
+        await captureJpg(cdp, out2); // Shot 2: NORAD Fighter Jet & News Chopper Flyby
+
+        // Shot 3: Banner Biplane + Lost UFO + Rooftop Crash Debris Comedy!
+        await cdp.eval(`(() => {
+            const api = window.__BADSANTA__;
+            const eng = api.engine;
+            eng.flybys = [];
+            const bp = eng.spawnFlyby('biplane');
+            bp.x = 770; bp.y = 74; bp.dir = 1; bp.vx = 128;
+            const ufo = eng.spawnFlyby('ufo');
+            ufo.x = 185; ufo.y = 250; ufo.baseY = 250;
+            const h = eng.houses.find(hh => hh.x > 300 && hh.x < 680);
+            if (h) {
+                const crashP = eng.tossPresent({ manual: false, targetHouse: h, intendedOutcome: 'smashed' });
+                if (crashP) {
+                    crashP.x = h.x + h.width * 0.25;
+                    crashP.y = eng.getHouseRoofSurfaceY(h, crashP.x);
+                    crashP.vy = 180;
+                }
+            }
+            for (let i = 0; i < 12; i++) eng.step(1 / 60);
+            api.render();
+        })()`);
+        await sleep(160);
+        await captureJpg(cdp, out3); // Shot 3: Rooftop Splat, Sky-Banner & UFO Cameo
+        return 3;
+    }
+
     case 'eos': {
         await cdp.waitForCondition(`window.EOS && window.EOS.App && document.getElementById('title-canvas')`, 6000);
         await sleep(300);
