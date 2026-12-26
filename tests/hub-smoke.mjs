@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { runBrowserSmoke } from './cdp-harness.mjs';
 
 await runBrowserSmoke('/', async ({ cdp, saveScreenshot }) => {
-    await cdp.waitForCondition(`document.querySelectorAll('.project-card').length >= 54`, 8000);
+    await cdp.waitForCondition(`document.querySelectorAll('.project-card').length >= 55`, 8000);
 
-    // 1. Verify Launch-only (0 iframes), all 54 cards, launch links target="_blank", and 0 external CDN links
+    // 1. Verify Launch-only (0 iframes), all 55 cards, launch links target="_blank", and 0 external CDN links
     const init = await cdp.eval(`(() => {
         const cards = Array.from(document.querySelectorAll('.project-card'));
         const links = Array.from(document.querySelectorAll('.launch-btn'));
@@ -15,14 +15,14 @@ await runBrowserSmoke('/', async ({ cdp, saveScreenshot }) => {
     })()`);
 
     assert.equal(init.iframes, 0, 'vibe.htm must be launch-only with 0 iframes');
-    assert.ok(init.cardCount >= 54, `Expected >= 54 project cards, got ${init.cardCount}`);
+    assert.ok(init.cardCount >= 55, `Expected >= 55 project cards, got ${init.cardCount}`);
     assert.equal(init.allNewTab, true, 'All launch buttons must open in a new tab');
     assert.equal(init.externalLinks, 0, 'vibe.htm must be 100% offline with 0 external CDNs');
 
     // 2. Verify every project card's first carousel screenshot loads cleanly (naturalWidth > 0)
     await cdp.waitForCondition(`(() => {
         const imgs = Array.from(document.querySelectorAll('.project-card .carousel-slide[data-slide="0"] img'));
-        return imgs.length >= 54 && imgs.every(img => img.complete);
+        return imgs.length >= 55 && imgs.every(img => img.complete);
     })()`, 10000);
 
     const imgCheck = await cdp.eval(`(() => {

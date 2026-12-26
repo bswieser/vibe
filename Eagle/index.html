@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Space: 1999 — Eagle Transporter Lunar Orbit Demo</title>
+    <script type="module" crossorigin src="./assets/index-DRXGq1Et.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-_EzO3LsT.css">
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="viewport"></canvas>
+
+      <!-- 1st-Person POV Cockpit Canopy & Artificial Horizon Overlay (visible in POV mode) -->
+      <div class="pov-hud" id="pov-hud" hidden>
+        <svg class="pov-canopy" viewBox="0 0 1000 600" preserveAspectRatio="none">
+          <!-- Subtle Eagle dual-viewport cockpit brow & central mullion silhouette -->
+          <path d="M 0 0 L 1000 0 L 1000 68 L 548 44 L 500 58 L 452 44 L 0 68 Z" fill="rgba(8,12,18,0.62)" />
+          <path d="M 493 48 L 507 48 L 512 195 L 488 195 Z" fill="rgba(16,22,32,0.42)" />
+          <path d="M 0 600 L 0 498 L 240 538 L 760 538 L 1000 498 L 1000 600 Z" fill="rgba(8,12,18,0.68)" />
+          <line x1="0" y1="68" x2="452" y2="44" stroke="rgba(120,210,255,0.28)" stroke-width="1.5" />
+          <line x1="548" y1="44" x2="1000" y2="68" stroke="rgba(120,210,255,0.28)" stroke-width="1.5" />
+          <line x1="240" y1="538" x2="760" y2="538" stroke="rgba(232,106,44,0.35)" stroke-width="1.5" />
+        </svg>
+
+        <div class="pov-reticle" id="pov-reticle">
+          <div class="horizon-line" id="pov-horizon"></div>
+          <div class="center-pip"></div>
+          <div class="pov-readout-left mono" id="pov-pitch-readout">PITCH +0°</div>
+          <div class="pov-readout-right mono" id="pov-alt-readout">ALT 0m</div>
+        </div>
+      </div>
+
+      <!-- Top-Left Identity -->
+      <header class="hud-header">
+        <div class="badge">MOONBASE ALPHA // FLIGHT OPERATIONS</div>
+        <h1>EAGLE ONE <span class="unit-id">MK-IX</span></h1>
+        <p class="subtitle" id="phase-subtitle">Lunar Orbit Demo · Pad 2</p>
+      </header>
+
+      <!-- Top-Center View Mode Bar (LightCycles3D-style 1: POV · 2: Chase · 3: Drone + 4: Hangar) -->
+      <div class="top-bar">
+        <div class="view-switcher" id="view-buttons">
+          <button data-view="pov"><span class="key-hint">1</span> POV</button>
+          <button data-view="chase" class="active"><span class="key-hint">2</span> Chase</button>
+          <button data-view="drone"><span class="key-hint">3</span> Drone</button>
+          <button data-view="hangar"><span class="key-hint">4</span> Hangar</button>
+        </div>
+
+        <div class="mission-banner" id="mission-banner">
+          <div class="phase-title" id="phase-title">PRE-FLIGHT COUNTDOWN</div>
+          <div class="phase-detail" id="phase-detail">Moonbase Alpha Pad 2 · T-3s</div>
+        </div>
+      </div>
+
+      <!-- Launch Countdown Callout -->
+      <div class="countdown-callout" id="countdown-callout" hidden>
+        <div class="countdown-num mono" id="countdown-num">3</div>
+        <div class="countdown-label">IGNITION SEQUENCE</div>
+      </div>
+
+      <!-- Right Collapsible Controls Panel -->
+      <aside class="hud-panel" id="controls-panel">
+        <div class="panel-header">
+          <span>FLIGHT &amp; CRAFT CONTROLS</span>
+          <button id="toggle-panel" class="icon-btn" title="Collapse panel">−</button>
+        </div>
+
+        <div class="panel-body" id="panel-body">
+          <div class="control-group" id="mission-controls-group">
+            <label class="group-label">
+              <span>ORBIT DEMO PLAYBACK</span>
+              <span id="val-mission-time" class="mono">00.0s / 68s</span>
+            </label>
+            <div class="btn-grid cols-3">
+              <button id="btn-play-pause" class="active">⏸ Pause</button>
+              <button id="btn-restart">↺ Replay</button>
+              <button id="btn-speed">1× Speed</button>
+            </div>
+            <input id="slider-timeline" type="range" min="0" max="68" step="0.1" value="0" />
+            <div class="btn-grid" style="margin-top: 2px;">
+              <button id="btn-orbit-guide" class="active">Orbit Track</button>
+              <button id="btn-loop" class="active">Loop: ON</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label class="group-label">MODEL SOURCE</label>
+            <div class="btn-grid" id="model-buttons">
+              <button data-model="3ds" class="active">Eagle.3ds</button>
+              <button data-model="procedural">Procedural</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label class="group-label">MISSION POD</label>
+            <div class="btn-grid" id="pod-buttons">
+              <button data-pod="passenger" class="active">Passenger</button>
+              <button data-pod="cargo">Cargo</button>
+              <button data-pod="rescue">Rescue</button>
+              <button data-pod="lab">Lab</button>
+            </div>
+          </div>
+
+          <!-- Hangar-only manual test controls (also usable when paused in Hangar view) -->
+          <div class="control-group" id="hangar-controls" hidden>
+            <label class="group-label">HANGAR MECHANISMS</label>
+            <div class="toggle-row">
+              <button id="btn-detach-pod" class="toggle-btn">Pod Clamps: LOCKED</button>
+              <button id="btn-gear" class="toggle-btn active">Landing Gear: DOWN</button>
+            </div>
+
+            <label class="group-label" style="margin-top: 8px;">
+              <span>MAIN ENGINES (4×)</span>
+              <span id="val-main-thrust" class="mono">0%</span>
+            </label>
+            <input id="slider-main-thrust" type="range" min="0" max="100" value="0" />
+
+            <label class="group-label" style="margin-top: 6px;">
+              <span>VTOL THRUSTERS (4×)</span>
+              <span id="val-vtol-thrust" class="mono">0%</span>
+            </label>
+            <input id="slider-vtol-thrust" type="range" min="0" max="100" value="0" />
+
+            <label class="group-label" style="margin-top: 8px;">HANGAR PRESETS</label>
+            <div class="btn-grid cols-3" id="camera-buttons">
+              <button data-cam="hero" class="active">3/4 Hero</button>
+              <button data-cam="beak">Beak</button>
+              <button data-cam="engines">Engines</button>
+              <button data-cam="side">Profile</button>
+              <button data-cam="top">Top</button>
+              <button data-cam="pad">Pad Low</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label class="group-label">VISUALIZATION</label>
+            <div class="btn-grid">
+              <button id="btn-exploded">Exploded View</button>
+              <button id="btn-wireframe">Wireframe</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Bottom Telemetry & Live Thruster Matrix -->
+      <footer class="hud-footer">
+        <div class="telemetry-bar">
+          <div class="telemetry-item">
+            <span class="t-label">ALT</span>
+            <strong class="mono" id="tel-alt">0.0 m</strong>
+          </div>
+          <div class="telemetry-item">
+            <span class="t-label">SPD</span>
+            <strong class="mono" id="tel-spd">0.0 m/s</strong>
+          </div>
+          <div class="telemetry-item">
+            <span class="t-label">V/S</span>
+            <strong class="mono" id="tel-vs">+0.0</strong>
+          </div>
+          <div class="telemetry-item">
+            <span class="t-label">ORBIT</span>
+            <strong class="mono" id="tel-orbit">0°</strong>
+          </div>
+          <div class="telemetry-item">
+            <span class="t-label">GEAR</span>
+            <strong class="mono" id="tel-gear">DOWN</strong>
+          </div>
+        </div>
+
+        <div class="thruster-bars">
+          <div class="thr-chip">
+            <span>MAIN</span>
+            <div class="bar-track"><div class="bar-fill main" id="bar-main"></div></div>
+          </div>
+          <div class="thr-chip">
+            <span>VTOL</span>
+            <div class="bar-track"><div class="bar-fill vtol" id="bar-vtol"></div></div>
+          </div>
+          <div class="thr-chip">
+            <span>RCS</span>
+            <div class="bar-track"><div class="bar-fill rcs" id="bar-rcs"></div></div>
+          </div>
+          <div class="thr-chip">
+            <span>RETRO</span>
+            <div class="bar-track"><div class="bar-fill retro" id="bar-retro"></div></div>
+          </div>
+        </div>
+
+        <div class="controls-hint" id="controls-hint">
+          1: POV · 2: Chase · 3: Drone (Q/E orbit) · 4: Hangar · V: Cycle · P: Pause · R: Replay
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>

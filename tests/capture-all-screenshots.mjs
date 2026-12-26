@@ -21,8 +21,9 @@ import {
     resolveScreenshotPath
 } from './cdp-harness.mjs';
 
-// All 54 projects/tools listed in vibe.htm
+// All 55 projects/tools listed in vibe.htm
 const TARGETS = [
+    { path: 'Eagle/index.html', shots: 3, custom: 'eagle' },
     { path: 'BadSanta/index.html', shots: 3, custom: 'badsanta' },
     { path: 'eos/index.html', shots: 3, custom: 'eos' },
     { path: 'SpacewardClone/index.html', shots: 3, custom: 'spaceward' },
@@ -163,6 +164,47 @@ async function runCustomCapture(cdp, target) {
     const out3 = resolveScreenshotPath('/' + target.path, '3');
 
     switch (target.custom) {
+    case 'eagle': {
+        await cdp.waitForCondition(
+            `Boolean(window.__EAGLE_VIEWER__ && window.__EAGLE_VIEWER__.viewer && window.__EAGLE_VIEWER__.viewer.eagle3ds.loaded)`,
+            12000
+        );
+        // Shot 1: Chase Cam — Orbital Insertion Burn lifting away from Moonbase Alpha
+        await cdp.eval(`(async () => {
+            const api = window.__EAGLE_VIEWER__;
+            api.setViewMode('chase');
+            api.viewer.mission.playing = false;
+            api.viewer.mission.seek(12.6);
+            for (let i = 0; i < 20; i++) await new Promise(r => requestAnimationFrame(r));
+        })()`);
+        await sleep(180);
+        await captureJpg(cdp, out1); // Shot 1: Orbital Insertion Burn (Chase)
+
+        // Shot 2: 1st-Person POV Cockpit pitched nose-down on Gravity-Turn Orbital Insertion
+        await cdp.eval(`(async () => {
+            const api = window.__EAGLE_VIEWER__;
+            api.setViewMode('pov');
+            api.viewer.mission.playing = false;
+            api.viewer.mission.seek(14.0);
+            for (let i = 0; i < 16; i++) await new Promise(r => requestAnimationFrame(r));
+        })()`);
+        await sleep(180);
+        await captureJpg(cdp, out2); // Shot 2: 1st-Person POV Cockpit Orbit
+
+        // Shot 3: Studio Eagle.3ds Hangar Inspector (3/4 Hero view with Rescue Pod on Pad 2)
+        await cdp.eval(`(async () => {
+            const api = window.__EAGLE_VIEWER__;
+            api.setViewMode('hangar');
+            document.querySelector('#pod-buttons button[data-pod="rescue"]')?.click();
+            api.viewer.setCameraPreset('hero');
+            document.getElementById('toggle-panel')?.click();
+            for (let i = 0; i < 45; i++) await new Promise(r => requestAnimationFrame(r));
+        })()`);
+        await sleep(220);
+        await captureJpg(cdp, out3); // Shot 3: Studio Eagle.3ds Hangar Inspector
+        return 3;
+    }
+
     case 'badsanta': {
         await cdp.waitForCondition(`window.__BADSANTA__ && window.__BADSANTA__.engine`, 6000);
         // Shot 1: Active Christmas village flight with falling presents, deliveries & roof chaos!

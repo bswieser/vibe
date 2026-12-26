@@ -40,6 +40,7 @@ EXCLUDED_DIRS = {
     "__pycache__",
     "node_modules",
     "reference",
+    "src",
     "target",
     "tests",
     "turf",
@@ -56,7 +57,10 @@ EXCLUDED_FILE_PATTERNS = [
     "LICENSE",
     "Thumbs.db",
     "deploy.py",
+    "package.json",
+    "package-lock.json",
     "server.py",
+    "tsconfig.json",
     "*.iml",
     "*.ipr",
     "*.iws",
@@ -65,6 +69,7 @@ EXCLUDED_FILE_PATTERNS = [
     "*.py",
     "*.pyc",
     "*.ser",
+    "*.ts",
 ]
 
 DOC_FILE_PATTERNS = ["*.md"]
